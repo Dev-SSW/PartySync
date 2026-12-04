@@ -25,7 +25,7 @@ it('Manifest과 PNG 아이콘 크기가 설치 요구사항과 일치한다', ()
   const manifest = JSON.parse(readFileSync(resolve('public/manifest.webmanifest'), 'utf8'))
   expect(manifest).toMatchObject({ id: '/', name: 'PartySync', short_name: 'PartySync', display: 'standalone', start_url: '/launch', scope: '/' })
   for (const icon of manifest.icons) {
-    const png = readFileSync(resolve(`public${icon.src}`))
+    const png = readFileSync(resolve(`public${new URL(icon.src, 'https://partysync.test').pathname}`))
     expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(icon.sizes)
   }
   expect(manifest.icons.some((icon: { purpose: string }) => icon.purpose === 'maskable')).toBe(true)
@@ -133,4 +133,16 @@ it('카카오톡 로그인·회원가입 화면에서도 원래 초대 링크를
   const target=screen.getByRole('link', {name:'앱 설치하러 외부 브라우저 열기'}).getAttribute('href')!
   expect(decodeURIComponent(target)).toContain('/join/Invitation_Code')
   expect(target).not.toContain('accountAccessToken')
+})
+
+it('승인 아이콘의 Apple·favicon 참조가 실제 파일 크기와 일치한다', () => {
+  const html = readFileSync(resolve('index.html'), 'utf8')
+  for (const [path, size] of [['/icons/apple-touch-icon.png',180],['/favicon-32.png',32],['/favicon-16.png',16]] as const) {
+    expect(html).toContain(path + '?v=approved-20261204')
+    const png = readFileSync(resolve('public' + path))
+    expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([size,size])
+  }
+  const ico = readFileSync(resolve('public/favicon.ico'))
+  expect(ico.readUInt16LE(2)).toBe(1)
+  expect(ico.readUInt16LE(4)).toBe(3)
 })
