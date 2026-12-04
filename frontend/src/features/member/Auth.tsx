@@ -99,7 +99,7 @@ export function useGroupSession() {
   const { sessions } = useAuth()
   const session = sessions.find((s) => s.groupId === id)
   const me = useQuery({
-    queryKey: ['group', id, session?.revision, 'me'],
+    queryKey: session ? ['group', id, session.revision, 'me'] : ['absent-group-session', id],
     queryFn: () => api.me(session!),
     enabled: !!session,
     staleTime: 30_000,

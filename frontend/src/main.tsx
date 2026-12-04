@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { AuthProvider } from './features/member/Auth'
 import './styles.css'
+import './layouts/frame.css'
 import { registerServiceWorker } from './features/pwa/push'
 import { appUpdates } from './features/pwa/appUpdates'
 
