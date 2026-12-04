@@ -1,0 +1,108 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { routes } from '../App'
+import { AuthProvider } from '../features/member/Auth'
+import { writeSessions } from '../features/member/storage'
+import type { NotificationItem } from '../features/notifications/Inbox'
+const token = 'G'.repeat(43)
+const initial: NotificationItem[] = ['SCHEDULE', 'COMMENT', 'NOTICE'].map((type, i) => ({ notificationId: i + 1, groupId: 1, type: type as NotificationItem['type'], title: ['일정 변경', '새 댓글', '새 공지'][i], body: '안전한 표시 <script>alert(1)</script>', targetId: type === 'SCHEDULE' ? null : 20, commentId: type === 'COMMENT' ? 30 : null, targetDate: type === 'SCHEDULE' ? '2026-12-10' : null, createdAt: '2026-12-04T01:00:00Z', readAt: null }))
+function setup({ mobile = false, empty = false, fail = false, deny = false, deleted = false, secondParty = false, path = '/groups/1/help' } = {}) {
+ vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+ writeSessions([{ groupId: 1, token, name: '테스트 파티', revision: 'one' }, ...(secondParty ? [{ groupId: 2, token: 'H'.repeat(43), name: '다른 파티', revision: 'two' }] : [])])
+ let rows = empty ? [] : structuredClone(initial), failing = fail
+ const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+  const p = new URL(url, 'https://test.invalid').pathname
+  const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
+  if (p === '/api/auth/refresh') return json({}, 401)
+  const groupId = (init.headers as Record<string, string>)?.Authorization === 'Bearer ' + 'H'.repeat(43) ? 2 : 1
+  if (p === '/api/members/me') return json({ groupId, memberId: groupId * 10, nickname: '테스트', role: 'OWNER' })
+  if (p === '/api/members/me/notifications/unread-count') return json({ count: rows.filter(r => !r.readAt).length })
+  if (p === '/api/members/me/notifications') { if (failing) return json({}, 503); return json({ content: rows.map(r => ({ ...r, groupId })), page: 0, size: 20, totalElements: rows.length, hasNext: false }) }
+  if (p.endsWith('/read-all')) rows = rows.map(r => ({ ...r, readAt: '2026-12-04T02:00:00Z' }))
+  if (/notifications\/\d+\/read$/.test(p)) rows = rows.map(r => r.notificationId === Number(p.split('/').at(-2)) ? { ...r, readAt: '2026-12-04T02:00:00Z' } : r)
+  if (init.method === 'PATCH') return new Response(null, { status: 204 })
+  if (p === '/api/groups/1/posts/20') return deleted ? json({}, 404) : json({ postId: 20, groupId: 1, categoryId: 1, categoryName: '일반', authorId: 10, authorNickname: '테스트', title: '대상 게시글', content: '본문', contentFormat: 'PLAIN', pinned: false, createdAt: '2026-12-04T01:00:00', updatedAt: '2026-12-04T01:00:00' })
+  if (p.endsWith('/comments')) return json({ content: [], hasNext: false, totalElements: 0, nextAfter: 0 })
+  if (p.endsWith('/members')) return json([{ memberId: 10, nickname: '테스트', role: 'OWNER', joinedAt: '' }])
+  if (p.includes('availability')) return json({ groupId: 1, days: [] })
+  if (p.endsWith('/categories')) return json([])
+  if (p.includes('/push/')) return json({ enabled: false })
+  return json({ groupId: 1, name: '테스트 파티', memberCount: 1 })
+ })
+ vi.stubGlobal('fetch', fetch)
+ const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
+ const router = createMemoryRouter(routes, { initialEntries: [path] })
+ render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
+ return { router, fetch, retry: () => { failing = false }, revoke: () => { if (deny) fetch.mockImplementation(async () => new Response('{}', { status: 403 })) } }
+}
+describe('인앱 알림함', () => {
+ it('PC 최근 알림·유형·개수·전체 링크', async () => {
+  setup(); await userEvent.click(await screen.findByRole('button', { name: '알림함' }))
+  const panel = await screen.findByRole('dialog', { name: '최근 알림' })
+  expect(await within(panel).findByText('새 댓글')).toBeInTheDocument()
+  expect(within(panel).getByText('새 공지')).toBeInTheDocument()
+  expect(screen.getByLabelText('읽지 않은 알림 3개')).toBeInTheDocument()
+  await userEvent.click(within(panel).getByRole('link', { name: '전체 알림함 보기' }))
+  await screen.findByRole('heading', { name: '알림함' })
+ })
+ it('모바일 종은 팝오버 없이 전체 화면으로 이동', async () => {
+  const { router } = setup({ mobile: true }); await userEvent.click(await screen.findByRole('button', { name: '알림함' }))
+  await screen.findByRole('heading', { name: '알림함' }); expect(router.state.location.pathname).toBe('/groups/1/notifications')
+  expect(screen.queryByRole('dialog', { name: '최근 알림' })).not.toBeInTheDocument()
+ })
+ it('개별 읽음과 모두 읽음은 목록을 유지하며 개수를 갱신', async () => {
+  setup({ path: '/groups/1/notifications' })
+  const buttons = await screen.findAllByRole('button', { name: '읽음 처리' })
+  await userEvent.click(buttons[0]); await waitFor(() => expect(screen.getAllByRole('button', { name: '읽음 처리' })).toHaveLength(2))
+  await userEvent.click(screen.getByRole('button', { name: '모두 읽음' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: '읽음 처리' })).not.toBeInTheDocument())
+  expect(screen.getByText('새 댓글')).toBeInTheDocument()
+ })
+ it('일정 알림은 날짜가 포함된 캘린더로 이동', async () => {
+  const { router } = setup({ path: '/groups/1/notifications' })
+  await userEvent.click(await screen.findByRole('button', { name: /일정 변경/ }))
+  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/groups/1?date=2026-12-10'))
+ })
+ it.each(['새 댓글', '새 공지'])('%s 클릭은 입장 검증 뒤 게시글 상세로 이동', async title => {
+  const { router, fetch } = setup({ path: '/groups/1/notifications' })
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(title) }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/groups/1/posts/20'))
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/members/me').length).toBeGreaterThanOrEqual(2)
+ })
+ it('삭제된 게시글은 안전한 오류 안내', async () => {
+  setup({ path: '/groups/1/notifications', deleted: true })
+  await userEvent.click(await screen.findByRole('button', { name: /새 댓글/ }))
+  expect(await screen.findByText('요청한 정보를 찾을 수 없습니다.')).toBeInTheDocument()
+ })
+ it('알림 조회 오류와 재시도', async () => {
+  const app = setup({ path: '/groups/1/notifications', fail: true })
+  await screen.findByRole('button', { name: '다시 시도' }); app.retry()
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' })); expect(await screen.findByText('새 댓글')).toBeInTheDocument()
+ })
+ it('빈 상태와 푸시 권한 거절에서도 인앱 알림 사용', async () => {
+  vi.stubGlobal('Notification', { permission: 'denied', requestPermission: vi.fn() })
+  setup({ path: '/groups/1/notifications', empty: true })
+  expect(await screen.findByText('아직 알림이 없어요')).toBeInTheDocument()
+  expect(Notification.requestPermission).not.toHaveBeenCalled()
+ })
+ it('XSS 문자열은 텍스트로 표시', async () => {
+  setup({ path: '/groups/1/notifications' }); await screen.findByText('새 댓글')
+  expect(document.querySelector('script')).toBeNull()
+  expect(screen.getAllByText('안전한 표시 <script>alert(1)</script>')).toHaveLength(3)
+ })
+ it('다른 파티 알림도 해당 토큰으로 조회하고 입장 검증 뒤 전환', async () => {
+  const app = setup({ path: '/notifications', secondParty: true })
+  const title = await screen.findByRole('heading', { name: '다른 파티' })
+  const section = title.closest('.inbox-section')!
+  await userEvent.click(await within(section as HTMLElement).findByRole('button', { name: /일정 변경/ }))
+  await waitFor(() => expect(app.router.state.location.pathname).toBe('/groups/2'))
+  expect(app.fetch.mock.calls.some(([url, init]) => url === '/api/members/me' && (init?.headers as Record<string,string>)?.Authorization === 'Bearer ' + 'H'.repeat(43))).toBe(true)
+ })
+ it('입장 검증에서 권한 상실하면 이동과 읽음을 차단', async () => {
+  const app = setup({ path: '/groups/1/notifications', deny: true })
+  const button = await screen.findByRole('button', { name: /새 댓글/ }); app.revoke(); await userEvent.click(button)
+  await screen.findByRole('alert'); expect(app.router.state.location.pathname).toBe('/groups/1/notifications')
+ })
+})

@@ -1,0 +1,72 @@
+package github.partysync;
+
+import java.util.UUID;
+import javax.sql.DataSource;
+import github.partysync.support.TestDatabaseInitializer;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@ContextConfiguration(initializers = TestDatabaseInitializer.class)
+class FinalMigrationIntegrationTest {
+    @Autowired DataSource dataSource;
+
+    @Test void emptyDatabaseAppliesAndValidatesAllNineVersions() { verifyUpgrade(null); }
+    @Test void v7DataSurvivesV8AndV9() { verifyUpgrade("7"); }
+    @Test void v8CommentsAndPinsSurviveV9() { verifyUpgrade("8"); }
+
+    private void verifyUpgrade(String source) {
+        String schema = "final_review_" + UUID.randomUUID().toString().replace("-", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        try {
+            if (source != null) {
+                Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target(source).load().migrate();
+                // Use explicit schema names: pooled connections must never depend on search_path.
+                jdbc.update("insert into " + schema + ".user_account(id,login_id,password_hash,created_at,updated_at) values(100,'legacy','hash',localtimestamp,localtimestamp)");
+                jdbc.update("insert into " + schema + ".groups(id,name,invite_code,created_at,updated_at) values(100,'Legacy','legacy',localtimestamp,localtimestamp)");
+                jdbc.update("insert into " + schema + ".group_member(id,group_id,nickname,role,user_id,joined_at) values(100,100,'Owner','OWNER',100,localtimestamp)");
+                jdbc.update("insert into " + schema + ".weekly_availability(group_member_id,day_of_week,start_minute,end_minute) values(100,'MONDAY',1110,1140)");
+                jdbc.update("insert into " + schema + ".availability_override(id,group_member_id,target_date,created_at) values(100,100,'2026-12-10',localtimestamp)");
+                jdbc.update("insert into " + schema + ".availability_override_slot(availability_override_id,start_minute,end_minute) values(100,1110,1140)");
+                jdbc.update("insert into " + schema + ".game_category(id,group_id,name,created_at) values(100,100,'Game',localtimestamp)");
+                jdbc.update("insert into " + schema + ".post(id,group_id,game_category_id,author_id,title,content,created_at,updated_at) values(100,100,100,100,'Legacy','**plain text**',localtimestamp,localtimestamp)");
+                if ("8".equals(source)) {
+                    jdbc.update("update " + schema + ".post set pinned=true where id=100");
+                    jdbc.update("insert into " + schema + ".post_comment(group_id,post_id,author_id,content,created_at,updated_at) values(100,100,100,'Preserve comment',localtimestamp,localtimestamp)");
+                }
+            }
+            Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
+            flyway.migrate();
+            flyway.validate();
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(9);
+            if (source != null) {
+                assertThat(jdbc.queryForObject("select login_id from " + schema + ".user_account where id=100", String.class)).isEqualTo("legacy");
+                assertThat(jdbc.queryForObject("select user_id from " + schema + ".group_member where id=100", Long.class)).isEqualTo(100);
+                assertThat(jdbc.queryForObject("select content_format from " + schema + ".post where id=100", String.class)).isEqualTo("PLAIN");
+                assertThat(jdbc.queryForObject("select content from " + schema + ".post where id=100", String.class)).isEqualTo("**plain text**");
+                assertThat(jdbc.queryForObject("select start_minute from " + schema + ".availability_override_slot", Integer.class)).isEqualTo(1110);
+                assertThat(jdbc.queryForObject("select start_minute from " + schema + ".weekly_availability", Integer.class)).isEqualTo(1110);
+                if ("8".equals(source)) {
+                    assertThat(jdbc.queryForObject("select pinned from " + schema + ".post where id=100", Boolean.class)).isTrue();
+                    assertThat(jdbc.queryForObject("select content from " + schema + ".post_comment", String.class)).isEqualTo("Preserve comment");
+                }
+                jdbc.update("insert into " + schema + ".in_app_notification(recipient_id,group_id,type,title,body,event_key) values(100,100,'COMMENT','Title','Body','final-event')");
+                assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".in_app_notification(recipient_id,group_id,type,title,body,event_key) values(100,100,'COMMENT','Title','Body','final-event')")).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                jdbc.update("delete from " + schema + ".post where id=100");
+                assertThat(jdbc.queryForObject("select count(*) from " + schema + ".post_comment", Integer.class)).isZero();
+                assertThat(jdbc.queryForObject("select count(*) from " + schema + ".in_app_notification", Integer.class)).isEqualTo(1);
+            }
+        } finally {
+            if (!schema.matches("final_review_[a-f0-9]{32}")) throw new IllegalStateException("Invalid test schema");
+            jdbc.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+}

@@ -13,11 +13,13 @@ import org.springframework.transaction.annotation.*;
 
 @Service
 public class PostCommentService {
+    private final github.partysync.notification.InAppNotifications inbox;
     private final GroupService groups;
     private final GroupMemberRepository members;
     private final PostRepository posts;
     private final PostCommentRepository comments;
-    public PostCommentService(GroupService groups, GroupMemberRepository members, PostRepository posts, PostCommentRepository comments) {
+    public PostCommentService(GroupService groups, GroupMemberRepository members, PostRepository posts, PostCommentRepository comments, github.partysync.notification.InAppNotifications inbox) {
+        this.inbox=inbox;
         this.groups=groups; this.members=members; this.posts=posts; this.comments=comments;
     }
     public record Item(Long commentId, Long postId, Long authorId, String authorNickname, String content, LocalDateTime createdAt, LocalDateTime updatedAt) {
@@ -39,6 +41,7 @@ public class PostCommentService {
         var actor = actor(groupId, principal);
         var post = requirePost(groupId, postId);
         var saved=comments.saveAndFlush(new PostComment(post, actor, content));
+        inbox.emit(principal,"COMMENT","새 댓글",actor.getNickname()+"님이 내 게시글에 댓글을 남겼어요.",postId,saved.getId(),null,post.getAuthor().getId(),"comment:"+saved.getId());
         return Item.from(saved);
     }
     @Transactional

@@ -57,7 +57,7 @@ export function PartyNotifications({ memberId }: { memberId: number }) {
     },
     onSuccess: async result => {
       if (result === 'enabled') choose('enabled')
-      if (result === 'disabled') choose('later')
+      if (result === 'disabled' || result === 'denied') choose('later')
       await client.invalidateQueries({ queryKey: [...key, 'push'] })
     },
   })
@@ -74,6 +74,7 @@ export function PartyNotifications({ memberId }: { memberId: number }) {
   </>
   return <><section className="card" aria-label="파티 일정 알림">
     <h2><Bell size={18} /> 일정 알림</h2>
+    <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
     <p className="muted small-text">파티원이 일정을 등록·변경하면 이 기기로 알려드려요. 내 변경은 제외하고, 연속 변경은 모아서 보냅니다.</p>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
       : support === 'unsupported' ? <p className="muted small-text">이 환경에서는 푸시 알림을 지원하지 않습니다. 최신 브라우저에서 앱을 설치해 주세요.</p>

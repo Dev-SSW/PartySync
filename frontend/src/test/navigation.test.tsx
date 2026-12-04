@@ -182,6 +182,14 @@ describe('공통 프레임과 내비게이션', () => {
     expect(readAccount()?.user.userId).toBe(1)
     expect(screen.getByText('주말 레이드 파티')).toBeInTheDocument()
   })
+  it('PC 종 아이콘은 최근 알림 팝오버와 전체 알림함을 연다', async () => {
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: '알림함' }))
+    await screen.findByRole('dialog', { name: '최근 알림' })
+    expect(await screen.findByText('아직 알림이 없어요')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: '전체 알림함 보기' }))
+    await screen.findByRole('heading', { name: '알림함' })
+  })
   it('일반 멤버의 초대 페이지는 초대 API를 호출하지 않는다', async () => {
     const { fetch } = setup('/groups/1/invite', { owner: false })
     await screen.findByText('초대 링크와 코드는 파티장만 확인할 수 있습니다.')

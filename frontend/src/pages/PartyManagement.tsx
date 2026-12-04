@@ -1,3 +1,4 @@
+import { InboxPage } from '../features/notifications/Inbox'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -151,6 +152,12 @@ export function PartyHelp() {
     <p>비회원 참여 정보는 이 브라우저에 보관됩니다. 다른 기기에서 이용하려면 내 파티에서 계정에 연결하세요.</p>
     <h2>일정 알림</h2><p>파티의 일정 알림에서 이 기기의 알림 수신 여부를 선택할 수 있습니다. 설치가 필요한 환경에서는 앱 설치 안내를 확인하세요.</p>
   </div></section>
+}
+export function Notifications() { return <InboxPage />
+}
+export function PartyNotificationPage() {
+  const { me } = useGroupSession()
+  return <InboxPage groupId={me.data!.groupId} />
 }
 
 export function PartyPushSettings() { const { me } = useGroupSession(); return <section className="page"><h1>알림 설정</h1><p className="muted">현재 기기에서 이 파티의 일정 변경 Web Push 수신 여부를 설정합니다. 인앱 알림 이력과 읽음 상태는 유지됩니다.</p><PartyNotifications key={me.data!.memberId} memberId={me.data!.memberId} /></section> }

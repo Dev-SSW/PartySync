@@ -15,11 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PostService {
+    private final github.partysync.notification.InAppNotifications inbox;
     private final GroupService groups;
     private final GameCategoryRepository categories;
     private final GroupMemberRepository members;
     private final PostRepository posts;
-    public PostService(GroupService groups, GameCategoryRepository categories, GroupMemberRepository members, PostRepository posts) {
+    public PostService(GroupService groups, GameCategoryRepository categories, GroupMemberRepository members, PostRepository posts, github.partysync.notification.InAppNotifications inbox) {
+        this.inbox=inbox;
         this.groups = groups; this.categories = categories; this.members = members; this.posts = posts;
     }
 
@@ -89,6 +91,7 @@ public class PostService {
         Post post = requirePost(groupId, postId);
         if (post.isPinned() != pinned) {
             post.setPinned(pinned); posts.flush();
+            if (pinned) inbox.emit(principal,"NOTICE","새 공지","파티장이 새 공지를 고정했어요: "+post.getTitle(),postId,null,null,null,"notice:"+java.util.UUID.randomUUID());
         }
         return PostResponses.Details.from(post);
     }

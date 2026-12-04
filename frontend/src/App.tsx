@@ -11,7 +11,7 @@ import { AccountForm, AccountPage } from './pages/Account'
 import { Launch } from './pages/Launch'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
-import { PartyPushSettings, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartySettings } from './pages/PartyManagement'
+import { PartyPushSettings, Notifications, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartyNotificationPage, PartySettings } from './pages/PartyManagement'
 
 export const routes: RouteObject[] = [
   {
@@ -32,6 +32,7 @@ export const routes: RouteObject[] = [
       { path: '/register', element: <AccountForm key="register" registering /> },
       { path: '/account', element: <AccountPage /> },
       { path: '/account/groups', element: <MyParties /> },
+      { path: '/notifications', element: <Notifications /> },
       { path: '/groups/new', element: <GroupForm key="create" mode="create" /> },
       { path: '/join', element: <GroupForm key="join" mode="join" /> },
       { path: '/join/:inviteCode', element: <GroupForm mode="join" /> },
@@ -54,6 +55,7 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/invite', element: <PartyInvite /> },
               { path: '/groups/:groupId/settings', element: <PartySettings /> },
               { path: '/groups/:groupId/help', element: <PartyHelp /> },
+              { path: '/groups/:groupId/notifications', element: <PartyNotificationPage /> },
               { path: '/groups/:groupId/notification-settings', element: <PartyPushSettings /> },
             ],
           },
