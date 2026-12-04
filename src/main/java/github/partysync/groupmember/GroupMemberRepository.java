@@ -13,6 +13,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** 멤버 조회·인원 수·닉네임 확인·인증 조회를 담당 */
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
+    /** Include inactive historical authors; lock in ID order before deleting their children. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from GroupMember m where m.group.id=:groupId order by m.id")
+    List<GroupMember> findAllForDeletion(@Param("groupId") Long groupId);
+
+    @Query("select m.group.id from GroupMember m where m.accessTokenHash=:hash and m.user is null and m.active=true")
+    Optional<Long> findGuestGroupId(@Param("hash") String hash);
+
     /** 실제 비회원 토큰 소유권을 검증하며 동시에 연결되는 것을 방지한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from GroupMember m where m.accessTokenHash=:hash and m.user is null and m.active=true")

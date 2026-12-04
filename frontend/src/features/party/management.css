@@ -1,0 +1,24 @@
+.management-page h1 { display:flex;align-items:center;gap:12px; }
+.management-page h1 svg { color:#c891ff;flex-shrink:0; }
+.management-grid { display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:20px;align-items:start;margin-top:24px; }
+.management-grid > *, .settings-side { min-width:0; }
+.management-page .card { border:1px solid #625078;background:linear-gradient(130deg,#20203c,#15182f);border-radius:18px;padding:24px; }
+.management-page h2 { font-size:19px;margin:0 0 20px; }
+.member-card h2 { display:flex;gap:12px;justify-content:space-between;align-items:center; }
+.management-member-list { max-height:480px;overflow-y:auto;overscroll-behavior:contain;padding-right:8px;scrollbar-gutter:stable; }
+.management-member-list li { min-width:0; }
+.management-member-list .button { flex-shrink:0; }
+.owner-role { color:#d3a1ff; }.self-badge { margin-left:8px; }
+.nickname-card p { line-height:1.8; }.current-nickname { display:block;font-size:20px;overflow-wrap:anywhere;margin:24px 0; }
+.nickname-card label, .party-edit-form label, .confirmation-dialog label { display:flex;flex-direction:column;gap:10px; }
+.nickname-card input, .party-edit-form input, .party-edit-form textarea, .confirmation-dialog input { width:100%;min-width:0; }
+.party-edit-form textarea { resize:vertical;min-height:130px; }
+.input-count { color:#bcb0d0;font-size:12px;text-align:right;margin:8px 0 20px; }
+.party-information .section-head h2 { margin:0; }.settings-side { display:flex;flex-direction:column;gap:20px; }
+.party-danger h2 { color:#f4a2b1; }.party-danger { border-color:#8c4e69!important; }
+.invite-guide { border-top:1px solid #514363;padding-top:22px;margin-top:8px; }.invite-guide h2 { margin-bottom:12px; }.invite-guide li { line-height:1.9; }
+.confirmation-backdrop { position:fixed;inset:0;z-index:120;background:#050610b8;backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px; }
+.confirmation-dialog { width:100%;max-width:480px;min-width:0;max-height:calc(100dvh - 40px);overflow-y:auto;border:1px solid #9a72d4;border-radius:20px;background:linear-gradient(140deg,#25213e,#121529);box-shadow:0 24px 80px #0008;padding:24px;color:#efecfa;overflow-wrap:anywhere; }
+.confirmation-dialog p { line-height:1.8; }.confirmation-dialog label { font-size:13px;margin-top:24px; }.dialog-actions { display:flex;justify-content:flex-end;gap:10px;margin-top:24px; }.dialog-actions .button { min-width:90px; }
+.confirmation-dialog :focus-visible { outline:2px solid #d1a1ff;outline-offset:3px; }
+@media(max-width:760px) { .management-grid { grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px; }.management-page .card { padding:18px; }.management-member-list { max-height:380px;padding-right:4px; }.management-member-list li { gap:10px; }.management-member-list li strong { font-size:14px; }.management-member-list li p { font-size:11px;line-height:1.7; }.management-member-list .button { padding:8px;font-size:12px; }.management-page h2 { font-size:17px; }.confirmation-backdrop { padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)); }.confirmation-dialog { padding:20px;max-height:calc(100dvh - 24px); }.confirmation-dialog input { font-size:16px; }.party-information .section-head { flex-wrap:wrap;gap:12px; } }

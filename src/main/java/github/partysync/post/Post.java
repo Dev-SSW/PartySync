@@ -25,6 +25,7 @@ import github.partysync.category.GameCategory;
  */
 @Getter
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "post")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Post extends TimestampedEntity {
@@ -51,6 +52,15 @@ public class Post extends TimestampedEntity {
 
     @Column(columnDefinition = "text")
     private String content;
+
+    @Column(nullable = false)
+    private boolean pinned;
+
+    @Column(nullable = false, length = 16)
+    private String contentFormat = "PLAIN";
+
+    public void setPinned(boolean pinned) { this.pinned = pinned; }
+    public void setContentFormat(String format) { this.contentFormat = format; }
 
     public Post(Group group, GameCategory gameCategory, GroupMember author, String title, String content) {
         this.group = java.util.Objects.requireNonNull(group);

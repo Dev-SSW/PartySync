@@ -12,7 +12,7 @@ public final class AccountInput {
     }
     /** 비밀번호 공백·Unicode를 임의 변환하지 않으며 BCrypt의 바이트 상한을 지킨다. */
     public static void validatePassword(String password) {
-        if (password == null || password.isBlank() || password.length() < 12 || password.indexOf('\0') >= 0 || password.getBytes(StandardCharsets.UTF_8).length > 72)
+        if (password == null || password.isBlank() || password.length() < 12 || password.codePoints().anyMatch(Character::isISOControl) || password.getBytes(StandardCharsets.UTF_8).length > 72)
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PASSWORD", "비밀번호는 12자 이상, UTF-8 72바이트 이하여야 합니다.");
     }
 }

@@ -1,3 +1,4 @@
+import { NotificationSettings } from './features/notifications/NotificationSettings'
 import { createBrowserRouter, Link, RouterProvider, type RouteObject } from 'react-router-dom'
 import { Layout } from './layouts/Layout'
 import { Home } from './pages/Home'
@@ -9,6 +10,9 @@ import { PostList, PostDetail, PostEditor } from './pages/Posts'
 import { Categories } from './pages/Categories'
 import { AccountForm, AccountPage } from './pages/Account'
 import { Launch } from './pages/Launch'
+import { PartyLayout } from './layouts/PartyLayout'
+import { MyParties } from './pages/MyParties'
+import { PartyPushSettings, Notifications, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartyNotificationPage, PartySettings } from './pages/PartyManagement'
 
 export const routes: RouteObject[] = [
   {
@@ -28,20 +32,35 @@ export const routes: RouteObject[] = [
       { path: '/login', element: <AccountForm key="login" /> },
       { path: '/register', element: <AccountForm key="register" registering /> },
       { path: '/account', element: <AccountPage /> },
-      { path: '/account/groups', element: <AccountPage /> },
+      { path: '/account/groups', element: <MyParties /> },
+      { path: '/notifications', element: <Notifications /> },
+      { path: '/notification-settings', element: <NotificationSettings /> },
       { path: '/groups/new', element: <GroupForm key="create" mode="create" /> },
       { path: '/join', element: <GroupForm key="join" mode="join" /> },
       { path: '/join/:inviteCode', element: <GroupForm mode="join" /> },
       {
         element: <RequireMember />,
+        handle: { party: true },
         children: [
-          { path: '/groups/:groupId', element: <Dashboard /> },
-          { path: '/groups/:groupId/schedule/weekly', element: <Weekly /> },
-          { path: '/groups/:groupId/posts', element: <PostList /> },
-          { path: '/groups/:groupId/posts/new', element: <PostEditor key="new-post" /> },
-          { path: '/groups/:groupId/posts/:postId', element: <PostDetail /> },
-          { path: '/groups/:groupId/posts/:postId/edit', element: <PostEditor key="edit-post" editing /> },
-          { path: '/groups/:groupId/categories', element: <Categories /> },
+          {
+            element: <PartyLayout />,
+            children: [
+              { path: '/groups/:groupId', element: <Dashboard /> },
+              { path: '/groups/:groupId/schedule/weekly', element: <Weekly /> },
+              { path: '/groups/:groupId/posts', element: <PostList /> },
+              { path: '/groups/:groupId/posts/new', element: <PostEditor key="new-post" /> },
+              { path: '/groups/:groupId/posts/:postId', element: <PostDetail /> },
+              { path: '/groups/:groupId/posts/:postId/edit', element: <PostEditor key="edit-post" editing /> },
+              { path: '/groups/:groupId/categories', element: <Categories /> },
+              { path: '/groups/:groupId/manage', element: <PartyManagement /> },
+              { path: '/groups/:groupId/members', element: <PartyMembers /> },
+              { path: '/groups/:groupId/invite', element: <PartyInvite /> },
+              { path: '/groups/:groupId/settings', element: <PartySettings /> },
+              { path: '/groups/:groupId/help', element: <PartyHelp /> },
+              { path: '/groups/:groupId/notifications', element: <PartyNotificationPage /> },
+              { path: '/groups/:groupId/notification-settings', element: <PartyPushSettings /> },
+            ],
+          },
         ],
       },
       {

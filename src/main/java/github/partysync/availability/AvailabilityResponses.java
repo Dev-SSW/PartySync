@@ -22,6 +22,9 @@ public final class AvailabilityResponses {
     /** 날짜별 예외 응답이다. 빈 slots도 하루 전체 불가능을 나타내는 예외다. */
     public record OverrideSchedule(LocalDate date, List<Slot> slots) { }
 
+    /** no-op이면 예외 부모를 생성하지 않고 현재 적용 근거와 최종 시간을 반환한다. */
+    public record AvailableHoursResult(LocalDate date, Source source, List<Slot> slots, boolean changed) { }
+
     /** 멤버의 최종 구간과 적용 근거를 담는다. */
     public record MemberAvailability(Long memberId, String nickname, Source source, List<Slot> slots) { }
 

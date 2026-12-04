@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 public interface PostSummaryView {
     Long getPostId();
     String getTitle();
+    boolean getPinned();
     Long getCategoryId();
     String getCategoryName();
     Long getAuthorId();

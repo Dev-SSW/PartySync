@@ -1,0 +1,214 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { routes } from '../App'
+import { AuthProvider } from '../features/member/Auth'
+import { readSessions, writeSessions } from '../features/member/storage'
+import { storeAccount, readAccount } from '../features/account/accountStorage'
+import { readDefaultParty, writeDefaultParty } from '../features/party/defaultPartyStorage'
+
+const expiry = '2030-01-01T00:00:00Z', accountToken = 'u_' + 'A'.repeat(43)
+const memberToken = (id: number) => 'm_' + String(id).repeat(43)
+const guestToken = 'G'.repeat(43)
+const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
+const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
+  memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response> } = {}) {
+  if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  if (options.account !== false) {
+    storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
+    writeSessions([{ groupId: 1, name: groups[0].groupName, token: memberToken(1), accountUserId: 1, expiresAt: expiry, revision: 'linked' }])
+  } else writeSessions([{ groupId: 1, name: groups[0].groupName, token: guestToken, revision: 'guest-one' }])
+  if (options.guest) writeSessions([...readSessions(), { groupId: 3, name: '프로젝트 협업 파티', token: guestToken, revision: 'guest-three' }])
+  const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const path = new URL(url, 'https://test.invalid').pathname
+    if (path === '/api/auth/refresh') return json({}, 401)
+    if (path === '/api/members/me/notifications/unread-count') return json({ count: 0 })
+    if (path === '/api/members/me/notifications') return json({ content: [], page: 0, size: 20, totalElements: 0, hasNext: false })
+    if (path === '/api/account/me') return json(user)
+    if (path === '/api/account/groups') return json(groups)
+    if (path === '/api/account/memberships/claim' && options.claim) return options.claim
+    if (path === '/api/auth/logout') return options.logoutFails ? json({}, 503) : new Response(null, { status: 204 })
+    if (path === '/api/members/me/session/logout') return new Response(null, { status: 204 })
+    if (path === '/api/account/groups/2/session') return options.entryFails ? json({}, 503) : json({
+      group: { groupId: 2, name: groups[1].groupName, description: '', memberCount: 1, createdAt: '' },
+      member: { memberId: 20, nickname: '레인', role: 'MEMBER', joinedAt: '' }, memberAccessToken: memberToken(2), expiresAt: expiry,
+    })
+    if (path === '/api/members/me') {
+      const token = (init.headers as Record<string, string>)?.Authorization
+      const id = token === 'Bearer ' + memberToken(2) ? 2 : token === 'Bearer ' + guestToken && options.guest ? 3 : 1
+      return json({ memberId: id * 10, groupId: id, nickname: id === 1 ? '레온' : '레인', role: options.owner === false || id > 1 ? 'MEMBER' : 'OWNER' })
+    }
+    if (path.endsWith('/members')) return json([{ memberId: 10, nickname: '레온', role: 'OWNER', joinedAt: '' }, { memberId: 11, nickname: '다른 멤버', role: 'MEMBER', joinedAt: '' }])
+    if (path.endsWith('/invite')) return json({ groupId: 1, inviteCode: 'invite-code' })
+    if (path.includes('availability')) return path.endsWith('weekly-availability') ? json({ slots: [] }) : json({ groupId: 1, days: [] })
+    if (path.endsWith('/posts')) return json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false })
+    if (path.endsWith('/categories')) return json([])
+    if (path.includes('/push/')) return json({ enabled: false })
+    if (init.method === 'DELETE') return new Response(null, { status: 204 })
+    const id = path.includes('/2') ? 2 : 1
+    return json({ groupId: id, name: groups[id - 1].groupName, description: '함께 즐기는 파티', memberCount: 2, createdAt: '' })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 }, mutations: { retry: false } } })
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
+  return { router, fetch }
+}
+describe('공통 프레임과 내비게이션', () => {
+  it('PC 메뉴 순서와 모바일 4탭을 유지하고 실제 관리 화면으로 이동한다', async () => {
+    const { router } = setup()
+    const desktop = await screen.findByRole('navigation', { name: '파티 메뉴' })
+    expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '반복 일정 설정', '게시판', '멤버 관리', '초대하기', '파티 설정', '도움말'])
+    const mobile = screen.getByRole('navigation', { name: '모바일 파티 메뉴' })
+    expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '반복 일정', '게시판', '파티 관리'])
+    expect(within(desktop).getByRole('link', { name: '도움말' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(within(mobile).getByRole('link', { name: '파티 관리' }))
+    expect(router.state.location.pathname).toBe('/groups/1/manage')
+    for (const name of ['멤버 관리', '초대하기', '파티 설정']) expect(within(screen.getByRole('main')).getByRole('link', { name: new RegExp(name) })).toBeInTheDocument()
+    await userEvent.click(within(desktop).getByRole('link', { name: '멤버 관리' }))
+    await screen.findByRole('heading', { name: '멤버 관리' })
+    expect(within(desktop).getByRole('link', { name: '멤버 관리' })).toHaveAttribute('aria-current', 'page')
+    expect(within(mobile).getByRole('link', { name: '파티 관리' })).toHaveAttribute('aria-current', 'page')
+  })
+  it('게시글 하위 페이지와 카테고리도 게시판 메뉴를 강조한다', async () => {
+    const { router } = setup('/groups/1/posts/new')
+    await screen.findByRole('navigation', { name: '파티 메뉴' })
+    expect(within(screen.getByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' })).toHaveAttribute('aria-current', 'page')
+    await act(async () => { await router.navigate('/groups/1/categories') })
+    expect(within(screen.getByRole('navigation', { name: '모바일 파티 메뉴' })).getByRole('link', { name: '게시판' })).toHaveClass('active')
+  })
+  it.each(['/', '/login', '/register', '/groups/new', '/join', '/account/groups', '/account'])('전역 %s에는 파티 메뉴가 없다', async path => {
+    setup(path)
+    await screen.findByRole('link', { name: 'PartySync' })
+    expect(screen.queryByRole('navigation', { name: '파티 메뉴' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '모바일 파티 메뉴' })).not.toBeInTheDocument()
+  })
+  it('프로필은 세 항목만 표시하며 Escape로 닫고 포커스를 복원한다', async () => {
+    setup()
+    const trigger = await screen.findByRole('button', { name: '프로필 메뉴' })
+    await userEvent.click(trigger)
+    const panel = screen.getByRole('dialog', { name: '프로필' })
+    const menu = within(panel).getByRole('navigation', { name: '프로필' })
+    expect([...menu.children].map(item => item.textContent)).toEqual(['내 파티', '내 계정', '로그아웃'])
+    expect(within(panel).queryByText('알림함')).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
+  it('모바일은 바텀시트이며 Tab 순환과 바깥 클릭 닫기를 지원한다', async () => {
+    setup('/groups/1/help', { mobile: true })
+    await userEvent.click(await screen.findByRole('button', { name: '프로필 메뉴' }))
+    const panel = screen.getByRole('dialog', { name: '프로필' })
+    expect(panel).toHaveClass('bottom-sheet')
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(within(panel).getByRole('button', { name: '로그아웃' })).toHaveFocus()
+    await userEvent.tab()
+    expect(within(panel).getByRole('button', { name: '프로필 닫기' })).toHaveFocus()
+    await userEvent.click(panel.parentElement!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('파티 선택에 현재·기본·닉네임·역할·비회원을 표시하고 전환해도 기본값을 보존한다', async () => {
+    writeDefaultParty(1, 1)
+    const { router } = setup('/groups/1/help', { guest: true })
+    await userEvent.click(await screen.findByRole('button', { name: /현재 파티.*파티 선택/ }))
+    const panel = screen.getByRole('dialog', { name: '파티 선택' })
+    expect(panel).toHaveClass('dropdown-panel')
+    const current = await within(panel).findByRole('button', { name: /주말 레이드 파티/ })
+    expect(current).toHaveAttribute('aria-current', 'true')
+    expect(current).toHaveTextContent('레온 · 파티장')
+    expect(current).toHaveTextContent('기본 파티')
+    expect(await within(panel).findByText(/비회원 참여/)).toBeInTheDocument()
+    expect(within(panel).getByRole('link', { name: '새 파티 만들기' })).toHaveAttribute('href', '/groups/new')
+    expect(within(panel).getByRole('link', { name: '전체 파티 관리' })).toHaveAttribute('href', '/account/groups')
+    await userEvent.click(within(panel).getByRole('button', { name: /스터디 파티/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/groups/2'))
+    expect(readDefaultParty(1)).toBe(1)
+    expect(readSessions().some(session => session.groupId === 3 && !session.accountUserId)).toBe(true)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('파티 전환 실패는 현재 화면·기본값을 보존하고 재시도할 수 있다', async () => {
+    writeDefaultParty(1, 1)
+    const { router } = setup('/groups/1/help', { entryFails: true, mobile: true })
+    await userEvent.click(await screen.findByRole('button', { name: /현재 파티.*파티 선택/ }))
+    const panel = screen.getByRole('dialog', { name: '파티 선택' })
+    expect(panel).toHaveClass('bottom-sheet')
+    await userEvent.click(await within(panel).findByRole('button', { name: /스터디 파티/ }))
+    await within(panel).findByRole('alert')
+    expect(router.state.location.pathname).toBe('/groups/1/help')
+    expect(readDefaultParty(1)).toBe(1)
+    expect(within(panel).getByRole('button', { name: /스터디 파티/ })).toBeEnabled()
+  })
+  it('비회원 프로필 로그아웃은 참여 정보 삭제를 실행하지 않는다', async () => {
+    const { fetch } = setup('/groups/1/help', { account: false })
+    await userEvent.click(await screen.findByRole('button', { name: '프로필 메뉴' }))
+    const panel = screen.getByRole('dialog', { name: '프로필' })
+    expect(within(panel).getByRole('button', { name: '로그아웃' })).toBeDisabled()
+    expect(panel).toHaveTextContent('비회원 참여 정보는 유지')
+    expect(readSessions()).toHaveLength(1)
+    expect(fetch.mock.calls.some(([url]) => url.includes('/auth/logout'))).toBe(false)
+  })
+  it('계정 프로필 로그아웃은 비회원 파티와 기본 설정을 지우지 않는다', async () => {
+    writeDefaultParty(2, 1)
+    const { router } = setup('/groups/1/help', { guest: true })
+    await userEvent.click(await screen.findByRole('button', { name: '프로필 메뉴' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '로그아웃' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    expect(readAccount()).toBeNull()
+    expect(readSessions().map(session => session.groupId)).toEqual([3])
+    expect(readDefaultParty(1)).toBe(2)
+  })
+  it('로그아웃 실패 시 인증을 보존한다', async () => {
+    setup('/groups/1/help', { logoutFails: true })
+    await userEvent.click(await screen.findByRole('button', { name: '프로필 메뉴' }))
+    const panel = screen.getByRole('dialog')
+    await userEvent.click(within(panel).getByRole('button', { name: '로그아웃' }))
+    await within(panel).findByRole('alert')
+    expect(readAccount()?.user.userId).toBe(1)
+  })
+  it('내 계정에는 파티 목록이 없고 내 파티에는 기존 그룹 세션 종료가 있다', async () => {
+    const { router } = setup('/account')
+    await screen.findByRole('heading', { name: '내 계정' })
+    expect(screen.queryByRole('heading', { name: '계정에 연결된 파티' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '비밀번호 변경' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '비밀번호 변경' })).toBeInTheDocument()
+    await act(async () => { await router.navigate('/account/groups') })
+    await screen.findByRole('heading', { name: '내 파티' })
+    await userEvent.click(await screen.findByRole('button', { name: '그룹 세션 로그아웃' }))
+    await waitFor(() => expect(readSessions()).toEqual([]))
+    expect(readAccount()?.user.userId).toBe(1)
+    expect(screen.getByText('주말 레이드 파티')).toBeInTheDocument()
+  })
+  it('PC 종 아이콘은 최근 알림 팝오버와 전체 알림함을 연다', async () => {
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: '알림함' }))
+    await screen.findByRole('dialog', { name: '최근 알림' })
+    expect(await screen.findByText('아직 알림이 없어요')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: '전체 알림함 보기' }))
+    await screen.findByRole('heading', { name: '알림함' })
+  })
+  it('일반 멤버의 초대 페이지는 초대 API를 호출하지 않는다', async () => {
+    const { fetch } = setup('/groups/1/invite', { owner: false })
+    await screen.findByText('초대 링크와 코드는 파티장만 확인할 수 있습니다.')
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/invite'))).toBe(false)
+  })
+  it('비회원 파티 연결 응답이 로그아웃 뒤 도착해도 이전 계정 세션을 다시 저장하지 않는다', async () => {
+    let release!: (value: Response) => void
+    const claim = new Promise<Response>(resolve => { release = resolve })
+    const { fetch } = setup('/account/groups', { guest: true, claim })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await userEvent.click(await screen.findByRole('button', { name: '계정에 연결하기' }))
+    await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith('/memberships/claim'))).toBe(true))
+    await userEvent.click(screen.getByRole('button', { name: '프로필 메뉴' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '로그아웃' }))
+    await screen.findByRole('heading', { name: '로그인' })
+    await act(async () => { release(json({ group: { groupId: 3, name: '프로젝트 협업 파티', memberCount: 1, description: '', createdAt: '' },
+      member: { memberId: 30, nickname: '레인', role: 'MEMBER', joinedAt: '' }, memberAccessToken: memberToken(3), expiresAt: expiry })) })
+    expect(readAccount()).toBeNull()
+    expect(readSessions().every(session => !session.accountUserId)).toBe(true)
+    expect(readSessions()[0].token).toBe(guestToken)
+  })
+})

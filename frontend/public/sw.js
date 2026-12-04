@@ -8,8 +8,8 @@ self.addEventListener('push', event => {
   const url = /^\/groups\/[1-9]\d*$/.test(message.url) ? message.url : '/account/groups'
   event.waitUntil(self.registration.showNotification(message.title || 'PartySync 일정 알림', {
     body: message.body || '파티원의 일정이 변경되었어요.',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: '/icons/icon-192.png?v=approved-20261204',
+    badge: '/icons/icon-192.png?v=approved-20261204',
     tag: message.tag || 'partysync-schedule',
     data: { url },
   }))

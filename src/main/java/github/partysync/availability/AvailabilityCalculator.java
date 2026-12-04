@@ -34,6 +34,17 @@ public final class AvailabilityCalculator {
         return normalize(slots, false);
     }
 
+    /** 선택한 1시간만 합집합으로 추가하고 나머지 분 단위 구간은 그대로 보존한다. */
+    public static List<Slot> addAvailableHours(List<Slot> baseline, List<Integer> hours) {
+        if (hours == null || hours.isEmpty() || hours.size() > 24
+                || hours.stream().anyMatch(hour -> hour == null || hour < 0 || hour > 23)) {
+            throw badRequest("INVALID_HOURS", "hours는 0~23 사이 정수 1~24개여야 합니다.");
+        }
+        List<Slot> combined = new ArrayList<>(baseline);
+        hours.forEach(hour -> combined.add(new Slot(hour * 60, (hour + 1) * 60)));
+        return merge(combined);
+    }
+
     /** 시간 구간을 정렬하고 겹치거나 맞닿은 구간을 처리한다. */
     private static List<Slot> normalize(List<Slot> slots, boolean rejectOverlap) {
         List<Slot> sorted = slots.stream().sorted(Comparator.comparingInt(Slot::startMinute)

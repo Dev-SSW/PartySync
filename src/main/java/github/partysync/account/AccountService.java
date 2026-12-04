@@ -50,10 +50,30 @@ public class AccountService {
     @Transactional
     public AccountResponses.SignedIn login(AccountRequests.Credentials request) {
         AccountInput.validatePassword(request.password());
-        UserAccount user = users.findByLoginId(request.loginId()).orElse(null);
+        UserAccount user = users.findForAuthentication(request.loginId()).orElse(null);
         boolean matches = passwords.matches(request.password(), user == null ? dummyPasswordHash : user.getPasswordHash());
         if (user == null || !matches) throw unauthorized();
         return signIn(user);
+    }
+
+    /** 해시 교체와 모든 기기의 인증 폐기를 함께 커밋한다. 비회원 토큰/멤버 데이터는 건드리지 않는다. */
+    @Transactional
+    public void changePassword(AccountPrincipal principal, AccountRequests.PasswordChange request) {
+        if (principal == null) throw unauthorized();
+        UserAccount user = users.findForAuthentication(principal.loginId()).orElseThrow(AccountService::unauthorized);
+        requireActive(principal);
+        if (!user.getId().equals(principal.userId())) throw unauthorized();
+        AccountInput.validatePassword(request.currentPassword());
+        AccountInput.validatePassword(request.newPassword());
+        if (!passwords.matches(request.currentPassword(), user.getPasswordHash()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
+        if (passwords.matches(request.newPassword(), user.getPasswordHash()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED", "기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.");
+        user.changePassword(passwords.encode(request.newPassword()));
+        Instant now = clock.instant();
+        // 복원 서비스도 부모 revokedAt을 검사하므로 회전된/미사용 복원 토큰 모두 다시 인증할 수 없다.
+        sessions.revokeAccount(user.getId(), now);
+        memberSessions.revokeAccount(principal.userId(), now);
     }
 
     AccountResponses.SignedIn signIn(UserAccount user) {
@@ -88,6 +108,8 @@ public class AccountService {
     public AccountResponses.Membership claim(AccountPrincipal principal, String guestToken) {
         UserSession parent = lockActive(principal);
         if (!tokens.hasValidFormat(guestToken)) throw unauthorized();
+        Long groupId = members.findGuestGroupId(tokens.hash(guestToken)).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLAIM_UNAVAILABLE", "유효한 비회원 참여 정보를 확인하세요."));
+        groups.findForUpdate(groupId).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLAIM_UNAVAILABLE", "삭제된 파티입니다."));
         // 잠금 획득 후 조건을 다시 검사하므로 두 계정이 같은 멤버를 가져갈 수 없다.
         GroupMember member = members.findGuestForClaim(tokens.hash(guestToken)).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLAIM_UNAVAILABLE", "유효한 비회원 멤버 토큰을 확인하세요. 이미 연결되었을 수 있습니다."));
         if (members.findByUserIdAndGroupId(principal.userId(), member.getGroup().getId()).isPresent())
@@ -118,6 +140,7 @@ public class AccountService {
     @Transactional
     public AccountResponses.Membership enter(AccountPrincipal principal, Long groupId) {
         UserSession parent = lockActive(principal);
+        groups.findForUpdate(groupId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "삭제되었거나 찾을 수 없는 파티입니다."));
         GroupMember member = members.findByUserIdAndGroupId(principal.userId(), groupId)
                 .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "연결된 그룹에만 입장할 수 있습니다."));
         return issueMember(member, parent);
@@ -127,6 +150,7 @@ public class AccountService {
     @Transactional
     public AccountResponses.Membership resumeInvite(AccountPrincipal principal, String code) {
         UserSession parent = lockActive(principal);
+        groups.findByInviteCode(code).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITE_NOT_FOUND", "사용할 수 없는 초대 코드입니다."));
         GroupMember member = members.findAccountInvite(principal.userId(), code)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBERSHIP_NOT_FOUND", "연결된 파티가 없습니다."));
         return issueMember(member, parent);

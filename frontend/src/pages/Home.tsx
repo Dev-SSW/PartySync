@@ -1,86 +1,33 @@
-import { ArrowRight, CalendarDays, Link2, UsersRound, Sparkles, Check } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Link2, Plus, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { HomeParties } from '../features/party/HomeParties'
+import './home.css'
+
+/** Decorative illustration only; real party availability is shown inside the party calendar. */
+function CalendarIllustration() {
+  return <div className="home-calendar-art" aria-hidden="true">
+    <div className="home-moon" /><div className="home-orbit" />
+    <div className="home-art-party"><UsersRound size={42} /></div>
+    <div className="home-art-calendar"><div className="home-art-month"><ChevronLeft size={19} /><strong>함께할 시간</strong><ChevronRight size={19} /></div>
+      <div className="home-art-week">{'일월화수목금토'.split('').map(day => <span key={day}>{day}</span>)}</div>
+      <div className="home-art-dates">{Array.from({ length: 35 }, (_, i) => <span key={i} className={i > 2 && i < 34 && [4,8,10,11,14,17,18,21,22,25,26,29].includes(i) ? 'art-available' : ''}>{i > 2 && i < 34 ? i - 2 : ''}</span>)}</div>
+    </div><div className="home-art-clock"><Clock3 size={42} /></div>
+  </div>
+}
 export function Home() {
-  return (
-    <div className="home">
-      <section className="hero">
-        <div>
-          <div className="eyebrow">
-            <span className="status-dot" /> YOUR PARTY, IN SYNC
-          </div>
-          <h1>
-            우리 파티,
-            <br />
-            언제 <span className="accent">모일 수 있을까?</span>
-          </h1>
-          <p className="hero-description">
-            가능한 시간을 모으면, 함께할 시간이 보여요.
-            <br />
-            반복되는 일정부터 오늘의 변경까지 한곳에서 맞춰보세요.
-          </p>
-          <div className="actions">
-            <Link className="button primary" to="/groups/new">
-              새 파티 만들기 <ArrowRight size={18} />
-            </Link>
-            <Link className="button" to="/join">
-              초대 코드로 참여
-            </Link>
-          </div>
-          <p className="hint">
-            <Check size={14} /> 회원가입 없이 시작 · 초대 링크로 간편하게
-          </p>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="sync-mark">
-            <CalendarDays size={64} strokeWidth={1.25} />
-            <span className="mini-check">
-              <Check size={21} />
-            </span>
-          </div>
-          <span className="floating-tag tag-one">
-            <span className="status-dot" /> 일정은 유연하게
-          </span>
-          <span className="floating-tag tag-two">
-            <UsersRound size={16} /> 우리 파티는 함께
-          </span>
-          <div className="art-caption">MAKE TIME. PLAY TOGETHER.</div>
-        </div>
-      </section>
-      <section className="feature-grid" aria-label="주요 기능">
-        {[
-          {
-            icon: CalendarDays,
-            n: '01',
-            title: '한 번 설정하는 주간 일정',
-            text: '매주 가능한 시간을 등록해 두세요. 같은 요일에 자동으로 반영됩니다.',
-          },
-          {
-            icon: Link2,
-            n: '02',
-            title: '링크 하나로 파티 완성',
-            text: '계정을 만들고 초대 링크로 참여하세요. 다음에도 같은 계정으로 파티에 입장할 수 있어요.',
-          },
-          {
-            icon: Sparkles,
-            n: '03',
-            title: '한눈에 보는 공통 시간',
-            text: '시간대별 참여 인원을 확인하고, 모두 함께할 수 있는 시간을 찾아요.',
-          },
-        ].map(({ icon: Icon, n, title, text }) => (
-          <article className="card feature" key={n}>
-            <div className="feature-top">
-              <Icon size={22} />
-              <span>{n}</span>
-            </div>
-            <h2>{title}</h2>
-            <p>{text}</p>
-          </article>
-        ))}
-      </section>
-      <HomeParties />
-    </div>
-  )
+  return <div className="home">
+    <section className="home-hero">
+      <div className="home-hero-copy"><h1>우리 파티,<br /><span>언제 모일</span> 수 있을까?</h1>
+        <p>가능한 시간을 모으면, 함께할 시간이 보여요.<br />반복되는 일정부터 오늘의 변경까지<br className="home-mobile-break" /> 한곳에서 맞춰보세요.</p></div>
+      <CalendarIllustration />
+      <div className="home-hero-actions"><Link className="button primary" to="/groups/new"><Plus size={22} />새 파티 만들기</Link><Link className="button" to="/join"><UsersRound size={21} />초대 코드로 참여</Link></div>
+    </section>
+    <section className="home-features" aria-label="주요 기능"><h2 className="home-mobile-title">PartySync 주요 기능</h2>
+      {[
+        { icon: CalendarDays, title: '주간 반복 일정', text: '매주 반복되는 일정을 등록하고 관리하세요.' },
+        { icon: Link2, title: '초대 링크로 참여', text: '링크나 초대 코드로 간편하게 파티에 참여해요.' },
+        { icon: UsersRound, title: '한눈에 보는 공통 시간', text: '멤버의 가능한 시간을 모아 최적의 시간을 확인하세요.' },
+      ].map(({ icon: Icon, title, text }) => <article className="home-feature" key={title}><span className="home-feature-icon"><Icon size={29} /></span><div><h2>{title}</h2><p>{text}</p></div></article>)}
+    </section><HomeParties />
+  </div>
 }

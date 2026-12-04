@@ -31,6 +31,18 @@ public class GroupController {
         groups.removeMember(groupId, memberId, principal);
         return ResponseEntity.noContent().build();
     }
+    @org.springframework.web.bind.annotation.PatchMapping("/{groupId}")
+    public GroupResponses.Details update(@PathVariable @Positive Long groupId,
+            @AuthenticationPrincipal MemberPrincipal principal, @Valid @RequestBody GroupRequests.Update request) {
+        return groups.update(groupId, principal, request);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{groupId}")
+    public ResponseEntity<Void> delete(@PathVariable @Positive Long groupId,
+            @AuthenticationPrincipal MemberPrincipal principal, @Valid @RequestBody GroupRequests.Delete request) {
+        groups.delete(groupId, principal, request);
+        return ResponseEntity.noContent().build();
+    }
     private final GroupService groups;
 
     /** 기존 참여 정보에 초대 해시가 없을 때 소속 그룹의 초대인지 확인한다. */
@@ -38,6 +50,11 @@ public class GroupController {
     public java.util.Map<String, Boolean> checkInvite(@PathVariable Long groupId,
             @AuthenticationPrincipal MemberPrincipal principal, @Valid @RequestBody GroupRequests.Invite request) {
         return java.util.Map.of("matches", groups.matchesInvite(groupId, principal, request.inviteCode()));
+    }
+
+    @PostMapping("/invite/preview")
+    public ResponseEntity<java.util.Map<String,String>> preview(@Valid @RequestBody GroupRequests.Invite request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(java.util.Map.of("name", groups.previewInvite(request.inviteCode())));
     }
 
     public GroupController(GroupService groups) { this.groups = groups; }

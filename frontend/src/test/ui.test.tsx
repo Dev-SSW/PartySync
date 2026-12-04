@@ -97,14 +97,14 @@ describe('그룹 참여와 인증 복원', () => {
       return base(url)
     })
     vi.stubGlobal('fetch', fetch)
-    app('/groups/1')
-    await userEvent.click(await screen.findByText(/파티원 2명/))
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    app('/groups/1/members')
+    await screen.findByText('2명')
     await userEvent.click(screen.getByRole('button', { name: '강퇴' }))
     expect(fetch.mock.calls.some(c => c[1].method === 'DELETE')).toBe(false)
-    confirm.mockReturnValue(true)
+    await userEvent.click(screen.getByRole('button', { name: '취소' }))
     await userEvent.click(screen.getByRole('button', { name: '강퇴' }))
-    await screen.findByText(/파티원 1명/)
+    await userEvent.click(screen.getByRole('button', { name: '강퇴하기' }))
+    await screen.findByText('1명')
     expect(screen.queryByText('대상 멤버')).not.toBeInTheDocument()
     expect(screen.getByText('파티원을 강퇴했습니다.')).toHaveAttribute('role', 'status')
   })
@@ -126,13 +126,13 @@ describe('그룹 참여와 인증 복원', () => {
     const fetch = vi.fn().mockResolvedValue(json({ code: 'NICKNAME_CONFLICT' }, 409))
     vi.stubGlobal('fetch', fetch)
     app('/join')
-    await userEvent.click(await screen.findByRole('button', { name: '비회원으로 시작하기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '비회원' }))
     await userEvent.type(
       screen.getByLabelText(/초대 코드 또는 초대 링크/),
       'https://party.example/join/Only_Code',
     )
     await userEvent.type(await screen.findByLabelText(/내 닉네임/), '가입자')
-    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여' }))
+    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
     await screen.findByText(/이미 사용 중/)
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
       inviteCode: 'Only_Code',
@@ -155,13 +155,13 @@ describe('그룹 참여와 인증 복원', () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     app('/join')
-    await userEvent.click(await screen.findByRole('button', { name: '비회원으로 시작하기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '비회원' }))
     await userEvent.type(
       screen.getByLabelText(/초대 코드 또는 초대 링크/),
       'https://party.example/groups/123',
     )
     await userEvent.type(await screen.findByLabelText(/내 닉네임/), '가입자')
-    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여' }))
+    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
     expect(screen.getByRole('alert')).toHaveTextContent('올바른 초대 링크')
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -204,9 +204,9 @@ describe('그룹 참여와 인증 복원', () => {
     const fetch = vi.fn().mockResolvedValue(json({ code: 'NICKNAME_CONFLICT' }, 409))
     vi.stubGlobal('fetch', fetch)
     app('/join/special-code')
-    await userEvent.click(await screen.findByRole('button', { name: '비회원으로 시작하기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '비회원' }))
     await userEvent.type(await screen.findByLabelText(/내 닉네임/), '중복닉네임')
-    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여' }))
+    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
     await screen.findByText(/이미 사용 중/)
     expect(await screen.findByLabelText(/내 닉네임/)).toHaveValue('중복닉네임')
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
@@ -228,9 +228,9 @@ describe('그룹 참여와 인증 복원', () => {
     writeSessions([session])
     const fetch = dashboardFetch('OWNER')
     vi.stubGlobal('fetch', fetch)
-    app('/groups/1')
+    app('/groups/1/invite')
     await screen.findByRole('button', { name: '초대 링크 복사' })
-    expect(fetch.mock.calls.some((c) => c[0].endsWith('/invite'))).toBe(false)
+    expect(fetch.mock.calls.some((c) => c[0].endsWith('/invite'))).toBe(true)
   })
   it('401은 해당 그룹만 제거하고 다른 그룹의 인증은 유지한다', async () => {
     writeSessions([session, { ...session, groupId: 2, revision: 'two' }])

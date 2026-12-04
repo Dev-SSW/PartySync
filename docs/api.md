@@ -21,7 +21,7 @@ Authorization: Bearer <memberAccessToken>
 - 토큰을 URL·서버 로그·분석 도구·콘솔 로그에 넣지 않는다. 생성/참여 응답은 Cache-Control: no-store다. 다른 응답에는 토큰과 해시가 없다.
 - 기존 비회원 토큰은 계정 연결 전까지 유지된다. 연결 후 과거 토큰은 즉시 폐기하고 만료·폐기 가능한 그룹 세션으로 전환한다. 계정 로그인 후 새 그룹 세션을 발급받을 수 있다. 비회원 토큰을 분실했고 계정에도 연결하지 않았다면 복구할 수 없다.
 - CORS_ALLOWED_ORIGINS에는 허용 Origin을 쉼표로 나열한다. 예: http://localhost:5173,https://raidsync.example. 빈 값은 교차 Origin 접근을 허용하지 않는다. *와 null Origin은 설정할 수 없다.
-- CORS는 GET/POST/PUT/DELETE/OPTIONS 및 Authorization/Content-Type/Accept 헤더를 허용한다. credentials 옵션은 false다. Location 헤더는 브라우저에서 읽을 수 있다. 허용 Origin의 preflight는 인증 없이 처리하고, 미허용 Origin은 JSON 403으로 거절한다.
+- CORS는 GET/POST/PUT/PATCH/DELETE/OPTIONS 및 Authorization/Content-Type/Accept 헤더를 허용한다. credentials 옵션은 false다. Location 헤더는 브라우저에서 읽을 수 있다. 허용 Origin의 preflight는 인증 없이 처리하고, 미허용 Origin은 JSON 403으로 거절한다.
 - CSRF는 Authorization 헤더 기반 REST에 맞춰 비활성화했다. 이후 쿠키 인증을 추가하면 CSRF 정책도 다시 설계해야 한다.
 - /actuator/health는 GET 공개 경로이며 최소 상태만 제공한다. 운영 Caddy는 /actuator*를 차단하고 /healthz에 최소 상태를 제공한다. 다른 Actuator 엔드포인트는 공개하지 않는다.
 
@@ -222,6 +222,7 @@ GET /api/groups/1/invite — 해당 그룹 OWNER 인증 필요. 요청 JSON 없�
 | PUT | /api/members/me/weekly-availability | 200 | 본인 반복 일정 전체 교체 |
 | GET | /api/members/me/weekly-availability | 200 | 요일·시작 분 순서 조회 |
 | PUT | /api/members/me/availability-overrides/{date} | 200 | 해당 날짜 예외 생성 또는 슬롯 전체 교체 |
+| PATCH | /api/members/me/availability-overrides/{date}/available-hours | 200 | 선택한 정시 1시간만 가능으로 추가 |
 | DELETE | /api/members/me/availability-overrides/{date} | 204 | 예외 삭제, 반복 일정으로 복원 |
 | GET | /api/members/me/availability-overrides?from=2026-11-16&to=2026-11-22 | 200 | 기간 내 본인 예외 목록 |
 | GET | /api/groups/{groupId}/availability?from=2026-11-16&to=2026-11-22 | 200 | 그룹 멤버별 날짜의 최종 가능 시간 |
@@ -267,6 +268,41 @@ PUT /api/members/me/weekly-availability 요청:
 등록하지 않은 요일은 참여 불가능이다. {"slots":[]}로 모든 반복 일정을 삭제한다. 저장 실패 또는 검증 오류가 있으면 이전 반복 일정이 유지된다.
 
 ### 날짜별 예외 저장·삭제·조회
+
+#### 선택한 시간만 가능으로 추가
+
+`PATCH /api/members/me/availability-overrides/2026-12-07/available-hours`
+
+요청: `{"hours":[18,19,22]}`. hours는 필수이며 JSON 정수 0~23을 1~24개 받는다.
+null, 문자열, 소수, 빈 배열 및 범위 밖 값은 400이다. 중복 시간은 같은 시간 추가로 처리한다.
+인증된 본인에게만 적용하며 요청 본문의 memberId로 다른 멤버를 지정할 수 없다.
+
+멤버 행을 잠근 뒤 최신 데이터를 읽는다. 예외 부모가 없으면 그 요일의 반복 일정,
+부모가 있으면 예외 슬롯(빈 배열 포함)을 기준으로 선택 구간의 합집합을 저장한다.
+예를 들어 기존 09:30~10:00에 18시만 추가하면 두 구간이 모두 남는다.
+23시는 23:00~24:00으로 처리하며 다른 날짜로 넘어가지 않는다.
+
+응답 예:
+
+```json
+{
+  "date": "2026-12-07",
+  "source": "OVERRIDE",
+  "slots": [
+    {"startMinute": 570, "endMinute": 600},
+    {"startMinute": 1080, "endMinute": 1200},
+    {"startMinute": 1320, "endMinute": 1380}
+  ],
+  "changed": true
+}
+```
+
+이미 모두 가능한 시간이면 changed=false로 응답하고 슬롯·알림을 갱신하지 않는다.
+예외가 없던 no-op은 부모도 생성하지 않으며 source=WEEKLY다.
+실제 변경의 슬롯 저장과 기존 푸시 대기 등록은 같은 트랜잭션이다.
+동시 PATCH는 공통 멤버 잠금 아래 최신 데이터를 합치므로 서로 다른 시간 추가가 모두 남는다.
+기존 PUT/DELETE/반복 PUT의 전체 교체·복원 계약은 유지한다.
+월간 35/42일 화면의 기간 GET은 각 요청이 양 끝 포함 31일 이하가 되도록 분할한다.
 
 PUT /api/members/me/availability-overrides/2026-11-16 요청:
 
@@ -558,3 +594,78 @@ sessionStorage 역시 XSS에 안전한 보관소가 아니다. HTTPS·CSP·외�
 
 - [Spring Security CORS](https://docs.spring.io/spring-security/reference/7.0/servlet/integrations/cors.html)
 - [Spring Boot MockMvc 테스트](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)
+# 게시판 3-A 확장
+
+- `GET /api/groups/{groupId}/posts/{postId}/comments?after=0&size=30`: 인증된 파티 멤버만 조회. ID 오름차순 커서 페이지(`content`, `totalElements`, `hasNext`, `nextAfter`), 최대 50개.
+- `POST /api/groups/{groupId}/posts/{postId}/comments`: `{ "content": "댓글" }`, 201. 승인 모바일 시안 기준 1~500자 평문. 작성자는 인증 주체에서 결정한다.
+- `DELETE /api/groups/{groupId}/posts/{postId}/comments/{commentId}`: 작성자 또는 해당 파티장만 삭제, 204. 대댓글·댓글 수정 API는 이번 범위에 포함하지 않는다.
+- `PATCH /api/groups/{groupId}/posts/{postId}/pin`: `{ "pinned": true }` 또는 false. 파티장만 가능하며 게시글 상세를 응답한다. 같은 상태 재요청은 갱신하지 않는다.
+- 게시글 목록은 `pinned DESC, createdAt DESC, id DESC` 단일 정렬로 페이지 처리한다. 카테고리 필터도 같은 결과 집합에 적용하며 고정 글을 별도로 중복 삽입하지 않는다. 고정 상한·자동 해제는 없다. 목록 조회 중 다른 사용자가 게시글/고정 상태를 변경하면 기존 offset 페이지 방식의 결과가 이동할 수 있다.
+- 게시글 작성·수정은 선택 필드 `contentFormat: PLAIN | MARKDOWN_V1`을 지원한다. 생략 시 기존 API와 동일하게 PLAIN이다. 제목 200자, 본문은 서식 문자를 포함하여 20,000자 제한을 유지한다.
+- MARKDOWN_V1은 제목 1~3단계, 굵게(`**`), 기울임(`*`), 밑줄(`__`), 취소선(`~~`), 목록, 인용, 인라인 코드, HTTP(S) 링크만 해석한다. 이미지·HTML·스크립트·임베드는 실행하지 않고 문자로 표시한다. 링크는 서버·클라이언트에서 사용자 정보와 위험 스킴을 차단하며 새 탭에 `noopener noreferrer`와 `no-referrer`를 적용한다.
+- 기존 데이터는 V8에서 PLAIN, pinned=false로 추가되며 ID·본문·작성자·시각을 변경하지 않는다. 기존 평문은 서식 도구를 사용하기 전 그대로 편집하고, 최초 도구 사용 시 원래 Markdown 문자를 이스케이프해 기존 표시를 보존한다.
+- 댓글은 게시글/작성자와 group_id 복합 FK를 사용한다. 게시글 삭제 시 댓글은 CASCADE 삭제된다. 강퇴 시 기존 멤버 행의 익명화 정책을 유지해 댓글도 `탈퇴한 사용자`로 표시된다.
+
+
+## 파티·멤버 관리 (3-B)
+
+모든 변경 API는 인증 필터가 만든 MemberPrincipal을 사용한다. 요청의 멤버 ID·역할은 권한 판정에 사용하지 않는다.
+
+| API | 요청 | 권한 / 응답 |
+| --- | --- | --- |
+| PATCH /api/members/me/nickname | { "nickname": "새 닉네임" } | 인증된 본인만. memberId, groupId, nickname, role 반환 |
+| PATCH /api/groups/{groupId} | { "name": "파티명", "description": "소개" } | 같은 파티의 활성 OWNER만. 최신 파티 Details 반환 |
+| DELETE /api/groups/{groupId} | { "confirmationName": "현재 파티명" } | 같은 파티의 활성 OWNER만. 204 |
+
+닉네임은 기존과 동일하게 앞뒤 공백 제거·NFC 정규화 후 필수·최대 50자를 검사한다. 현재 파티의 활성 멤버 닉네임만 중복 금지하며, PostgreSQL의 기존 부분 UNIQUE 인덱스 uk_member_group_nickname이 최종 제약을 보장한다. 중복이면 409 NICKNAME_CONFLICT. 멤버 ID·역할·계정 연결·인증 토큰·일정·작성자 참조는 유지된다.
+
+파티명은 필수·최대 100자, 소개는 최대 2,000자이다. 생성 API의 기존 제한을 유지한다. 수정은 변경된 필드가 있을 때만 flush한다. 일반 멤버·다른 파티의 OWNER는 403. 삭제 확인 이름은 정규화하거나 trim하지 않고 잠금 획득 후 현재 DB 이름과 정확히 비교하며, 불일치 시 400 PARTY_NAME_MISMATCH.
+
+기존 GET 멤버·파티 조회, OWNER 초대 조회, DELETE 멤버 강퇴 API를 재사용한다. 강퇴는 비활성 멤버 행을 남겨 게시글·댓글 작성자를 ‘탈퇴한 사용자’로 표시한다. 기존과 같이 일정·파티 세션·푸시 구독을 정리하며 초대 코드로 재가입할 수 있다.
+
+### 파티 삭제 트랜잭션과 잠금
+
+GroupService.delete의 단일 트랜잭션에서 대상 파티 행을 PESSIMISTIC_WRITE로 잠그고 실제 활성 멤버의 OWNER 권한과 확인 이름을 재검증한다. 비활성 작성자를 포함한 모든 멤버 행을 ID 순서로 잠근다. PartyDeletionRepository는 MANDATORY 전파를 사용하므로 독립 커밋하지 못한다.
+
+삭제 순서: push_delivery → push_subscription → member_session → availability_override_slot → availability_override → weekly_availability → post_comment → post → game_category → group_member → groups. 모든 SQL은 대상 group_id 또는 그 멤버·구독·예외 ID로 범위를 제한한다. 초대 코드와 비회원 토큰 해시는 각각 groups·group_member 행에 함께 제거된다. user_account, user_session, account_refresh_token 및 다른 파티의 멤버십·데이터는 삭제하지 않는다. 예외 발생 시 전체 롤백한다. 기존 ON DELETE CASCADE와 V1~V8은 변경하지 않았으며 신규 마이그레이션도 없다.
+
+가입과 파티 쓰기는 파티 행 → 멤버 행 순서로 잠근다. 게시글·댓글·카테고리 서비스의 기존 requireGroupMember 호출과 일정 저장의 공통 멤버 잠금 진입점에서 이 순서를 공유한다. 회원 참여·재입장·비회원 연결도 삭제와 같은 파티 행 잠금을 사용한다. 따라서 진행 중인 쓰기가 끝난 뒤 삭제하거나, 삭제 커밋 뒤의 쓰기를 거절한다. 이미 삭제된 세션의 후속 HTTP 요청은 인증 필터에서 401, 인증을 먼저 마친 중복 삭제는 대상 확인에서 404가 될 수 있다.
+
+삭제 성공 후 클라이언트는 해당 파티 세션·조회 캐시만 제거하고 내 파티로 이동한다. 기본 파티 값이 삭제된 ID인 경우에만 해제한다. 토큰이 없는 localStorage 이벤트로 다른 탭에 삭제·변경을 전달하며, 회원 계정 인증과 다른 파티 상태는 유지한다. 현재 파티를 바꾸는 기존 동작은 기본 파티를 바꾸지 않는다.
+
+
+### 계정 비밀번호 변경 (3-C)
+
+PATCH /api/account/password는 ACCOUNT Bearer 인증, X-PartySync-Client: web 및 같은 Origin을 검증한다. 요청 필드는 currentPassword, newPassword이며 대상 계정은 인증 주체로 결정한다.
+
+새 비밀번호는 12자 이상·UTF-8 72바이트 이하. 공백뿐인 값·ISO 제어문자와 기존 비밀번호 재사용을 거절하고 Unicode/공백은 임의 정규화하지 않는다. 현재 비밀번호 오류는 400 CURRENT_PASSWORD_INVALID, 재사용은 400 PASSWORD_UNCHANGED, 반복 시도는 429 AUTH_RATE_LIMITED로 반환한다. 기존 IP·계정별 제한(기본 5분/10회)을 적용한다.
+
+성공 시 204/no-store와 HttpOnly 복원 쿠키 만료를 반환한다. 해시 변경과 해당 계정의 모든 UserSession/MemberSession 폐기는 하나의 트랜잭션이다. 기존 복원 토큰도 부모 세션 revokedAt 검사로 거절된다. 비회원 토큰·멤버십·닉네임·일정·게시글·댓글은 유지한다. 실패 시 비밀번호와 세션 변경은 롤백한다.
+
+로그인과 비밀번호 변경은 UserAccount 행 잠금으로 직렬화한다. 세션 작업은 UserSession 행만 잠가 잠금 순서 역전을 피한다. 클라이언트는 요청 중 중복 제출을 막고 성공 후 회원 인증·관련 캐시를 정리해 재로그인을 안내한다.
+
+### 회원가입·초대 참여 (3-C)
+
+회원가입 POST /auth/register는 비영속 복원 세션 쿠키를 발급한다. 호환성을 위해 rememberMe 매개변수는 받지만 항상 false로 처리한다. 로그인 유지 선택은 로그인 화면에서만 제공한다.
+
+파티 가입의 회원 경로는 POST /auth/login?rememberMe=false 후 기존 POST /account/groups/join을 사용한다. 이미 로그인한 회원은 자격 증명을 재입력하지 않으며 기존 멤버를 중복 생성하지 않는다. 비회원 경로는 POST /groups/join을 사용하고 로그인 상태라도 자동 연결하지 않는다. 생성 화면의 기존 생성→계정 연결 정책은 유지한다.
+
+POST /groups/invite/preview는 초대 코드만 받아 파티명 {name}만 반환한다. 멤버·인증 정보를 공개하지 않는다. 공개 API 시도 제한 및 no-store를 적용한다.
+
+returnTo는 /join, /join/{허용된 코드} 및 선택적 nickname만 허용한다. 외부 URL·역슬래시·경로 이동·추가 매개변수·제어문자는 거절한다. 로그인/회원가입 전환과 카카오톡 외부 브라우저 안내에도 초대 코드를 유지한다. 링크에는 인증 토큰을 포함하지 않는다.
+
+
+### 인앱 알림함 (4-A)
+
+멤버 Bearer 세션으로 현재 파티의 본인 알림만 조회·수정합니다. 계정 Bearer는 사용할 수 없으며, 계정의 기존 파티 입장 API로 멤버 세션을 발급받아 사용합니다. 비활성·폐기 세션은 기존 인증 필터에서 거절합니다.
+
+| API | 응답 |
+| --- | --- |
+| GET /api/members/me/notifications?page=0&size=20 | content, page, size, totalElements, hasNext. size 1~50, 최신 생성 시각·ID순 |
+| GET /api/members/me/notifications/unread-count | { count } |
+| PATCH /api/members/me/notifications/{id}/read | 204, 본인 파티·멤버 이외 ID는 404 |
+| PATCH /api/members/me/notifications/read-all | 204, 현재 멤버·파티만 읽음 |
+
+Item: notificationId, groupId, type(SCHEDULE/COMMENT/NOTICE), title, body, targetId(게시글), commentId, targetDate, createdAt(UTC), readAt(UTC 또는 null). 읽은 알림도 보존합니다. 읽음 API는 멱등적이며 푸시 구독·권한과 무관합니다. 자동 삭제 정책은 없습니다. 파티 삭제 시 관련 알림만 삭제합니다. 삭제된 게시글의 알림은 이력을 유지하고 대상 조회에서 안전한 오류를 안내합니다.
+
+일정의 실제 저장 상태 변경, 타인의 새 댓글(활성 게시글 작성자만), 파티장의 false→true 공지 고정만 저장 트랜잭션에서 생성합니다. 일정 요청은 멤버 잠금 및 기존 상태 비교로 재시도 중복을 막고, 댓글 ID/이벤트 UUID와 수신 멤버의 유일 제약으로 이벤트별 중복을 막습니다. 공지 고정은 기존 파티장 잠금 아래 상태를 비교합니다. 푸시 대기 push_delivery는 별개이며 일정만 기존 정책대로 발송합니다.

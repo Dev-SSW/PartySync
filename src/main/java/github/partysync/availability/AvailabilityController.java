@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -49,6 +50,14 @@ public class AvailabilityController {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @Valid @RequestBody AvailabilityRequests.OverrideUpdate request) {
         return availability.replaceOverride(principal, date, request);
+    }
+
+    /** 최신 실효 일정에 선택한 1시간 구간만 가능으로 추가한다. */
+    @PatchMapping("/members/me/availability-overrides/{date}/available-hours")
+    public AvailableHoursResult addAvailableHours(@AuthenticationPrincipal MemberPrincipal principal,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @Valid @RequestBody AvailabilityRequests.AvailableHours request) {
+        return availability.addAvailableHours(principal, date, request);
     }
 
     /** 특정 날짜의 예외 일정을 삭제한다. */

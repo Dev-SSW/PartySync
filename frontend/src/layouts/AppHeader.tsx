@@ -1,0 +1,43 @@
+import { useRef, useState } from 'react'
+import { Home, CalendarDays, ChevronDown, LogOut, UserRound, UsersRound } from 'lucide-react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useMutation } from '@tanstack/react-query'
+import { useAccount } from '../features/account/AccountAuth'
+import { useAuth } from '../features/member/Auth'
+import { AdaptivePanel } from '../components/AdaptivePanel'
+import { NotificationBell } from '../features/notifications/Inbox'
+import { HeaderInstall } from '../components/HeaderInstall'
+import { Feedback } from '../components/Feedback'
+
+export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: number }) {
+  const account = useAccount(), { sessions } = useAuth(), navigate = useNavigate()
+  const [open, setOpen] = useState(false), trigger = useRef<HTMLButtonElement>(null)
+  const location = useLocation()
+  const authScreen = /^\/(login|register|join)(\/|$)/.test(location.pathname) || location.pathname === '/groups/new'
+  const name = nickname || (account.ready ? account.account!.user.loginId : '비회원')
+  const logout = useMutation({ mutationFn: () => account.logout(), onSuccess: () => { setOpen(false); navigate('/login') } })
+  if (authScreen) return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a><div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><CalendarDays size={25} /></span>PartySync</Link><HeaderInstall /><Link className="icon-button" to="/" aria-label="홈으로 돌아가기"><Home size={22} /></Link></div></header>
+  return <header className="app-header frame-header">
+    <a className="skip-link" href="#main-content">본문 바로가기</a>
+    <div className="header-inner">
+      <Link to="/" className="brand"><span className="brand-icon"><CalendarDays size={25} /></span>PartySync</Link>
+      <nav className="header-actions" aria-label="사용자 메뉴">
+        {!account.ready && !groupId && !sessions.length && <Link className="button small" to="/login">로그인</Link>}
+        <HeaderInstall />
+        <NotificationBell groupId={groupId} />
+        <button type="button" ref={trigger} className="profile-trigger" aria-label="프로필 메뉴" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+          <span className="profile-avatar" aria-hidden="true">{name.slice(0, 1)}</span><span className="profile-name">{name}</span><ChevronDown size={16} />
+        </button>
+      </nav>
+    </div>
+    {open && <AdaptivePanel title="프로필" anchor={trigger.current} onClose={() => { if (!logout.isPending) setOpen(false) }}>
+      <nav className="profile-links" aria-label="프로필">
+        <Link to="/account/groups" onClick={() => setOpen(false)}><UsersRound size={19} />내 파티</Link>
+        <Link to="/account" onClick={() => setOpen(false)}><UserRound size={19} />내 계정</Link>
+        <button type="button" disabled={!account.ready || logout.isPending} onClick={() => logout.mutate()}><LogOut size={19} />{logout.isPending ? '로그아웃 중…' : '로그아웃'}</button>
+      </nav>
+      {!account.ready && <p className="small-text muted panel-note">계정 로그인 상태가 아닙니다. 비회원 참여 정보는 유지됩니다.</p>}
+      {logout.error && <Feedback error={logout.error} />}
+    </AdaptivePanel>}
+  </header>
+}

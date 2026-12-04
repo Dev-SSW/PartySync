@@ -25,6 +25,7 @@ import static github.partysync.availability.AvailabilityResponses.*;
 /** 일정 저장·권한 검증·최종 시간표 구성을 담당한다. */
 @Service
 public class AvailabilityService {
+    private final github.partysync.notification.InAppNotifications inbox;
     private final WeeklyAvailabilityRepository weekly;
     private final AvailabilityOverrideRepository overrides;
     private final AvailabilityOverrideSlotRepository slots;
@@ -34,7 +35,8 @@ public class AvailabilityService {
 
     public AvailabilityService(WeeklyAvailabilityRepository weekly, AvailabilityOverrideRepository overrides,
                                AvailabilityOverrideSlotRepository slots, GroupMemberRepository members,
-                               GroupService groups, github.partysync.notification.SchedulePushNotifications notifications) {
+                               GroupService groups, github.partysync.notification.SchedulePushNotifications notifications, github.partysync.notification.InAppNotifications inbox) {
+        this.inbox=inbox;
         this.weekly = weekly;
         this.overrides = overrides;
         this.slots = slots;
@@ -67,6 +69,7 @@ public class AvailabilityService {
         // 삭제와 저장은 같은 트랜잭션이므로 저장 실패 시 기존 일정도 복구된다.
         weekly.saveAllAndFlush(normalized.stream().map(slot -> new WeeklyAvailability(
                 member, slot.dayOfWeek(), slot.startMinute(), slot.endMinute())).toList());
+        inbox.schedule(principal, null);
         notifications.changed(principal);
         return new WeeklySchedule(List.copyOf(normalized));
     }
@@ -108,8 +111,44 @@ public class AvailabilityService {
         // 빈 목록이어도 부모는 남겨 하루 전체 불가능을 표현한다.
         slots.saveAllAndFlush(normalized.stream()
                 .map(slot -> new AvailabilityOverrideSlot(target, slot.startMinute(), slot.endMinute())).toList());
+        inbox.schedule(principal, date);
         notifications.changed(principal);
         return new OverrideSchedule(date, normalized);
+    }
+
+    /** 멤버 잠금 안에서 최신 반복/예외를 읽고 선택 시간만 추가한다. */
+    @Transactional
+    public AvailableHoursResult addAvailableHours(MemberPrincipal principal, LocalDate date,
+                                                  AvailabilityRequests.AvailableHours request) {
+        GroupMember member = lockMember(principal);
+        var existing = overrides.findByGroupMemberIdAndTargetDate(principal.groupMemberId(), date);
+        // 부모의 존재로 판단한다. 빈 예외를 반복 일정으로 되돌리면 안 된다.
+        List<Slot> baseline = AvailabilityCalculator.merge(existing.isPresent()
+                ? slots.findAllByAvailabilityOverrideIdOrderByStartMinuteAsc(existing.get().getId()).stream()
+                    .map(slot -> new Slot(slot.getStartMinute(), slot.getEndMinute())).toList()
+                : weekly.findAllByGroupMemberIdAndDayOfWeekOrderByStartMinuteAsc(
+                    principal.groupMemberId(), date.getDayOfWeek()).stream()
+                    .map(slot -> new Slot(slot.getStartMinute(), slot.getEndMinute())).toList());
+        List<Slot> merged = AvailabilityCalculator.addAvailableHours(baseline, request.hours());
+        if (baseline.equals(merged)) {
+            return new AvailableHoursResult(date, existing.isPresent() ? Source.OVERRIDE : Source.WEEKLY,
+                    baseline, false);
+        }
+        AvailabilityOverride parent;
+        if (existing.isPresent()) {
+            Long id = existing.get().getId();
+            slots.deleteForOverride(id);
+            parent = overrides.findById(id).orElseThrow();
+        } else {
+            parent = overrides.saveAndFlush(new AvailabilityOverride(member, date));
+        }
+        AvailabilityOverride target = parent;
+        slots.saveAllAndFlush(merged.stream()
+                .map(slot -> new AvailabilityOverrideSlot(target, slot.startMinute(), slot.endMinute())).toList());
+        // 슬롯 저장과 같은 트랜잭션. 실패하면 일정과 알림 대기가 함께 롤백된다.
+        inbox.schedule(principal, date);
+        notifications.changed(principal);
+        return new AvailableHoursResult(date, Source.OVERRIDE, merged, true);
     }
 
     /** 본인의 날짜별 예외와 연결된 슬롯을 삭제한다. */
@@ -120,7 +159,8 @@ public class AvailabilityService {
         overrides.findByGroupMemberIdAndTargetDate(principal.groupMemberId(), date).ifPresent(value -> {
             overrides.delete(value);
             overrides.flush();
-            notifications.changed(principal);
+            inbox.schedule(principal, date);
+        notifications.changed(principal);
         });
     }
 
@@ -205,6 +245,7 @@ public class AvailabilityService {
 
     /** 현재 멤버의 쓰기 잠금을 얻고 그룹 소속을 확인한다. */
     private GroupMember lockMember(MemberPrincipal principal) {
+        groups.requireGroupMember(principal.groupId(), principal);
         GroupMember member = members.findForAvailabilityUpdate(principal.groupMemberId()).orElseThrow(() ->
                 new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "멤버를 찾을 수 없습니다."));
         if (!member.isActive() || !member.getGroup().getId().equals(principal.groupId())) {

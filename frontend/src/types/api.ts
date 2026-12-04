@@ -49,6 +49,10 @@ export interface OverrideSchedule {
   date: string
   slots: Slot[]
 }
+export interface AvailableHoursResult extends OverrideSchedule {
+  source: 'WEEKLY' | 'OVERRIDE'
+  changed: boolean
+}
 export interface MemberAvailability {
   memberId: number
   nickname: string

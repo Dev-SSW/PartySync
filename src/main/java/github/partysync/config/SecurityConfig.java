@@ -64,7 +64,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, exception) -> errors.write(response, 403)))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/groups", "/api/groups/join", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/forget").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/groups", "/api/groups/join", "/api/groups/invite/preview", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/forget").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").denyAll()
                         .requestMatchers("/api/account/**", "/api/auth/logout").hasRole("ACCOUNT")
@@ -90,7 +90,7 @@ public class SecurityConfig {
         }
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(allowed);
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-PartySync-Client"));
         cors.setExposedHeaders(List.of("Location"));
         cors.setAllowCredentials(false);

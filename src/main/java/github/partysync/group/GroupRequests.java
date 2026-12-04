@@ -10,6 +10,15 @@ import jakarta.validation.constraints.Size;
  */
 public final class GroupRequests {
     private GroupRequests() { }
+    public record Update(@NotBlank @Size(max = 100) String name, @Size(max = 2000) String description) {
+        public Update { name = TextInput.normalize(name); description = TextInput.normalize(description); }
+    }
+    // Exact comparison: never trim or normalize the confirmation string.
+    public record Delete(@NotBlank @Size(max = 100) String confirmationName) { }
+    public record Nickname(@NotBlank @Size(max = 50) String nickname) {
+        public Nickname { nickname = TextInput.normalize(nickname); }
+    }
+
     /** 초대 확인·재입장에 필요한 코드만 받는다. */
     public record Invite(@NotBlank @Size(max = 128) String inviteCode) {
         @Override public String toString() { return "Invite[REDACTED]"; }

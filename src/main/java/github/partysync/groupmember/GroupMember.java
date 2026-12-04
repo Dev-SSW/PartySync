@@ -83,6 +83,8 @@ public class GroupMember {
     @Column(name = "joined_at", nullable = false, updatable = false)
     private LocalDateTime joinedAt;
 
+    public void rename(String nickname) { this.nickname = nickname; }
+
     public GroupMember(Group group, String nickname, GroupRole role, String accessTokenHash) {
         this.group = java.util.Objects.requireNonNull(group);
         this.nickname = nickname;

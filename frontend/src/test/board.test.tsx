@@ -6,12 +6,14 @@ import { routes } from '../App'
 import { AuthProvider } from '../features/member/Auth'
 import { writeSessions } from '../features/member/storage'
 import { TextWithLinks } from '../features/board/TextWithLinks'
+import type { PostComment, PostDetails } from '../features/board/types'
 
 const category = { categoryId: 1, name: '로스트아크', description: '레이드 공략', createdAt: '2026-11-01T10:00:00' }
 const post = { postId: 3, groupId: 1, categoryId: 1, categoryName: '로스트아크', authorId: 10, authorNickname: '작성자', title: '레이드 공략', content: '공략 본문\nhttps://example.com/guide', createdAt: '2026-11-01T10:00:00', updatedAt: '2026-11-01T10:00:00' }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean } = {}) {
-  let stored = { ...post }
+function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean } = {}) {
+  let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
+  let comments: PostComment[] = options.manyComments ? Array.from({ length: 32 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
   let categories = options.emptyCategories ? [] : [category]
   const fetch = vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
     const groupId = (init.headers as Record<string, string>).Authorization?.includes('B'.repeat(43)) ? 2 : 1
@@ -23,6 +25,21 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
       return json(categories)
     }
     if (url.includes('/posts')) {
+      if (url.includes('/comments')) {
+        if (init.method === 'POST') {
+          if (options.failComment) return json({}, 503)
+          const value = { commentId: comments.length + 1, postId: 3, authorId: options.memberId || 10, authorNickname: '현재 멤버', ...JSON.parse(init.body as string), createdAt: post.createdAt, updatedAt: post.updatedAt }
+          comments.push(value); return json(value, 201)
+        }
+        if (init.method === 'DELETE') { comments = comments.filter(c => c.commentId !== Number(url.split('/').at(-1))); return new Response(null, { status: 204 }) }
+        const after = Number(new URL(url, 'https://test.invalid').searchParams.get('after') || 0)
+        const page = comments.filter(c => c.commentId > after).slice(0, 30)
+        return json({ content: page, totalElements: comments.length, hasNext: comments.some(c => c.commentId > (page.at(-1)?.commentId || after)), nextAfter: page.at(-1)?.commentId || after })
+      }
+      if (url.endsWith('/pin')) {
+        if (options.failPin) return json({}, 503)
+        stored = { ...stored, ...JSON.parse(init.body as string) }; return json(stored)
+      }
       if (init.method === 'POST' || init.method === 'PUT') {
         if (options.failSave) return json({}, 500)
         stored = { ...stored, ...JSON.parse(init.body as string) }
@@ -68,7 +85,7 @@ describe('게시판 화면과 API', () => {
     await screen.findByRole('heading', { name: '새 공략' })
     expect(router.state.location.pathname).toBe('/groups/1/posts/3')
     const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
-    expect(JSON.parse(sent[1].body)).toEqual({ categoryId: 1, title: '새 공략', content: '새 본문' })
+    expect(JSON.parse(sent[1].body)).toEqual({ categoryId: 1, title: '새 공략', content: '새 본문', contentFormat: 'MARKDOWN_V1' })
   })
   it('공백 제목·본문은 API 호출 전에 거절한다', async () => {
     const { fetch } = setup('/groups/1/posts/new')
@@ -130,7 +147,7 @@ describe('게시판 화면과 API', () => {
     expect(screen.queryByRole('button', { name: '게시글 저장' })).toBeNull()
   })
 })
-describe('카테고리 관리와 최신 글 패널', () => {
+describe('카테고리 관리와 독립 게시판 진입', () => {
   it('MEMBER의 관리 화면을 차단한다', async () => {
     const { fetch } = setup('/groups/1/categories')
     await screen.findByText('파티장만 카테고리를 관리할 수 있습니다.')
@@ -149,16 +166,15 @@ describe('카테고리 관리와 최신 글 패널', () => {
     await userEvent.click(screen.getByRole('button', { name: '로스트아크 삭제' }))
     await screen.findByText(/게시글을 먼저 정리해 주세요/)
   })
-  it('최신 글은 5개만 요청하고 조회 실패에도 시간표를 유지한다', async () => {
+  it('캘린더는 최신 게시글 카드와 조회 요청 없이 유지한다', async () => {
     const { fetch } = setup('/groups/1', { failLatest: true })
-    await screen.findByRole('region', { name: '주간 가능 시간표' })
-    const panel = screen.getByRole('heading', { name: '최신 게시글' }).closest('section')!
-    await within(panel).findByRole('alert')
-    expect(screen.getByRole('region', { name: '주간 가능 시간표' })).toBeInTheDocument()
-    expect(fetch.mock.calls.some(c => c[0].includes('size=5'))).toBe(true)
+    await screen.findByRole('region', { name: '월간 캘린더' })
+    expect(screen.queryByRole('heading', { name: '최신 게시글' })).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(c => c[0].includes('/posts?'))).toBe(false)
   })
-  it('대시보드 최신 글에서 상세로 이동한다', async () => {
+  it('캘린더에서 독립 게시판 메뉴를 거쳐 상세로 이동한다', async () => {
     setup('/groups/1')
+    await userEvent.click(within(await screen.findByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' }))
     await userEvent.click(await screen.findByRole('link', { name: /레이드 공략/ }))
     await screen.findByRole('heading', { name: '레이드 공략' })
   })
@@ -171,5 +187,99 @@ describe('일반 텍스트와 안전한 링크', () => {
     const links = screen.getAllByRole('link'); expect(links).toHaveLength(2)
     for (const link of links) { expect(link).toHaveAttribute('target', '_blank'); expect(link).toHaveAttribute('rel', 'noopener noreferrer'); expect(link.getAttribute('href')).toMatch(/^https?:\/\//) }
     expect(container.textContent).toContain('\njavascript:')
+  })
+})
+
+describe('댓글과 고정 공지', () => {
+  it('댓글을 작성하고 삭제하면 실제 목록을 다시 조회한다', async () => {
+    const { fetch } = setup('/groups/1/posts/3')
+    await screen.findByText('아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.')
+    await userEvent.type(screen.getByLabelText('댓글 내용'), '새 댓글')
+    await userEvent.click(screen.getByRole('button', { name: '댓글 등록' }))
+    await screen.findByText('새 댓글')
+    expect(screen.getByLabelText('댓글 내용')).toHaveValue('')
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await userEvent.click(screen.getByRole('button', { name: '현재 멤버 댓글 삭제' }))
+    await screen.findByText('아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.')
+    expect(fetch.mock.calls.some(c => c[0].endsWith('/comments') && c[1].method === 'POST' && JSON.parse(c[1].body).content === '새 댓글')).toBe(true)
+  })
+  it('실패한 댓글 초안을 유지한다', async () => {
+    setup('/groups/1/posts/3', { failComment: true })
+    await userEvent.type(await screen.findByLabelText('댓글 내용'), '유지되는 댓글')
+    await userEvent.click(screen.getByRole('button', { name: '댓글 등록' }))
+    await screen.findByRole('alert')
+    expect(screen.getByLabelText('댓글 내용')).toHaveValue('유지되는 댓글')
+  })
+  it('일반 멤버에게 타인 댓글 삭제와 공지 고정을 숨긴다', async () => {
+    setup('/groups/1/posts/3', { manyComments: true })
+    await screen.findByText('댓글 1')
+    expect(screen.getAllByRole('button', { name: '현재 멤버 댓글 삭제' })).toHaveLength(15)
+    expect(screen.queryByRole('button', { name: '다른 멤버 댓글 삭제' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '공지 고정' })).toBeNull()
+  })
+  it('파티장은 타인 댓글을 삭제하고 나머지 댓글도 더 조회한다', async () => {
+    setup('/groups/1/posts/3', { role: 'OWNER', manyComments: true })
+    await screen.findByText('댓글 1')
+    expect(screen.getAllByRole('button', { name: '다른 멤버 댓글 삭제' })).toHaveLength(15)
+    await userEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }))
+    await screen.findByText('댓글 32')
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull()
+  })
+  it('고정 여부를 명시적으로 설정하고 목록에 표시한다', async () => {
+    const { fetch, router } = setup('/groups/1/posts/3', { role: 'OWNER' })
+    await userEvent.click(await screen.findByRole('button', { name: '공지 고정' }))
+    await screen.findByRole('button', { name: '공지 고정 해제' })
+    expect(JSON.parse(fetch.mock.calls.find(c => c[1].method === 'PATCH')![1].body)).toEqual({ pinned: true })
+    await act(async () => { await router.navigate('/groups/1/posts') })
+    await screen.findByText('고정 공지')
+    await userEvent.click(screen.getByRole('link', { name: /레이드 공략/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '공지 고정 해제' }))
+    await screen.findByRole('button', { name: '공지 고정' })
+    expect(JSON.parse(fetch.mock.calls.filter(c => c[1].method === 'PATCH').at(-1)![1].body)).toEqual({ pinned: false })
+  })
+  it('고정 저장 실패는 고정 상태를 바꾸지 않는다', async () => {
+    setup('/groups/1/posts/3', { role: 'OWNER', failPin: true })
+    await userEvent.click(await screen.findByRole('button', { name: '공지 고정' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: '공지 고정' })).toBeEnabled()
+  })
+  it('서식이 적용된 본문을 저장하고 다시 표시한다', async () => {
+    const { fetch } = setup('/groups/1/posts/new')
+    await userEvent.selectOptions(await screen.findByLabelText('카테고리'), '1')
+    await userEvent.type(screen.getByLabelText('제목'), '서식 글')
+    await userEvent.type(screen.getByLabelText('본문'), '중요')
+    const field = screen.getByLabelText('본문') as HTMLTextAreaElement
+    field.setSelectionRange(0, 2)
+    await userEvent.click(screen.getByRole('button', { name: '굵게' }))
+    await waitFor(() => expect(field.value).toBe('**중요**'))
+    await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+    await screen.findByRole('heading', { name: '서식 글' })
+    expect(screen.getByText('중요').tagName).toBe('STRONG')
+    expect(JSON.parse(fetch.mock.calls.find(c => c[1].method === 'POST')![1].body).contentFormat).toBe('MARKDOWN_V1')
+  })
+  it('위험한 서식 링크는 저장 전에 차단한다', async () => {
+    const { fetch } = setup('/groups/1/posts/new')
+    await userEvent.selectOptions(await screen.findByLabelText('카테고리'), '1')
+    await userEvent.type(screen.getByLabelText('제목'), '차단')
+    await userEvent.click(screen.getByLabelText('본문'))
+    await userEvent.paste('[위험](javascript:alert(1))')
+    await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+    await screen.findByText('링크는 http 또는 https 주소만 사용할 수 있어요.')
+    expect(fetch.mock.calls.some(c => c[1].method === 'POST')).toBe(false)
+  })
+  it('저장에 실패해도 적용한 서식과 제목을 유지한다', async () => {
+    setup('/groups/1/posts/new', { failSave: true })
+    await userEvent.selectOptions(await screen.findByLabelText('카테고리'), '1')
+    await userEvent.type(screen.getByLabelText('제목'), '서식 초안')
+    const field = screen.getByLabelText('본문') as HTMLTextAreaElement
+    await userEvent.type(field, '보존할 본문')
+    field.setSelectionRange(0, field.value.length)
+    await userEvent.click(screen.getByRole('button', { name: '굵게' }))
+    await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+    await screen.findByRole('alert')
+    expect(field).toHaveValue('**보존할 본문**')
+    expect(screen.getByLabelText('제목')).toHaveValue('서식 초안')
+    await userEvent.click(screen.getByRole('button', { name: '미리보기' }))
+    expect(screen.getByText('보존할 본문').tagName).toBe('STRONG')
   })
 })

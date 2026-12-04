@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { time } from '../utils/schedule'
 import { useMobile } from '../hooks/useMobile'
 
@@ -14,28 +14,37 @@ export function TimeGrid({
   renderCell,
   label,
   hiddenNote,
+  fullDay = false,
 }: {
   columns: TimeColumn[]
   renderCell: (column: number, slot: number) => ReactNode
   label: string
   hiddenNote?: (column: number) => string | undefined
+  fullDay?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
+  const scroll = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!fullDay || !scroll.current) return
+    const row = scroll.current.querySelector<HTMLElement>('[data-hour="18"]')
+    const first = scroll.current.querySelector<HTMLElement>('[data-hour="0"]')
+    if (row && first) scroll.current.scrollTop = row.offsetTop - first.offsetTop
+  }, [fullDay])
   const [selected, setSelected] = useState(0)
   const mobile = useMobile()
   const visible = columns
     .map((column, index) => ({ column, index }))
-    .filter(({ index }) => !mobile || index === Math.min(selected, columns.length - 1))
+    .filter(({ index }) => fullDay || !mobile || index === Math.min(selected, columns.length - 1))
   const hours = Array.from({ length: 24 }, (_, hour) => hour).filter(
-    (hour) => expanded || hour < 2 || hour >= 8,
+    (hour) => fullDay || expanded || hour < 2 || hour >= 8,
   )
   const notes = visible.flatMap(({ column, index }) => {
     const text = hiddenNote?.(index)
     return text ? [`${column.label}: ${text}`] : []
   })
   return (
-    <div className="time-grid-container">
-      {mobile && columns.length > 1 && (
+    <div className={`time-grid-container ${fullDay ? 'full-day-grid' : ''}`}>
+      {mobile && !fullDay && columns.length > 1 && (
         <div className="mobile-days" role="group" aria-label="표시 요일">
           {columns.map((column, index) => (
             <button
@@ -49,7 +58,7 @@ export function TimeGrid({
           ))}
         </div>
       )}
-      <div className="time-grid-scroll" role="region" aria-label={label} tabIndex={0}>
+      <div className="time-grid-scroll" ref={scroll} role="region" aria-label={label} tabIndex={0}>
         <div
           className="time-grid"
           style={{
@@ -64,7 +73,7 @@ export function TimeGrid({
           ))}
           {hours.map((hour) => (
             <Fragment key={hour}>
-              {hour === (expanded ? 2 : 8) && (
+              {!fullDay && hour === (expanded ? 2 : 8) && (
                 <div className="night-fold">
                   <button
                     type="button"
@@ -98,9 +107,7 @@ export function TimeGrid({
           ))}
         </div>
       </div>
-      <p className="time-range-caption">
-        1시간 단위 선택 · ◐ 기존 30분 부분 가능 · 수정하지 않은 시간은 유지됩니다.
-      </p>
+      <p className="time-range-caption">1시간 단위 선택 · ◐ 부분 가능</p>
     </div>
   )
 }

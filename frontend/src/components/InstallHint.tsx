@@ -1,8 +1,9 @@
+import { accountReturnTo } from '../utils/accountNavigation'
 import { useState, useSyncExternalStore } from 'react'
 import { installPrompt } from '../features/pwa/installPrompt'
 
 /** 지원 브라우저에 설치 안내를 남기고, 실제 설치는 브라우저 허용 시에만 제공한다. */
-export function InstallHint({ path = window.location.pathname }: { path?: string }) {
+export function InstallHint({ path = window.location.pathname, returnTo = new URLSearchParams(window.location.search).get('returnTo'), actionLabel = 'PartySync 설치' }: { path?: string; returnTo?: string | null; actionLabel?: string }) {
   const { prompt, installed } = useSyncExternalStore(installPrompt.subscribe, installPrompt.getSnapshot)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -13,7 +14,7 @@ export function InstallHint({ path = window.location.pathname }: { path?: string
   const ua = navigator.userAgent
   if (/KAKAOTALK/i.test(ua)) {
     // 브라우저 간 인증 정보를 URL로 전달하지 않는다. 참여 후에는 계정으로 복원한다.
-    const target = new URL(path.startsWith('/join/') ? path : '/account/groups', window.location.origin).href
+    const target = new URL(accountReturnTo(path.startsWith('/join/') ? path : returnTo), window.location.origin).href
     async function copy() {
       try { await navigator.clipboard.writeText(target); setCopied(true); setCopyFailed(false) }
       catch { setCopyFailed(true) }
@@ -42,7 +43,7 @@ export function InstallHint({ path = window.location.pathname }: { path?: string
     finally { installPrompt.consume(prompt); setPending(false) }
   }
   if (prompt || safari || chromium) return <div className="install-hint">
-    {prompt && <button type="button" className="button small" disabled={pending} onClick={() => void install()}>{pending ? '설치 창 여는 중…' : 'PartySync 설치'}</button>}
+    {prompt && <button type="button" className="button small" disabled={pending} onClick={() => void install()}>{pending ? '설치 창 여는 중…' : actionLabel}</button>}
     {!prompt && <details className="install-guide">
       <summary className="button small">앱 설치 안내</summary>
       <p className="muted small-text">{safari

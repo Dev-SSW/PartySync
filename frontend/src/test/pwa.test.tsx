@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HeaderInstall } from '../components/HeaderInstall'
 import { InstallHint } from '../components/InstallHint'
 import { installPrompt, type InstallEvent } from '../features/pwa/installPrompt'
 
@@ -25,7 +26,7 @@ it('Manifest과 PNG 아이콘 크기가 설치 요구사항과 일치한다', ()
   const manifest = JSON.parse(readFileSync(resolve('public/manifest.webmanifest'), 'utf8'))
   expect(manifest).toMatchObject({ id: '/', name: 'PartySync', short_name: 'PartySync', display: 'standalone', start_url: '/launch', scope: '/' })
   for (const icon of manifest.icons) {
-    const png = readFileSync(resolve(`public${icon.src}`))
+    const png = readFileSync(resolve(`public${new URL(icon.src, 'https://partysync.test').pathname}`))
     expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(icon.sizes)
   }
   expect(manifest.icons.some((icon: { purpose: string }) => icon.purpose === 'maskable')).toBe(true)
@@ -124,4 +125,47 @@ it('비보안 환경과 지원하지 않는 브라우저에는 설치를 권하�
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 Firefox/144.0')
   rerender(<InstallHint />)
   expect(screen.queryByText('앱 설치 안내')).not.toBeInTheDocument()
+})
+
+it('카카오톡 로그인·회원가입 화면에서도 원래 초대 링크를 외부 브라우저로 전달한다', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('KAKAOTALK Android')
+  vi.stubGlobal('isSecureContext', true)
+  render(<InstallHint path="/register" returnTo="/join/Invitation_Code?nickname=hello" />)
+  const target=screen.getByRole('link', {name:'앱 설치하러 외부 브라우저 열기'}).getAttribute('href')!
+  expect(decodeURIComponent(target)).toContain('/join/Invitation_Code')
+  expect(target).not.toContain('accountAccessToken')
+})
+
+it('승인 아이콘의 Apple·favicon 참조가 실제 파일 크기와 일치한다', () => {
+  const html = readFileSync(resolve('index.html'), 'utf8')
+  for (const [path, size] of [['/icons/apple-touch-icon.png',180],['/favicon-32.png',32],['/favicon-16.png',16]] as const) {
+    expect(html).toContain(path + '?v=approved-20261204')
+    const png = readFileSync(resolve('public' + path))
+    expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([size,size])
+  }
+  const ico = readFileSync(resolve('public/favicon.ico'))
+  expect(ico.readUInt16LE(2)).toBe(1)
+  expect(ico.readUInt16LE(4)).toBe(3)
+})
+
+
+it('상단 설치 버튼은 안내만 열고 설치하기를 눌러야 설치 창을 실행한다', async () => {
+  chrome()
+  const event = available()
+  render(<HeaderInstall />)
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치' }))
+  expect(screen.getByRole('dialog', { name: 'PartySync 앱 설치 안내' })).toBeVisible()
+  expect(screen.getByRole('img', { name: 'PartySync 앱 아이콘' })).toBeVisible()
+  expect(event.prompt).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치하기' }))
+  expect(event.prompt).toHaveBeenCalledTimes(1)
+  fireEvent(window, new Event('appinstalled'))
+  expect(screen.queryByRole('button', { name: '앱 설치' })).not.toBeInTheDocument()
+})
+it('설치 API 미지원 환경에서도 상단에서 수동 설치 방법을 제공한다', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Firefox/144.0')
+  render(<HeaderInstall />)
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치' }))
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치하기' }))
+  expect(screen.getByRole('status')).toHaveTextContent('수동 설치 방법')
 })

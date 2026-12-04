@@ -6,6 +6,7 @@ import { routes } from '../App'
 import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions, STORAGE_KEY, ACCOUNT_MEMBERS_KEY } from '../features/member/storage'
 import { readAccount, storeAccount, ACCOUNT_KEY } from '../features/account/accountStorage'
+import { accountReturnTo, invitationReturnTo } from '../utils/accountNavigation'
 import { ACCOUNT_INVALID } from '../api/client'
 
 const accountToken = 'u_' + 'A'.repeat(43), memberToken = 'm_' + 'C'.repeat(43), guestToken = 'G'.repeat(43)
@@ -15,7 +16,7 @@ const membership = { group: { groupId: 1, name: '원래 파티', description: ''
 const guest = { groupId: 1, name: '원래 파티', token: guestToken, revision: 'guest' }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 function seedAccount() { storeAccount({ token: accountToken, user, revision: 'account-one', expiresAt: expiry }) }
-function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; joinConflictOnce?: boolean } = {}) {
+function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; passwordFailure?: boolean; joinConflictOnce?: boolean } = {}) {
   let claimed = false, signedOut = false
   let joinAttempts = 0
   let pushSubscribed = false
@@ -24,6 +25,7 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.includes('/auth/')) url = url.split('?')[0]
     if (url.includes('/auth/') && init.method !== 'POST') throw new Error('Expected POST authentication request')
     if (url.endsWith('/auth/login') || url.endsWith('/auth/register')) return options.failLogin ? json({ code: 'UNAUTHORIZED' }, 401) : json({ user, accountAccessToken: accountToken, expiresAt: expiry }, url.endsWith('register') ? 201 : 200)
+    if (url.endsWith('/account/password')) return options.passwordFailure ? json({ code: 'CURRENT_PASSWORD_INVALID' }, 400) : new Response(null, { status: 204 })
     if (url.endsWith('/account/me')) return options.expireAccount || signedOut ? json({ code: 'UNAUTHORIZED' }, 401) : json(user)
     if (url.endsWith('/account/groups')) return json(options.groupsEmpty && !claimed ? [] : [{ groupId: 1, groupName: '원래 파티', memberId: 10, nickname: '원래 닉네임', role: 'OWNER', joinedAt: '' }])
     if (url.endsWith('/account/invite/session')) return options.resume ? json(membership) : json({ code: 'MEMBERSHIP_NOT_FOUND' }, 404)
@@ -37,6 +39,8 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.endsWith('/members/me/session/logout')) return new Response(null, { status: 204 })
     if (url.endsWith('/groups') || url.endsWith('/groups/join')) return json({ ...membership, memberAccessToken: guestToken, inviteCode: 'I'.repeat(43) }, 201)
     if (url.endsWith('/members/me')) return json({ memberId: 10, groupId: 1, nickname: '원래 닉네임', role: 'OWNER' })
+    if (url.includes('/notifications/unread-count')) return json({ count: 0 })
+    if (url.includes('/notifications?')) return json({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0, hasNext: false })
     if (url.includes('/posts?')) return json({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0, hasNext: false })
     if (url.endsWith('/members')) return json([{ ...membership.member }])
     if (url.includes('common-availability') || url.includes('/availability?')) return json({ groupId: 1, days: [] })
@@ -54,7 +58,6 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText(/내 닉네임/), '참여자')
     await userEvent.type(screen.getByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호', { exact: true }), 'safe-password-123')
-    await userEvent.type(screen.getByLabelText('비밀번호 확인'), 'safe-password-123')
   }
   it('초대 가입이 끝나 파티에 입장하면 수신 여부를 묻고 동의 시 해당 파티 알림을 켠다', async () => {
     let subscription: { endpoint: string; toJSON: () => unknown } | null = null
@@ -73,49 +76,52 @@ describe('계정 등록과 로그인', () => {
     vi.stubGlobal('Notification', { requestPermission, permission: 'default' })
     const { fetch, router } = setup('/join/invitation')
     await fillInvitation()
-    await userEvent.click(screen.getByRole('button', { name: '계정 만들고 파티 참여하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '로그인하고 파티 참여하기' }))
     await screen.findByRole('dialog', { name: '원래 파티의 일정 알림을 받을까요?' })
     expect(router.state.location.pathname).toBe('/groups/1')
     expect(requestPermission).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: '알림 받기' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: '알림함' }))
+    await userEvent.click(screen.getByRole('link', { name: '알림 설정' }))
     await screen.findByRole('button', { name: '이 파티 알림 끄기' })
     expect(requestPermission).toHaveBeenCalledOnce()
     expect(fetch.mock.calls.find(([url, init]) => url.endsWith('/push/subscription') && init.method === 'PUT')![1].headers.Authorization).toBe(`Bearer ${memberToken}`)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
-  it('초대 링크는 계정 생성을 기본으로 하고 가입 후 계정으로 파티에 바로 참여한다', async () => {
+  it('초대 링크는 기존 계정 로그인 후 계정으로 파티에 바로 참여한다', async () => {
     const { fetch } = setup('/join/invitation')
     await fillInvitation()
-    await userEvent.click(screen.getByRole('button', { name: '계정 만들고 파티 참여하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '로그인하고 파티 참여하기' }))
     await screen.findByRole('heading', { name: '원래 파티' })
     expect(readSessions()[0]).toMatchObject({ token: memberToken, accountUserId: 1 })
-    expect(fetch.mock.calls.filter(c => c[0].includes('/auth/register'))).toHaveLength(1)
+    expect(fetch.mock.calls.filter(c => c[0].includes('/auth/login'))).toHaveLength(1)
     const joined = fetch.mock.calls.find(c => c[0].endsWith('/account/groups/join'))!
     expect(JSON.parse(joined[1].body)).toEqual({ inviteCode: 'invitation', nickname: '참여자' })
     expect(joined[1].headers.Authorization).toBe(`Bearer ${accountToken}`)
     expect(fetch.mock.calls.some(c => c[0] === '/api/groups/join' || c[0].endsWith('/memberships/claim'))).toBe(false)
   })
-  it('계정 생성 후 닉네임 충돌 시 계정을 다시 만들지 않고 닉네임만 고쳐 재시도한다', async () => {
+  it('로그인 후 닉네임 충돌 시 다시 로그인하지 않고 닉네임만 고쳐 재시도한다', async () => {
     const { fetch } = setup('/join/invitation', { joinConflictOnce: true })
     await fillInvitation()
-    await userEvent.click(screen.getByRole('button', { name: '계정 만들고 파티 참여하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '로그인하고 파티 참여하기' }))
     await screen.findByText(/이미 사용 중인 닉네임/)
     expect(screen.getByLabelText(/내 닉네임/)).toHaveValue('참여자')
     expect(screen.queryByLabelText('비밀번호', { exact: true })).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/내 닉네임/), '2')
     await userEvent.click(screen.getByRole('button', { name: '파티 참여하기' }))
     await screen.findByRole('heading', { name: '원래 파티' })
-    expect(fetch.mock.calls.filter(c => c[0].includes('/auth/register'))).toHaveLength(1)
+    expect(fetch.mock.calls.filter(c => c[0].includes('/auth/login'))).toHaveLength(1)
     expect(fetch.mock.calls.filter(c => c[0].endsWith('/account/groups/join'))).toHaveLength(2)
   })
   it('비회원 참여는 별도로 선택해야 하며 복구 불가 경고를 표시한다', async () => {
     setup('/join/invitation')
     expect(await screen.findByLabelText('로그인 ID')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '비회원으로 시작하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '비회원' }))
     expect(screen.queryByLabelText('로그인 ID')).not.toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent('일회용 사용자')
     expect(screen.getByRole('note')).toHaveTextContent('다시 파티에 들어오지 못할 수')
-    await userEvent.click(screen.getByRole('button', { name: '계정 만들고 시작하기' }))
+    await userEvent.click(screen.getByRole('button', { name: '회원' }))
     expect(screen.getByLabelText('로그인 ID')).toBeInTheDocument()
   })
   it('기존 계정 로그인 링크는 초대 주소를 유지한다', async () => {
@@ -129,7 +135,7 @@ describe('계정 등록과 로그인', () => {
   })
   it('탭 인증이 없어도 HttpOnly 쿠키 갱신으로 계정을 복원한다', async () => {
     const { fetch } = setup('/account', { restore: true })
-    await screen.findByRole('heading', { name: '내 계정과 파티' })
+    await screen.findByRole('heading', { name: '내 계정' })
     expect(readAccount()?.user.userId).toBe(1)
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull()
     expect(fetch.mock.calls.filter(c => c[0].endsWith('/auth/refresh'))).toHaveLength(1)
@@ -151,7 +157,7 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호', { exact: true }), '가'.repeat(25))
     await userEvent.type(screen.getByLabelText('비밀번호 확인'), 'different-password')
-    await userEvent.click(screen.getByRole('button', { name: '계정 등록' }))
+    await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
     expect(screen.getByRole('alert')).toHaveTextContent('72바이트')
     expect(fetch.mock.calls.some(c => c[0].includes('/auth/register'))).toBe(false)
   })
@@ -160,10 +166,10 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호', { exact: true }), 'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'), 'safe-password-123')
-    await userEvent.click(screen.getByRole('button', { name: '계정 등록' }))
-    await screen.findByRole('heading', { name: '내 계정과 파티' })
+    await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
+    await screen.findByRole('heading', { name: '내 파티' })
     expect(router.state.location.pathname).toBe('/account/groups')
-    expect(screen.getByRole('button', { name: '계정에 연결하기' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '계정에 연결하기' })).toBeInTheDocument()
     expect(readAccount()?.user.loginId).toBe('raidmaster')
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull()
     expect(sessionStorage.getItem(ACCOUNT_KEY)).not.toContain('safe-password-123')
@@ -198,12 +204,12 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     expect(sessionStorage.getItem(ACCOUNT_MEMBERS_KEY)).toContain(memberToken)
     const entry = fetch.mock.calls.find(c => c[0].endsWith('/account/groups/1/session'))!
     expect(entry[1].headers.Authorization).toBe('Bearer ' + accountToken)
-    const me = fetch.mock.calls.find(c => c[0].endsWith('/members/me'))!
-    expect(me[1].headers.Authorization).toBe('Bearer ' + memberToken)
+    const details = fetch.mock.calls.find(c => c[0].endsWith('/groups/1'))!
+    expect(details[1].headers.Authorization).toBe('Bearer ' + memberToken)
     expect(fetch.mock.calls.some(c => c[0].includes(accountToken) || c[0].includes(memberToken))).toBe(false)
   })
   it('확인 후 비회원 토큰을 연결하고 같은 그룹의 신규 토큰으로 교체한다', async () => {
-    seedAccount(); writeSessions([guest]); const { fetch } = setup('/account', { groupsEmpty: true })
+    seedAccount(); writeSessions([guest]); const { fetch } = setup('/account/groups', { groupsEmpty: true })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await userEvent.click(await screen.findByRole('button', { name: '계정에 연결하기' }))
     await waitFor(() => expect(readSessions()[0].token).toBe(memberToken))
@@ -213,7 +219,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     expect(await screen.findByText('원래 닉네임 · 파티장')).toBeInTheDocument()
   })
   it('연결 실패 시 기존 비회원 참여 정보를 유지하고 재시도할 수 있다', async () => {
-    seedAccount(); writeSessions([guest]); setup('/account', { failClaim: true })
+    seedAccount(); writeSessions([guest]); setup('/account/groups', { failClaim: true, groupsEmpty: true })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await userEvent.click(await screen.findByRole('button', { name: '계정에 연결하기' }))
     await screen.findByRole('alert')
@@ -243,13 +249,14 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     expect(readAccount()).toBeNull(); expect(readSessions().map(s => s.groupId)).toEqual([2])
   })
   it('그룹 세션 재발급 중 계정 만료도 안전하게 정리한다', async () => {
-    seedAccount(); setup('/account', { failEntry: true })
+    seedAccount(); setup('/account/groups', { failEntry: true })
     await userEvent.click(await screen.findByRole('button', { name: '파티 입장' }))
-    await screen.findByRole('heading', { name: '계정 로그인이 필요해요' })
+    await screen.findByRole('alert')
+    expect(readAccount()).toBeNull()
     expect(readSessions()).toEqual([])
   })
   it('이미 교체된 계정의 늦은 401은 현재 인증을 지우지 않는다', async () => {
-    seedAccount(); setup('/account')
+    seedAccount(); setup('/account/groups')
     await screen.findByRole('button', { name: '파티 입장' })
     await act(async () => { window.dispatchEvent(new CustomEvent(ACCOUNT_INVALID, { detail: { token: 'u_' + 'Z'.repeat(43) } })) })
     expect(readAccount()?.token).toBe(accountToken)
@@ -272,4 +279,98 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     await screen.findByText(/파티는 생성·참여되었지만/)
     expect(readSessions()[0].token).toBe(guestToken)
   })
+})
+
+
+describe('비밀번호 변경과 초대 복원', () => {
+  it('회원가입은 로그인 유지 없이 비영속 세션을 요청한다', async () => {
+    const {fetch}=setup('/register')
+    await screen.findByLabelText('로그인 ID')
+    expect(screen.queryByLabelText('로그인 유지')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('로그인 ID'),'raidmaster')
+    await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
+    await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
+    await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
+    await screen.findByRole('heading',{name:'내 파티'})
+    expect(fetch.mock.calls.find(c=>c[0].includes('/auth/register'))![0]).toContain('rememberMe=false')
+  })
+  it('로그인 화면에서만 로그인 유지 선택을 요청에 반영한다', async () => {
+    const {fetch}=setup('/login')
+    await userEvent.click(await screen.findByLabelText('로그인 유지'))
+    await userEvent.type(screen.getByLabelText('로그인 ID'),'raidmaster')
+    await userEvent.type(screen.getByLabelText('비밀번호'),'safe-password-123')
+    await userEvent.click(screen.getByRole('button',{name:'로그인'}))
+    await screen.findByRole('heading',{name:'내 파티'})
+    expect(fetch.mock.calls.find(c=>c[0].includes('/auth/login'))![0]).toContain('rememberMe=false')
+  })
+  it('회원가입 후 초대 코드와 파티 닉네임을 복원한다', async () => {
+    const {router}=setup('/join/invitation?nickname=기존닉네임')
+    await userEvent.click(await screen.findByRole('link',{name:'계정이 없으신가요? 회원가입하기'}))
+    await userEvent.type(await screen.findByLabelText('로그인 ID'),'raidmaster')
+    await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
+    await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
+    await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/join/invitation'))
+    expect(await screen.findByLabelText(/내 닉네임/)).toHaveValue('기존닉네임')
+    expect(screen.queryByLabelText('로그인 ID')).not.toBeInTheDocument()
+  })
+  async function fillPassword() {
+    await userEvent.click(await screen.findByRole('button',{name:'비밀번호 변경'}))
+    await userEvent.type(screen.getByLabelText('현재 비밀번호'),'safe-password-123')
+    await userEvent.type(screen.getByLabelText('새 비밀번호',{exact:true}),'replacement-password-456')
+    await userEvent.type(screen.getByLabelText('새 비밀번호 확인'),'replacement-password-456')
+  }
+  it('변경 성공 후 회원 인증과 캐시만 제거하고 비회원 및 기본 파티 설정을 보존한다', async () => {
+    seedAccount();writeSessions([{...guest,token:memberToken,accountUserId:1},{...guest,groupId:2}])
+    localStorage.setItem('partysync.default-party.v1.account.1','1')
+    const {client,fetch}=setup('/account')
+    client.setQueryData(['group',1,'private'],{private:true})
+    await fillPassword()
+    await userEvent.click(screen.getByRole('button',{name:'변경 저장'}))
+    await screen.findByRole('heading',{name:'로그인'})
+    expect(readAccount()).toBeNull();expect(readSessions().map(s=>s.groupId)).toEqual([2])
+    expect(client.getQueryData(['group',1,'private'])).toBeUndefined()
+    expect(localStorage.getItem('partysync.default-party.v1.account.1')).toBe('1')
+    expect(fetch.mock.calls.filter(c=>c[0].endsWith('/account/password'))).toHaveLength(1)
+    expect(sessionStorage.getItem(ACCOUNT_KEY)).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('새 비밀번호')
+  })
+  it('현재 비밀번호 오류는 입력을 유지하고 기존 인증을 제거하지 않는다', async () => {
+    seedAccount();setup('/account',{passwordFailure:true});await fillPassword()
+    await userEvent.click(screen.getByRole('button',{name:'변경 저장'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('현재 비밀번호')
+    expect(screen.getByLabelText('새 비밀번호',{exact:true})).toHaveValue('replacement-password-456')
+    expect(readAccount()).not.toBeNull()
+  })
+  it('확인 불일치는 서버로 보내지 않으며 취소 후 입력은 남지 않는다', async () => {
+    seedAccount();const {fetch}=setup('/account');await fillPassword()
+    await userEvent.clear(screen.getByLabelText('새 비밀번호 확인'))
+    await userEvent.type(screen.getByLabelText('새 비밀번호 확인'),'different-password')
+    await userEvent.click(screen.getByRole('button',{name:'변경 저장'}))
+    expect(screen.getByRole('alert')).toHaveTextContent('일치하지')
+    expect(fetch.mock.calls.some(c=>c[0].endsWith('/account/password'))).toBe(false)
+    await userEvent.click(screen.getByRole('button',{name:'취소'}))
+    await userEvent.click(screen.getByRole('button',{name:'비밀번호 변경'}))
+    expect(screen.getByLabelText('현재 비밀번호')).toHaveValue('')
+  })
+  it.each(['https://evil.example','//evil.example','/join/../login','/join/%2F%2Fevil','/join/code?returnTo=https://evil.example','/join/code#evil','/join/code?nickname=a&token=secret','/join/code\\evil','/groups/1'])('외부 또는 허용되지 않은 복원 경로를 거절한다: %s',candidate=>{
+    expect(accountReturnTo(candidate)).toBe('/account/groups')
+  })
+  it('붙여넣은 전체 초대 링크를 내부 경로로 바꾸며 닉네임을 안전하게 인코딩한다',()=>{
+    const target=invitationReturnTo('https://party.example/join/Only_Code','닉 & 네임')
+    expect(accountReturnTo(target)).toBe(target)
+    expect(target).not.toContain('party.example')
+  })
+})
+
+it('파티 가입의 기존 계정 로그인 실패는 초대와 닉네임을 보존하고 참여 API를 호출하지 않는다', async () => {
+  const {fetch}=setup('/join/invitation',{failLogin:true})
+  await userEvent.type(await screen.findByLabelText(/내 닉네임/),'가입 닉네임')
+  await userEvent.type(screen.getByLabelText('로그인 ID'),'raidmaster')
+  await userEvent.type(screen.getByLabelText('비밀번호'),'wrong-password-123')
+  await userEvent.click(screen.getByRole('button',{name:'로그인하고 파티 참여하기'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent('아이디 또는 비밀번호')
+  expect(screen.getByLabelText(/내 닉네임/)).toHaveValue('가입 닉네임')
+  expect(screen.getByLabelText(/초대 코드 또는 초대 링크/)).toHaveValue('invitation')
+  expect(fetch.mock.calls.some(c=>c[0].endsWith('/account/groups/join'))).toBe(false)
 })
