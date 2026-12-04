@@ -147,7 +147,7 @@ describe('게시판 화면과 API', () => {
     expect(screen.queryByRole('button', { name: '게시글 저장' })).toBeNull()
   })
 })
-describe('카테고리 관리와 최신 글 패널', () => {
+describe('카테고리 관리와 독립 게시판 진입', () => {
   it('MEMBER의 관리 화면을 차단한다', async () => {
     const { fetch } = setup('/groups/1/categories')
     await screen.findByText('파티장만 카테고리를 관리할 수 있습니다.')
@@ -166,16 +166,15 @@ describe('카테고리 관리와 최신 글 패널', () => {
     await userEvent.click(screen.getByRole('button', { name: '로스트아크 삭제' }))
     await screen.findByText(/게시글을 먼저 정리해 주세요/)
   })
-  it('최신 글은 5개만 요청하고 조회 실패에도 시간표를 유지한다', async () => {
+  it('캘린더는 최신 게시글 카드와 조회 요청 없이 유지한다', async () => {
     const { fetch } = setup('/groups/1', { failLatest: true })
     await screen.findByRole('region', { name: '월간 캘린더' })
-    const panel = screen.getByRole('heading', { name: '최신 게시글' }).closest('section')!
-    await within(panel).findByRole('alert')
-    expect(screen.getByRole('region', { name: '월간 캘린더' })).toBeInTheDocument()
-    expect(fetch.mock.calls.some(c => c[0].includes('size=5'))).toBe(true)
+    expect(screen.queryByRole('heading', { name: '최신 게시글' })).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(c => c[0].includes('/posts?'))).toBe(false)
   })
-  it('대시보드 최신 글에서 상세로 이동한다', async () => {
+  it('캘린더에서 독립 게시판 메뉴를 거쳐 상세로 이동한다', async () => {
     setup('/groups/1')
+    await userEvent.click(within(await screen.findByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' }))
     await userEvent.click(await screen.findByRole('link', { name: /레이드 공략/ }))
     await screen.findByRole('heading', { name: '레이드 공략' })
   })
