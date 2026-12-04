@@ -41,6 +41,11 @@ public class Group extends TimestampedEntity {
     @Column(name = "invite_code", nullable = false, length = 128, updatable = false)
     private String inviteCode;
 
+    public void update(String name, String description) {
+        this.name = name;
+        this.description = description;
+    }
+
     public Group(String name, String description, String inviteCode) {
         this.name = name;
         this.description = description;

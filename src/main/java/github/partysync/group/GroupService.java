@@ -31,6 +31,8 @@ public class GroupService {
     private final SecureCodeGenerator codes;
     private final MemberTokenService tokens;
     private final TransactionTemplate writes;
+    private final PartyDeletionRepository deletion;
+    private final jakarta.persistence.EntityManager entityManager;
     private final github.partysync.availability.WeeklyAvailabilityRepository weekly;
     private final github.partysync.availability.AvailabilityOverrideRepository overrides;
     private final github.partysync.account.MemberSessionRepository memberSessions;
@@ -41,8 +43,11 @@ public class GroupService {
                         github.partysync.availability.WeeklyAvailabilityRepository weekly,
                         github.partysync.availability.AvailabilityOverrideRepository overrides,
                         github.partysync.account.MemberSessionRepository memberSessions,
-                        github.partysync.notification.PushSubscriptions pushSubscriptions) {
+                        github.partysync.notification.PushSubscriptions pushSubscriptions,
+                        PartyDeletionRepository deletion, jakarta.persistence.EntityManager entityManager) {
         this.groups = groups;
+        this.deletion = deletion;
+        this.entityManager = entityManager;
         this.members = members;
         this.codes = codes;
         this.tokens = tokens;
@@ -53,6 +58,12 @@ public class GroupService {
         writes = new TransactionTemplate(transactionManager);
         // UNIQUE 위반으로 실패한 PostgreSQL 트랜잭션은 재사용할 수 없으므로 새 트랜잭션으로 재시도
         writes.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** 초대 코드를 보유한 사용자에게 파티명만 공개한다. 멤버 정보/인증 정보는 반환하지 않는다. */
+    @Transactional(readOnly = true)
+    public String previewInvite(String code) {
+        return groups.findInviteName(code).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITE_NOT_FOUND", "사용할 수 없는 초대 코드입니다."));
     }
 
     /**
@@ -154,11 +165,14 @@ public class GroupService {
      */
     @Transactional(readOnly = true)
     public Group requireGroupMember(Long groupId, MemberPrincipal principal) {
-        Group group = groups.findById(groupId).orElseThrow(() ->
+        Group group = (org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                ? groups.findById(groupId) : groups.findForUpdate(groupId)).orElseThrow(() ->
                 new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "그룹을 찾을 수 없습니다."));
-        if (!groupId.equals(principal.groupId())) {
+        if (principal == null || !groupId.equals(principal.groupId())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "접근 권한이 없습니다.");
         }
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly())
+            requireActiveMember(groupId, principal);
         return group;
     }
 
@@ -185,6 +199,59 @@ public class GroupService {
     @Transactional(readOnly = true)
     public boolean matchesInvite(Long groupId, MemberPrincipal principal, String code) {
         return requireGroupMember(groupId, principal).getInviteCode().equals(code);
+    }
+
+    /** Group first, then member: same order as kick, delete and content writes. */
+    public MemberResponse.Me rename(MemberPrincipal principal, GroupRequests.Nickname request) {
+        try {
+            return writes.execute(status -> {
+                requireGroupMember(principal.groupId(), principal);
+                var member = requireActiveMember(principal.groupId(), principal);
+                if (!member.getNickname().equals(request.nickname())) {
+                    if (members.existsByGroupIdAndNickname(principal.groupId(), request.nickname())) throw nicknameConflict();
+                    member.rename(request.nickname());
+                    members.flush();
+                }
+                return new MemberResponse.Me(member.getId(), member.getGroup().getId(), member.getNickname(), member.getRole());
+            });
+        } catch (DataIntegrityViolationException conflict) {
+            if (DatabaseConstraints.isViolation(conflict, "uk_member_group_nickname")) throw nicknameConflict();
+            throw conflict;
+        }
+    }
+
+    @Transactional
+    public GroupResponses.Details update(Long groupId, MemberPrincipal principal, GroupRequests.Update request) {
+        var group = requireGroupMember(groupId, principal);
+        requireOwner(groupId, principal);
+        if (!group.getName().equals(request.name()) || !java.util.Objects.equals(group.getDescription(), request.description())) {
+            group.update(request.name(), request.description());
+            groups.flush();
+        }
+        return GroupResponses.Details.from(group, members.countByGroupId(groupId));
+    }
+
+    @Transactional
+    public void delete(Long groupId, MemberPrincipal principal, GroupRequests.Delete request) {
+        var group = requireGroupMember(groupId, principal);
+        requireOwner(groupId, principal);
+        if (!group.getName().equals(request.confirmationName()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PARTY_NAME_MISMATCH", "현재 파티 이름을 정확히 입력해 주세요.");
+        // Includes inactive authors. Existing schedule/claim/push writers must finish first.
+        members.findAllForDeletion(groupId);
+        entityManager.flush();
+        deletion.deleteContents(groupId);
+        entityManager.clear();
+    }
+
+    private GroupMember requireActiveMember(Long groupId, MemberPrincipal principal) {
+        return members.findById(principal.groupMemberId())
+            .filter(m -> m.isActive() && m.getGroup().getId().equals(groupId))
+            .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "유효한 파티 멤버가 아닙니다."));
+    }
+    private void requireOwner(Long groupId, MemberPrincipal principal) {
+        if (requireActiveMember(groupId, principal).getRole() != GroupRole.OWNER)
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "파티장만 변경할 수 있습니다.");
     }
 
     private ApiException nicknameConflict() {

@@ -11,7 +11,7 @@ import { AccountForm, AccountPage } from './pages/Account'
 import { Launch } from './pages/Launch'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
-import { PartyHelp } from './pages/PartyManagement'
+import { PartyPushSettings, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartySettings } from './pages/PartyManagement'
 
 export const routes: RouteObject[] = [
   {
@@ -49,7 +49,12 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/posts/:postId', element: <PostDetail /> },
               { path: '/groups/:groupId/posts/:postId/edit', element: <PostEditor key="edit-post" editing /> },
               { path: '/groups/:groupId/categories', element: <Categories /> },
+              { path: '/groups/:groupId/manage', element: <PartyManagement /> },
+              { path: '/groups/:groupId/members', element: <PartyMembers /> },
+              { path: '/groups/:groupId/invite', element: <PartyInvite /> },
+              { path: '/groups/:groupId/settings', element: <PartySettings /> },
               { path: '/groups/:groupId/help', element: <PartyHelp /> },
+              { path: '/groups/:groupId/notification-settings', element: <PartyPushSettings /> },
             ],
           },
         ],

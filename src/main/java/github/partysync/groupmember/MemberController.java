@@ -13,6 +13,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/members")
 public class MemberController {
+    private final github.partysync.group.GroupService groups;
+    public MemberController(github.partysync.group.GroupService groups) { this.groups = groups; }
+
+    @org.springframework.web.bind.annotation.PatchMapping("/me/nickname")
+    public MemberResponse.Me rename(@AuthenticationPrincipal MemberPrincipal principal,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody github.partysync.group.GroupRequests.Nickname request) {
+        return groups.rename(principal, request);
+    }
+
     /**
      * 임의의 멤버 ID 대신 인증이 완료된 Principal을 사용
      */

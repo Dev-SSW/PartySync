@@ -16,7 +16,7 @@ public class PublicApiRateLimitFilter extends OncePerRequestFilter {
         // Servlet 경로는 Tomcat이 디코딩한 값이므로 /%61pi/... 형태로 제한을 우회할 수 없다.
         String path = request.getServletPath();
         if (path.isEmpty()) path = request.getRequestURI();
-        if (request.getMethod().equals("POST") && (path.equals("/api/groups") || path.equals("/api/groups/join")) && !limiter.allow(request.getRemoteAddr(), path)) {
+        if (request.getMethod().equals("POST") && (path.equals("/api/groups") || path.equals("/api/groups/join") || path.equals("/api/groups/invite/preview")) && !limiter.allow(request.getRemoteAddr(), path)) {
             response.setHeader("Retry-After", "60");
             errors.write(response, 429);
             return;

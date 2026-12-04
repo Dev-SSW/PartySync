@@ -88,6 +88,8 @@ public class AccountService {
     public AccountResponses.Membership claim(AccountPrincipal principal, String guestToken) {
         UserSession parent = lockActive(principal);
         if (!tokens.hasValidFormat(guestToken)) throw unauthorized();
+        Long groupId = members.findGuestGroupId(tokens.hash(guestToken)).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLAIM_UNAVAILABLE", "유효한 비회원 참여 정보를 확인하세요."));
+        groups.findForUpdate(groupId).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLAIM_UNAVAILABLE", "삭제된 파티입니다."));
         // 잠금 획득 후 조건을 다시 검사하므로 두 계정이 같은 멤버를 가져갈 수 없다.
         GroupMember member = members.findGuestForClaim(tokens.hash(guestToken)).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLAIM_UNAVAILABLE", "유효한 비회원 멤버 토큰을 확인하세요. 이미 연결되었을 수 있습니다."));
         if (members.findByUserIdAndGroupId(principal.userId(), member.getGroup().getId()).isPresent())
@@ -118,6 +120,7 @@ public class AccountService {
     @Transactional
     public AccountResponses.Membership enter(AccountPrincipal principal, Long groupId) {
         UserSession parent = lockActive(principal);
+        groups.findForUpdate(groupId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "삭제되었거나 찾을 수 없는 파티입니다."));
         GroupMember member = members.findByUserIdAndGroupId(principal.userId(), groupId)
                 .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "연결된 그룹에만 입장할 수 있습니다."));
         return issueMember(member, parent);
@@ -127,6 +130,7 @@ public class AccountService {
     @Transactional
     public AccountResponses.Membership resumeInvite(AccountPrincipal principal, String code) {
         UserSession parent = lockActive(principal);
+        groups.findByInviteCode(code).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITE_NOT_FOUND", "사용할 수 없는 초대 코드입니다."));
         GroupMember member = members.findAccountInvite(principal.userId(), code)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBERSHIP_NOT_FOUND", "연결된 파티가 없습니다."));
         return issueMember(member, parent);

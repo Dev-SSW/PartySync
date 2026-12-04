@@ -8,6 +8,7 @@ import { Feedback, Loading } from '../../components/Feedback'
 import { AccountProvider } from '../account/AccountAuth'
 import { useAccount } from '../account/AccountAuth'
 import { accountApi } from '../../api/account'
+import { PARTY_CHANGED, PARTY_EVENT_KEY, clearDeletedDefaultParty, type PartyChange } from '../party/partyChanges'
 
 interface AuthState {
   sessions: Session[]
@@ -56,15 +57,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         client.removeQueries({ queryKey: ['group', groupId] })
       }
     }
+    const changed = (event: Event) => {
+      const value = (event as CustomEvent<PartyChange>).detail
+      if (!value || !Number.isSafeInteger(value.groupId) || value.groupId < 1) return
+      const next = value.deleted ? readSessions().filter(s => s.groupId !== value.groupId)
+        : readSessions().map(s => s.groupId === value.groupId && typeof value.name === 'string' ? { ...s, name: value.name } : s)
+      try { writeSessions(next) } catch { /* preserve in-memory state */ }
+      setSessions(next)
+      if (value.deleted) {
+        try { clearDeletedDefaultParty(value.groupId) } catch { /* launch revalidates inaccessible defaults */ }
+        void client.cancelQueries({ queryKey: ['group', value.groupId] })
+        client.removeQueries({ queryKey: ['group', value.groupId] })
+        client.removeQueries({ queryKey: ['member-recovery', String(value.groupId)] })
+      } else void client.invalidateQueries({ queryKey: ['group', value.groupId] })
+      void client.invalidateQueries({ queryKey: ['account'] })
+    }
     const sync = (event: StorageEvent) => {
+      if (event.key === PARTY_EVENT_KEY && event.newValue) {
+        try { changed(new CustomEvent(PARTY_CHANGED, { detail: JSON.parse(event.newValue) })) } catch { /* ignore malformed events */ }
+        return
+      }
       if (event.key === STORAGE_KEY || event.key === null) {
-        setSessions(readSessions())
-        client.clear()
+        const next = readSessions()
+        setSessions(previous => {
+          const ids = new Set([...previous, ...next].map(s => s.groupId))
+          for (const id of ids) {
+            const before = previous.find(s => s.groupId === id), after = next.find(s => s.groupId === id)
+            if (before?.token !== after?.token || before?.revision !== after?.revision || before?.name !== after?.name) {
+              void client.cancelQueries({ queryKey: ['group', id] })
+              client.removeQueries({ queryKey: ['group', id] })
+            }
+          }
+          return next
+        })
       }
     }
+    window.addEventListener(PARTY_CHANGED, changed)
     window.addEventListener(AUTH_INVALID, invalid)
     window.addEventListener('storage', sync)
     return () => {
+      window.removeEventListener(PARTY_CHANGED, changed)
       window.removeEventListener(AUTH_INVALID, invalid)
       window.removeEventListener('storage', sync)
     }
@@ -126,7 +158,7 @@ export function RequireMember() {
     return (
       <section className="narrow page">
         <h1>그룹 접근 권한을 확인해 주세요</h1>
-        <p role="alert">인증이 만료되었거나 파티에서 제외되어 접근할 수 없습니다.</p>
+        <p role="alert">파티가 삭제되었거나, 인증이 만료되었거나, 파티에서 제외되어 접근할 수 없습니다.</p>
         {recovery.error && <Feedback error={recovery.error} />}
         <p className="muted">
           계정에 연결한 그룹은 로그인 후 기존 멤버로 다시 입장하세요. 비회원은 초대 링크로 참여할 수 있어요.

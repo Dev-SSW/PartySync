@@ -67,7 +67,8 @@ const messages: Record<string, string> = {
   POST_NOT_FOUND: '게시글을 찾을 수 없습니다.',
   NICKNAME_CONFLICT: '이 그룹에서 이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.',
   INVITE_NOT_FOUND: '사용할 수 없는 초대 코드입니다. 초대한 파티원에게 링크를 확인해 주세요.',
-  GROUP_NOT_FOUND: '그룹을 찾을 수 없습니다.',
+  GROUP_NOT_FOUND: '삭제되었거나 찾을 수 없는 파티입니다.',
+  PARTY_NAME_MISMATCH: '파티 이름이 변경되었을 수 있습니다. 현재 이름을 확인하고 정확히 입력해 주세요.',
   INVALID_REQUEST: '입력한 값이나 날짜 범위를 다시 확인해 주세요.',
 }
 export function errorMessage(error: unknown): string {
@@ -119,7 +120,11 @@ export async function request<T>(
 }
 const range = (from: string, to: string) => `?${new URLSearchParams({ from, to })}`
 export const api = {
+  previewInvite: (inviteCode: string) => request<{ name: string }>('/groups/invite/preview', { method: 'POST', body: { inviteCode } }),
   checkInvite: (auth: Credentials, inviteCode: string) => request<{ matches: boolean }>(`/groups/${auth.groupId}/invite/check`, { auth, method: 'POST', body: { inviteCode } }),
+  rename: (auth: Credentials, nickname: string) => request<Me>('/members/me/nickname', { auth, method: 'PATCH', body: { nickname } }),
+  updateGroup: (auth: Credentials, body: { name: string; description: string }) => request<Group>(`/groups/${auth.groupId}`, { auth, method: 'PATCH', body }),
+  deleteGroup: (auth: Credentials, confirmationName: string) => request<void>(`/groups/${auth.groupId}`, { auth, method: 'DELETE', body: { confirmationName } }),
   removeMember: (auth: Credentials, memberId: number) => request<void>(`/groups/${auth.groupId}/members/${memberId}`, { auth, method: 'DELETE' }),
   create: (body: { name: string; description?: string; ownerNickname: string }) =>
     request<Membership>('/groups', { method: 'POST', body }),

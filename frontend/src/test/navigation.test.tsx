@@ -58,6 +58,21 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   return { router, fetch }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('PC 메뉴 순서와 모바일 4탭을 유지하고 실제 관리 화면으로 이동한다', async () => {
+    const { router } = setup()
+    const desktop = await screen.findByRole('navigation', { name: '파티 메뉴' })
+    expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '반복 일정 설정', '게시판', '멤버 관리', '초대하기', '파티 설정', '도움말'])
+    const mobile = screen.getByRole('navigation', { name: '모바일 파티 메뉴' })
+    expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '반복 일정', '게시판', '파티 관리'])
+    expect(within(desktop).getByRole('link', { name: '도움말' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(within(mobile).getByRole('link', { name: '파티 관리' }))
+    expect(router.state.location.pathname).toBe('/groups/1/manage')
+    for (const name of ['멤버 관리', '초대하기', '파티 설정']) expect(within(screen.getByRole('main')).getByRole('link', { name: new RegExp(name) })).toBeInTheDocument()
+    await userEvent.click(within(desktop).getByRole('link', { name: '멤버 관리' }))
+    await screen.findByRole('heading', { name: '멤버 관리' })
+    expect(within(desktop).getByRole('link', { name: '멤버 관리' })).toHaveAttribute('aria-current', 'page')
+    expect(within(mobile).getByRole('link', { name: '파티 관리' })).toHaveAttribute('aria-current', 'page')
+  })
   it('게시글 하위 페이지와 카테고리도 게시판 메뉴를 강조한다', async () => {
     const { router } = setup('/groups/1/posts/new')
     await screen.findByRole('navigation', { name: '파티 메뉴' })
@@ -153,5 +168,10 @@ describe('공통 프레임과 내비게이션', () => {
     await userEvent.click(within(panel).getByRole('button', { name: '로그아웃' }))
     await within(panel).findByRole('alert')
     expect(readAccount()?.user.userId).toBe(1)
+  })
+  it('일반 멤버의 초대 페이지는 초대 API를 호출하지 않는다', async () => {
+    const { fetch } = setup('/groups/1/invite', { owner: false })
+    await screen.findByText('초대 링크와 코드는 파티장만 확인할 수 있습니다.')
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/invite'))).toBe(false)
   })
 })
