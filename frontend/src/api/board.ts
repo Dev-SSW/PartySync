@@ -1,5 +1,5 @@
 import { request, type Credentials } from './client'
-import type { Category, CategoryInput, PostDetails, PostInput, PostPage } from '../features/board/types'
+import type { Category, CategoryInput, PostDetails, PostInput, PostPage, PostComment, CommentPage } from '../features/board/types'
 
 const base = (auth: Credentials) => `/groups/${auth.groupId}`
 export const boardApi = {
@@ -16,4 +16,8 @@ export const boardApi = {
   create: (auth: Credentials, body: PostInput) => request<{ postId: number }>(`${base(auth)}/posts`, { auth, method: 'POST', body }),
   update: (auth: Credentials, id: number, body: PostInput) => request<PostDetails>(`${base(auth)}/posts/${id}`, { auth, method: 'PUT', body }),
   delete: (auth: Credentials, id: number) => request<void>(`${base(auth)}/posts/${id}`, { auth, method: 'DELETE' }),
+  pin: (auth: Credentials, id: number, pinned: boolean) => request<PostDetails>(`${base(auth)}/posts/${id}/pin`, { auth, method: 'PATCH', body: { pinned } }),
+  comments: (auth: Credentials, id: number, after = 0) => request<CommentPage>(`${base(auth)}/posts/${id}/comments?after=${after}&size=30`, { auth }),
+  createComment: (auth: Credentials, id: number, content: string) => request<PostComment>(`${base(auth)}/posts/${id}/comments`, { auth, method: 'POST', body: { content } }),
+  deleteComment: (auth: Credentials, id: number, commentId: number) => request<void>(`${base(auth)}/posts/${id}/comments/${commentId}`, { auth, method: 'DELETE' }),
 }

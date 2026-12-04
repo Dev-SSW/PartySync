@@ -31,4 +31,10 @@ public class PostController {
     /** 작성자 또는 OWNER가 게시글을 삭제한다. */
     @DeleteMapping("/{postId}")
     public ResponseEntity<Void> delete(@PathVariable Long groupId, @PathVariable Long postId, @AuthenticationPrincipal MemberPrincipal principal) { posts.delete(groupId, postId, principal); return ResponseEntity.noContent().build(); }
+
+    public record PinRequest(@jakarta.validation.constraints.NotNull Boolean pinned) { }
+    @PatchMapping("/{postId}/pin")
+    public PostResponses.Details pin(@PathVariable Long groupId, @PathVariable Long postId, @AuthenticationPrincipal MemberPrincipal principal, @Valid @RequestBody PinRequest request) {
+        return posts.pin(groupId, postId, principal, request.pinned());
+    }
 }

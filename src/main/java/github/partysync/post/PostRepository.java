@@ -14,7 +14,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /** 본문을 제외하고 작성자·카테고리 정보를 JOIN하여 페이지 조회한다. */
     @org.springframework.data.jpa.repository.Query(value = """
-            select p.id as postId, p.title as title, c.id as categoryId, c.name as categoryName,
+            select p.id as postId, p.title as title, p.pinned as pinned, c.id as categoryId, c.name as categoryName,
                    a.id as authorId, a.nickname as authorNickname, p.createdAt as createdAt, p.updatedAt as updatedAt
             from Post p join p.gameCategory c join p.author a
             where p.group.id = :groupId and (:categoryId is null or c.id = :categoryId)

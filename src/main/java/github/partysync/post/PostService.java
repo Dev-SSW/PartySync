@@ -30,7 +30,10 @@ public class PostService {
         var category = requireCategory(groupId, request.categoryId());
         // 작성자는 요청 필드가 아니라 인증 주체에서만 결정한다.
         var author = members.getReferenceById(principal.groupMemberId());
-        var post = posts.saveAndFlush(new Post(group, category, author, request.title(), request.content()));
+        BoardFormatting.validate(request);
+        var value = new Post(group, category, author, request.title(), request.content());
+        value.setContentFormat(request.contentFormat());
+        var post = posts.saveAndFlush(value);
         return new PostResponses.Created(post.getId());
     }
 
@@ -40,7 +43,7 @@ public class PostService {
         groups.requireGroupMember(groupId, principal);
         if (page < 0 || size < 1 || size > 50 || (long) page * size > Integer.MAX_VALUE || (categoryId != null && categoryId < 1)) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "페이지와 조회 개수를 확인하세요.");
         if (categoryId != null) requireCategory(groupId, categoryId);
-        var result = posts.findSummaries(groupId, categoryId, PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
+        var result = posts.findSummaries(groupId, categoryId, PageRequest.of(page, size, Sort.by(Sort.Order.desc("pinned"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
         return new PostResponses.Page(result.getContent().stream().map(PostResponses.Summary::from).toList(), page, size, result.getTotalElements(), result.getTotalPages(), result.hasNext());
     }
 
@@ -58,7 +61,11 @@ public class PostService {
         Post post = requirePost(groupId, postId);
         if (!post.getAuthor().getId().equals(principal.groupMemberId())) throw forbidden();
         // 권한을 먼저 검사한 뒤 대상 카테고리를 확인한다.
-        post.update(requireCategory(groupId, request.categoryId()), request.title(), request.content());
+        BoardFormatting.validate(request);
+        // Preserve the exact stored body on a no-body-change edit, including legacy whitespace.
+        String content = request.content().equals(github.partysync.common.TextInput.normalize(post.getContent())) ? post.getContent() : request.content();
+        post.update(requireCategory(groupId, request.categoryId()), request.title(), content);
+        post.setContentFormat(request.contentFormat());
         posts.flush();
         return PostResponses.Details.from(post);
     }
@@ -71,6 +78,19 @@ public class PostService {
         if (!post.getAuthor().getId().equals(principal.groupMemberId()) && principal.role() != GroupRole.OWNER) throw forbidden();
         posts.delete(post);
         posts.flush();
+    }
+
+    /** Explicit state setting is retry-safe; DynamicUpdate prevents stale body overwrites. */
+    @Transactional
+    public PostResponses.Details pin(Long groupId, Long postId, MemberPrincipal principal, boolean pinned) {
+        groups.requireGroupMember(groupId, principal);
+        var actor = members.findForAvailabilityUpdate(principal.groupMemberId()).orElseThrow(this::forbidden);
+        if (!actor.isActive() || !actor.getGroup().getId().equals(groupId) || actor.getRole() != GroupRole.OWNER) throw forbidden();
+        Post post = requirePost(groupId, postId);
+        if (post.isPinned() != pinned) {
+            post.setPinned(pinned); posts.flush();
+        }
+        return PostResponses.Details.from(post);
     }
 
     private Post requirePost(Long groupId, Long postId) {

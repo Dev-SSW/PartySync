@@ -6,6 +6,7 @@ import { AuthProvider } from './features/member/Auth'
 import './styles.css'
 import './layouts/frame.css'
 import './features/availability/availability.css'
+import './features/board/board.css'
 import { registerServiceWorker } from './features/pwa/push'
 import { appUpdates } from './features/pwa/appUpdates'
 

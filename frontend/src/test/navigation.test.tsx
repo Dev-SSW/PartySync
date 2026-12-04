@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -58,6 +58,13 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   return { router, fetch }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('게시글 하위 페이지와 카테고리도 게시판 메뉴를 강조한다', async () => {
+    const { router } = setup('/groups/1/posts/new')
+    await screen.findByRole('navigation', { name: '파티 메뉴' })
+    expect(within(screen.getByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' })).toHaveAttribute('aria-current', 'page')
+    await act(async () => { await router.navigate('/groups/1/categories') })
+    expect(within(screen.getByRole('navigation', { name: '모바일 파티 메뉴' })).getByRole('link', { name: '게시판' })).toHaveClass('active')
+  })
   it.each(['/', '/login', '/register', '/groups/new', '/join', '/account/groups', '/account'])('전역 %s에는 파티 메뉴가 없다', async path => {
     setup(path)
     await screen.findByRole('link', { name: 'PartySync' })
