@@ -107,3 +107,7 @@
 
 .monthly-dashboard .day-hour-scroll::after { height:max(0px,calc(100% - 306px)); }
 @media(max-width:760px) { .monthly-dashboard .day-hour-scroll::after { height:max(0px,calc(100% - 288px)); } }
+
+/* Override legacy 28px/44px buttons so each hourly row has one full-height cell. */
+.full-day-grid .time-grid .hour-cell .calendar-cell { height: 100%; min-height: 0; }
+.weekly-guidance p { line-height: 1.7; margin: 14px 0 0; }

@@ -107,9 +107,7 @@ export function TimeGrid({
           ))}
         </div>
       </div>
-      <p className="time-range-caption">
-        1시간 단위 선택 · ◐ 기존 30분 부분 가능 · 수정하지 않은 시간은 유지됩니다.
-      </p>
+      <p className="time-range-caption">1시간 단위 선택 · ◐ 부분 가능</p>
     </div>
   )
 }
