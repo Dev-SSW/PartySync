@@ -1,0 +1,42 @@
+import type { CSSProperties } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { GroupAvailability } from '../../types/api'
+import { DAY_LABELS, seoulToday, type ScheduleDay } from '../../utils/schedule'
+import { monthDates } from '../../utils/month'
+
+export function MonthCalendar({ month, days, availability, memberId, selected, busy, onSelect, onMonth }: {
+  month: string; days: ScheduleDay[]; availability: GroupAvailability; memberId: number
+  selected: string | null; busy: boolean; onSelect: (date: string) => void; onMonth: (delta: number | 'today') => void
+}) {
+  const today = seoulToday(), dates = monthDates(month)
+  const byDate = new Map(days.map(day => [day.date, day]))
+  return <section className="month-calendar-card" aria-label="월간 캘린더">
+    <div className="month-toolbar">
+      <div className="month-navigation">
+        <button type="button" className="icon-button" aria-label="이전 달" disabled={busy} onClick={() => onMonth(-1)}><ChevronLeft size={22} /></button>
+        <h3>{Number(month.slice(0, 4))}년 {Number(month.slice(5, 7))}월</h3>
+        <button type="button" className="icon-button" aria-label="다음 달" disabled={busy} onClick={() => onMonth(1)}><ChevronRight size={22} /></button>
+        <button type="button" className="button small" disabled={busy} onClick={() => onMonth('today')}>오늘</button>
+      </div>
+      <div className="month-heat-legend" aria-label="1시간 전체 동시 가능 최대 인원 비율"><span>동시 가능 인원 비율</span><span className="heat-colors" aria-hidden="true">{[0, .25, .5, .75, 1].map(ratio => <i key={ratio} style={{ '--heat': ratio } as CSSProperties} />)}</span><span>0~100%</span></div>
+    </div>
+    <div className="month-weekdays" aria-hidden="true">{DAY_LABELS.map(day => <span key={day}>{day}</span>)}</div>
+    <div className="month-date-grid">
+      {dates.map(date => {
+        const day = byDate.get(date), peak = day?.peak || 0, total = day?.totalMembers || 0
+        const own = availability.days.find(day => day.date === date)?.members.find(member => member.memberId === memberId)
+        return <button type="button" key={date} data-date={date}
+          className={`month-date ${date.slice(0, 7) !== month.slice(0, 7) ? 'outside-month' : ''} ${selected === date ? 'selected-date' : ''} ${date === today ? 'today-date' : ''}`}
+          style={{ '--heat': total > 0 ? peak / total : 0 } as CSSProperties}
+          aria-label={`${date} 최대 ${peak}/${total}명${date === today ? ', 오늘' : ''}`}
+          aria-current={date === today ? 'date' : undefined} aria-pressed={selected === date}
+          disabled={busy} onClick={() => onSelect(date)}>
+          <span className="date-number">{Number(date.slice(8))}</span>
+          {own?.slots.length ? <i className="own-day-dot" aria-label="내 일정 있음" /> : null}
+          <span className="date-peak">{peak}/{total}<span className="date-count-unit">명</span></span>
+        </button>
+      })}
+    </div>
+    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span>날짜별 1시간 전체 동시 가능 최대 인원 · KST</span></p>
+  </section>
+}

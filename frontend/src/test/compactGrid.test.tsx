@@ -69,7 +69,7 @@ describe('압축형 시간 선택', () => {
   })
   it('반복 일정 편집도 일곱 요일에 같은 1시간 시간축을 사용한다', () => {
     render(<WeeklySlotEditor cells={Array.from({ length: 7 }, emptyCells)} onChange={vi.fn()} />)
-    expect(screen.getAllByRole('checkbox')).toHaveLength(7 * 18)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(7 * 24)
     expect(screen.getByRole('group', { name: '일요일 23:00~24:00' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '표시 시간대' })).toBeNull()
   })

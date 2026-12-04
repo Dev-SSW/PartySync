@@ -42,7 +42,7 @@ export function summarizeHour(
 ) {
   const first = slots[hour * 2],
     second = slots[hour * 2 + 1]
-  const ids = (first?.availableMemberIds || []).filter((id) =>
+  const ids = [...new Set(first?.availableMemberIds || [])].filter((id) =>
     second?.availableMemberIds.includes(id),
   )
   const partialIds = [

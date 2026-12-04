@@ -1,4 +1,5 @@
 import type {
+  AvailableHoursResult,
   CommonAvailability,
   Group,
   GroupAvailability,
@@ -147,6 +148,10 @@ export const api = {
     }),
   deleteOverride: (auth: Credentials, date: string) =>
     request<void>(`/members/me/availability-overrides/${date}`, { method: 'DELETE', auth }),
+  addAvailableHours: (auth: Credentials, date: string, hours: number[]) =>
+    request<AvailableHoursResult>(`/members/me/availability-overrides/${date}/available-hours`, {
+      method: 'PATCH', auth, body: { hours },
+    }),
   availability: (auth: Credentials, from: string, to: string) =>
     request<GroupAvailability>(`/groups/${auth.groupId}/availability${range(from, to)}`, { auth }),
   common: (auth: Credentials, from: string, to: string) =>

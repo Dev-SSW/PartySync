@@ -41,7 +41,7 @@ function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
     },
   })
   return (
-    <section className="page">
+    <section className="page weekly-page">
       <Link className="back-link" to={`/groups/${session!.groupId}`}>
         <ArrowLeft size={16} /> 대시보드
       </Link>
@@ -55,7 +55,7 @@ function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
         </div>
         <span className="badge">1시간 선택 · KST</span>
       </div>
-      <div className="card editor-card">
+      <div className="weekly-layout"><div className="card editor-card">
         <div className="section-head">
           <div>
             <strong>가능한 시간 선택</strong>
@@ -102,6 +102,7 @@ function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
           </p>
         )}
       </div>
+      <aside className="card weekly-guidance"><h2>반복 일정 적용 안내</h2><p>매주 같은 요일에 가능한 시간을 설정합니다.</p><p>날짜별 예외가 있는 날에는 해당 날짜의 예외 일정이 우선합니다.</p><p>1시간을 수정하면 그 시간의 두 30분 구간만 변경됩니다. 수정하지 않은 30분 일정은 유지됩니다.</p><p className="muted small-text">전체 비우기는 초안에만 적용됩니다. 반복 일정 저장을 눌러야 서버에 반영됩니다.</p></aside></div>
     </section>
   )
 }
