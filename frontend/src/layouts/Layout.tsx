@@ -20,8 +20,8 @@ export function Layout() {
       <AppHeader nickname={nickname} groupId={groupId} />
       {party ? <Outlet /> : <><main className="shell global-content" id="main-content" tabIndex={-1}>
         <AppUpdateNotice />
-        <InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} />
         <Outlet />
+        {location.pathname !== '/notification-settings' && <div className="layout-install-guide"><InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} /></div>}
       </main>
       <footer className="shell footer">
         <span>PartySync</span>

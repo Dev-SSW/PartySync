@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Check, UsersRound, LogOut, Crown } from 'lucide-react'
+import { Bell, Copy, Check, UsersRound, LogOut, Crown } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
 import { useAuth, useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
@@ -56,7 +56,8 @@ export function Dashboard() {
     {(group.error || members.error) && <Feedback error={group.error || members.error} retry={() => { void group.refetch(); void members.refetch() }} />}
     <MonthlyAvailability key={session!.revision} members={members.data} memberId={me.data!.memberId} onBusy={setCalendarBusy} />
     <div className="calendar-support-grid">
-      <PartyNotifications key={me.data!.memberId} memberId={me.data!.memberId} />
+      <PartyNotifications key={me.data!.memberId} memberId={me.data!.memberId} promptOnly />
+      <section className="card calendar-notification-link"><h2><Bell size={18} />일정 알림</h2><p className="muted small-text">이 기기에서 받을 파티 일정 알림을 설정하세요.</p><Link className="button small" to={'/groups/' + session!.groupId + '/notification-settings'}>알림 설정</Link></section>
       <LatestPosts />
       {isOwner && <section className="card"><h2>초대하기</h2><div className="actions wrap">
         <button className="button" onClick={() => void copyInvite('link')} disabled={invite.isFetching}>{copied === 'link' ? <Check size={16} /> : <Copy size={16} />}{copied === 'link' ? '초대 링크 복사됨' : '초대 링크 복사'}</button>

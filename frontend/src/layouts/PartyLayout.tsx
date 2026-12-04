@@ -44,15 +44,16 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
           <button type="button" className="party-name-trigger" ref={trigger} aria-label={`현재 파티 ${name}, 파티 선택`} aria-haspopup="dialog" aria-expanded={switching} onClick={() => setSwitching(value => !value)}>
             <strong>{name}</strong>{defaults.id === groupId && <span className="default-badge"><Star size={12} />기본 파티</span>}<ChevronDown size={17} />
           </button>
-          <p>{group.data?.description || '함께할 시간을 맞춰보세요.'}</p>
+          <p tabIndex={0} aria-label="파티 소개">{group.data?.description || '함께할 시간을 맞춰보세요.'}</p>
         </div>
         {group.data && <span className="party-member-count"><UsersRound size={18} />멤버 {group.data.memberCount}명</span>}
       </section>
       {switching && <PartySwitcher groupId={groupId} anchor={trigger.current} onClose={() => setSwitching(false)} />}
       <main id="main-content" tabIndex={-1} className="party-content">
-        <AppUpdateNotice /><InstallHint path={location.pathname} />
+        <AppUpdateNotice />
         {group.error && location.pathname !== base && <Feedback error={group.error} retry={() => void group.refetch()} />}
         <Outlet />
+        {!location.pathname.endsWith('/notification-settings') && <div className="layout-install-guide"><InstallHint path={location.pathname} /></div>}
       </main>
     </div>
     <nav className="party-bottom-nav" aria-label="모바일 파티 메뉴">

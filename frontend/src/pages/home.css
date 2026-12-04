@@ -1,0 +1,64 @@
+/* Approved home composition, isolated from party and account screens. */
+.home { padding: 22px 0 36px; color: #f5efff; }
+.home .home-hero { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; grid-template-rows: auto auto; align-items: center; gap: 18px 30px; padding: 30px 55px 34px; min-height: 340px; background: radial-gradient(ellipse at 75% 60%,#5321a62b,transparent 65%); }
+.home-hero-copy { align-self: end; }
+.home .home-hero h1 { font-size: clamp(34px,3.6vw,51px); line-height: 1.2; letter-spacing: -1.6px; word-break: keep-all; }
+.home-hero h1 > span { color: #ce92fb; }
+.home-hero-copy p { margin-top: 18px; color: #e0dbf0; font-size: 16px; line-height: 1.65; word-break: keep-all; }
+.home-hero-actions { display: flex; flex-wrap: wrap; gap: 16px; align-self: start; }
+.home .home-hero-actions .button { min-height: 49px; font-size: 16px; padding: 11px 22px; border: 1px solid #cba3fa; border-radius: 11px; background: #19132e; white-space: nowrap; }
+.home .button.primary { background: linear-gradient(110deg,#b152ff,#8033f1); border-color: #b76aff; color: white; }
+.home-mobile-break, .home-mobile-title { display: none; }
+.home-calendar-art { grid-column: 2; grid-row: 1 / 3; position: relative; height: 300px; min-width: 0; }
+.home-art-calendar { position: absolute; inset: 20px 40px 18px 55px; border: 2px solid #aa7de3; border-radius: 24px; padding: 14px 17px; background: linear-gradient(135deg,#30244d,#191432 70%); box-shadow: inset 0 0 15px #a770f440,0 12px 30px #18042e; transform: perspective(650px) rotateY(-8deg) rotateZ(5deg) skew(-5deg); }
+.home-art-month { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #7955a7; padding-bottom: 10px; font-size: 17px; }
+.home-art-week, .home-art-dates { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; text-align: center; }
+.home-art-week { margin: 10px 0 5px; font-size: 11px; color: #dfd2f2; }
+.home-art-dates span { display: grid; place-items: center; min-height: 25px; border-radius: 5px; font-size: 12px; background: #ffffff06; }
+.home-art-dates .art-available { background: linear-gradient(130deg,#b35bf6,#7942cb); box-shadow: inset 0 0 0 1px #c9a1f633; }
+.home-moon { position: absolute; right: 10px; top: 0; width: 75px; height: 75px; border-radius: 50%; background: radial-gradient(circle at 65% 30%,#dab6ff,#9951e3 60%,#c38bff); box-shadow: 0 0 38px #a24bea88,inset -10px -4px 12px #712da988; }
+.home-orbit { position: absolute; left: 0; right: 0; height: 80px; bottom: 10px; border: 12px solid #8b45ec70; border-bottom-color: #c185ff; border-radius: 50%; transform: rotate(-8deg); box-shadow: 0 9px 22px #ac58ff44; }
+.home-art-party { position: absolute; top: 55px; left: -8px; padding: 15px; border: 2px solid #9d60e7; border-radius: 17px; background: linear-gradient(135deg,#8541c6,#3a1b6e); color: #c584ff; transform: rotate(-12deg); }
+.home-art-clock { position: absolute; right: 0; bottom: 12px; display: grid; place-items: center; width: 65px; height: 65px; border-radius: 50%; background: #5e2b9a; color: #c78dff; border: 5px solid #a361e6; transform: rotate(12deg); }
+.home .home-features { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 14px 0 28px; }
+.home-feature { min-width: 0; display: flex; align-items: center; gap: 18px; border: 1px solid #aa7ad3; background: linear-gradient(120deg,#201a3b,#111329); border-radius: 14px; padding: 17px 20px; }
+.home-feature-icon, .home-party-icon { flex-shrink: 0; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 13px; color: #d2a1ff; background: linear-gradient(140deg,#5a367f,#352452); }
+.home-feature h2 { font-size: 18px; white-space: nowrap; }
+.home-feature p { font-size: 12px; color: #ded7ee; line-height: 1.65; margin-top: 4px; word-break: keep-all; }
+.home .saved-parties { margin-top: 0; }
+.home .saved-parties > .section-head { justify-content: flex-start; gap: 22px; margin-bottom: 18px; }
+.home .saved-parties h2 { display: flex; align-items: center; gap: 12px; font-size: 26px; }
+.home .saved-parties h2 svg { color: #dda5ff; }
+.home-all-parties { display: flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; font-size: 13px; }
+.home .party-links { display: block; border: 1px solid #a879d7; border-radius: 14px; overflow: hidden; background: linear-gradient(110deg,#201b3b,#11152d); }
+.home .party-links:empty { display: none; }
+.home .home-party { display: flex; align-items: center; gap: 20px; padding: 18px 26px; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.home .home-party + .home-party { border-top: 1px solid #665176; }
+.home-party-copy { flex: 1; min-width: 0; }
+.home .home-party-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.home .home-party h3 { font-size: 21px; overflow-wrap: anywhere; }
+.home .home-party .badge { display: inline-flex; gap: 4px; align-items: center; color: #e3c7ff; background: #51307c; border: 1px solid #8851bf; }
+.home .home-party p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; margin: 6px 0 0; }
+.home .home-party .actions { border-left: 1px solid #5b437f; padding-left: 24px; gap: 14px; }
+.home .home-party .button { white-space: nowrap; min-height: 40px; font-size: 13px; padding: 9px 16px; border-color: #bc8ee5; background: #171329; }
+.home .home-party .button.primary { min-width: 132px; background: linear-gradient(110deg,#b152ff,#8033f1); }
+.home .home-party-hint { margin-top: 12px; line-height: 1.7; }
+@media(max-width:1100px) and (min-width:761px) {
+ .home .home-hero { padding-inline: 18px; gap: 15px; }.home .home-hero h1 { font-size: 36px; }.home-hero-copy p { font-size: 13px; }.home .home-hero-actions .button { font-size: 13px; padding-inline: 15px; }
+ .home-feature { padding: 14px; gap: 10px; }.home-feature h2 { font-size: 15px; }.home-feature-icon { width: 40px; height: 44px; }.home .home-party { padding: 16px; }.home .home-party .actions { padding-left: 12px; gap: 8px; }
+}
+@media(max-width:760px) {
+ .home { padding-top: 18px; }.home .home-hero { grid-template-columns: minmax(0,1fr); gap: 0; padding: 24px 18px 20px; min-height: 0; border: 1px solid #7c608e; border-radius: 16px; background: linear-gradient(145deg,#211a39,#11142a); }
+ .home .home-hero h1 { font-size: 29px; letter-spacing: -1px; line-height: 1.3; }.home-hero-copy p { font-size: 12px; line-height: 1.7; margin-top: 14px; }.home-mobile-break { display: block; }
+ .home-calendar-art { grid-column: 1; grid-row: auto; height: 205px; width: min(100%,300px); margin: 12px auto 4px; }.home-art-calendar { inset: 12px 33px 19px 35px; border-radius: 16px; padding: 10px; }.home-art-month { font-size: 13px; padding-bottom: 5px; }.home-art-week { margin-block: 5px; font-size: 9px; }.home-art-dates { gap: 3px; }.home-art-dates span { min-height: 17px; font-size: 9px; }.home-moon { width: 50px; height: 50px; right: 15px; }.home-art-party { padding: 10px; top: 46px; left: 1px; border-radius: 12px; }.home-art-party svg { width: 26px; height: 26px; }.home-art-clock { width: 42px; height: 42px; right: 6px; bottom: 9px; border-width: 3px; }.home-art-clock svg { width: 28px; height: 28px; }.home-orbit { border-width: 7px; height: 55px; bottom: 9px; }
+ .home .home-hero-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }.home .home-hero-actions .button { padding: 10px 4px; min-height: 40px; border-radius: 8px; font-size: 11px; gap: 5px; }.home-hero-actions svg { width: 15px; height: 15px; }
+ .home .home-features { grid-template-columns: minmax(0,1fr); gap: 10px; margin-top: 26px; margin-bottom: 28px; }.home-mobile-title { display: flex; align-items: center; font-size: 15px; margin-bottom: 2px; }
+ .home-feature { border-color: #635074; border-radius: 10px; padding: 12px; gap: 12px; }.home-feature-icon { width: 41px; height: 43px; border-radius: 10px; }.home-feature-icon svg { width: 25px; }.home-feature h2 { font-size: 15px; }.home-feature p { font-size: 11px; margin-top: 3px; }
+ .home .saved-parties > .section-head { flex-wrap: wrap; gap: 8px; align-items: center; }.home .saved-parties h2 { font-size: 23px; gap: 8px; }.home .saved-parties > .section-head > p { display: none; }.home-all-parties { font-size: 11px; }
+ .home .party-links { border: 0; background: none; overflow: visible; }.home .home-party { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 8px 10px; padding: 14px; border: 1px solid #8861b1; border-radius: 12px; background: linear-gradient(120deg,#241d3f,#15162b); }.home .home-party + .home-party { margin-top: 10px; border-top-color: #8861b1; }
+ .home-party-icon { width: 42px; height: 44px; border-radius: 10px; }.home-party-icon svg { width: 27px; }.home .home-party h3 { font-size: 16px; }.home .home-party-heading { gap: 6px; }.home .home-party .badge { font-size: 9px; }.home .home-party p { font-size: 10px; gap: 4px; }
+ .home .home-party .actions { grid-column: 1 / -1; border: 0; padding-left: 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: 8px; margin-top: 4px; }.home .home-party .button { min-width: 0; font-size: 11px; padding: 8px 5px; gap: 5px; }.home .home-party .button.primary { min-width: 0; }.home .home-party-hint { font-size: 10px; word-break: keep-all; }
+}
+
+body:has(.home) { background: radial-gradient(ellipse at 70% 15%,#20104488,transparent 65%),#0b1027; }
+@media(max-width:760px) { .home .saved-parties > .section-head { flex-direction:row; }.home .home-all-parties { margin-left:auto; } }

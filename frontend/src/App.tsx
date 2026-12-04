@@ -1,3 +1,4 @@
+import { NotificationSettings } from './features/notifications/NotificationSettings'
 import { createBrowserRouter, Link, RouterProvider, type RouteObject } from 'react-router-dom'
 import { Layout } from './layouts/Layout'
 import { Home } from './pages/Home'
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
       { path: '/account', element: <AccountPage /> },
       { path: '/account/groups', element: <MyParties /> },
       { path: '/notifications', element: <Notifications /> },
+      { path: '/notification-settings', element: <NotificationSettings /> },
       { path: '/groups/new', element: <GroupForm key="create" mode="create" /> },
       { path: '/join', element: <GroupForm key="join" mode="join" /> },
       { path: '/join/:inviteCode', element: <GroupForm mode="join" /> },

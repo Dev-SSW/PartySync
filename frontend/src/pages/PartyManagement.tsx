@@ -1,3 +1,4 @@
+import { NotificationSettings } from '../features/notifications/NotificationSettings'
 import { InboxPage } from '../features/notifications/Inbox'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -8,7 +9,6 @@ import { useGroupSession } from '../features/member/Auth'
 import { useAccount } from '../features/account/AccountAuth'
 import { useDefaultParty } from '../features/party/defaultPartyStorage'
 import { Feedback, Loading } from '../components/Feedback'
-import { PartyNotifications } from '../features/pwa/PartyNotifications'
 import { ConfirmationDialog } from '../components/ConfirmationDialog'
 import { notifyPartyChange } from '../features/party/partyChanges'
 import type { Member } from '../types/api'
@@ -160,4 +160,4 @@ export function PartyNotificationPage() {
   return <InboxPage groupId={me.data!.groupId} />
 }
 
-export function PartyPushSettings() { const { me } = useGroupSession(); return <section className="page"><h1>알림 설정</h1><p className="muted">현재 기기에서 이 파티의 일정 변경 Web Push 수신 여부를 설정합니다. 인앱 알림 이력과 읽음 상태는 유지됩니다.</p><PartyNotifications key={me.data!.memberId} memberId={me.data!.memberId} /></section> }
+export function PartyPushSettings() { const { me } = useGroupSession(); return <NotificationSettings groupId={me.data!.groupId} memberId={me.data!.memberId} /> }

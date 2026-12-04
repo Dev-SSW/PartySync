@@ -79,6 +79,8 @@ describe('계정 등록과 로그인', () => {
     expect(router.state.location.pathname).toBe('/groups/1')
     expect(requestPermission).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: '알림 받기' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('link', { name: '알림 설정' }))
     await screen.findByRole('button', { name: '이 파티 알림 끄기' })
     expect(requestPermission).toHaveBeenCalledOnce()
     expect(fetch.mock.calls.find(([url, init]) => url.endsWith('/push/subscription') && init.method === 'PUT')![1].headers.Authorization).toBe(`Bearer ${memberToken}`)

@@ -130,3 +130,9 @@
   .mobile-break { display: block; }
   .account-guidance p { margin-block: 15px; }.desktop-break { display: none; }
 }
+
+/* Keep the full introduction keyboard-scrollable without pushing the core workspace offscreen. */
+.party-context-copy p { max-height:3.2em; overflow-y:auto; overscroll-behavior:contain; white-space:pre-wrap; scrollbar-width:thin; }
+.layout-install-guide { margin:20px 0 8px; font-size:12px; }.layout-install-guide .install-hint { margin:0; }.layout-install-guide .button { font-size:11px; min-height:32px; padding:7px 12px; }
+.global-content:has(.home) { max-width:1344px; }.global-content .home { padding-top:22px; padding-bottom:36px; }
+@media(max-width:760px) { .global-content:has(.home) { width:calc(100% - 28px); }.global-content .home { padding-top:18px; }.party-context-copy p { max-height:3em; }.party-context { margin-top:10px; }.layout-install-guide { margin-top:18px; } }

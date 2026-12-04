@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { PartyNotifications } from '../features/pwa/PartyNotifications'
+import { PartyNotificationControl, PartyNotifications } from '../features/pwa/PartyNotifications'
 import { notificationChoiceKey } from '../features/pwa/notificationChoice'
 
 const session = { groupId: 1, token: 'A'.repeat(43), revision: 'push-one', name: 'Party' }
@@ -37,7 +37,7 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const rendered = render(<QueryClientProvider client={client}><PartyNotifications memberId={memberId} /></QueryClientProvider>)
-  return { fetch, requestPermission, subscribe, register, subscription: current, rendered, recover: () => { savingFails = false } }
+  return { fetch, requestPermission, subscribe, register, subscription: current, rendered, client, recover: () => { savingFails = false } }
 }
 function makeSubscription() {
   return { endpoint: 'https://fcm.googleapis.com/fcm/send/device', options: {}, unsubscribe: vi.fn(), toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: { p256dh: 'public-key', auth: 'auth-key' } }) }
@@ -206,4 +206,19 @@ it('알림을 누르면 해당 파티를 열고 손상된 데이터도 기본 �
   listeners.push({ data: { json: () => { throw new Error('bad payload') } }, waitUntil })
   await pending
   expect(showNotification).toHaveBeenCalledWith('PartySync 일정 알림', expect.objectContaining({ body: '파티원의 일정이 변경되었어요.' }))
+})
+
+it('설정 모음의 재사용 제어는 해당 파티 인증으로만 구독하고 진입 시 권한을 묻지 않는다', async () => {
+  const { fetch, rendered, client, requestPermission } = setup()
+  rendered.unmount()
+  const second = { ...session, groupId: 2, token: 'B'.repeat(43), revision: 'second', name: 'Second' }
+  render(<QueryClientProvider client={client}><PartyNotificationControl session={second} cacheKey={['group', 2, 'second']} memberId={20} promptFirstVisit={false} /></QueryClientProvider>)
+  const enable = await screen.findByRole('button', { name: '이 파티 알림 켜기' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(requestPermission).not.toHaveBeenCalled()
+  await userEvent.click(enable)
+  await screen.findByRole('button', { name: '이 파티 알림 끄기' })
+  const puts = fetch.mock.calls.filter(([, init]) => init.method === 'PUT')
+  expect(puts).toHaveLength(1)
+  expect(puts[0][1].headers).toMatchObject({ Authorization: 'Bearer ' + second.token })
 })

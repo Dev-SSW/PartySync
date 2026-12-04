@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
-import { UsersRound } from 'lucide-react'
+import { Check, ChevronRight, Crown, Gamepad2, Star, UsersRound } from 'lucide-react'
 import { Feedback, Loading } from '../../components/Feedback'
 import { useAccount } from '../account/AccountAuth'
 import { useDefaultParty } from './defaultPartyStorage'
@@ -20,21 +20,21 @@ export function HomeParties() {
     catch { setStorageError(true) }
   }
   return <section className="saved-parties" aria-label="내 파티">
-    <div className="section-head"><h2>내 파티</h2><span className="muted small-text">계정 연결 · 이 브라우저의 참여 정보</span></div>
+    <div className="section-head"><h2><UsersRound size={25} />내 파티</h2><p className="muted small-text">내가 참여 중인 파티를 확인하고 바로 이동할 수 있어요.</p><Link className="home-all-parties" to="/account/groups">전체 파티 보기<ChevronRight size={16} /></Link></div>
     {list.waiting && <Loading />}
     {list.error && <Feedback error={list.error} retry={list.retry} />}
     {entry.error && <Feedback error={entry.error} />}
     {storageError && <p className="feedback error" role="alert">기본 파티를 저장하지 못했습니다. 브라우저 저장 설정을 확인하고 다시 선택해 주세요.</p>}
     <div className="party-links">
       {list.parties.map(party => <article className="card home-party" key={party.groupId} aria-label={party.name}>
-        <div className="home-party-heading"><UsersRound size={20} /><h3>{party.name}</h3>{defaults.id === party.groupId && <span className="badge">기본 파티</span>}</div>
-        <p className="muted">{party.nickname} · {party.role === 'OWNER' ? '파티장' : '파티원'} · {party.kind === 'account' ? '계정 연결' : '비회원'}</p>
+        <span className="home-party-icon"><Gamepad2 size={29} /></span><div className="home-party-copy"><div className="home-party-heading"><h3>{party.name}</h3>{defaults.id === party.groupId && <span className="badge"><Star size={11} />기본 파티</span>}</div>
+        <p className="muted">{party.role === 'OWNER' ? <Crown size={15} /> : <UsersRound size={15} />} 내 닉네임: {party.nickname} · {party.role === 'OWNER' ? '파티장' : '파티원'} · {party.kind === 'account' ? '계정 연결' : '비회원'}</p></div>
         <div className="actions wrap">
-          <button className="button primary small" disabled={entry.isPending} onClick={() => entry.mutate(party)}>파티 입장</button>
           <button className="button small" disabled={account.restoring || (!!account.account && !account.ready)}
             onClick={() => setDefault(defaults.id === party.groupId ? null : party.groupId)}>
-            {defaults.id === party.groupId ? '기본 파티 해제' : '기본 파티로 설정'}
+            {defaults.id === party.groupId && <Check size={16} />}{defaults.id === party.groupId ? '기본 파티 해제' : '기본 파티로 설정'}
           </button>
+          <button className="button primary small" disabled={entry.isPending} onClick={() => entry.mutate(party)}>파티 입장<ChevronRight size={17} /></button>
         </div>
       </article>)}
     </div>

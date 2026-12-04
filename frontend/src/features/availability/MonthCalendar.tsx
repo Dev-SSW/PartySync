@@ -10,6 +10,8 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
 }) {
   const today = seoulToday(), dates = monthDates(month)
   const byDate = new Map(days.map(day => [day.date, day]))
+  const totalMembers = Math.max(0, ...days.map(day => day.totalMembers))
+  const legendCounts = totalMembers <= 6 ? Array.from({ length: totalMembers + 1 }, (_, count) => count) : [...new Set([0, .25, .5, .75, 1].map(ratio => Math.round(ratio * totalMembers)))]
   return <section className="month-calendar-card" aria-label="월간 캘린더">
     <div className="month-toolbar">
       <div className="month-navigation">
@@ -18,7 +20,7 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
         <button type="button" className="icon-button" aria-label="다음 달" disabled={busy} onClick={() => onMonth(1)}><ChevronRight size={22} /></button>
         <button type="button" className="button small" disabled={busy} onClick={() => onMonth('today')}>오늘</button>
       </div>
-      <div className="month-heat-legend" aria-label="1시간 전체 동시 가능 최대 인원 비율"><span>동시 가능 인원 비율</span><span className="heat-colors" aria-hidden="true">{[0, .25, .5, .75, 1].map(ratio => <i key={ratio} style={{ '--heat': ratio } as CSSProperties} />)}</span><span>0~100%</span></div>
+      <div className="month-heat-legend" aria-label="1시간 전체 동시 가능 최대 인원 비율"><span>동시 가능 인원 (최대 {totalMembers}명)</span><span className="heat-colors" aria-hidden="true">{legendCounts.map(count => <span key={count}><i style={{ '--heat': totalMembers ? count / totalMembers : 0 } as CSSProperties} /><small>{count}명</small></span>)}</span></div>
     </div>
     <div className="month-weekdays" aria-hidden="true">{DAY_LABELS.map(day => <span key={day}>{day}</span>)}</div>
     <div className="month-date-grid">
@@ -37,6 +39,6 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
         </button>
       })}
     </div>
-    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span>날짜별 1시간 전체 동시 가능 최대 인원 · KST</span></p>
+    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span><i className="own-dot-empty" />내 일정 미등록</span></p>
   </section>
 }
