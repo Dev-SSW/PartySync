@@ -125,3 +125,12 @@ it('비보안 환경과 지원하지 않는 브라우저에는 설치를 권하�
   rerender(<InstallHint />)
   expect(screen.queryByText('앱 설치 안내')).not.toBeInTheDocument()
 })
+
+it('카카오톡 로그인·회원가입 화면에서도 원래 초대 링크를 외부 브라우저로 전달한다', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('KAKAOTALK Android')
+  vi.stubGlobal('isSecureContext', true)
+  render(<InstallHint path="/register" returnTo="/join/Invitation_Code?nickname=hello" />)
+  const target=screen.getByRole('link', {name:'앱 설치하러 외부 브라우저 열기'}).getAttribute('href')!
+  expect(decodeURIComponent(target)).toContain('/join/Invitation_Code')
+  expect(target).not.toContain('accountAccessToken')
+})

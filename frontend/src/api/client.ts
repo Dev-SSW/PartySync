@@ -54,6 +54,8 @@ export function isTemporaryError(error: unknown): boolean {
 }
 export type Credentials = { groupId: number; token: string }
 const messages: Record<string, string> = {
+  CURRENT_PASSWORD_INVALID: '현재 비밀번호를 확인해 주세요.',
+  PASSWORD_UNCHANGED: '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.',
   LOGIN_ID_CONFLICT: '이미 사용 중인 로그인 ID입니다.',
   INVALID_PASSWORD: '비밀번호는 12자 이상, UTF-8 72바이트 이하로 입력해 주세요.',
   AUTH_RATE_LIMITED: '로그인 시도가 많습니다. 5분 후 다시 시도해 주세요.',

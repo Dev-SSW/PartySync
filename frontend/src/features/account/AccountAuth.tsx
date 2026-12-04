@@ -12,6 +12,7 @@ interface AccountState {
   error: unknown
   credentials: AccountCredentials | undefined
   accept: (response: AccountLogin) => void
+  changePassword: (current: string, next: string) => Promise<void>
   logout: () => Promise<void>
   retry: () => void
 }
@@ -26,7 +27,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const me = useQuery({ queryKey: ['account', account?.revision, 'me'], queryFn: () => accountApi.me(credentials!), enabled: !!account, retry: false, staleTime: 30000 })
   /** 비회원 참여 정보는 남기고 계정 인증과 관련 캐시를 정리한다. */
   function clear() {
-    storeAccount(null); setAccount(null); forgetAccount()
+    try { storeAccount(null) } catch { /* 저장 차단 중에도 메모리 인증을 제거한다. 서버 세션은 이미 폐기된다. */ }
+    setAccount(null); forgetAccount()
+    void client.cancelQueries({ queryKey: ['member-recovery'] }); client.removeQueries({ queryKey: ['member-recovery'] })
+    void client.cancelQueries({ queryKey: ['invite-resume'] }); client.removeQueries({ queryKey: ['invite-resume'] })
     void client.cancelQueries({ queryKey: ['account'] }); client.removeQueries({ queryKey: ['account'] })
   }
   /** 통신 오류는 인증을 지우지 않고 재시도할 수 있게 남긴다. */
@@ -69,9 +73,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     void client.cancelQueries({ queryKey: ['account'] }); client.removeQueries({ queryKey: ['account'] })
     setAccount(value)
   }
+  async function changePassword(current: string, next: string) {
+    if (!credentials) throw new Error('Account required')
+    await accountApi.changePassword(credentials, current, next)
+    clear()
+  }
   async function logout() { if (credentials) await accountApi.logout(credentials); else await accountApi.forget(); clear() }
   const ready = !restoring && !!account && Date.parse(account.expiresAt) > Date.now() && !!me.data && me.data.userId === account.user.userId
-  return <Context.Provider value={{ account, ready, restoring, credentials, error: restoreError || me.error, accept, logout, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
+  return <Context.Provider value={{ account, ready, restoring, credentials, error: restoreError || me.error, accept, logout, changePassword, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
 }
 export function useAccount() {
   const context = useContext(Context)

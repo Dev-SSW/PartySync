@@ -18,6 +18,8 @@ public class UserAccount extends TimestampedEntity {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
+    public void changePassword(String hash) { this.passwordHash = hash; }
+
     public UserAccount(String loginId, String passwordHash) {
         this.loginId = loginId;
         this.passwordHash = passwordHash;

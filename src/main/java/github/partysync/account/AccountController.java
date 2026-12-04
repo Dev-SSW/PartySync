@@ -18,10 +18,10 @@ public class AccountController {
 
     /** 계정을 등록하고 새 계정 세션을 발급한다. */
     @PostMapping("/api/auth/register")
-    public ResponseEntity<AccountResponses.SignedIn> register(@Valid @RequestBody AccountRequests.Credentials request, HttpServletRequest http, jakarta.servlet.http.HttpServletResponse response, @RequestParam(defaultValue="true") boolean rememberMe) {
+    public ResponseEntity<AccountResponses.SignedIn> register(@Valid @RequestBody AccountRequests.Credentials request, HttpServletRequest http, jakarta.servlet.http.HttpServletResponse response, @RequestParam(defaultValue="false") boolean rememberMe) {
         RememberLoginController.protect(http);
         limiter.check(http.getRemoteAddr(), request.loginId());
-        var login=accounts.register(request); remember.signedIn(login,rememberMe,http,response);
+        var login=accounts.register(request); remember.signedIn(login,false,http,response);
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(login);
     }
     /** 비밀번호를 검증하고 이 기기의 로그인 세션을 생성한다. */
@@ -32,6 +32,18 @@ public class AccountController {
         var login=accounts.login(request); remember.signedIn(login,rememberMe,http,response);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(login);
     }
+    @PatchMapping("/api/account/password")
+    public ResponseEntity<Void> password(@AuthenticationPrincipal AccountPrincipal principal,
+            @Valid @RequestBody AccountRequests.PasswordChange request,
+            HttpServletRequest http, jakarta.servlet.http.HttpServletResponse response) {
+        RememberLoginController.protect(http);
+        if (principal == null) throw AccountService.unauthorized();
+        limiter.check(http.getRemoteAddr(), "password-change:" + principal.userId());
+        accounts.changePassword(principal, request);
+        remember.cookie(response, "", false, null);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     /** 초대받은 파티에 연결된 기존 멤버 세션을 발급한다. */
     @PostMapping("/api/account/invite/session")
     public AccountResponses.Membership resume(@AuthenticationPrincipal AccountPrincipal principal, @Valid @RequestBody github.partysync.group.GroupRequests.Invite request) { return accounts.resumeInvite(principal, request.inviteCode()); }

@@ -36,8 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   function forgetAccount() {
     const linked = readSessions().filter(s => s.accountUserId)
-    try { writeSessions(readSessions().filter(s => !s.accountUserId)) } catch { sessionStorage.removeItem('partysync.account-members.v1') }
-    setSessions(readSessions())
+    try { writeSessions(readSessions().filter(s => !s.accountUserId)) } catch { try { sessionStorage.removeItem('partysync.account-members.v1') } catch { /* 서버에서 인증을 재검증한다. */ } }
+    setSessions(readSessions().filter(s => !s.accountUserId))
     for (const session of linked) clearGroup(session.groupId)
   }
   useEffect(() => {

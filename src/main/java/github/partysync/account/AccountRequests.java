@@ -9,6 +9,10 @@ public final class AccountRequests {
         public Credentials { loginId = AccountInput.loginId(loginId); }
         @Override public String toString() { return "Credentials[REDACTED]"; }
     }
+    public record PasswordChange(@NotNull @Size(max = 72) String currentPassword,
+                                 @NotNull @Size(min = 12, max = 72) String newPassword) {
+        @Override public String toString() { return "PasswordChange[REDACTED]"; }
+    }
     public record Claim(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{43}") String memberAccessToken) {
         @Override public String toString() { return "Claim[REDACTED]"; }
     }

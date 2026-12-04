@@ -20,7 +20,7 @@ export function Layout() {
       <AppHeader nickname={nickname} groupId={groupId} />
       {party ? <Outlet /> : <><main className="shell global-content" id="main-content" tabIndex={-1}>
         <AppUpdateNotice />
-        <InstallHint path={location.pathname} />
+        <InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} />
         <Outlet />
       </main>
       <footer className="shell footer">
