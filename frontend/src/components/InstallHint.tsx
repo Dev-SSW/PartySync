@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { installPrompt } from '../features/pwa/installPrompt'
 
 /** 지원 브라우저에 설치 안내를 남기고, 실제 설치는 브라우저 허용 시에만 제공한다. */
-export function InstallHint({ path = window.location.pathname, returnTo = new URLSearchParams(window.location.search).get('returnTo') }: { path?: string; returnTo?: string | null }) {
+export function InstallHint({ path = window.location.pathname, returnTo = new URLSearchParams(window.location.search).get('returnTo'), actionLabel = 'PartySync 설치' }: { path?: string; returnTo?: string | null; actionLabel?: string }) {
   const { prompt, installed } = useSyncExternalStore(installPrompt.subscribe, installPrompt.getSnapshot)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -43,7 +43,7 @@ export function InstallHint({ path = window.location.pathname, returnTo = new UR
     finally { installPrompt.consume(prompt); setPending(false) }
   }
   if (prompt || safari || chromium) return <div className="install-hint">
-    {prompt && <button type="button" className="button small" disabled={pending} onClick={() => void install()}>{pending ? '설치 창 여는 중…' : 'PartySync 설치'}</button>}
+    {prompt && <button type="button" className="button small" disabled={pending} onClick={() => void install()}>{pending ? '설치 창 여는 중…' : actionLabel}</button>}
     {!prompt && <details className="install-guide">
       <summary className="button small">앱 설치 안내</summary>
       <p className="muted small-text">{safari

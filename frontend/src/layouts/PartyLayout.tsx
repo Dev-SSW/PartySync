@@ -8,7 +8,6 @@ import { useAccount } from '../features/account/AccountAuth'
 import { useDefaultParty } from '../features/party/defaultPartyStorage'
 import { PartySwitcher } from '../features/party/PartySwitcher'
 import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
-import { InstallHint } from '../components/InstallHint'
 import { Feedback } from '../components/Feedback'
 
 export function PartyLayout() {
@@ -53,7 +52,6 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
         <AppUpdateNotice />
         {group.error && location.pathname !== base && <Feedback error={group.error} retry={() => void group.refetch()} />}
         <Outlet />
-        {!location.pathname.endsWith('/notification-settings') && <div className="layout-install-guide"><InstallHint path={location.pathname} /></div>}
       </main>
     </div>
     <nav className="party-bottom-nav" aria-label="모바일 파티 메뉴">

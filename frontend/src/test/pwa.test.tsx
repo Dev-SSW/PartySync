@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HeaderInstall } from '../components/HeaderInstall'
 import { InstallHint } from '../components/InstallHint'
 import { installPrompt, type InstallEvent } from '../features/pwa/installPrompt'
 
@@ -145,4 +146,26 @@ it('승인 아이콘의 Apple·favicon 참조가 실제 파일 크기와 일치�
   const ico = readFileSync(resolve('public/favicon.ico'))
   expect(ico.readUInt16LE(2)).toBe(1)
   expect(ico.readUInt16LE(4)).toBe(3)
+})
+
+
+it('상단 설치 버튼은 안내만 열고 설치하기를 눌러야 설치 창을 실행한다', async () => {
+  chrome()
+  const event = available()
+  render(<HeaderInstall />)
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치' }))
+  expect(screen.getByRole('dialog', { name: 'PartySync 앱 설치 안내' })).toBeVisible()
+  expect(screen.getByRole('img', { name: 'PartySync 앱 아이콘' })).toBeVisible()
+  expect(event.prompt).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치하기' }))
+  expect(event.prompt).toHaveBeenCalledTimes(1)
+  fireEvent(window, new Event('appinstalled'))
+  expect(screen.queryByRole('button', { name: '앱 설치' })).not.toBeInTheDocument()
+})
+it('설치 API 미지원 환경에서도 상단에서 수동 설치 방법을 제공한다', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Firefox/144.0')
+  render(<HeaderInstall />)
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치' }))
+  await userEvent.click(screen.getByRole('button', { name: '앱 설치하기' }))
+  expect(screen.getByRole('status')).toHaveTextContent('수동 설치 방법')
 })

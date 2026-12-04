@@ -1,12 +1,10 @@
-import { Outlet, useLocation, useMatches } from 'react-router-dom'
+import { Outlet, useMatches } from 'react-router-dom'
 import { AppHeader } from './AppHeader'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useAuth } from '../features/member/Auth'
-import { InstallHint } from '../components/InstallHint'
 import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
 export function Layout() {
-  const location = useLocation()
   const matches = useMatches()
   const party = matches.some(match => (match.handle as { party?: boolean } | undefined)?.party)
   const groupId = party ? Number(matches.at(-1)?.params.groupId) : undefined
@@ -21,7 +19,6 @@ export function Layout() {
       {party ? <Outlet /> : <><main className="shell global-content" id="main-content" tabIndex={-1}>
         <AppUpdateNotice />
         <Outlet />
-        {location.pathname !== '/notification-settings' && <div className="layout-install-guide"><InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} /></div>}
       </main>
       <footer className="shell footer">
         <span>PartySync</span>
