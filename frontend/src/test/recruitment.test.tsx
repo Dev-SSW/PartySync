@@ -30,7 +30,7 @@ function setup(path='/groups/1', full=false) {
       item={...item,title:input.title}
       return reply(item,201)
     }
-    if(p==='/api/groups/1/recruitments/100/my-response' && options.method==='PUT') {
+    if(p==='/api/groups/1/recruitments/100/my-response' && options?.method==='PUT') {
       const selected=(JSON.parse(options.body as string) as {response:string}).response
       item={...item,myResponse:selected,participatingCount:selected==='PARTICIPATING'?1:0,
         availableSeats:selected==='PARTICIPATING'?1:2}
@@ -68,8 +68,9 @@ it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각�
   await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
   await screen.findByRole('heading',{name:'신규 모임'})
   expect(getLastKey()).toBe('37573cb1-c805-4fb5-a142-9d790d5d0ec9')
-  const sent=fetch.mock.calls.find(([,options])=>options.method==='POST')!
-  const input=JSON.parse(sent[1].body as string) as {startsAt:string,responseDeadline:string}
+  const sent=fetch.mock.calls.find(([,options])=>options?.method==='POST')
+  expect(sent).toBeDefined()
+  const input=JSON.parse(sent![1]?.body as string) as {startsAt:string,responseDeadline:string}
   expect(input.startsAt).toBe('2030-01-01T10:00:00.000Z')
   expect(input.responseDeadline).toBe('2030-01-01T09:00:00.000Z')
 })
