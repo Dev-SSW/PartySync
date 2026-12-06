@@ -36,3 +36,30 @@ it('YouTube 종료 이벤트가 자동 다음 곡으로 이동하고 반복 한 
    await waitFor(()=>expect(loads.at(-1)).toBe('dQw4w9WgXcQ'))
  } finally {vi.unstubAllGlobals()}
 })
+
+
+it('플레이어 초기화 중 곡을 변경해도 마지막으로 선택한 곡만 재생한다',async()=>{
+ const loaded:string[]=[]
+ let ready:(()=>void)|null=null
+ class SlowPlayer {
+   constructor(_node:HTMLElement,options:{events:{onReady:()=>void}}){
+     ready=options.events.onReady
+   }
+   loadVideoById(id:string){loaded.push(id)}
+   cueVideoById(){}
+   playVideo(){}
+   pauseVideo(){}
+   destroy(){}
+ }
+ vi.stubGlobal('YT',{Player:SlowPlayer,PlayerState:{ENDED:0}})
+ try {
+   render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
+   await waitFor(()=>expect(ready).not.toBeNull())
+   await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 재생'}))
+   expect(loaded).toHaveLength(0)
+   await act(async()=>{ready?.()})
+   await waitFor(()=>expect(loaded).toEqual(['dQw4w9WgXcQ']))
+   expect(screen.getByText(/재생 선택: 두 번째 곡/)).toBeInTheDocument()
+ } finally {vi.unstubAllGlobals()}
+})

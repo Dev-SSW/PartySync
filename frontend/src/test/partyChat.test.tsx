@@ -111,3 +111,20 @@ it('모바일에서 동일한 대화 기능을 바텀시트로 제공한다', as
   expect(dialog).toHaveClass('bottom-sheet')
   expect(await within(dialog).findByText('채팅 1')).toBeInTheDocument()
 })
+
+
+it('대화방을 다시 열면 최신 메시지를 서버에서 조회하고 이전 캐시를 보여주지 않는다',async()=>{
+ const {fetch,getMessages}=setup({messages:[message(1,20,'이전 대화')]})
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ let dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ expect(await within(dialog).findByText('이전 대화')).toBeInTheDocument()
+ await userEvent.click(within(dialog).getByRole('button',{name:'파티 공용 대화방 닫기'}))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+ getMessages().splice(0,1,message(2,20,'새로운 대화'))
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ expect(await within(dialog).findByText('새로운 대화')).toBeInTheDocument()
+ expect(within(dialog).queryByText('이전 대화')).not.toBeInTheDocument()
+ const latestRequests=fetch.mock.calls.filter(([url,init])=>url.includes('/chat/messages?size=50')&&(!init||!init.method))
+ expect(latestRequests.length).toBeGreaterThanOrEqual(2)
+})

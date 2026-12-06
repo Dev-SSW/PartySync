@@ -87,3 +87,18 @@ it('공유 문구는 500자를 넘지 않는다',()=>{
  expect(shareText('ladder','a'.repeat(1000)).length).toBe(500)
  expect(shareText('wheel','당첨')).toContain('돌림판')
 })
+
+
+it('사다리 입력이 바뀌면 이전 경로를 제거하고 같은 사람을 반복 클릭해도 중복 기록하지 않는다',async()=>{
+ setup()
+ await userEvent.click(screen.getByRole('button',{name:'사다리 타기'}))
+ await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
+ expect(screen.getByRole('img',{name:'랜덤 사다리 연결'})).toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
+ await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
+ expect(screen.getAllByRole('button',{name:'채팅에 공유'})).toHaveLength(1)
+ await userEvent.type(screen.getByRole('textbox',{name:'참가자 1'}),' 추가')
+ expect(screen.queryByRole('img',{name:'랜덤 사다리 연결'})).not.toBeInTheDocument()
+ await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
+ expect(screen.getByRole('img',{name:'랜덤 사다리 연결'})).toBeInTheDocument()
+})
