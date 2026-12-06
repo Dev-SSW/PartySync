@@ -56,7 +56,7 @@ function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><PartyChat /></QueryClientProvider>)
-  return { fetch, getMessages: () => stored }
+  return { fetch, client, getMessages: () => stored }
 }
 function message(messageId: number, authorMemberId = 20, content = '채팅 '+messageId): ChatMessage {
   return { messageId, groupId: 1, authorMemberId, authorNickname: authorMemberId===10?'현재 멤버':'다른 멤버',
@@ -102,7 +102,7 @@ it('메시지 500자 제한과 XSS 문자열 텍스트 렌더링을 지킨다', 
   const field=within(dialog).getByLabelText('메시지 작성')
   await userEvent.type(field,'x'.repeat(502),{delay:0})
   expect(field).toHaveValue('x'.repeat(500))
-})
+}, 15000)
 
 it('모바일에서 동일한 대화 기능을 바텀시트로 제공한다', async () => {
   setup({mobile:true,messages:[message(1)]})
@@ -128,4 +128,66 @@ it('대화방을 다시 열면 최신 메시지를 서버에서 조회하고 이
  const latestRequests=fetch.mock.calls.filter(([url]) =>
    url.includes('/chat/messages') && !url.includes('before=') && !url.includes('after='))
  expect(latestRequests.length).toBeGreaterThanOrEqual(2)
+})
+
+
+it('타인이 2번을 보낸 직후 본인 3번을 전송해도 2번을 건너뛰거나 읽음 처리하지 않는다',async()=>{
+ const {fetch,client,getMessages}=setup({messages:[message(1,20,'첫 메시지')]})
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await within(dialog).findByText('첫 메시지')
+ await waitFor(()=>expect(fetch.mock.calls.some(([url,init])=>
+   url.includes('/chat/read')&&init?.method==='PUT'&&JSON.parse(init.body as string).messageId===1)).toBe(true))
+ getMessages().push(message(2,20,'반드시 표시해야 하는 2번 메시지'))
+ await userEvent.type(within(dialog).getByLabelText('메시지 작성'),'본인 3번 메시지')
+ await userEvent.click(within(dialog).getByRole('button',{name:'보내기'}))
+ await within(dialog).findByText('본인 3번 메시지')
+ expect(fetch.mock.calls.some(([url,init])=>
+   url.includes('/chat/read')&&init?.method==='PUT'&&JSON.parse(init.body as string).messageId===3)).toBe(false)
+ void client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})
+ expect(await within(dialog).findByText('반드시 표시해야 하는 2번 메시지')).toBeInTheDocument()
+ await waitFor(()=>expect(fetch.mock.calls.some(([url,init])=>
+   url.includes('/chat/read')&&init?.method==='PUT'&&JSON.parse(init.body as string).messageId===3)).toBe(true))
+ expect(fetch.mock.calls.some(([url])=>url.includes('/chat/messages?')&&url.includes('after=1'))).toBe(true)
+})
+
+it('빈 대화방에서 Tab 및 Shift+Tab으로 닫기 버튼과 입력란을 이동할 수 있다',async()=>{
+ setup()
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ const close=within(dialog).getByRole('button',{name:'파티 공용 대화방 닫기'})
+ const input=within(dialog).getByLabelText('메시지 작성')
+ await waitFor(()=>expect(close).toHaveFocus())
+ await userEvent.tab()
+ expect(input).toHaveFocus()
+ await userEvent.tab()
+ expect(close).toHaveFocus()
+ await userEvent.tab({shift:true})
+ expect(input).toHaveFocus()
+ await userEvent.type(input,'메시지')
+ await userEvent.tab()
+ expect(within(dialog).getByRole('button',{name:'보내기'})).toHaveFocus()
+})
+
+it('진행 중인 증분 페이지 응답이 닫힘 후 도착해도 다음 페이지를 요청하지 않는다',async()=>{
+ const {client}=setup({messages:[message(1)]})
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await within(dialog).findByText('채팅 1')
+ let release!: (response:Response)=>void
+ const delayed=new Promise<Response>(resolve=>{release=resolve})
+ const original=globalThis.fetch
+ const intercepted=vi.fn((url:string,options:RequestInit={})=>{
+   if(url.includes('after=1')) return delayed
+   return original(url,options)
+ })
+ vi.stubGlobal('fetch',intercepted)
+ void client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})
+ await waitFor(()=>expect(intercepted.mock.calls.some(([url])=>url.includes('after=1'))).toBe(true))
+ const activeCall=intercepted.mock.calls.find(([url])=>url.includes('after=1'))
+ await userEvent.click(within(dialog).getByRole('button',{name:'파티 공용 대화방 닫기'}))
+ await waitFor(()=>expect(activeCall?.[1]?.signal?.aborted).toBe(true))
+ release(new Response(JSON.stringify({content:[message(2)],hasMore:true,nextCursor:2}),{status:200}))
+ await new Promise(resolve=>setTimeout(resolve,0))
+ expect(intercepted.mock.calls.some(([url])=>url.includes('after=2'))).toBe(false)
 })

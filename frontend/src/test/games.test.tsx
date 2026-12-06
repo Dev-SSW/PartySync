@@ -102,3 +102,24 @@ it('사다리 입력이 바뀌면 이전 경로를 제거하고 같은 사람을
  await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
  expect(screen.getByRole('img',{name:'랜덤 사다리 연결'})).toBeInTheDocument()
 })
+
+
+it('2명 사다리의 가로줄 홀짝은 양쪽 결과 배정을 모두 만들 수 있다',()=>{
+ const random=vi.spyOn(crypto,'getRandomValues')
+ try {
+   random.mockImplementation(array=>{
+     if(array instanceof Uint32Array)array[0]=1
+     return array
+   })
+   const noSwap=generateLadder(['A','B'],['승','패'])
+   expect(noSwap.endColumns).toEqual([0,1])
+   let draws=0
+   random.mockImplementation(array=>{
+     if(array instanceof Uint32Array)array[0]=draws++===0?0:1
+     return array
+   })
+   const oneSwap=generateLadder(['A','B'],['승','패'])
+   expect(oneSwap.endColumns).toEqual([1,0])
+   expect(ladderPath(oneSwap,0).at(-1)?.x).toBeCloseTo(2*1000/3)
+ } finally {random.mockRestore()}
+})

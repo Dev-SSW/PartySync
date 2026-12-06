@@ -12,7 +12,10 @@ const defaultPlaylist: Playlist = {
  playlistId: 11, groupId: 1, name: '전체 추천곡', isDefault: true,
  trackCount: 0, createdAt: '2026-12-06T00:00:00Z',
 }
-function setup() {
+function setup({ delayRefresh = false } = {}) {
+ let listGetCount = 0
+ let releaseRefresh!: () => void
+ const refreshBarrier = new Promise<void>(resolve => { releaseRefresh = resolve })
  let playlists: Playlist[] = [defaultPlaylist]
  let tracks: Record<number, Track[]> = { 11: [] }
  const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
@@ -25,6 +28,7 @@ function setup() {
        playlists=[...playlists,created];tracks={...tracks,12:[]}
        return response(created,201)
      }
+     if (delayRefresh && ++listGetCount > 1) await refreshBarrier
      return response(playlists)
    }
    const found=p.match(/\/jukebox\/playlists\/(\d+)(?:\/tracks)?$/)
@@ -46,7 +50,7 @@ function setup() {
  vi.stubGlobal('fetch',fetch)
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
  render(<QueryClientProvider client={client}><Jukebox/></QueryClientProvider>)
- return {fetch}
+ return {fetch,releaseRefresh:()=>releaseRefresh()}
 }
 
 it('허용된 YouTube 링크와 ID만 받으며 위조 도메인은 차단한다',()=>{
@@ -83,4 +87,23 @@ it('유효하지 않은 영상 링크에서는 곡 추가 요청을 보내지 �
  await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
  expect(await screen.findByRole('alert')).toHaveTextContent(/올바른 YouTube 링크/)
  await waitFor(()=>expect(fetch.mock.calls.filter(([u,o])=>u.includes('/tracks')&&o?.method==='POST')).toHaveLength(0))
+})
+
+
+it('플레이리스트 생성 후 목록 재조회가 지연돼도 새 목록을 유지하고 그 목록에 곡을 추가한다',async()=>{
+ const {fetch,releaseRefresh}=setup({delayRefresh:true})
+ try {
+   await screen.findByText('전체 추천곡')
+   await userEvent.type(screen.getByRole('textbox',{name:'새 플레이리스트 이름'}),'새로 만든 목록')
+   await userEvent.click(screen.getByRole('button',{name:'추가'}))
+   const newList=await screen.findByRole('button',{name:/새로 만든 목록/})
+   expect(newList).toHaveClass('selected')
+   await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),
+     'https://youtu.be/M7lc1UVf-VE')
+   await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'선택 유지 검사')
+   await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
+   await waitFor(()=>expect(fetch.mock.calls.some(([url,init])=>
+     url.includes('/playlists/12/tracks')&&init?.method==='POST')).toBe(true))
+ } finally {releaseRefresh()}
+ await waitFor(()=>expect(screen.getByRole('button',{name:/새로 만든 목록/})).toHaveClass('selected'))
 })
