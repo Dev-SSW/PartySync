@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { Music2, Dices } from 'lucide-react'
-import { Jukebox } from './jukebox/Jukebox'
+import { Jukebox } from '../jukebox/Jukebox'
 import './lounge.css'
 export function PartyLounge() {
   const [params,setParams]=useSearchParams()

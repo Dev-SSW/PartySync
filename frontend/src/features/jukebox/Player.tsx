@@ -31,7 +31,7 @@ let youtubeReady: Promise<YoutubeNamespace> | undefined
 function loadApi(): Promise<YoutubeNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT)
   if (youtubeReady) return youtubeReady
-  youtubeReady = new Promise((resolve,reject) => {
+  youtubeReady = new Promise<YoutubeNamespace>((resolve,reject) => {
     window.onYouTubeIframeAPIReady = () => {
       if(window.YT?.Player) resolve(window.YT)
       else reject(new Error('YouTube 플레이어를 시작하지 못했습니다.'))
@@ -42,7 +42,7 @@ function loadApi(): Promise<YoutubeNamespace> {
     script.onerror = () => reject(new Error('YouTube 플레이어 스크립트를 불러오지 못했습니다.'))
     document.head.appendChild(script)
   }).catch(error => { youtubeReady = undefined; throw error })
-  return youtubeReady
+  return youtubeReady!
 }
 
 export function JukeboxPlayer({ tracks, playlistId }: { tracks: Track[]; playlistId: number }) {
