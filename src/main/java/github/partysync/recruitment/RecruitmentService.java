@@ -1,0 +1,325 @@
+package github.partysync.recruitment;
+
+import github.partysync.common.ApiException;
+import github.partysync.group.GroupService;
+import github.partysync.groupmember.GroupRole;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import github.partysync.notification.InAppNotifications;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.*;
+import java.util.HexFormat;
+
+@Service
+public class RecruitmentService {
+    private final JdbcTemplate db;
+    private final GroupService groups;
+    private final InAppNotifications inbox;
+    private final TransactionTemplate transactions;
+
+    public RecruitmentService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
+                              PlatformTransactionManager transactionManager) {
+        this.db = db;
+        this.groups = groups;
+        this.inbox = inbox;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    public enum Response { PARTICIPATING, DECLINED, UNDECIDED }
+    public record Create(String title, String description, OffsetDateTime startsAt,
+                         Integer capacity, OffsetDateTime responseDeadline) {}
+    public record Edit(String title, String description, OffsetDateTime startsAt,
+                       Integer capacity, OffsetDateTime responseDeadline, Long version) {}
+    public record Vote(Response response) {}
+    public record Participant(long memberId, String nickname) {}
+    public record Detail(long recruitmentId, long groupId, long authorMemberId, String authorNickname,
+                         String title, String description, Instant startsAt, Instant responseDeadline,
+                         int capacity, int participatingCount, int availableSeats, String status,
+                         Response myResponse, List<Participant> participants, long version,
+                         Instant createdAt, Instant updatedAt) {}
+    public record Page(List<Detail> content, int page, int size, long totalElements, boolean hasNext) {}
+    private record Fields(String title, String description, Instant start, Instant deadline, int capacity) {}
+
+    private Fields valid(String title, String description, OffsetDateTime start,
+                         Integer capacity, OffsetDateTime deadline) {
+        String name = title == null ? "" : title.strip();
+        String body = description == null ? "" : description.strip();
+        if (name.isEmpty() || name.length() > 200 || body.length() > 2000 ||
+            start == null || deadline == null || capacity == null ||
+            capacity < 1 || capacity > 100 || !deadline.toInstant().isAfter(Instant.now()) ||
+            !start.toInstant().isAfter(Instant.now()) ||
+            deadline.toInstant().isAfter(start.toInstant())) {
+            throw bad("제목, 인원, 모임 시작과 응답 마감 시각을 확인하세요.");
+        }
+        return new Fields(name, body, start.toInstant(), deadline.toInstant(), capacity);
+    }
+
+    private ApiException bad(String message) { return new ApiException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST",message); }
+    private ApiException missing() { return new ApiException(HttpStatus.NOT_FOUND,"RECRUITMENT_NOT_FOUND","모임을 찾을 수 없습니다."); }
+    private ApiException conflict(String code, String message) { return new ApiException(HttpStatus.CONFLICT,code,message); }
+    private static Timestamp stamp(Instant date) { return Timestamp.from(date); }
+
+    private Map<String,Object> one(long groupId, long id, boolean lock) {
+        var list = db.queryForList("""
+            SELECT r.*,m.nickname AS author_nickname FROM recruitment r
+            JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
+            WHERE r.group_id=? AND r.id=?
+            """ + (lock ? " FOR UPDATE OF r" : ""), groupId, id);
+        if (list.isEmpty()) throw missing();
+        return list.getFirst();
+    }
+    private static long lng(Object value) { return ((Number)value).longValue(); }
+    private static int integer(Object value) { return ((Number)value).intValue(); }
+    private static Instant instant(Object value) { return ((Timestamp)value).toInstant(); }
+    private String status(Map<String,Object> row, int count) {
+        if (!"OPEN".equals(row.get("status")) || !instant(row.get("response_deadline")).isAfter(Instant.now())) return "CLOSED";
+        return count >= integer(row.get("capacity")) ? "FULL" : "OPEN";
+    }
+
+    private Detail detailFrom(Map<String,Object> row, MemberPrincipal principal) {
+        long id=lng(row.get("id"));
+        int count=db.queryForObject("""
+            select count(*) from recruitment_response
+            where recruitment_id=? and response='PARTICIPATING'
+            """, Integer.class,id);
+        var own=db.query("""
+            select response from recruitment_response where recruitment_id=? and member_id=?
+            """, (rs,i)->Response.valueOf(rs.getString(1)),id,principal.groupMemberId());
+        List<Participant> participants=db.query("""
+            select gm.id,gm.nickname from recruitment_response rr
+            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id
+            where rr.recruitment_id=? and rr.response='PARTICIPATING'
+            order by rr.confirmed_at,rr.member_id
+            """,(rs,i)->new Participant(rs.getLong(1),rs.getString(2)),id);
+        int capacity=integer(row.get("capacity"));
+        return new Detail(id,lng(row.get("group_id")),lng(row.get("author_member_id")),
+            (String)row.get("author_nickname"),(String)row.get("title"),(String)row.get("description"),
+            instant(row.get("starts_at")),instant(row.get("response_deadline")),capacity,count,
+            Math.max(0,capacity-count),status(row,count),own.isEmpty()?null:own.getFirst(),
+            participants,lng(row.get("version")),instant(row.get("created_at")),instant(row.get("updated_at")));
+    }
+
+    @Transactional(readOnly=true)
+    public Detail get(long groupId,long id,MemberPrincipal principal) {
+        groups.requireGroupMember(groupId,principal);
+        return detailFrom(one(groupId,id,false),principal);
+    }
+    @Transactional(readOnly=true)
+    public Page list(long groupId,MemberPrincipal principal,String filter,int page,int size) {
+        groups.requireGroupMember(groupId,principal);
+        if(page<0 || size<1 || size>50 || (long)page*size>Integer.MAX_VALUE
+           || (filter!=null && !filter.equals("OPEN") && !filter.equals("CLOSED"))) throw bad("조회 범위를 확인하세요.");
+        String condition=filter==null?"":filter.equals("OPEN")
+            ?" AND r.status='OPEN' AND r.response_deadline>now()"
+            :" AND (r.status<>'OPEN' OR r.response_deadline<=now())";
+        long total=db.queryForObject("SELECT count(*) FROM recruitment r WHERE r.group_id=?"+condition,Long.class,groupId);
+        var rows=db.queryForList("""
+            SELECT r.*,m.nickname AS author_nickname FROM recruitment r
+            JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
+            WHERE r.group_id=?
+            """ +condition+" ORDER BY r.starts_at DESC,r.id DESC LIMIT ? OFFSET ?",
+            groupId,size,(long)page*size);
+        return new Page(rows.stream().map(row->detailFrom(row,principal)).toList(),page,size,total,
+                        ((long)page+1)*size<total);
+    }
+
+    /** Creation retries use an explicit client event UUID and immutable payload fingerprint. */
+    @Transactional
+    public Detail create(long groupId, MemberPrincipal principal, String idempotencyKey, Create request) {
+        groups.requireGroupMember(groupId,principal);
+        Fields f=valid(request.title(),request.description(),request.startsAt(),request.capacity(),request.responseDeadline());
+        UUID key;
+        try { key=UUID.fromString(idempotencyKey); }
+        catch (RuntimeException exception) { throw bad("Idempotency-Key는 UUID여야 합니다."); }
+        String payload=f.title()+"\u0000"+f.description()+"\u0000"+f.start()+"\u0000"+f.deadline()+"\u0000"+f.capacity();
+        String fingerprint=hash(payload);
+        var inserted=db.query("""
+            INSERT INTO recruitment(group_id,author_member_id,title,description,starts_at,response_deadline,
+                                    capacity,idempotency_key,payload_hash)
+            VALUES (?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(group_id,author_member_id,idempotency_key) DO NOTHING
+            RETURNING id
+            """,(rs,i)->rs.getLong(1),groupId,principal.groupMemberId(),f.title(),f.description(),
+            stamp(f.start()),stamp(f.deadline()),f.capacity(),key,fingerprint);
+        long id;
+        if(inserted.isEmpty()) {
+            var previous=db.queryForList("""
+                SELECT id,payload_hash FROM recruitment
+                WHERE group_id=? AND author_member_id=? AND idempotency_key=?
+                """,groupId,principal.groupMemberId(),key);
+            if(previous.isEmpty() || !fingerprint.equals(previous.getFirst().get("payload_hash")))
+                throw conflict("IDEMPOTENCY_CONFLICT","다른 내용에 동일한 요청 ID를 사용할 수 없습니다.");
+            id=lng(previous.getFirst().get("id"));
+        } else {
+            id=inserted.getFirst();
+            inbox.emit(principal,"RECRUITMENT","새 모임 모집",
+                principal.nickname()+"님이 새 모임을 모집해요: "+f.title(),
+                id,null,null,null,"recruitment-created:"+id);
+        }
+        return get(groupId,id,principal);
+    }
+    private static String hash(String text) {
+        try {
+            byte[] data=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(data);
+        } catch(NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    @Transactional
+    public Detail vote(long groupId,long id,MemberPrincipal principal, Response value) {
+        groups.requireGroupMember(groupId,principal);
+        if(value==null) throw bad("참여 상태를 선택해 주세요.");
+        Map<String,Object> row=one(groupId,id,true);
+        if(!"OPEN".equals(row.get("status")) ||
+           !instant(row.get("response_deadline")).isAfter(Instant.now()))
+            throw conflict("RECRUITMENT_CLOSED","응답이 마감된 모임입니다.");
+        var existing=db.query("""
+            select response from recruitment_response where recruitment_id=? and member_id=?
+            """,(rs,i)->Response.valueOf(rs.getString(1)),id,principal.groupMemberId());
+        if(!existing.isEmpty() && existing.getFirst()==value) return detailFrom(row,principal);
+        int count=db.queryForObject("""
+            select count(*) from recruitment_response
+            where recruitment_id=? and response='PARTICIPATING'
+            """,Integer.class,id);
+        if(value==Response.PARTICIPATING && count>=integer(row.get("capacity")))
+            throw conflict("RECRUITMENT_FULL","모집 정원이 모두 찼습니다.");
+        db.update("""
+            INSERT INTO recruitment_response(recruitment_id,group_id,member_id,response,confirmed_at)
+            VALUES (?,?,?,?,CASE WHEN ?='PARTICIPATING' THEN clock_timestamp() ELSE NULL END)
+            ON CONFLICT(recruitment_id,member_id) DO UPDATE
+            SET response=excluded.response,confirmed_at=excluded.confirmed_at,updated_at=now()
+            """,id,groupId,principal.groupMemberId(),value.name(),value.name());
+        db.update("UPDATE recruitment SET version=version+1,updated_at=now() WHERE id=?",id);
+        if(value==Response.PARTICIPATING && count+1==integer(row.get("capacity"))) {
+            int first=db.update("""
+                UPDATE recruitment SET full_notified_at=now()
+                WHERE id=? AND full_notified_at IS NULL
+                """,id);
+            if(first==1) {
+                var recipients=db.queryForList("""
+                    SELECT DISTINCT member_id FROM recruitment_response
+                    WHERE recruitment_id=? AND response='PARTICIPATING'
+                    UNION SELECT author_member_id FROM recruitment WHERE id=?
+                    """,Long.class,id,id);
+                for(Long recipient:recipients) inbox.emit(principal,"RECRUITMENT","모임 모집 정원 충족",
+                    "모임 모집 정원이 모두 찼어요: "+row.get("title"),id,null,null,recipient,
+                    "recruitment-full:"+id);
+            }
+        }
+        return get(groupId,id,principal);
+    }
+
+    @Transactional
+    public Detail edit(long groupId,long id,MemberPrincipal principal, Edit request) {
+        groups.requireGroupMember(groupId,principal);
+        Map<String,Object> row=one(groupId,id,true);
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId())
+            throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","작성자만 수정할 수 있습니다.");
+        if(!"OPEN".equals(row.get("status")) ||
+           !instant(row.get("response_deadline")).isAfter(Instant.now()))
+            throw conflict("RECRUITMENT_CLOSED","마감된 모임은 수정할 수 없습니다.");
+        if(request.version()==null || request.version()!=lng(row.get("version")))
+            throw conflict("VERSION_CONFLICT","최신 모임 정보를 다시 확인해 주세요.");
+        Fields f=valid(request.title(),request.description(),request.startsAt(),
+                       request.capacity(),request.responseDeadline());
+        int count=db.queryForObject("""
+            select count(*) from recruitment_response
+            where recruitment_id=? and response='PARTICIPATING'
+            """,Integer.class,id);
+        if(f.capacity()<count) throw conflict("CAPACITY_CONFLICT","현재 참여 인원보다 정원을 줄일 수 없습니다.");
+        boolean scheduleChanged=!f.start().equals(instant(row.get("starts_at")));
+        boolean deadlineChanged=!f.deadline().equals(instant(row.get("response_deadline")));
+        boolean changed=!(f.title().equals(row.get("title")) && f.description().equals(row.get("description"))
+            && f.capacity()==integer(row.get("capacity")) && !scheduleChanged && !deadlineChanged);
+        if(!changed) return detailFrom(row,principal);
+        db.update("""
+            UPDATE recruitment SET title=?,description=?,starts_at=?,response_deadline=?,
+            capacity=?,version=version+1,updated_at=now() WHERE id=?
+            """,f.title(),f.description(),stamp(f.start()),stamp(f.deadline()),f.capacity(),id);
+        if(scheduleChanged || deadlineChanged) {
+            var recipients=db.queryForList("""
+                SELECT member_id FROM recruitment_response
+                WHERE recruitment_id=? AND response='PARTICIPATING'
+                """,Long.class,id);
+            for(Long recipient:recipients)
+                inbox.emit(principal,"RECRUITMENT","모임 일정 변경",
+                   "참여 중인 모임의 날짜 또는 마감 시각이 변경됐어요: "+f.title(),
+                   id,null,null,recipient,"recruitment-changed:"+id+":"+(lng(row.get("version"))+1));
+        }
+        return get(groupId,id,principal);
+    }
+
+    @Transactional
+    public void close(long groupId,long id,MemberPrincipal principal) {
+        groups.requireGroupMember(groupId,principal);
+        Map<String,Object> row=one(groupId,id,true);
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && principal.role()!=GroupRole.OWNER)
+            throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 마감할 수 있습니다.");
+        if("OPEN".equals(row.get("status"))) {
+            db.update("UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=now() WHERE id=?",id);
+            emitClosed(id,groupId,(String)row.get("title"));
+        }
+    }
+
+    @Transactional
+    public void delete(long groupId,long id,MemberPrincipal principal) {
+        groups.requireGroupMember(groupId,principal);
+        Map<String,Object> row=one(groupId,id,true);
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && principal.role()!=GroupRole.OWNER)
+            throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 삭제할 수 있습니다.");
+        db.update("DELETE FROM recruitment WHERE id=? AND group_id=?",id,groupId);
+        db.update("DELETE FROM in_app_notification WHERE group_id=? AND type='RECRUITMENT' AND target_id=?",groupId,id);
+    }
+
+    private void emitClosed(long id,long groupId,String title) {
+        // Scheduler has no authenticated actor, so insert through the same
+        // recipient/event uniqueness boundary without forging a principal.
+        db.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+            SELECT m.id,?,'RECRUITMENT','모임 모집 마감',?,?,
+                   'recruitment-closed:' || ?
+            FROM group_member m
+            WHERE m.group_id=? AND m.active AND (
+                m.id=(SELECT author_member_id FROM recruitment WHERE id=?)
+                OR EXISTS(SELECT 1 FROM recruitment_response rr WHERE rr.recruitment_id=?
+                         AND rr.member_id=m.id AND rr.response='PARTICIPATING')
+            )
+            ON CONFLICT(recipient_id,event_key) DO NOTHING
+            """,groupId,"모임 모집이 마감됐어요: "+title,id,id,groupId,id,id);
+    }
+
+    @Scheduled(fixedDelay=60000, initialDelay=60000)
+    public void closeExpired() {
+        // Database time is the authority; get/list/vote enforce expiry without waiting for this task.
+        var ids=db.queryForList("""
+            SELECT id FROM recruitment WHERE status='OPEN' AND response_deadline<=now()
+            ORDER BY response_deadline,id LIMIT 100
+            """,Long.class);
+        for(Long id:ids) {
+            transactions.executeWithoutResult(tx->{
+                var due=db.queryForList("""
+                    SELECT id,group_id,title FROM recruitment
+                    WHERE id=? AND status='OPEN' AND response_deadline<=clock_timestamp()
+                    FOR UPDATE
+                    """,id);
+                if(due.isEmpty())return;
+                var row=due.getFirst();
+                db.update("UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=now() WHERE id=?",id);
+                emitClosed(id,lng(row.get("group_id")),(String)row.get("title"));
+            });
+        }
+    }
+}
