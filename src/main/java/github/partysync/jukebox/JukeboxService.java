@@ -4,6 +4,7 @@ import github.partysync.common.ApiException;
 import github.partysync.group.GroupService;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,19 +97,28 @@ public class JukeboxService {
     db.queryForList("SELECT id FROM groups WHERE id=? FOR UPDATE",groupId);
     ensureDefault(groupId);
     if(all(groupId).size()>=21)throw conflict("커스텀 플레이리스트는 최대 20개까지 만들 수 있습니다.");
-    Long id=db.queryForObject("""
-      INSERT INTO jukebox_playlist(group_id,creator_member_id,name)
-      VALUES(?,?,?) RETURNING id
-      """,Long.class,groupId,actor.groupMemberId(),name);
-    return find(groupId,id,false);
+    try {
+      Long id=db.queryForObject("""
+        INSERT INTO jukebox_playlist(group_id,creator_member_id,name)
+        VALUES(?,?,?) RETURNING id
+        """,Long.class,groupId,actor.groupMemberId(),name);
+      return find(groupId,id,false);
+    } catch(DuplicateKeyException duplicate) {
+      throw conflict("이미 같은 이름의 플레이리스트가 있습니다.");
+    }
  }
  @Transactional
  public Playlist rename(long groupId,long id,MemberPrincipal actor,Title request) {
     require(groupId,actor);Playlist old=find(groupId,id,true);
     if(old.isDefault())throw invalid("전체 추천곡의 이름은 변경할 수 없습니다.");
     String name=validateName(request==null?null:request.name());
-    db.update("UPDATE jukebox_playlist SET name=?,updated_at=now() WHERE id=?",name,id);
-    return find(groupId,id,false);
+    if("전체 추천곡".equalsIgnoreCase(name))throw conflict("기본 플레이리스트 이름은 사용할 수 없습니다.");
+    try {
+      db.update("UPDATE jukebox_playlist SET name=?,updated_at=now() WHERE id=?",name,id);
+      return find(groupId,id,false);
+    } catch(DuplicateKeyException duplicate) {
+      throw conflict("이미 같은 이름의 플레이리스트가 있습니다.");
+    }
  }
  @Transactional
  public void delete(long groupId,long id,MemberPrincipal actor) {

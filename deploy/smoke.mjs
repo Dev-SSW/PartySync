@@ -91,7 +91,12 @@ try {
 
   for (const path of ['/', '/login', '/register', '/account', '/groups/1', '/groups/1/posts', '/join/example']) {
     const page = await request(path); assert.equal(page.status, 200); assert.ok(page.text.includes('<div id="root">'))
-    assert.equal(page.headers.get('referrer-policy'), 'no-referrer'); assert.ok(page.headers.get('content-security-policy').includes("script-src 'self'"))
+    assert.equal(page.headers.get('referrer-policy'), 'no-referrer')
+    const csp = page.headers.get('content-security-policy')
+    assert.ok(csp.includes("script-src 'self' https://www.youtube.com"))
+    assert.ok(csp.includes('frame-src https://www.youtube.com https://www.youtube-nocookie.com'))
+    assert.ok(csp.includes("object-src 'none'"))
+    assert.ok(csp.includes("frame-ancestors 'none'"))
     assert.equal(page.headers.get('strict-transport-security'), null)
   }
   const apiMissing = await request('/api/unknown'); assert.equal(apiMissing.status, 401); assert.ok(!apiMissing.text.includes('<html'))

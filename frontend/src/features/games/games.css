@@ -7,7 +7,7 @@
 .game-option label{flex:1;min-width:0}.game-option input{width:100%}.game-option>button{flex-shrink:0}
 .game-editor>.button{align-self:flex-start}.game-visual{display:flex;flex-direction:column;align-items:center;gap:15px}
 .wheel-pointer{width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:25px solid #fff2be;z-index:2;margin-bottom:-24px;filter:drop-shadow(0 3px 2px #0008)}
-.wheel-face{width:min(320px,85vw);aspect-ratio:1;border-radius:50%;position:relative;border:7px solid #ddd0ed;
+.wheel-face{width:min(320px,85vw);max-width:100%;aspect-ratio:1;border-radius:50%;position:relative;border:7px solid #ddd0ed;
   box-shadow:0 10px 28px #0008;will-change:transform}
 .wheel-center{position:absolute;inset:calc(50% - 14px);width:28px;height:28px;background:#e1d7ed;border:5px solid #534366;border-radius:50%}
 .game-legend{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
