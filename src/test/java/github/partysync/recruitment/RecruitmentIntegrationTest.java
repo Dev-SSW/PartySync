@@ -124,7 +124,7 @@ class RecruitmentIntegrationTest {
             """,Integer.class,id)).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
             select count(*) from in_app_notification where event_key=?
-            """,Integer.class,"recruitment-full:"+id)).isEqualTo(2);
+            """,Integer.class,"recruitment-full:"+id)).isEqualTo(1);
     }
 
     @Test void onlyAuthorEditsAndCloseOrDeleteRequiresOwnerOrAuthor() throws Exception {

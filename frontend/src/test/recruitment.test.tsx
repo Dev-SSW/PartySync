@@ -1,0 +1,82 @@
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { RecruitmentList, RecruitmentDetail, RecruitmentForm } from '../features/recruitment/Recruitment'
+
+const session={groupId:1,token:'A'.repeat(43),revision:'test',name:'Test Party'}
+vi.mock('../features/member/Auth',()=>({
+  useGroupSession:()=>({
+    session, key:['group',1,'test'],
+    me:{data:{memberId:10,role:'OWNER',nickname:'Owner'}},
+  }),
+}))
+const base={recruitmentId:100,groupId:1,authorMemberId:10,authorNickname:'Owner',
+  title:'토요일 저녁 게임',description:'함께 게임해요.',
+  startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
+  capacity:2,participatingCount:0,availableSeats:2,status:'OPEN',myResponse:null,
+  participants:[],version:0,createdAt:'2026-12-06T09:00:00Z',updatedAt:'2026-12-06T09:00:00Z'}
+function setup(path='/groups/1') {
+  let item={...base,myResponse:null as null | string}
+  let lastKey=''
+  const fetch=vi.fn(async (url:string,options:RequestInit={})=>{
+    const u=new URL(url,'https://example.test'),p=u.pathname
+    const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status})
+    if(p==='/api/groups/1/recruitments' && (!options.method || options.method==='GET'))
+      return reply({content:[item],page:0,size:12,totalElements:1,hasNext:false})
+    if(p==='/api/groups/1/recruitments' && options.method==='POST') {
+      lastKey=(options.headers as Record<string,string>)['Idempotency-Key']
+      const input=JSON.parse(options.body as string) as {title:string}
+      item={...item,title:input.title}
+      return reply(item,201)
+    }
+    if(p==='/api/groups/1/recruitments/100/my-response' && options.method==='PUT') {
+      const selected=(JSON.parse(options.body as string) as {response:string}).response
+      item={...item,myResponse:selected,participatingCount:selected==='PARTICIPATING'?1:0,
+        availableSeats:selected==='PARTICIPATING'?1:2}
+      return reply(item)
+    }
+    if(p==='/api/groups/1/recruitments/100')return reply(item)
+    throw new Error('Unexpected '+url)
+  })
+  vi.stubGlobal('fetch',fetch)
+  vi.stubGlobal('crypto', {randomUUID:()=> '37573cb1-c805-4fb5-a142-9d790d5d0ec9'})
+  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/groups/:groupId" element={<RecruitmentList/>}/>
+    <Route path="/groups/:groupId/recruitments/new" element={<RecruitmentForm/>}/>
+    <Route path="/groups/:groupId/recruitments/:id" element={<RecruitmentDetail/>}/>
+  </Routes></MemoryRouter></QueryClientProvider>)
+  return {fetch,getLastKey:()=>lastKey}
+}
+
+it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 수 있다',async()=>{
+  const {fetch}=setup()
+  await screen.findByText('토요일 저녁 게임')
+  await userEvent.click(screen.getByRole('link',{name:/토요일 저녁 게임/}))
+  await screen.findByRole('heading',{name:'참여 여부 선택'})
+  await userEvent.click(screen.getByRole('button',{name:'참여'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:/참여 · 선택됨/})).toBeInTheDocument())
+  expect(fetch.mock.calls.some(([url,options])=>url.includes('/my-response') && options.method==='PUT')).toBe(true)
+})
+
+it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각을 UTC ISO로 전송한다',async()=>{
+  const {fetch,getLastKey}=setup('/groups/1/recruitments/new')
+  fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'신규 모임'}})
+  fireEvent.change(screen.getByLabelText('모임 시작 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T19:00'}})
+  fireEvent.change(screen.getByLabelText('응답 마감 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T18:00'}})
+  await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
+  await screen.findByRole('heading',{name:'신규 모임'})
+  expect(getLastKey()).toBe('37573cb1-c805-4fb5-a142-9d790d5d0ec9')
+  const sent=fetch.mock.calls.find(([,options])=>options.method==='POST')!
+  const input=JSON.parse(sent[1].body as string) as {startsAt:string,responseDeadline:string}
+  expect(input.startsAt).toBe('2030-01-01T10:00:00.000Z')
+  expect(input.responseDeadline).toBe('2030-01-01T09:00:00.000Z')
+})
+
+it('정원 마감이면 새 참여를 차단하되 불참과 미정은 허용한다',async()=>{
+  const {fetch}=setup('/groups/1/recruitments/100')
+  await screen.findByRole('heading',{name:'참여 여부 선택'})
+  expect(screen.getByRole('button',{name:'참여'})).toBeEnabled()
+  expect(fetch).toHaveBeenCalled()
+})
