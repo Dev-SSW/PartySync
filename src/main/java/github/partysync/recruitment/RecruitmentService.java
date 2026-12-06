@@ -141,8 +141,8 @@ public class RecruitmentService {
         if(date!=null) {
             condition+=" AND r.starts_at>=? AND r.starts_at<?";
             var zone=ZoneId.of("Asia/Seoul");
-            values.add(stamp(date.atStartOfDay(zone).toInstant()));
-            values.add(stamp(date.plusDays(1).atStartOfDay(zone).toInstant()));
+            values.add(date.atStartOfDay(zone).toOffsetDateTime());
+            values.add(date.plusDays(1).atStartOfDay(zone).toOffsetDateTime());
         }
         long total=db.queryForObject("SELECT count(*) FROM recruitment r WHERE r.group_id=?"+condition,
             Long.class,values.toArray());

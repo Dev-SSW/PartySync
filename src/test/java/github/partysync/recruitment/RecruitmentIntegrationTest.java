@@ -71,6 +71,25 @@ class RecruitmentIntegrationTest {
         jdbc.execute("truncate user_account restart identity cascade");
     }
 
+    @Test void calendarDateFilterUsesSeoulLocalDayAndPartyAuthorization() throws Exception {
+        var firstDay=new HashMap<String,Object>(form("Jan 1 Seoul",3));
+        firstDay.put("startsAt","2030-01-01T14:30:00Z");
+        firstDay.put("responseDeadline","2030-01-01T13:30:00Z");
+        long one=create(owner,UUID.randomUUID().toString(),firstDay);
+        var nextDay=new HashMap<String,Object>(form("Jan 2 Seoul",3));
+        nextDay.put("startsAt","2030-01-01T15:30:00Z");
+        nextDay.put("responseDeadline","2030-01-01T14:00:00Z");
+        long two=create(owner,UUID.randomUUID().toString(),nextDay);
+        mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].recruitmentId").value(one));
+        mvc.perform(auth(get(base(owner)+"?date=2030-01-02"),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].recruitmentId").value(two));
+        mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),outsider))
+            .andExpect(status().isForbidden());
+    }
+
     @Test void createIdempotencyAndNoAutomaticParticipation() throws Exception {
         var data=form("Saturday",1);
         String key=UUID.randomUUID().toString();
