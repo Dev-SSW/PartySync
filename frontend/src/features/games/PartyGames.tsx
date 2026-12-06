@@ -35,11 +35,24 @@ export function PartyGames() {
   const [wheelResult,setWheelResult]=useState<string|null>(null)
   const [ladder,setLadder]=useState<Ladder|null>(null)
   const [chosen,setChosen]=useState<number|null>(null)
+  const [ladderDrawing,setLadderDrawing]=useState(false)
+  const [ladderComplete,setLadderComplete]=useState(false)
+  const [ladderBusy,setLadderBusy]=useState(false)
   const revealed=useRef<Set<number>>(new Set())
+  const ladderTimers=useRef<ReturnType<typeof setTimeout>[]>([])
   const [history,setHistory]=useState<HistoryRow[]>([])
   const [shared,setShared]=useState<string[]>([])
   const [error,setError]=useState('')
-  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[])
+  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)
+    ladderTimers.current.forEach(clearTimeout)
+  },[])
+  function clearLadderAnimation() {
+    ladderTimers.current.forEach(clearTimeout)
+    ladderTimers.current=[]
+    setLadderDrawing(false)
+    setLadderComplete(false)
+    setLadderBusy(false)
+  }
   function record(kind:GameMode,summary:string) {
     setHistory(previous=>[{id:crypto.randomUUID(),mode:kind,summary,at:new Date().toISOString()},...previous].slice(0,20))
   }
@@ -63,18 +76,33 @@ export function PartyGames() {
       setError('사다리는 서로 다른 참가자 2~8명과 같은 수의 결과를 입력해 주세요.');return
     }
     setError('')
+    clearLadderAnimation()
     setLadder(generateLadder(names.map(x=>x.trim()),outcomes.map(x=>x.trim())))
     revealed.current.clear()
     setChosen(null)
   }
   function reveal(index:number) {
-    if(!ladder)return
+    if(!ladder || ladderBusy)return
+    if(chosen===index && ladderComplete)return
+    clearLadderAnimation()
     setChosen(index)
-    if (!revealed.current.has(index)) {
-      revealed.current.add(index)
-      const summary=ladder.participants[index]+' → '+ladder.outcomes[ladder.endColumns[index]]
-      record('ladder','사다리 결과: '+summary)
+    setLadderBusy(true)
+    const reduceMotion=typeof window.matchMedia==='function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const finish=()=>{
+      setLadderComplete(true)
+      setLadderBusy(false)
+      if (!revealed.current.has(index)) {
+        revealed.current.add(index)
+        const summary=ladder.participants[index]+' → '+ladder.outcomes[ladder.endColumns[index]]
+        record('ladder','사다리 결과: '+summary)
+      }
     }
+    if(reduceMotion){setLadderDrawing(true);finish();return}
+    ladderTimers.current=[
+      setTimeout(()=>setLadderDrawing(true),30),
+      setTimeout(finish,1750),
+    ]
   }
   const send=useMutation({
     mutationFn:(row:HistoryRow)=>chatApi.send(session!,shareText(row.mode,row.summary),row.id),
@@ -109,14 +137,14 @@ export function PartyGames() {
     </div>:<div className="game-layout">
       <section className="card game-editor">
         <h3>사다리 참가자·결과</h3><p className="muted small-text">참가자와 결과를 각각 2~8개로 맞춰 주세요.</p>
-        <div className="game-paired-edit"><div>{editable(names,v=>{setNames(v);setLadder(null);setChosen(null)},2,8,'참가자',false)}</div>
-          <div>{editable(outcomes,v=>{setOutcomes(v);setLadder(null);setChosen(null)},2,8,'결과',false)}</div></div>
+        <div className="game-paired-edit"><div>{editable(names,v=>{clearLadderAnimation();setNames(v);setLadder(null);setChosen(null)},2,8,'참가자',false)}</div>
+          <div>{editable(outcomes,v=>{clearLadderAnimation();setOutcomes(v);setLadder(null);setChosen(null)},2,8,'결과',false)}</div></div>
         <button type="button" className="button primary" onClick={generate}><RotateCw size={16}/>사다리 생성</button>
       </section>
       <section className="card game-visual ladder-card">
         {ladder?<><div className="ladder-labels" style={{gridTemplateColumns:'repeat('+ladder.participants.length+',minmax(0,1fr))'}}>
           {ladder.participants.map((v,i)=><button type="button" key={i} className={chosen===i?'active':''}
-            aria-label={v+' 결과 확인'} onClick={()=>reveal(i)}>{v}</button>)}</div>
+            aria-label={v+' 결과 확인'} disabled={ladderBusy} onClick={()=>reveal(i)}>{v}</button>)}</div>
           <svg className="ladder-svg" viewBox="0 0 1000 600" role="img" aria-label="랜덤 사다리 연결">
             {ladder.participants.map((_,i)=><line key={'line'+i}
               x1={(i+1)*1000/(ladder.participants.length+1)} y1="60"
@@ -127,15 +155,25 @@ export function PartyGames() {
               x2={(col+2)*1000/(ladder.participants.length+1)}
               y1={80+row*420/ladder.rungs.length} y2={80+row*420/ladder.rungs.length}
               stroke="#b5a0cc" strokeWidth="5"/>))}
-            {chosen!==null&&<polyline fill="none" stroke="#ffd66f" strokeWidth="12" strokeLinecap="round"
-              strokeLinejoin="round" points={ladderPath(ladder,chosen).map(v=>v.x+','+v.y).join(' ')}/>}
+            {chosen!==null&&(()=>{
+              const points=ladderPath(ladder,chosen)
+              const total=points.slice(1).reduce((sum,p,i)=>sum+
+                Math.hypot(p.x-points[i].x,p.y-points[i].y),0)
+              return <polyline className="ladder-highlight-path" fill="none" stroke="#ffd66f" strokeWidth="12"
+                strokeLinecap="round" strokeLinejoin="round"
+                strokeDasharray={total+' '+total}
+                strokeDashoffset={ladderDrawing?0:total}
+                style={{transition:ladderDrawing?'stroke-dashoffset 1.7s linear':'none'}}
+                points={points.map(v=>v.x+','+v.y).join(' ')}/>
+            })()}
           </svg>
           <div className="ladder-labels results" style={{gridTemplateColumns:'repeat('+ladder.outcomes.length+',minmax(0,1fr))'}}>
             {ladder.outcomes.map((v,i)=><span key={i}>{v}</span>)}</div>
-          <p className="game-outcome" role="status">{chosen===null?'상단 참가자를 눌러 결과를 확인하세요.':
-            ladder.participants[chosen]+' → '+ladder.outcomes[ladder.endColumns[chosen]]}</p>
-          {chosen!==null&&<details className="ladder-all"><summary>전체 결과 보기</summary><ul>{ladder.participants.map((name,i)=>
-            <li key={i}>{name} → {ladder.outcomes[ladder.endColumns[i]]}</li>)}</ul></details>}
+          <p className="game-outcome" role="status">{chosen===null?'상단 참가자를 눌러 사다리 경로를 따라가 보세요.':
+            ladderComplete ? ladder.participants[chosen]+' → '+ladder.outcomes[ladder.endColumns[chosen]] :
+              '경로를 따라 결과 확인 중…'}</p>
+          <details className="ladder-all"><summary>전체 결과 보기 (즉시)</summary><ul>{ladder.participants.map((name,i)=>
+            <li key={i}>{name} → {ladder.outcomes[ladder.endColumns[i]]}</li>)}</ul></details>
         </>:<p className="muted">사다리를 생성하면 참가자별 경로와 결과를 확인할 수 있습니다.</p>}
       </section>
     </div>}

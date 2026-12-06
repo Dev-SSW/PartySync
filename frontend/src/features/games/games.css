@@ -29,3 +29,7 @@
 @media(max-width:900px){.game-layout{grid-template-columns:1fr}.game-visual{padding:14px}}
 @media(max-width:470px){.game-paired-edit{grid-template-columns:1fr}.game-history li{align-items:flex-start;flex-direction:column}
  .game-legend{grid-template-columns:1fr 1fr}.ladder-labels button,.ladder-labels span{font-size:9px;padding:5px 1px}}
+
+.ladder-highlight-path{filter:drop-shadow(0 0 5px rgba(255,216,115,.65))}
+.ladder-labels button:disabled{cursor:progress;opacity:.68}
+@media(prefers-reduced-motion:reduce){.ladder-highlight-path{transition:none!important}}
