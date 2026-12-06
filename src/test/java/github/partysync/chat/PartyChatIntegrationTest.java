@@ -144,6 +144,21 @@ class PartyChatIntegrationTest {
         mvc.perform(auth(get(path(owner)+"/messages"),first)).andExpect(status().isUnauthorized());
     }
 
+    @Test void newlyJoinedMemberDoesNotSeeOldMessagesAsUnread() throws Exception {
+        send(first,"Before join",UUID.randomUUID());
+        // The new membership's cursor starts after all existing chat message IDs.
+        // Create messages before joining a second member in the original group.
+        var added=groups.join(new GroupRequests.Join(
+            db.queryForObject("select invite_code from groups where id=?",String.class,owner.groupId),
+            "Later"));
+        Access later=new Access(owner.groupId,added.member().memberId(),added.memberAccessToken());
+        mvc.perform(auth(get(path(later)+"/unread-count"),later))
+            .andExpect(jsonPath("$.count").value(0));
+        send(owner,"After join",UUID.randomUUID());
+        mvc.perform(auth(get(path(later)+"/unread-count"),later))
+            .andExpect(jsonPath("$.count").value(1));
+    }
+
     @Test void expiredMessagesDisappearImmediatelyAndPurgeRemovesOnlyOldRows() throws Exception {
         long old=send(first,"Old",UUID.randomUUID());
         long fresh=send(first,"New",UUID.randomUUID());

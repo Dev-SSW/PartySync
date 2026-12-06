@@ -23,3 +23,21 @@ CREATE TABLE party_chat_read_state (
       REFERENCES group_member(id,group_id) ON DELETE CASCADE,
   CONSTRAINT ck_chat_last_read_nonnegative CHECK(last_read_message_id >= 0)
 );
+
+-- Initialize a new member's unread baseline at membership creation.
+-- This avoids comparing timezone-less JPA joined_at with TIMESTAMPTZ messages.
+INSERT INTO party_chat_read_state(member_id,group_id,last_read_message_id)
+SELECT id,group_id,0 FROM group_member ON CONFLICT(member_id) DO NOTHING;
+
+CREATE FUNCTION party_chat_init_read_state() RETURNS trigger AS $chat$
+BEGIN
+  INSERT INTO party_chat_read_state(member_id,group_id,last_read_message_id)
+  SELECT NEW.id,NEW.group_id,COALESCE(MAX(id),0)
+  FROM party_chat_message WHERE group_id=NEW.group_id;
+  RETURN NEW;
+END;
+$chat$ LANGUAGE plpgsql;
+
+CREATE TRIGGER party_chat_member_joined
+AFTER INSERT ON group_member FOR EACH ROW
+EXECUTE FUNCTION party_chat_init_read_state();

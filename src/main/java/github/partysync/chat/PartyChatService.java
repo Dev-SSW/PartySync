@@ -130,13 +130,11 @@ public class PartyChatService {
         require(groupId,actor);
         long count=db.queryForObject("""
             SELECT count(*) FROM party_chat_message msg
-            JOIN group_member member ON member.id=? AND member.group_id=msg.group_id
-            LEFT JOIN party_chat_read_state state ON state.member_id=member.id
+            JOIN party_chat_read_state state ON state.member_id=? AND state.group_id=msg.group_id
             WHERE msg.group_id=?
               AND msg.sender_member_id<>?
-              AND msg.id>coalesce(state.last_read_message_id,0)
+              AND msg.id>state.last_read_message_id
               AND msg.created_at >= now() - interval '6 months'
-              AND msg.created_at AT TIME ZONE 'UTC' >= member.joined_at
             """,Long.class,actor.groupMemberId(),groupId,actor.groupMemberId());
         return new Unread(count);
     }
