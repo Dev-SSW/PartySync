@@ -53,24 +53,40 @@ export function JukeboxPlayer({ tracks, playlistId }: { tracks: Track[]; playlis
   const [repeat, setRepeat] = useState<'off'|'all'|'one'>('all')
   const mount = useRef<HTMLDivElement>(null)
   const player = useRef<YoutubePlayer | null>(null)
+  const desiredVideoId = useRef<string | null>(null)
+  const readyRef = useRef(false)
   const latest = useRef({ tracks, playingId, shuffle, repeat })
   latest.current = { tracks, playingId, shuffle, repeat }
   const next = useRef<(ended?: boolean) => void>(() => {})
   function play(song: Track) {
+    // A second choice during IFrame API loading must replace the pending choice.
+    desiredVideoId.current = song.videoId
     setPlayingId(song.trackId)
     setError('')
     const currentPlayer = player.current
-    if (currentPlayer) { currentPlayer.loadVideoById(song.videoId); return }
+    if (currentPlayer) {
+      if (readyRef.current) currentPlayer.loadVideoById(song.videoId)
+      return
+    }
     if (loading) return
     setLoading(true)
     void loadApi().then(YT => {
       if (!mount.current) return
+      const initialVideoId = desiredVideoId.current ?? song.videoId
       player.current = new YT.Player(mount.current, {
-        height: '100%', width: '100%', videoId: song.videoId,
+        height: '100%', width: '100%', videoId: initialVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: { playsinline: 1, rel: 0, origin: window.location.origin, enablejsapi: 1 },
         events: {
-          onReady: () => { setLoading(false); player.current?.playVideo() },
+          onReady: () => {
+            if (!player.current) return
+            readyRef.current = true
+            setLoading(false)
+            const requested = desiredVideoId.current
+            if (requested === null) { player.current.pauseVideo(); return }
+            if (requested !== initialVideoId) player.current.loadVideoById(requested)
+            else player.current.playVideo()
+          },
           onStateChange: event => { if(event.data === YT.PlayerState.ENDED) next.current(true) },
           onError: () => { setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
         },
@@ -95,13 +111,23 @@ export function JukeboxPlayer({ tracks, playlistId }: { tracks: Track[]; playlis
     play(state.tracks[selected])
   }
   useEffect(() => () => {
+    desiredVideoId.current = null
+    readyRef.current = false
     player.current?.destroy()
     player.current = null
   }, [])
   useEffect(() => {
+    desiredVideoId.current = null
     player.current?.pauseVideo()
     setPlayingId(null)
   }, [playlistId])
+  useEffect(() => {
+    if (playingId !== null && !tracks.some(song => song.trackId === playingId)) {
+      desiredVideoId.current = null
+      player.current?.pauseVideo()
+      setPlayingId(null)
+    }
+  }, [tracks, playingId])
   const selected = tracks.find(song => song.trackId === playingId)
   return <section className="card jukebox-player" aria-label="독립 주크박스 플레이어">
     <h2>내 주크박스</h2>

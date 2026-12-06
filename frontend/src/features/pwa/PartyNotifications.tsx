@@ -38,6 +38,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       pushApi.setPreference(session!, category, enabled),
     onSuccess: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
   })
+  const pushAvailable = (category: PushCategory) => category === 'SCHEDULE' || category === 'RECRUITMENT'
   const preferenceLabels: Record<PushCategory,string> = {
     SCHEDULE: '일정 변경', RECRUITMENT: '모임 모집', BOARD_POLL: '게시판 투표',
     CHAT: '공용 대화방', COMMENT: '새 댓글', NOTICE: '공지',
@@ -108,13 +109,14 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     <div className="party-push-categories" aria-label="알림 종류별 설정">
       <h3>알림 종류별 푸시 설정</h3>
       <p className="small-text muted">기기 알림이 켜져 있어야 푸시를 받을 수 있습니다. 인앱 알림 기록은 별도로 유지됩니다.</p>
-      {preferences.isPending && <p className="small-text muted">알림 설정 확인 중…</p>}
-      {preferences.error && <p className="feedback error">알림 종류별 설정을 불러오지 못했어요.</p>}
+      {support === 'ready' && preferences.isPending && <p className="small-text muted">알림 설정 확인 중…</p>}
+      {support === 'ready' && preferences.error && <p className="feedback error">알림 종류별 설정을 불러오지 못했어요.</p>}
+      {support !== 'ready' && <p className="small-text muted">지원되는 기기·브라우저에서만 종류별 푸시를 설정할 수 있습니다.</p>}
       {preferences.data?.map(item => <label key={item.category} className="push-category-option">
-        <input type="checkbox" checked={item.category === 'CHAT' ? false : item.enabled}
-          disabled={changePreference.isPending || item.category === 'CHAT'}
+        <input type="checkbox" checked={pushAvailable(item.category) && item.enabled}
+          disabled={changePreference.isPending || !pushAvailable(item.category)}
           onChange={event => changePreference.mutate({ category: item.category, enabled: event.target.checked })} />
-        <span>{preferenceLabels[item.category]}{item.category === 'CHAT' && ' (푸시 지원 예정)'}</span>
+        <span>{preferenceLabels[item.category]}{!pushAvailable(item.category) && ' (푸시 지원 예정)'}</span>
       </label>)}
       {changePreference.error && <p className="feedback error">설정을 저장하지 못했어요.</p>}
     </div>

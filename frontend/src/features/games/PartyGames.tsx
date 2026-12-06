@@ -35,6 +35,7 @@ export function PartyGames() {
   const [wheelResult,setWheelResult]=useState<string|null>(null)
   const [ladder,setLadder]=useState<Ladder|null>(null)
   const [chosen,setChosen]=useState<number|null>(null)
+  const revealed=useRef<Set<number>>(new Set())
   const [history,setHistory]=useState<HistoryRow[]>([])
   const [shared,setShared]=useState<string[]>([])
   const [error,setError]=useState('')
@@ -63,13 +64,17 @@ export function PartyGames() {
     }
     setError('')
     setLadder(generateLadder(names.map(x=>x.trim()),outcomes.map(x=>x.trim())))
+    revealed.current.clear()
     setChosen(null)
   }
   function reveal(index:number) {
     if(!ladder)return
     setChosen(index)
-    const summary=ladder.participants[index]+' → '+ladder.outcomes[ladder.endColumns[index]]
-    record('ladder','사다리 결과: '+summary)
+    if (!revealed.current.has(index)) {
+      revealed.current.add(index)
+      const summary=ladder.participants[index]+' → '+ladder.outcomes[ladder.endColumns[index]]
+      record('ladder','사다리 결과: '+summary)
+    }
   }
   const send=useMutation({
     mutationFn:(row:HistoryRow)=>chatApi.send(session!,shareText(row.mode,row.summary),row.id),
@@ -104,8 +109,8 @@ export function PartyGames() {
     </div>:<div className="game-layout">
       <section className="card game-editor">
         <h3>사다리 참가자·결과</h3><p className="muted small-text">참가자와 결과를 각각 2~8개로 맞춰 주세요.</p>
-        <div className="game-paired-edit"><div>{editable(names,setNames,2,8,'참가자',false)}</div>
-          <div>{editable(outcomes,setOutcomes,2,8,'결과',false)}</div></div>
+        <div className="game-paired-edit"><div>{editable(names,v=>{setNames(v);setLadder(null);setChosen(null)},2,8,'참가자',false)}</div>
+          <div>{editable(outcomes,v=>{setOutcomes(v);setLadder(null);setChosen(null)},2,8,'결과',false)}</div></div>
         <button type="button" className="button primary" onClick={generate}><RotateCw size={16}/>사다리 생성</button>
       </section>
       <section className="card game-visual ladder-card">
