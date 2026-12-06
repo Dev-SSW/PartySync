@@ -1,0 +1,219 @@
+package github.partysync.post;
+
+import github.partysync.common.ApiException;
+import github.partysync.group.GroupService;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import github.partysync.notification.InAppNotifications;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class BoardPollService {
+    private final JdbcTemplate db;
+    private final GroupService groups;
+    private final InAppNotifications inbox;
+    private final TransactionTemplate writes;
+
+    public BoardPollService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
+                            PlatformTransactionManager manager) {
+        this.db=db; this.groups=groups; this.inbox=inbox;
+        this.writes=new TransactionTemplate(manager);
+    }
+
+    public record Create(String visibility, String selectionMode, OffsetDateTime closesAt,
+                         List<String> options) {}
+    public record Vote(List<Long> optionIds) {}
+    public record Voter(long memberId,String nickname) {}
+    public record Option(long optionId,String label,Integer voteCount,List<Voter> voters) {}
+    public record Detail(long postId,String visibility,String selectionMode,Instant closesAt,
+                         boolean closed,boolean resultsVisible,Integer ballotCount,
+                         List<Long> myOptionIds,List<Option> options) {}
+
+    private ApiException invalid(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST,"INVALID_POLL",message);
+    }
+    private ApiException missing() {
+        return new ApiException(HttpStatus.NOT_FOUND,"POLL_NOT_FOUND","투표를 찾을 수 없습니다.");
+    }
+    private ApiException conflict(String code,String message) {
+        return new ApiException(HttpStatus.CONFLICT,code,message);
+    }
+
+    private static final class Validated {
+        String visibility,mode;
+        Instant closesAt;
+        List<String> labels;
+        Validated(String visibility,String mode,Instant closesAt,List<String> labels) {
+            this.visibility=visibility;this.mode=mode;this.closesAt=closesAt;this.labels=labels;
+        }
+    }
+    private Validated validate(Create input) {
+        if(input==null || !List.of("PUBLIC","ANONYMOUS").contains(input.visibility()) ||
+           !List.of("SINGLE","MULTIPLE").contains(input.selectionMode()) ||
+           input.closesAt()==null || input.options()==null ||
+           input.options().size()<2 || input.options().size()>10)
+            throw invalid("공개 범위, 선택 방식, 마감 시각 또는 선택지를 확인하세요.");
+        Instant closesAt=input.closesAt().toInstant();
+        if(!closesAt.isAfter(Instant.now()) || closesAt.isAfter(Instant.now().plusSeconds(366L*86400)))
+            throw invalid("투표 마감은 미래 1년 이내여야 합니다.");
+        List<String> choices=new ArrayList<>();
+        Set<String> seen=new HashSet<>();
+        for(String value:input.options()) {
+            String label=value==null?"":value.strip();
+            if(label.isEmpty() || label.length()>100 || !seen.add(label.toLowerCase(Locale.ROOT)))
+                throw invalid("선택지는 2~10개여야 하며 비어 있거나 중복될 수 없습니다.");
+            choices.add(label);
+        }
+        return new Validated(input.visibility(),input.selectionMode(),closesAt,choices);
+    }
+
+    /**
+     * Called inside PostService.create's transaction, after the JPA post is flushed.
+     * The notification is also committed or rolled back with the post and poll.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void createForPost(long groupId,long postId,MemberPrincipal actor,Create input) {
+        Validated v=validate(input);
+        db.update("""
+            INSERT INTO board_poll(post_id,group_id,visibility,selection_mode,closes_at)
+            VALUES(?,?,?,?,?)
+            """,postId,groupId,v.visibility,v.mode,Timestamp.from(v.closesAt));
+        for(int i=0;i<v.labels.size();i++)
+            db.update("INSERT INTO board_poll_option(post_id,position,label) VALUES(?,?,?)",
+                      postId,i,v.labels.get(i));
+        inbox.emit(actor,"BOARD_POLL","새 게시판 투표",
+            actor.nickname()+"님이 새 선택지 투표를 등록했어요.",
+            postId,null,null,null,"board-poll-created:"+postId);
+    }
+
+    private Map<String,Object> pollRow(long groupId,long postId,boolean lock) {
+        var rows=db.queryForList("""
+            SELECT bp.* FROM board_poll bp
+            JOIN post p ON p.id=bp.post_id AND p.group_id=bp.group_id
+            WHERE bp.post_id=? AND bp.group_id=?
+            """+(lock?" FOR UPDATE OF bp":""),postId,groupId);
+        if(rows.isEmpty()) throw missing();
+        return rows.getFirst();
+    }
+    private static Instant time(Object value) { return ((Timestamp)value).toInstant(); }
+    private boolean closed(Map<String,Object> row) {
+        return !time(row.get("closes_at")).isAfter(Instant.now());
+    }
+
+    /** Hidden anonymous results never include counts or voter nicknames before closing. */
+    private Detail snapshot(long postId,MemberPrincipal actor,Map<String,Object> row) {
+        boolean closed=closed(row);
+        boolean anonymous="ANONYMOUS".equals(row.get("visibility"));
+        boolean visible=!anonymous || closed;
+        var mine=db.query("""
+            SELECT s.option_id FROM board_poll_selection s
+            WHERE s.post_id=? AND s.member_id=? ORDER BY s.option_id
+            """,(rs,i)->rs.getLong(1),postId,actor.groupMemberId());
+        List<Map<String,Object>> choices=db.queryForList("""
+            SELECT id,label FROM board_poll_option WHERE post_id=? ORDER BY position
+            """,postId);
+        Integer ballots=visible ? db.queryForObject("""
+            SELECT count(*) FROM board_poll_ballot WHERE post_id=?
+            """,Integer.class,postId) : null;
+        List<Option> options=new ArrayList<>();
+        for(var choice:choices) {
+            long optionId=((Number)choice.get("id")).longValue();
+            Integer count=visible ? db.queryForObject("""
+                SELECT count(*) FROM board_poll_selection WHERE post_id=? AND option_id=?
+                """,Integer.class,postId,optionId) : null;
+            List<Voter> voters=anonymous || !visible ? List.of() : db.query("""
+                SELECT gm.id,gm.nickname FROM board_poll_selection s
+                JOIN group_member gm ON gm.id=s.member_id
+                WHERE s.post_id=? AND s.option_id=?
+                ORDER BY gm.id
+                """,(rs,i)->new Voter(rs.getLong(1),rs.getString(2)),postId,optionId);
+            options.add(new Option(optionId,(String)choice.get("label"),count,voters));
+        }
+        return new Detail(postId,(String)row.get("visibility"),(String)row.get("selection_mode"),
+            time(row.get("closes_at")),closed,visible,ballots,mine,options);
+    }
+
+    @Transactional(readOnly=true)
+    public Detail get(long groupId,long postId,MemberPrincipal actor) {
+        groups.requireGroupMember(groupId,actor);
+        return snapshot(postId,actor,pollRow(groupId,postId,false));
+    }
+
+    /** Serialized by a poll row lock; updating the same selection is retry safe. */
+    @Transactional
+    public Detail vote(long groupId,long postId,MemberPrincipal actor,Vote input) {
+        groups.requireGroupMember(groupId,actor);
+        Map<String,Object> row=pollRow(groupId,postId,true);
+        if(closed(row)) throw conflict("POLL_CLOSED","투표가 마감되었습니다.");
+        if(input==null || input.optionIds()==null) throw invalid("선택지를 선택해 주세요.");
+        LinkedHashSet<Long> desired=new LinkedHashSet<>(input.optionIds());
+        if(desired.isEmpty() || desired.size()!=input.optionIds().size() || desired.size()>10 ||
+           desired.contains(null) ||
+           ("SINGLE".equals(row.get("selection_mode")) && desired.size()!=1))
+            throw invalid("선택지 개수 또는 중복 여부를 확인하세요.");
+        var validIds=new HashSet<>(db.query("""
+            SELECT id FROM board_poll_option WHERE post_id=?
+            """,(rs,i)->rs.getLong(1),postId));
+        if(!validIds.containsAll(desired)) throw invalid("이 투표에 속하지 않는 선택지가 있습니다.");
+        var current=new HashSet<>(db.query("""
+            SELECT option_id FROM board_poll_selection WHERE post_id=? AND member_id=?
+            """,(rs,i)->rs.getLong(1),postId,actor.groupMemberId()));
+        if(current.equals(desired)) return snapshot(postId,actor,row);
+        db.update("""
+            INSERT INTO board_poll_ballot(post_id,group_id,member_id)
+            VALUES(?,?,?)
+            ON CONFLICT(post_id,member_id) DO UPDATE SET updated_at=now()
+            """,postId,groupId,actor.groupMemberId());
+        db.update("DELETE FROM board_poll_selection WHERE post_id=? AND member_id=?",
+                  postId,actor.groupMemberId());
+        for(Long optionId:desired) db.update("""
+            INSERT INTO board_poll_selection(post_id,member_id,option_id) VALUES(?,?,?)
+            """,postId,actor.groupMemberId(),optionId);
+        return snapshot(postId,actor,row);
+    }
+
+    private void notifyClosed(long postId,long groupId) {
+        db.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+            SELECT gm.id,?,'BOARD_POLL','게시판 투표 마감',
+                   '게시판 투표가 마감되었어요. 결과를 확인해 주세요.',?,
+                   'board-poll-closed:' || ?
+            FROM group_member gm
+            WHERE gm.group_id=? AND gm.active AND (
+              EXISTS(SELECT 1 FROM post p WHERE p.id=? AND p.author_id=gm.id)
+              OR EXISTS(SELECT 1 FROM board_poll_ballot b WHERE b.post_id=? AND b.member_id=gm.id)
+            )
+            ON CONFLICT(recipient_id,event_key) DO NOTHING
+            """,groupId,postId,postId,groupId,postId,postId);
+    }
+
+    @Scheduled(fixedDelay=60000,initialDelay=60000)
+    public void notifyExpiredPolls() {
+        var ids=db.query("""
+            SELECT post_id FROM board_poll WHERE closes_at<=now() AND closed_notified_at IS NULL
+            ORDER BY closes_at,post_id LIMIT 100
+            """,(rs,i)->rs.getLong(1));
+        for(Long id:ids) writes.executeWithoutResult(status->{
+            var due=db.queryForList("""
+                SELECT post_id,group_id FROM board_poll
+                WHERE post_id=? AND closes_at<=now() AND closed_notified_at IS NULL FOR UPDATE
+                """,id);
+            if(due.isEmpty()) return;
+            long groupId=((Number)due.getFirst().get("group_id")).longValue();
+            db.update("UPDATE board_poll SET closed_notified_at=now() WHERE post_id=?",id);
+            notifyClosed(id,groupId);
+        });
+    }
+}
