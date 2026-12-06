@@ -135,7 +135,7 @@ public class BoardPollService {
                 SELECT count(*) FROM board_poll_selection WHERE post_id=? AND option_id=?
                 """,Integer.class,postId,optionId) : null;
             List<Voter> voters=anonymous || !visible ? List.of() : db.query("""
-                SELECT gm.id,gm.nickname FROM board_poll_selection s
+                SELECT gm.id, CASE WHEN gm.active THEN gm.nickname ELSE '탈퇴한 사용자' END AS nickname FROM board_poll_selection s
                 JOIN group_member gm ON gm.id=s.member_id
                 WHERE s.post_id=? AND s.option_id=?
                 ORDER BY gm.id

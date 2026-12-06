@@ -10,6 +10,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.concurrent.*;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -30,6 +33,7 @@ class PartyChatIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate db;
     @Autowired PartyChatService chats;
+    @Autowired PlatformTransactionManager transactionManager;
 
     record Access(long groupId,long memberId,String token) {}
     Access owner,first,foreign;
@@ -103,6 +107,48 @@ class PartyChatIntegrationTest {
             .andExpect(status().isBadRequest());
         mvc.perform(auth(get(path(owner)+"/messages?before="+oldest+"&after="+last),owner))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test void concurrentSendTransactionsCommitInIdOrderForDeltaCursor() throws Exception {
+        var firstStored=new CountDownLatch(1);
+        var releaseFirst=new CountDownLatch(1);
+        var secondStarted=new CountDownLatch(1);
+        var threads=Executors.newFixedThreadPool(2);
+        try {
+            Future<Long> one=threads.submit(()->new TransactionTemplate(transactionManager).execute(tx->{
+                long firstId=chats.send(first.groupId,firstPrincipal,
+                    new PartyChatService.Send("First",UUID.randomUUID())).messageId();
+                firstStored.countDown();
+                try {
+                    if(!releaseFirst.await(15,TimeUnit.SECONDS))
+                        throw new IllegalStateException("Timed out while holding chat transaction");
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return firstId;
+            }));
+            assertThat(firstStored.await(15,TimeUnit.SECONDS)).isTrue();
+            var ownerPrincipal=new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER);
+            Future<Long> two=threads.submit(()->{
+                secondStarted.countDown();
+                return chats.send(owner.groupId,ownerPrincipal,
+                    new PartyChatService.Send("Second",UUID.randomUUID())).messageId();
+            });
+            assertThat(secondStarted.await(5,TimeUnit.SECONDS)).isTrue();
+            // No second committed message may leap past an uncommitted earlier ID.
+            Thread.sleep(200);
+            assertThat(two.isDone()).isFalse();
+            releaseFirst.countDown();
+            long firstId=one.get(15,TimeUnit.SECONDS);
+            long secondId=two.get(15,TimeUnit.SECONDS);
+            assertThat(secondId).isGreaterThan(firstId);
+            assertThat(chats.list(owner.groupId,ownerPrincipal, null,firstId,50).content())
+                .extracting(PartyChatService.Message::messageId).containsExactly(secondId);
+        } finally {
+            releaseFirst.countDown();
+            threads.shutdownNow();
+        }
     }
 
     @Test void unreadCountAndReadCursorArePrivateMonotonicAndExcludeOwnMessages() throws Exception {

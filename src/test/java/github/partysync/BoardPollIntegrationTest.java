@@ -105,6 +105,17 @@ class BoardPollIntegrationTest {
         assertThat(vote(second,id,a,a)).isEqualTo(400);
     }
 
+    @Test void publicPollKeepsHistoricalTotalsButMasksKickedMemberIdentity() throws Exception {
+        long id=create(owner,poll("PUBLIC","SINGLE",List.of("Option A","Option B")));
+        long choice=option(detail(first,id),0);
+        assertThat(vote(first,id,choice)).isEqualTo(200);
+        jdbc.update("update group_member set active=false where id=?",first.memberId());
+        JsonNode publicView=detail(owner,id);
+        assertThat(publicView.get("options").get(0).get("voteCount").asInt()).isEqualTo(1);
+        assertThat(publicView.get("options").get(0).get("voters").get(0).get("nickname").asText())
+            .isEqualTo("탈퇴한 사용자");
+    }
+
     @Test void anonymousResultsStayHiddenFromAuthorUntilDeadlineAndNeverExposeNames() throws Exception {
         long id=create(owner,poll("ANONYMOUS","MULTIPLE",List.of("Friday","Saturday","Sunday")));
         JsonNode original=detail(first,id);
