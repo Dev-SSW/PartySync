@@ -23,6 +23,21 @@ public class PushController {
         @Override public String toString() { return "Endpoint[REDACTED]"; }
     }
     public record Status(boolean subscribed) { }
+    public record PreferenceUpdate(@jakarta.validation.constraints.NotNull Boolean enabled) { }
+
+    @GetMapping("/preferences")
+    public java.util.List<PushSubscriptions.CategoryPreference> preferences(
+            @AuthenticationPrincipal MemberPrincipal member) {
+        return subscriptions.preferences(member);
+    }
+
+    @PutMapping("/preferences/{category}")
+    public ResponseEntity<Void> setPreference(@AuthenticationPrincipal MemberPrincipal member,
+            @PathVariable String category, @Valid @RequestBody PreferenceUpdate request) {
+        subscriptions.setPreference(member,category,request.enabled());
+        return ResponseEntity.noContent().build();
+    }
+
 
     @GetMapping("/configuration")
     public PushSubscriptions.Configuration configuration() { return subscriptions.configuration(); }
