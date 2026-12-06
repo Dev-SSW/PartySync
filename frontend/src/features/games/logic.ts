@@ -29,7 +29,8 @@ export function generateLadder(participants: string[], outcomes: string[]): Ladd
       if (connected.includes(col - 1)) continue
       if (randomBelow(3) === 0) connected.push(col)
     }
-    if (!connected.length) connected.push(randomBelow(n - 1))
+    // Empty rows are valid. For two participants, forcing a connection in
+    // every one of the ten rows always yields the identity permutation.
     rungs.push(connected)
   }
   const endColumns = participants.map((_, start) => {

@@ -30,7 +30,18 @@ export function Jukebox() {
     if(selectedId!==null)void client.invalidateQueries({queryKey:[...key,'jukebox','playlist',selectedId]})
   }
   const create=useMutation({mutationFn:()=>jukeboxApi.create(session!,createName),
-    onSuccess:data=>{setCreateName('');updated();setSelectedId(data.playlistId)}})
+    onSuccess:async data=>{
+      // The list refetch can be slower than the POST response. Seed the new
+      // playlist before selecting it, so the selection-repair effect cannot
+      // mistake a newly created playlist for a deleted one.
+      await client.cancelQueries({queryKey:listKey})
+      client.setQueryData<typeof playlists.data>(listKey, previous =>
+        previous?.some(item=>item.playlistId===data.playlistId)
+          ? previous : [...(previous ?? []),data])
+      setCreateName('')
+      setSelectedId(data.playlistId)
+      void client.invalidateQueries({queryKey:listKey})
+    }})
   const rename=useMutation({mutationFn:(name:string)=>jukeboxApi.rename(session!,selectedId!,name),
     onSuccess:()=>updated()})
   const remove=useMutation({mutationFn:()=>jukeboxApi.remove(session!,selectedId!),
