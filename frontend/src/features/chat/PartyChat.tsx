@@ -143,7 +143,7 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
       {initial.error && <Feedback error={initial.error} retry={() => void initial.refetch()}/>}
       {hasOlder && <button type="button" className="button small chat-more" disabled={loadingOlder}
         onClick={() => void older()}>{loadingOlder ? '불러오는 중…' : '이전 메시지 50개 보기'}</button>}
-      {olderError && <Feedback error={olderError} retry={() => void older()}/>}
+      {olderError !== null && <Feedback error={olderError} retry={() => void older()}/>}
       {!initial.isPending && !initial.error && messages.length===0 &&
         <p className="party-chat-empty">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>}
       {messages.map(message => <article key={message.messageId}
