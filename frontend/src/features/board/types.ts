@@ -1,3 +1,4 @@
+import type { PollCreation } from './pollApi'
 export interface Category { categoryId: number; name: string; description: string | null; createdAt: string }
 export interface PostSummary {
   postId: number; title: string; categoryId: number; categoryName: string
@@ -7,7 +8,7 @@ export interface PostSummary {
 export type ContentFormat = 'PLAIN' | 'MARKDOWN_V1'
 export interface PostDetails extends PostSummary { groupId: number; content: string; contentFormat?: ContentFormat }
 export interface PostPage { content: PostSummary[]; page: number; size: number; totalElements: number; totalPages: number; hasNext: boolean }
-export interface PostInput { categoryId: number; title: string; content: string; contentFormat?: ContentFormat }
+export interface PostInput { categoryId: number; title: string; content: string; contentFormat?: ContentFormat; poll?: PollCreation }
 export interface PostComment { commentId: number; postId: number; authorId: number; authorNickname: string; content: string; createdAt: string; updatedAt: string }
 export interface CommentPage { content: PostComment[]; totalElements: number; hasNext: boolean; nextAfter: number }
 export interface CategoryInput { name: string; description: string }
