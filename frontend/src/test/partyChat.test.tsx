@@ -56,7 +56,7 @@ function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><PartyChat /></QueryClientProvider>)
-  return { fetch, client, getMessages: () => stored }
+  return { fetch, client, getMessages: () => stored, getRead: () => read }
 }
 function message(messageId: number, authorMemberId = 20, content = '채팅 '+messageId): ChatMessage {
   return { messageId, groupId: 1, authorMemberId, authorNickname: authorMemberId===10?'현재 멤버':'다른 멤버',
@@ -194,7 +194,7 @@ it('진행 중인 증분 페이지 응답이 닫힘 후 도착해도 다음 페�
 
 
 it('읽음 PUT 1회 실패 후 메시지 변동 없는 증분 조회에서 같은 커서를 재전송한다',async()=>{
- const {client}=setup({messages:[message(1)]})
+ const {client,getRead}=setup({messages:[message(1)]})
  const original=globalThis.fetch
  let attempts=0
  let finishFirst!: (response:Response)=>void
@@ -219,11 +219,11 @@ it('읽음 PUT 1회 실패 후 메시지 변동 없는 증분 조회에서 같�
  await waitFor(()=>expect(attempts).toBe(2))
  const readCalls=fetch.mock.calls.filter(([url,opts])=>url.includes('/chat/read') && opts?.method==='PUT')
  expect(readCalls.map(([,opts])=>JSON.parse(opts?.body as string).messageId)).toEqual([1,1])
- await waitFor(()=>expect(client.getQueryData<{count:number}>(['group',1,session.revision,'chat','unread'])?.count).toBe(0))
+ await waitFor(()=>expect(getRead()).toBe(1))
 })
 
 it('오래 걸린 읽음 실패는 새 커서 성공을 덮어쓰지 않고 요청이 직렬화된다',async()=>{
- const {client,getMessages}=setup({messages:[message(1)]})
+ const {client,getMessages,getRead}=setup({messages:[message(1)]})
  const original=globalThis.fetch
  let attempts=0
  let finishFirst!: (response:Response)=>void
@@ -250,7 +250,7 @@ it('오래 걸린 읽음 실패는 새 커서 성공을 덮어쓰지 않고 요�
  await waitFor(()=>expect(attempts).toBe(2))
  const reads=fetch.mock.calls.filter(([url,opts])=>url.includes('/chat/read')&&opts?.method==='PUT')
  expect(reads.map(([,opts])=>JSON.parse(opts?.body as string).messageId)).toEqual([1,2])
- await waitFor(()=>expect(client.getQueryData<{count:number}>(['group',1,session.revision,'chat','unread'])?.count).toBe(0))
+ await waitFor(()=>expect(getRead()).toBe(2))
 })
 
 it('읽음 요청 중 패널을 닫으면 취소하고 재진입 시 최신 커서로 복구한다',async()=>{
