@@ -100,6 +100,8 @@ class RecruitmentPushIntegrationTest {
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
         recruitments.delete(owner.group().groupId(),db.queryForObject(
             "select id from recruitment order by id desc limit 1",Long.class),ownerPrincipal);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
+        create(UUID.randomUUID().toString(),2);
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
         groups.removeMember(owner.group().groupId(),participant.member().memberId(),ownerPrincipal);
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
