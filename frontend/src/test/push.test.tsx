@@ -228,6 +228,12 @@ it('서비스 워커가 승인된 모임 상세 경로만 열고 외부 경로�
   listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/recruitments/10' } }, waitUntil })
   await pending
   expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/recruitments/10')
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/lounge' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/lounge')
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/lounge/jukebox/3' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
   listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/../../admin' } }, waitUntil })
   await pending
   expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')

@@ -6,7 +6,7 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 function safePath(input) {
   if (typeof input !== 'string') return '/account/groups'
   const base = /^\/groups\/[1-9]\d*$/
-  const detail = /^\/groups\/[1-9]\d*\/(?:recruitments\/[1-9]\d*|posts\/[1-9]\d*|lounge\/jukebox(?:\/[1-9]\d*)?|lounge\/games\/history\/[1-9]\d*)$/
+  const detail = /^\/groups\/[1-9]\d*\/(?:recruitments\/[1-9]\d*|posts\/[1-9]\d*|lounge)$/
   const schedule = /^\/groups\/[1-9]\d*\?date=\d{4}-\d{2}-\d{2}$/
   const poll = /^\/groups\/[1-9]\d*\?view=recruitment$/
   return base.test(input) || detail.test(input) || schedule.test(input) || poll.test(input) ? input : '/account/groups'
