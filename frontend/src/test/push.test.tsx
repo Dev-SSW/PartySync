@@ -201,6 +201,18 @@ it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을
   await pending
   expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
 })
+it('서비스 워커가 승인된 모임 상세 경로만 열고 외부 경로를 차단한다', async () => {
+  const { listeners, openWindow } = worker()
+  let pending: Promise<unknown> = Promise.resolve()
+  const waitUntil = (value: Promise<unknown>) => { pending = value }
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/recruitments/10' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/recruitments/10')
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/../../admin' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
+})
+
 it('알림을 누르면 해당 파티를 열고 손상된 데이터도 기본 알림으로 표시한다', async () => {
   const { listeners, openWindow, showNotification } = worker()
   let pending: Promise<unknown> = Promise.resolve()
