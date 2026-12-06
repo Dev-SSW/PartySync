@@ -29,7 +29,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     setChoice(value)
   }
   const preferences = useQuery({
-    queryKey: [...key, 'push-preferences'], enabled: !promptOnly,
+    queryKey: [...key, 'push-preferences'], enabled: support === 'ready' && !promptOnly,
     queryFn: () => pushApi.preferences(session!),
     retry: false,
   })

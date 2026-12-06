@@ -28,6 +28,11 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   const requestPermission = vi.fn(async () => granted ? 'granted' : 'denied')
   vi.stubGlobal('Notification', { permission: 'default', requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith('/preferences')) return json([
+      { category: 'SCHEDULE', enabled: true }, { category: 'RECRUITMENT', enabled: true },
+      { category: 'BOARD_POLL', enabled: false }, { category: 'CHAT', enabled: false },
+      { category: 'COMMENT', enabled: false }, { category: 'NOTICE', enabled: false },
+    ])
     if (url.endsWith('/configuration')) return json({ enabled: configured, publicKey: btoa(String.fromCharCode(4) + '\0'.repeat(64)).replace(/=/g, '') })
     if (url.endsWith('/status')) return json({ subscribed: active })
     if (options.method === 'PUT') { if (savingFails) return json({}, 503); active = true; return new Response(null, { status: 204 }) }

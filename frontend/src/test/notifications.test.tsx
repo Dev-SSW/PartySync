@@ -28,6 +28,7 @@ function setup({ mobile = false, empty = false, fail = false, deny = false, dele
   if (p.endsWith('/members')) return json([{ memberId: 10, nickname: '테스트', role: 'OWNER', joinedAt: '' }])
   if (p.includes('availability')) return json({ groupId: 1, days: [] })
   if (p.endsWith('/categories')) return json([])
+  if (p.endsWith('/push/preferences')) return json([])
   if (p.includes('/push/')) return json({ enabled: false })
   return json({ groupId: 1, name: '테스트 파티', memberCount: 1 })
  })

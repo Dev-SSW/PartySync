@@ -13,7 +13,7 @@ import { AdaptivePanel } from '../../components/AdaptivePanel'
 import { Feedback, Loading } from '../../components/Feedback'
 import './inbox.css'
 
-export interface NotificationItem { notificationId: number; groupId: number; type: 'SCHEDULE' | 'COMMENT' | 'NOTICE'; title: string; body: string; targetId: number | null; commentId: number | null; targetDate: string | null; createdAt: string; readAt: string | null }
+export interface NotificationItem { notificationId: number; groupId: number; type: 'SCHEDULE' | 'COMMENT' | 'NOTICE' | 'RECRUITMENT' | 'BOARD_POLL' | 'CHAT'; title: string; body: string; targetId: number | null; commentId: number | null; targetDate: string | null; createdAt: string; readAt: string | null; eventCount?: number; latestEventAt?: string }
 interface NotificationPage { content: NotificationItem[]; page: number; size: number; totalElements: number; hasNext: boolean }
 const base = '/members/me/notifications'
 export const notificationApi = {
@@ -40,8 +40,8 @@ function useInboxAccess(party: Party) {
  }
  return { credentials, key: (party.kind === 'account' && !session ? ['account', account.account?.revision, 'inbox', party.groupId] : ['group', party.groupId, session?.revision, 'inbox']) as readonly unknown[] }
 }
-const labels = { SCHEDULE: '일정', COMMENT: '댓글', NOTICE: '공지' }
-const icons = { SCHEDULE: CalendarDays, COMMENT: MessageSquare, NOTICE: Pin }
+const labels = { SCHEDULE: '일정', COMMENT: '댓글', NOTICE: '공지', RECRUITMENT: '모임 모집', BOARD_POLL: '게시판 투표', CHAT: '대화' }
+const icons = { SCHEDULE: CalendarDays, COMMENT: MessageSquare, NOTICE: Pin, RECRUITMENT: CalendarDays, BOARD_POLL: MessageSquare, CHAT: MessageSquare }
 export function NotificationList({ party, compact = false, onNavigate }: { party: Party; compact?: boolean; onNavigate?: () => void }) {
  const { credentials, key } = useInboxAccess(party), client = useQueryClient(), enter = usePartyEntry(), navigate = useNavigate()
  const [page, setPage] = useState(0)
