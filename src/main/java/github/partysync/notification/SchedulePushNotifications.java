@@ -89,7 +89,14 @@ public class SchedulePushNotifications {
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),(String)row.get("auth"),payload);
             if (status==404 || status==410) {
                 jdbc.update("delete from push_subscription where id=?",delivery.subscriptionId());
-            } else if (status>=200 && status<300) complete(delivery);
+            } else if (status>=200 && status<300) {
+                jdbc.update("""
+                    insert into schedule_push_throttle(subscription_id,next_allowed_at)
+                    values(?,now()+interval '10 minutes')
+                    on conflict(subscription_id) do update set next_allowed_at=excluded.next_allowed_at
+                    """, delivery.subscriptionId());
+                complete(delivery);
+            }
             else if (status==429 || status>=500) retry(delivery);
             else { complete(delivery); log.warn("Web Push provider rejected delivery {} (HTTP {})",delivery.id(),status); }
         } catch (InterruptedException interrupted) {
