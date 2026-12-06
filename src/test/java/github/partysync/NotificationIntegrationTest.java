@@ -72,10 +72,25 @@ class NotificationIntegrationTest {
         for(int i=0;i<2;i++)mvc.perform(body(auth(put(weekly),author),body)).andExpect(status().isOk());
         assertThat(count(owner)).isEqualTo(1);
         for(int i=0;i<2;i++)mvc.perform(body(auth(put(date),author),Map.of("slots",List.of()))).andExpect(status().isOk());
-        assertThat(count(owner)).isEqualTo(2);
+        assertThat(count(owner)).isEqualTo(1);
         for(int i=0;i<2;i++)mvc.perform(auth(delete(date),author)).andExpect(status().isNoContent());
-        assertThat(count(owner)).isEqualTo(3);
+        assertThat(count(owner)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select event_count from in_app_notification where recipient_id=? and type='SCHEDULE'",Integer.class,owner.memberId)).isEqualTo(3);
     }
+    @Test void scheduleChangesFromMultipleMembersMergeAndReadIsReopened()throws Exception {
+        hours(author,9); hours(other,10);
+        assertThat(count(owner)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select event_count from in_app_notification where recipient_id=?",Integer.class,owner.memberId)).isEqualTo(2);
+        mvc.perform(auth(patch(inboxPath+"/read-all"),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(inboxPath+"/unread-count"),owner)).andExpect(jsonPath("$.count").value(0));
+        hours(author,11);
+        mvc.perform(auth(get(inboxPath),owner))
+          .andExpect(jsonPath("$.content[0].eventCount").value(3))
+          .andExpect(jsonPath("$.content[0].readAt").isEmpty())
+          .andExpect(jsonPath("$.content[0].latestEventAt").isNotEmpty());
+        assertThat(count(owner)).isEqualTo(1);
+    }
+
     @Test void commentOnlyNotifiesActivePostAuthor()throws Exception {
         comment(author,"Self"); assertThat(count(author)).isZero();
         long id=comment(other,"Other");assertThat(count(author)).isEqualTo(1);assertThat(count(other)).isZero();assertThat(count(owner)).isZero();
