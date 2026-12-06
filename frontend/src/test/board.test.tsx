@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -282,4 +282,31 @@ describe('댓글과 고정 공지', () => {
     await userEvent.click(screen.getByRole('button', { name: '미리보기' }))
     expect(screen.getByText('보존할 본문').tagName).toBe('STRONG')
   })
+})
+
+it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지정해 투표를 원자적으로 전송한다', async () => {
+  const { fetch } = setup('/groups/1/posts/new')
+  await screen.findByRole('heading', { name: '게시글 작성' })
+  await userEvent.selectOptions(screen.getByLabelText('카테고리'), '1')
+  await userEvent.type(screen.getByLabelText('제목'), '일요일 모임 투표')
+  await userEvent.type(screen.getByLabelText('본문'), '원하는 날짜를 고르세요')
+  await userEvent.click(screen.getByRole('checkbox', { name: '투표 포함' }))
+  await userEvent.selectOptions(screen.getByLabelText('공개 방식'), 'ANONYMOUS')
+  await userEvent.selectOptions(screen.getByLabelText('선택 방식'), 'MULTIPLE')
+  fireEvent.change(screen.getByLabelText('투표 마감 (한국시간)'), { target: { value: '2030-01-01T19:00' } })
+  await userEvent.type(screen.getByLabelText('선택지 1'), '토요일')
+  await userEvent.type(screen.getByLabelText('선택지 2'), '일요일')
+  await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+  await screen.findByRole('heading', { name: '일요일 모임 투표' })
+  const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
+  expect(JSON.parse(sent[1].body).poll).toEqual({
+    visibility: 'ANONYMOUS', selectionMode: 'MULTIPLE',
+    closesAt: '2030-01-01T10:00:00.000Z', options: ['토요일','일요일'],
+  })
+})
+
+it('게시글 편집에는 투표 새로 만들기 컨트롤이 표시되지 않는다', async () => {
+  setup('/groups/1/posts/3/edit')
+  await screen.findByRole('heading', { name: '게시글 수정' })
+  expect(screen.queryByRole('checkbox', { name: '투표 포함' })).not.toBeInTheDocument()
 })
