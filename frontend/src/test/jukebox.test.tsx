@@ -77,13 +77,13 @@ it('기본 추천곡이 노출되고 여러 플레이리스트와 곡을 공동 
  await screen.findByRole('button',{name:'Demo track 재생'})
  const sent=fetch.mock.calls.find(([u,o])=>u.includes('/tracks')&&o?.method==='POST')!
  expect(JSON.parse(sent[1]?.body as string).videoId).toBe('M7lc1UVf-VE')
- expect(screen.getByText(/각자 다른 곡을 독립적으로 듣습니다/)).toBeInTheDocument()
+ expect(screen.getByText(/음악은 각자의 기기에서 독립적으로 재생됩니다/)).toBeInTheDocument()
 })
 
 it('유효하지 않은 영상 링크에서는 곡 추가 요청을 보내지 않는다',async()=>{
  const {fetch}=setup()
  await screen.findByText('전체 추천곡')
- await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
+ await userEvent.click(await screen.findByRole('button',{name:'곡 추가'}))
  await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtube.com.evil.invalid/v')
  await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
  await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
@@ -119,5 +119,5 @@ it('곡 추가 모달을 닫으면 목록·플레이어가 유지되고 입력�
  expect(dialog).toHaveTextContent('YouTube 영상 링크')
  await userEvent.click(dialog.querySelector('button[type="button"].button') as HTMLButtonElement)
  await waitFor(()=>expect(screen.queryByRole('dialog',{name:/곡 추가/})).not.toBeInTheDocument())
- expect(screen.getByRole('heading',{name:'재생 목록'})).toBeInTheDocument()
+ expect(screen.getByRole('heading',{name:/재생 목록/})).toBeInTheDocument()
 })
