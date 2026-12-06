@@ -18,9 +18,9 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllNineVersions() { verifyUpgrade(null); }
-    @Test void v7DataSurvivesV8AndV9() { verifyUpgrade("7"); }
-    @Test void v8CommentsAndPinsSurviveV9() { verifyUpgrade("8"); }
+    @Test void emptyDatabaseAppliesAndValidatesAllTenVersions() { verifyUpgrade(null); }
+    @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
+    @Test void v8CommentsAndPinsSurviveLaterMigrations() { verifyUpgrade("8"); }
 
     private void verifyUpgrade(String source) {
         String schema = "final_review_" + UUID.randomUUID().toString().replace("-", "");
@@ -45,8 +45,8 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(9);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("10");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(10);
             if (source != null) {
                 assertThat(jdbc.queryForObject("select login_id from " + schema + ".user_account where id=100", String.class)).isEqualTo("legacy");
                 assertThat(jdbc.queryForObject("select user_id from " + schema + ".group_member where id=100", Long.class)).isEqualTo(100);
