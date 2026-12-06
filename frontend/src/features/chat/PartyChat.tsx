@@ -66,7 +66,9 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
   const list = useRef<HTMLDivElement>(null)
   const initial = useQuery({
     queryKey: [...key, 'chat', 'latest'], queryFn: () => chatApi.messages(session!),
-    staleTime: Infinity, refetchOnWindowFocus: false,
+    // Chat content is subject to six-month expiry. Never reuse an old page
+    // after closing/reopening the panel.
+    staleTime: 0, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false,
   })
   useEffect(() => {
     if (!initial.data) return
@@ -78,6 +80,7 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
   // when the browser tab is in the background or when this panel is unmounted.
   const delta = useQuery({
     queryKey: [...key, 'chat', 'delta'],
+    gcTime: 0,
     enabled: initial.isSuccess && visible,
     queryFn: async () => {
       const collected: ChatMessage[] = []
