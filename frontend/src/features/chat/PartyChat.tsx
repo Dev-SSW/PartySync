@@ -61,11 +61,16 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
   const [clientMessageId, setClientMessageId] = useState(() => crypto.randomUUID())
   const [olderError, setOlderError] = useState<unknown>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const newest = useRef(0)
+  // Only server-fetched pages may advance this cursor. An optimistic own-send
+  // response may have an ID beyond messages we have not fetched yet.
+  const fetchedCursor = useRef(0)
+  const [confirmedCursor, setConfirmedCursor] = useState(0)
+  const [initialReady, setInitialReady] = useState(false)
   const readCursor = useRef(0)
+  const olderAbort = useRef<AbortController | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const initial = useQuery({
-    queryKey: [...key, 'chat', 'latest'], queryFn: () => chatApi.messages(session!),
+    queryKey: [...key, 'chat', 'latest'], queryFn: ({ signal }) => chatApi.messages(session!, undefined, signal),
     // Chat content is subject to six-month expiry. Never reuse an old page
     // after closing/reopening the panel.
     staleTime: 0, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false,
@@ -74,40 +79,57 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
     if (!initial.data) return
     setMessages(previous => mergeMessages(previous, initial.data!.content))
     setHasOlder(initial.data.hasMore)
+    fetchedCursor.current = Math.max(
+      fetchedCursor.current, initial.data.content.at(-1)?.messageId ?? 0,
+    )
+    setConfirmedCursor(fetchedCursor.current)
+    setInitialReady(true)
   }, [initial.data])
-  useEffect(() => { newest.current = messages.at(-1)?.messageId || newest.current }, [messages])
+  useEffect(() => () => { olderAbort.current?.abort() }, [])
   // Delta polling starts only after initial 50 messages are loaded, and pauses
   // when the browser tab is in the background or when this panel is unmounted.
   const delta = useQuery({
     queryKey: [...key, 'chat', 'delta'],
     gcTime: 0,
-    enabled: initial.isSuccess && visible,
-    queryFn: async () => {
+    enabled: initial.isSuccess && initialReady && visible,
+    queryFn: async ({ signal }) => {
       const collected: ChatMessage[] = []
-      let cursor = newest.current
+      let cursor = fetchedCursor.current
       for (let pageNumber = 0; pageNumber < 10; pageNumber++) {
-        const page = cursor > 0 ? await chatApi.messages(session!, { after: cursor }) :
-          await chatApi.messages(session!)
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const page = cursor > 0
+          ? await chatApi.messages(session!, { after: cursor }, signal)
+          : await chatApi.messages(session!, undefined, signal)
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
         collected.push(...page.content)
         if (page.content.length) cursor = page.content.at(-1)!.messageId
         if (!page.hasMore || !page.content.length) break
       }
-      return collected
+      return { messages: collected, cursor }
     },
     refetchInterval: visible ? 20000 : false,
     refetchOnWindowFocus: true,
   })
   useEffect(() => {
-    if (delta.data?.length) setMessages(previous => mergeMessages(previous, delta.data!))
+    if (!delta.data) return
+    if (delta.data.messages.length)
+      setMessages(previous => mergeMessages(previous, delta.data!.messages))
+    fetchedCursor.current = Math.max(fetchedCursor.current, delta.data.cursor)
+    setConfirmedCursor(fetchedCursor.current)
   }, [delta.data])
-  const last = messages.at(-1)?.messageId || 0
   useEffect(() => {
-    if (!visible || !last || last <= readCursor.current) return
-    readCursor.current = last
-    void chatApi.read(session!, last).then(() =>
+    if (!visible) void client.cancelQueries({ queryKey: [...key, 'chat', 'delta'] })
+  }, [visible, client, key])
+  // Mark read only up to the last message fetched in order from the server,
+  // never up to the largest ID currently rendered (which may be our own send).
+  useEffect(() => {
+    if (!visible || !confirmedCursor || confirmedCursor <= readCursor.current) return
+    readCursor.current = confirmedCursor
+    void chatApi.read(session!, confirmedCursor).then(() =>
       client.invalidateQueries({ queryKey: [...key, 'chat', 'unread'] })
     ).catch(() => { readCursor.current = 0 })
-  }, [last, visible, client, key, session])
+  }, [confirmedCursor, visible, client, key, session])
+  const last = messages.at(-1)?.messageId || 0
   const send = useMutation({
     mutationFn: () => chatApi.send(session!, draft.trim(), clientMessageId),
     onSuccess: message => {
@@ -120,13 +142,20 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
   async function older() {
     const first = messages[0]?.messageId
     if (!first || loadingOlder) return
+    const controller = new AbortController()
+    olderAbort.current = controller
     setLoadingOlder(true); setOlderError(null)
     try {
-      const page = await chatApi.messages(session!, { before: first })
+      const page = await chatApi.messages(session!, { before: first }, controller.signal)
+      if (controller.signal.aborted) return
       setMessages(previous => mergeMessages(previous,page.content))
       setHasOlder(page.hasMore)
-    } catch (error) { setOlderError(error) }
-    finally { setLoadingOlder(false) }
+    } catch (error) {
+      if (!controller.signal.aborted) setOlderError(error)
+    } finally {
+      if (olderAbort.current === controller) olderAbort.current = null
+      if (!controller.signal.aborted) setLoadingOlder(false)
+    }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

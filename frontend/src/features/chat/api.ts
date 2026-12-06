@@ -15,11 +15,11 @@ export interface ChatPage {
 }
 const base = (auth: Credentials) => '/groups/' + auth.groupId + '/chat'
 export const chatApi = {
-  messages: (auth: Credentials, cursor?: { before?: number; after?: number }) => {
+  messages: (auth: Credentials, cursor?: { before?: number; after?: number }, signal?: AbortSignal) => {
     const params = new URLSearchParams({ size: '50' })
     if (cursor?.before) params.set('before', String(cursor.before))
     if (cursor?.after) params.set('after', String(cursor.after))
-    return request<ChatPage>(base(auth) + '/messages?' + params, { auth })
+    return request<ChatPage>(base(auth) + '/messages?' + params, { auth, signal })
   },
   unread: (auth: Credentials) => request<{ count: number }>(base(auth) + '/unread-count', { auth }),
   send: (auth: Credentials, content: string, clientMessageId: string) =>

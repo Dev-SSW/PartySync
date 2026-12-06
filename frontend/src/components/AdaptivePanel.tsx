@@ -19,7 +19,12 @@ export function AdaptivePanel({ title, anchor, onClose, children, placement }: {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); close.current(); return }
       if (event.key !== 'Tab') return
-      const items = [...node.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),[tabindex="0"]')]
+      const selector = 'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]'
+      const items = [...node.querySelectorAll<HTMLElement>(selector)].filter(item =>
+        !item.closest('[hidden],[inert],[aria-hidden="true"]') &&
+        getComputedStyle(item).display !== 'none' &&
+        getComputedStyle(item).visibility !== 'hidden'
+      )
       const first = items[0], last = items.at(-1)
       if (!first) { event.preventDefault(); node.focus(); return }
       if (event.shiftKey && (document.activeElement === first || document.activeElement === node)) {
