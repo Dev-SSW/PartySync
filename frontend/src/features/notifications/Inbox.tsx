@@ -56,7 +56,12 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
   await enter(party)
   await notificationApi.read(await credentials(), item.notificationId)
   await refresh()
-  const path = '/groups/' + item.groupId + (item.type === 'SCHEDULE' ? (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '') : '/posts/' + item.targetId + (item.commentId ? '?comment=' + item.commentId : ''))
+  const groupPath = '/groups/' + item.groupId
+  const path = item.type === 'SCHEDULE' ? groupPath + (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '')
+    : item.type === 'RECRUITMENT' && item.targetId ? groupPath + '/recruitments/' + item.targetId
+    : (item.type === 'COMMENT' || item.type === 'NOTICE' || item.type === 'BOARD_POLL') && item.targetId
+      ? groupPath + '/posts/' + item.targetId + (item.commentId ? '?comment=' + item.commentId : '')
+      : groupPath
   onNavigate?.(); navigate(path)
  } })
  return <div className="inbox-section">
