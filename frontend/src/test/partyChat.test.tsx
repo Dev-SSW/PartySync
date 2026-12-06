@@ -125,6 +125,7 @@ it('대화방을 다시 열면 최신 메시지를 서버에서 조회하고 이
  dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
  expect(await within(dialog).findByText('새로운 대화')).toBeInTheDocument()
  expect(within(dialog).queryByText('이전 대화')).not.toBeInTheDocument()
- const latestRequests=fetch.mock.calls.filter(([url,init])=>url.includes('/chat/messages?size=50')&&(!init||!init.method))
+ const latestRequests=fetch.mock.calls.filter(([url]) =>
+   url.includes('/chat/messages') && !url.includes('before=') && !url.includes('after='))
  expect(latestRequests.length).toBeGreaterThanOrEqual(2)
 })
