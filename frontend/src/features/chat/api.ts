@@ -26,6 +26,6 @@ export const chatApi = {
     request<ChatMessage>(base(auth) + '/messages', {
       auth, method: 'POST', body: { content, clientMessageId },
     }),
-  read: (auth: Credentials, messageId: number) =>
-    request<void>(base(auth) + '/read', { auth, method: 'PUT', body: { messageId } }),
+  read: (auth: Credentials, messageId: number, signal?: AbortSignal) =>
+    request<void>(base(auth) + '/read', { auth, method: 'PUT', body: { messageId }, signal }),
 }

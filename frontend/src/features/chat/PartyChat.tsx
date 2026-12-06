@@ -66,7 +66,13 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
   const fetchedCursor = useRef(0)
   const [confirmedCursor, setConfirmedCursor] = useState(0)
   const [initialReady, setInitialReady] = useState(false)
-  const readCursor = useRef(0)
+  // Keep the server-acknowledged cursor separate from the highest fetched ID.
+  // Only one read acknowledgement may be in flight, so an older failure can
+  // never overwrite a newer successful acknowledgement.
+  const acknowledgedReadCursor = useRef(0)
+  const readInFlight = useRef<AbortController | null>(null)
+  const latestConfirmedCursor = useRef(0)
+  const [readWakeup, setReadWakeup] = useState(0)
   const olderAbort = useRef<AbortController | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const initial = useQuery({
@@ -85,7 +91,13 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
     setConfirmedCursor(fetchedCursor.current)
     setInitialReady(true)
   }, [initial.data])
-  useEffect(() => () => { olderAbort.current?.abort() }, [])
+  useEffect(() => () => {
+    olderAbort.current?.abort()
+    readInFlight.current?.abort()
+  }, [])
+  useEffect(() => {
+    if (!visible) readInFlight.current?.abort()
+  }, [visible])
   // Delta polling starts only after initial 50 messages are loaded, and pauses
   // when the browser tab is in the background or when this panel is unmounted.
   const delta = useQuery({
@@ -120,15 +132,35 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
   useEffect(() => {
     if (!visible) void client.cancelQueries({ queryKey: [...key, 'chat', 'delta'] })
   }, [visible, client, key])
-  // Mark read only up to the last message fetched in order from the server,
-  // never up to the largest ID currently rendered (which may be our own send).
+  // An acknowledged cursor advances only after the server confirms the PUT.
+  // On failure, leave the target pending and retry after the next successful
+  // delta fetch (dataUpdatedAt changes even when no new messages arrive).
+  // No retry timers or requests survive panel unmount/backgrounding.
+  latestConfirmedCursor.current = confirmedCursor
   useEffect(() => {
-    if (!visible || !confirmedCursor || confirmedCursor <= readCursor.current) return
-    readCursor.current = confirmedCursor
-    void chatApi.read(session!, confirmedCursor).then(() =>
-      client.invalidateQueries({ queryKey: [...key, 'chat', 'unread'] })
-    ).catch(() => { readCursor.current = 0 })
-  }, [confirmedCursor, visible, client, key, session])
+    if (!visible || !confirmedCursor ||
+        confirmedCursor <= acknowledgedReadCursor.current || readInFlight.current) return
+    const target = confirmedCursor
+    const controller = new AbortController()
+    readInFlight.current = controller
+    let succeeded = false
+    void chatApi.read(session!, target, controller.signal).then(() => {
+      if (controller.signal.aborted) return
+      acknowledgedReadCursor.current = Math.max(acknowledgedReadCursor.current, target)
+      succeeded = true
+      void client.invalidateQueries({ queryKey: [...key, 'chat', 'unread'] })
+    }).catch(() => {
+      // A transient error leaves the cursor unacknowledged. The next
+      // successful delta poll retries it; repeated failures do not busy-loop.
+    }).finally(() => {
+      if (readInFlight.current === controller) readInFlight.current = null
+      // If newer messages arrived while this request was in flight,
+      // acknowledge them promptly after this successful request settles.
+      if (succeeded && !controller.signal.aborted &&
+          latestConfirmedCursor.current > acknowledgedReadCursor.current)
+        setReadWakeup(value => value + 1)
+    })
+  }, [confirmedCursor, visible, delta.dataUpdatedAt, readWakeup, client, key, session])
   const last = messages.at(-1)?.messageId || 0
   const send = useMutation({
     mutationFn: () => chatApi.send(session!, draft.trim(), clientMessageId),
