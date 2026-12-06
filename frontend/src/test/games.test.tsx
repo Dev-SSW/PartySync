@@ -1,0 +1,89 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { PartyGames } from '../features/games/PartyGames'
+import { generateLadder, ladderPath, randomBelow, shareText, wheelTarget } from '../features/games/logic'
+
+const session={groupId:1,token:'G'.repeat(43),name:'Games',revision:'game-test'}
+vi.mock('../features/member/Auth',()=>({
+  useGroupSession:()=>({session,key:['group',1,'game-test']}),
+}))
+function setup() {
+ const fetch=vi.fn(async (url:string,init:RequestInit={})=>{
+   if(!url.includes('/groups/1/chat/messages') || init.method!=='POST') throw new Error('Unexpected request '+url)
+   const body=JSON.parse(init.body as string) as { content:string;clientMessageId:string }
+   return new Response(JSON.stringify({messageId:7,content:body.content,createdAt:'2026-12-06T11:00:00Z'}),
+     {status:201})
+ })
+ vi.stubGlobal('fetch',fetch)
+ const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+ render(<QueryClientProvider client={client}><PartyGames/></QueryClientProvider>)
+ return {fetch}
+}
+
+it('2~12 돌림판 정수 추첨은 유효 인덱스와 정확한 포인터 각도를 반환한다',()=>{
+ for(let n=2;n<=12;n++)for(let i=0;i<60;i++) {
+   const picked=randomBelow(n)
+   expect(picked).toBeGreaterThanOrEqual(0)
+   expect(picked).toBeLessThan(n)
+   const angle=wheelTarget(180,picked,n)
+   const rotatedCenter=(angle+(picked+.5)*360/n)%360
+   expect(Math.min(rotatedCenter,360-rotatedCenter)).toBeLessThan(0.001)
+ }
+ expect(()=>randomBelow(0)).toThrow()
+ expect(()=>wheelTarget(0,10,3)).toThrow()
+})
+
+it('사다리는 참가자마다 정확히 하나의 고유 결과를 배정하고 경로 끝이 일치한다',()=>{
+ for(let count=2;count<=8;count++) {
+   const participants=Array.from({length:count},(_,i)=>'P'+i)
+   const outcomes=Array.from({length:count},(_,i)=>'R'+i)
+   for(let iteration=0;iteration<7;iteration++) {
+     const ladder=generateLadder(participants,outcomes)
+     expect([...ladder.endColumns].sort((a,b)=>a-b)).toEqual(participants.map((_,i)=>i))
+     for(let i=0;i<count;i++) {
+       const path=ladderPath(ladder,i)
+       const expectedX=(ladder.endColumns[i]+1)*1000/(count+1)
+       expect(path.at(-1)?.x).toBeCloseTo(expectedX)
+       expect(path.at(-1)?.y).toBe(540)
+     }
+     for(const row of ladder.rungs)for(const col of row)
+       expect(row.includes(col+1)).toBe(false)
+   }
+ }
+ expect(()=>generateLadder(['A','B'],['only one'])).toThrow()
+})
+
+it('결과는 사용자 확인 전 공유되지 않고 명시적으로 채팅에 전송한다',async()=>{
+ const {fetch}=setup()
+ await userEvent.click(screen.getByRole('button',{name:'사다리 타기'}))
+ await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
+ expect(screen.getByRole('img',{name:'랜덤 사다리 연결'})).toBeInTheDocument()
+ expect(fetch).not.toHaveBeenCalled()
+ await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
+ await screen.findByText(/사다리 결과: 참가자 1/)
+ expect(fetch).not.toHaveBeenCalled()
+ await userEvent.click(screen.getByRole('button',{name:'채팅에 공유'}))
+ await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1))
+ const sent=fetch.mock.calls[0]
+ const payload=JSON.parse(sent[1]?.body as string) as {content:string;clientMessageId:string}
+ expect(payload.content).toMatch(/파티 놀이 · 사다리/)
+ expect(payload.content).toMatch(/참가자 1/)
+ expect(payload.clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
+ await screen.findByRole('button',{name:'공유됨'})
+ expect(screen.getByText(/결과는 현재 화면에만 저장/)).toBeInTheDocument()
+})
+
+it('부정확한 사다리 입력은 생성하지 않고 안내한다',async()=>{
+ setup()
+ await userEvent.click(screen.getByRole('button',{name:'사다리 타기'}))
+ await userEvent.clear(screen.getByRole('textbox',{name:'참가자 2'}))
+ await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
+ expect(await screen.findByRole('alert')).toHaveTextContent(/사다리는 서로 다른 참가자/)
+ expect(screen.queryByRole('img',{name:'랜덤 사다리 연결'})).not.toBeInTheDocument()
+})
+
+it('공유 문구는 500자를 넘지 않는다',()=>{
+ expect(shareText('ladder','a'.repeat(1000)).length).toBe(500)
+ expect(shareText('wheel','당첨')).toContain('돌림판')
+})

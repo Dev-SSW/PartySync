@@ -10,7 +10,7 @@ import './games.css'
 type GameMode = 'wheel'|'ladder'
 interface HistoryRow { id:string; mode: GameMode; summary: string; at: string }
 const palette=['#805ad5','#2d9ca5','#a56da8','#ca8e56','#628bc5','#65a47e','#ad707c','#6479a8','#ad926d','#8b6fba','#58a0a8','#ad6898']
-function editable(items:string[], set:(value:string[])=>void, count:number, min:number,max:number,base:string,disabled:boolean) {
+function editable(items:string[], set:(value:string[])=>void, min:number,max:number,base:string,disabled:boolean) {
   return <div className="game-options">{items.map((v,i)=><div key={i} className="game-option">
     <label>{base} {i+1}<input aria-label={base+' '+(i+1)} value={v} maxLength={60} disabled={disabled}
       onChange={event=>set(items.map((x,j)=>j===i?event.target.value:x))}/></label>
@@ -87,7 +87,7 @@ export function PartyGames() {
     {mode==='wheel'?<div className="game-layout">
       <section className="card game-editor"><h3>돌림판 선택지</h3>
         <p className="muted small-text">2~12개 선택지를 같은 확률로 추첨합니다.</p>
-        {editable(wheelItems,v=>{setWheelItems(v);setWheelResult(null)},wheelItems.length,2,12,'선택지',spinning)}
+        {editable(wheelItems,v=>{setWheelItems(v);setWheelResult(null)},2,12,'선택지',spinning)}
         <button className="button primary" disabled={spinning} onClick={spin}>
           <RotateCw size={16}/>{spinning?'돌리는 중…':'돌림판 시작'}
         </button>
@@ -104,8 +104,8 @@ export function PartyGames() {
     </div>:<div className="game-layout">
       <section className="card game-editor">
         <h3>사다리 참가자·결과</h3><p className="muted small-text">참가자와 결과를 각각 2~8개로 맞춰 주세요.</p>
-        <div className="game-paired-edit"><div>{editable(names,setNames,names.length,2,8,'참가자',false)}</div>
-          <div>{editable(outcomes,setOutcomes,outcomes.length,2,8,'결과',false)}</div></div>
+        <div className="game-paired-edit"><div>{editable(names,setNames,2,8,'참가자',false)}</div>
+          <div>{editable(outcomes,setOutcomes,2,8,'결과',false)}</div></div>
         <button type="button" className="button primary" onClick={generate}><RotateCw size={16}/>사다리 생성</button>
       </section>
       <section className="card game-visual ladder-card">
