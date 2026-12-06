@@ -114,3 +114,10 @@
 
 .weekly-guidance { padding: 20px; }
 .weekly-guidance h2 { margin: 0; font-size: 18px; }
+
+/* Calendar day actions share the same row; recruitment does not require availability edits. */
+.day-panel-footer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0}
+.day-panel-footer-actions .button{width:100%;min-width:0;min-height:52px;font-size:13px;padding:10px 7px;justify-content:center;display:flex;align-items:center;gap:6px;line-height:1.35;white-space:normal;text-align:center}
+.day-panel-footer .button.day-recruitment-button{background:#30243e;border:1px solid #9673c4;color:#e6cfff}
+.day-panel-footer .button.day-recruitment-button:hover:not(:disabled){background:#503667}
+@media(max-width:360px){.day-panel-footer-actions{gap:6px}.day-panel-footer-actions .button{font-size:12px;padding:9px 5px}}

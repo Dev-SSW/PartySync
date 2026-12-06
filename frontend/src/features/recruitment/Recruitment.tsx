@@ -5,6 +5,7 @@ import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, Hel
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
+import { Modal } from '../../components/Modal'
 import './recruitment.css'
 
 const dateLabel = (value: string) =>
@@ -157,12 +158,39 @@ export function RecruitmentDetail() {
   </section>
 }
 
-export function RecruitmentForm({ editing = false }: { editing?: boolean }) {
+
+/** Start a meeting vote directly from the selected calendar date. */
+export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate: string; onClose: () => void }) {
+  const { session } = useGroupSession()
+  const navigate = useNavigate()
+  const parts = selectedDate.split('-')
+  const dayLabel = Number(parts[1]) + '월 ' + Number(parts[2]) + '일'
+  return <Modal title={dayLabel + ' 모임 투표'} onClose={onClose}>
+    <div className="recruitment-modal-intro">
+      <p>선택한 날짜에 모일 파티원을 모집합니다. 다른 파티원에게 모임 알림이 전달됩니다.</p>
+      <button type="button" className="button small" onClick={() => {
+        onClose();navigate('/groups/' + session!.groupId + '?view=recruitment')
+      }}>전체 모임 투표 목록 보기</button>
+    </div>
+    <RecruitmentForm embedded initialDate={selectedDate} onClose={onClose} />
+  </Modal>
+}
+
+function defaultRecruitmentTime(day: string | undefined, hour: number) {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return ''
+  const result = day + 'T' + String(hour).padStart(2,'0') + ':00'
+  return Date.parse(result + ':00+09:00') > Date.now() + 60_000 ? result : ''
+}
+
+export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose }: {
+  editing?: boolean; embedded?: boolean; initialDate?: string; onClose?: () => void
+}) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
   const navigate = useNavigate(), client = useQueryClient()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
-  const [startsAt, setStartsAt] = useState(''), [deadline, setDeadline] = useState('')
+  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
+  const [deadline, setDeadline] = useState(() => defaultRecruitmentTime(initialDate,18))
   const [capacity, setCapacity] = useState(5)
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
@@ -185,6 +213,7 @@ export function RecruitmentForm({ editing = false }: { editing?: boolean }) {
       ? recruitmentApi.edit(session!, id, input, detail.data!.version)
       : recruitmentApi.create(session!, input, requestId),
     onSuccess: data => { void client.invalidateQueries({ queryKey: queryPrefix(key) });
+      if (embedded) onClose?.()
       navigate('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId, { replace: true }) },
   })
   const base = '/groups/' + session!.groupId
@@ -205,10 +234,10 @@ export function RecruitmentForm({ editing = false }: { editing?: boolean }) {
   if (editing && detail.isPending) return <Loading />
   if (editing && detail.error) return <div className="page"><Feedback error={detail.error} retry={() => void detail.refetch()}/></div>
   if (editing && detail.data!.authorMemberId !== me.data!.memberId) return <p role="alert">작성자만 수정할 수 있습니다.</p>
-  return <section className="page recruitment-form-page">
-    <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
-      <ArrowLeft size={17}/>모임으로 돌아가기</Link>
-    <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>
+  return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
+    {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
+      <ArrowLeft size={17}/>모임으로 돌아가기</Link>}
+    {!embedded && <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>}
     <p className="muted">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
     <form className="card recruitment-form" onSubmit={save}>
       <label>모임 제목<input required maxLength={200} value={title} disabled={submit.isPending}
@@ -227,7 +256,8 @@ export function RecruitmentForm({ editing = false }: { editing?: boolean }) {
       {error && <p role="alert" className="feedback error">{error}</p>}
       {submit.error && <Feedback error={submit.error}/>}
       <div className="recruitment-form-actions">
-        <Link className="button" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>취소</Link>
+        {embedded ? <button type="button" className="button" onClick={onClose} disabled={submit.isPending}>취소</button> :
+          <Link className="button" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>취소</Link>}
         <button className="button primary" type="submit" disabled={submit.isPending}>
           {submit.isPending ? '저장 중…' : editing ? '수정 저장' : '모임 모집 시작'}
         </button>

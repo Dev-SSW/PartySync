@@ -38,3 +38,11 @@
 .recruitment-detail-card{padding:1rem}.recruitment-pagination{gap:.6rem}.recruitment-card-meta{font-size:.8rem}}
 @media(max-width:360px){.recruitment-toolbar .button{width:100%;justify-content:center}
 .recruitment-tabs .button{margin-left:0}}
+.recruitment-modal-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.recruitment-modal-intro p{flex:1;min-width:200px;color:#c3b8d1;font-size:13px;line-height:1.5}
+.recruitment-embedded-form{max-width:none;margin:0;min-width:0}
+.recruitment-embedded-form>.muted{font-size:12px;margin-bottom:10px}
+.recruitment-embedded-form .recruitment-form{padding:0;border:0;background:transparent;box-shadow:none;gap:13px}
+.recruitment-embedded-form .recruitment-form input,.recruitment-embedded-form .recruitment-form textarea{min-width:0}
+.recruitment-embedded-form .recruitment-form-actions{margin-top:8px;justify-content:flex-end}
+@media(max-width:760px){.recruitment-embedded-form .recruitment-form-grid{grid-template-columns:1fr}}
