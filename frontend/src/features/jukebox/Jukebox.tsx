@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Music2, Plus, Trash2, Pencil, ExternalLink } from 'lucide-react'
+import { useGroupSession } from '../member/Auth'
+import { Feedback, Loading } from '../../components/Feedback'
+import { jukeboxApi, youtubeId } from './api'
+import { JukeboxPlayer } from './Player'
+import './jukebox.css'
+
+export function Jukebox() {
+  const { session, key } = useGroupSession()
+  const client=useQueryClient()
+  const listKey=[...key,'jukebox','playlists']
+  const playlists=useQuery({queryKey:listKey,queryFn:()=>jukeboxApi.list(session!)})
+  const [selectedId,setSelectedId]=useState<number|null>(null)
+  const [createName,setCreateName]=useState('')
+  const [newTitle,setNewTitle]=useState('')
+  const [newArtist,setNewArtist]=useState('')
+  const [url,setUrl]=useState('')
+  const [validation,setValidation]=useState('')
+  useEffect(() => {
+    if (!playlists.data?.length) return
+    if (!selectedId || !playlists.data.some(p=>p.playlistId===selectedId))
+      setSelectedId(playlists.data[0].playlistId)
+  },[playlists.data,selectedId])
+  const details=useQuery({queryKey:[...key,'jukebox','playlist',selectedId],queryFn:()=>jukeboxApi.get(session!,selectedId!),
+    enabled:selectedId!==null})
+  function updated() {
+    void client.invalidateQueries({queryKey:listKey})
+    if(selectedId!==null)void client.invalidateQueries({queryKey:[...key,'jukebox','playlist',selectedId]})
+  }
+  const create=useMutation({mutationFn:()=>jukeboxApi.create(session!,createName),
+    onSuccess:data=>{setCreateName('');updated();setSelectedId(data.playlistId)}})
+  const rename=useMutation({mutationFn:(name:string)=>jukeboxApi.rename(session!,selectedId!,name),
+    onSuccess:()=>updated()})
+  const remove=useMutation({mutationFn:()=>jukeboxApi.remove(session!,selectedId!),
+    onSuccess:()=>{setSelectedId(null);updated()}})
+  const add=useMutation({mutationFn:({videoId,title,artist}:{videoId:string;title:string;artist:string})=>
+    jukeboxApi.add(session!,selectedId!,{videoId,title,artist}),
+    onSuccess:()=>{setNewTitle('');setNewArtist('');setUrl('');setValidation('');updated()}})
+  const removeTrack=useMutation({mutationFn:(id:number)=>jukeboxApi.removeTrack(session!,selectedId!,id),
+    onSuccess:()=>updated()})
+  function submitTrack(event:React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const id=youtubeId(url)
+    if(!id||!newTitle.trim()||newTitle.trim().length>200||newArtist.length>120) {
+      setValidation('올바른 YouTube 링크와 곡 제목을 입력해 주세요.')
+      return
+    }
+    setValidation('')
+    add.mutate({videoId:id,title:newTitle.trim(),artist:newArtist.trim()})
+  }
+  return <div className="jukebox-workspace">
+    <header className="jukebox-intro"><div><h2><Music2 size={21}/>파티 주크박스</h2>
+      <p className="muted">곡 목록은 파티원 모두가 함께 만들고, 음악은 각자 듣습니다.</p></div></header>
+    {playlists.isPending && <Loading/>}
+    {playlists.error && <Feedback error={playlists.error} retry={()=>void playlists.refetch()}/>}
+    {playlists.data && <div className="jukebox-columns">
+      <aside className="card jukebox-sidebar" aria-label="주크박스 플레이리스트">
+        <h3>플레이리스트 ({playlists.data.length}/21)</h3>
+        <div className="jukebox-list" role="group" aria-label="플레이리스트 선택">
+          {playlists.data.map(p=><button type="button" key={p.playlistId} className={selectedId===p.playlistId?'selected':''}
+            onClick={()=>setSelectedId(p.playlistId)}>
+            <strong>{p.name}</strong><span>{p.trackCount}곡{p.isDefault?' · 기본':''}</span>
+          </button>)}
+        </div>
+        <form className="jukebox-create" onSubmit={event=>{event.preventDefault();if(createName.trim())create.mutate()}}>
+          <label>새 플레이리스트 이름<input aria-label="새 플레이리스트 이름" maxLength={80} required value={createName}
+            onChange={e=>setCreateName(e.target.value)} placeholder="예: 주말 게임 음악"/></label>
+          <button type="submit" className="button small" disabled={create.isPending||!createName.trim()||playlists.data.length>=21}>
+            <Plus size={15}/>추가</button>
+        </form>
+        {create.error && <Feedback error={create.error}/>}
+      </aside>
+      <div className="jukebox-detail">
+        {details.isPending && <Loading/>}
+        {details.error && <Feedback error={details.error} retry={()=>void details.refetch()}/>}
+        {details.data && <>
+          <section className="card jukebox-edit">
+            <div className="jukebox-section-header"><h3>{details.data.playlist.name}</h3><span>{details.data.tracks.length}곡</span></div>
+            {!details.data.playlist.isDefault && <div className="jukebox-management">
+              <button className="button small" disabled={rename.isPending} onClick={()=>{
+                const name=window.prompt('변경할 플레이리스트 이름',details.data!.playlist.name)
+                if(name?.trim())rename.mutate(name.trim())}}><Pencil size={14}/>이름 변경</button>
+              <button className="button small" disabled={remove.isPending} onClick={()=>{
+                if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate()
+              }}><Trash2 size={14}/>삭제</button>
+            </div>}
+            {rename.error && <Feedback error={rename.error}/>}
+            {remove.error && <Feedback error={remove.error}/>}
+          </section>
+          <JukeboxPlayer key={selectedId} playlistId={selectedId!} tracks={details.data.tracks}/>
+          <section className="card jukebox-edit">
+            <h3>곡 추가</h3>
+            <form onSubmit={submitTrack} className="jukebox-track-form">
+              <label>YouTube 영상 링크<input aria-label="YouTube 영상 링크" value={url} onChange={e=>setUrl(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=..." required/></label>
+              <label>곡 제목<input aria-label="곡 제목" value={newTitle} onChange={e=>setNewTitle(e.target.value)}
+                maxLength={200} required placeholder="곡 제목"/></label>
+              <label>아티스트 (선택)<input aria-label="아티스트" value={newArtist} onChange={e=>setNewArtist(e.target.value)}
+                maxLength={120} placeholder="아티스트 이름"/></label>
+              <button className="button primary" type="submit" disabled={add.isPending||details.data.tracks.length>=200}>
+                <Plus size={16}/>곡 추가</button>
+            </form>
+            {validation&&<p role="alert" className="feedback error">{validation}</p>}
+            {add.error&&<Feedback error={add.error}/>}
+            <div className="jukebox-admin-tracklist" aria-label="곡 관리">
+              {details.data.tracks.map(song=><div key={song.trackId} className="jukebox-admin-track">
+                <span><strong>{song.title}</strong><small>{song.artist||'아티스트 미지정'} · {song.addedByNickname} 추가</small></span>
+                <a href={'https://www.youtube.com/watch?v='+song.videoId} target="_blank" rel="noopener noreferrer"
+                  aria-label={song.title+' YouTube에서 열기'}><ExternalLink size={16}/></a>
+                <button type="button" aria-label={song.title+' 삭제'} disabled={removeTrack.isPending}
+                  onClick={()=>{if(window.confirm('플레이리스트에서 이 곡을 제거할까요?'))removeTrack.mutate(song.trackId)}}>
+                  <Trash2 size={16}/></button>
+              </div>)}
+            </div>
+            {removeTrack.error&&<Feedback error={removeTrack.error}/>}
+          </section>
+        </>}
+      </div>
+    </div>}
+  </div>
+}

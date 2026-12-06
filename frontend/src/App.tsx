@@ -1,3 +1,4 @@
+import { PartyLounge } from './features/lounge/PartyLounge'
 import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
 import { NotificationSettings } from './features/notifications/NotificationSettings'
 import { createBrowserRouter, Link, RouterProvider, type RouteObject } from 'react-router-dom'
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/recruitments/new', element: <RecruitmentForm /> },
               { path: '/groups/:groupId/recruitments/:id/edit', element: <RecruitmentForm editing /> },
               { path: '/groups/:groupId/recruitments/:id', element: <RecruitmentDetail /> },
+              { path: '/groups/:groupId/lounge', element: <PartyLounge /> },
               { path: '/groups/:groupId/posts', element: <PostList /> },
               { path: '/groups/:groupId/posts/new', element: <PostEditor key="new-post" /> },
               { path: '/groups/:groupId/posts/:postId', element: <PostDetail /> },

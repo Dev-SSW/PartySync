@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Track } from './api'
+import './jukebox.css'
+
+interface YoutubePlayer {
+  loadVideoById(id: string): void
+  cueVideoById(id: string): void
+  playVideo(): void
+  pauseVideo(): void
+  destroy(): void
+}
+interface YoutubeNamespace {
+  Player: new (element: HTMLElement, options: {
+    height: string; width: string; videoId: string; host: string
+    playerVars: Record<string,string|number>
+    events: {
+      onReady: () => void
+      onStateChange: (event: { data: number }) => void
+      onError: (event: { data: number }) => void
+    }
+  }) => YoutubePlayer
+  PlayerState: { ENDED: number }
+}
+declare global {
+  interface Window {
+    YT?: YoutubeNamespace
+    onYouTubeIframeAPIReady?: () => void
+  }
+}
+let youtubeReady: Promise<YoutubeNamespace> | undefined
+function loadApi(): Promise<YoutubeNamespace> {
+  if (window.YT?.Player) return Promise.resolve(window.YT)
+  if (youtubeReady) return youtubeReady
+  youtubeReady = new Promise((resolve,reject) => {
+    window.onYouTubeIframeAPIReady = () => {
+      if(window.YT?.Player) resolve(window.YT)
+      else reject(new Error('YouTube 플레이어를 시작하지 못했습니다.'))
+    }
+    const script = document.createElement('script')
+    script.src = 'https://www.youtube.com/iframe_api'
+    script.async = true
+    script.onerror = () => reject(new Error('YouTube 플레이어 스크립트를 불러오지 못했습니다.'))
+    document.head.appendChild(script)
+  }).catch(error => { youtubeReady = undefined; throw error })
+  return youtubeReady
+}
+
+export function JukeboxPlayer({ tracks, playlistId }: { tracks: Track[]; playlistId: number }) {
+  const [playingId, setPlayingId] = useState<number | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [shuffle, setShuffle] = useState(false)
+  const [repeat, setRepeat] = useState<'off'|'all'|'one'>('all')
+  const mount = useRef<HTMLDivElement>(null)
+  const player = useRef<YoutubePlayer | null>(null)
+  const latest = useRef({ tracks, playingId, shuffle, repeat })
+  latest.current = { tracks, playingId, shuffle, repeat }
+  const next = useRef<(ended?: boolean) => void>(() => {})
+  function play(song: Track) {
+    setPlayingId(song.trackId)
+    setError('')
+    const currentPlayer = player.current
+    if (currentPlayer) { currentPlayer.loadVideoById(song.videoId); return }
+    if (loading) return
+    setLoading(true)
+    void loadApi().then(YT => {
+      if (!mount.current) return
+      player.current = new YT.Player(mount.current, {
+        height: '100%', width: '100%', videoId: song.videoId,
+        host: 'https://www.youtube-nocookie.com',
+        playerVars: { playsinline: 1, rel: 0, origin: window.location.origin, enablejsapi: 1 },
+        events: {
+          onReady: () => { setLoading(false); player.current?.playVideo() },
+          onStateChange: event => { if(event.data === YT.PlayerState.ENDED) next.current(true) },
+          onError: () => { setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
+        },
+      })
+    }).catch(() => { setLoading(false); setError('YouTube 플레이어를 불러오지 못했습니다.') })
+  }
+  next.current = (ended = false) => {
+    const state = latest.current
+    if (!state.tracks.length) return
+    const index = state.tracks.findIndex(song => song.trackId === state.playingId)
+    if (ended && state.repeat === 'one' && index >= 0) {
+      player.current?.loadVideoById(state.tracks[index].videoId)
+      return
+    }
+    let selected = index + 1
+    if (state.shuffle && state.tracks.length > 1) {
+      selected = (Math.floor(Math.random() * (state.tracks.length - 1)) + index + 1) % state.tracks.length
+    } else if (selected >= state.tracks.length) {
+      if (ended && state.repeat === 'off') { player.current?.pauseVideo(); return }
+      selected = 0
+    }
+    play(state.tracks[selected])
+  }
+  useEffect(() => () => {
+    player.current?.destroy()
+    player.current = null
+  }, [])
+  useEffect(() => {
+    player.current?.pauseVideo()
+    setPlayingId(null)
+  }, [playlistId])
+  const selected = tracks.find(song => song.trackId === playingId)
+  return <section className="card jukebox-player" aria-label="독립 주크박스 플레이어">
+    <h2>내 주크박스</h2>
+    <p className="small-text muted">각자 다른 곡을 독립적으로 듣습니다. 재생은 이 기기에서만 제어됩니다.</p>
+    <div className="jukebox-embed" aria-label="YouTube 공식 임베드">
+      <div ref={mount} className="jukebox-iframe-mount" />
+      {!playingId && <div className="jukebox-overlay">아래에서 곡을 선택해 재생하세요.</div>}
+    </div>
+    <p className="small-text muted">{selected ? '재생 선택: ' + selected.title : '선택한 곡 없음'}{loading ? ' · 플레이어 불러오는 중…' : ''}</p>
+    {error && <p className="feedback error" role="alert">{error}</p>}
+    <div className="jukebox-player-controls">
+      <button type="button" className="button small" disabled={!tracks.length} onClick={() => next.current(false)}>다음 곡</button>
+      <label className="jukebox-toggle"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />셔플</label>
+      <label>반복<select aria-label="반복 방식" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
+        <option value="off">반복 안 함</option><option value="all">전체 반복</option><option value="one">한 곡 반복</option>
+      </select></label>
+    </div>
+    <p className="small-text muted">한 곡이 끝나면 다음 곡을 자동으로 시도합니다. 브라우저 정책 또는 영상의 임베드 제한에 따라 재생 버튼을 직접 눌러야 할 수 있습니다.</p>
+    <ol className="jukebox-track-list">
+      {tracks.length ? tracks.map(song => <li key={song.trackId}>
+        <button type="button" className={'jukebox-track-play ' + (song.trackId===playingId?'current':'')}
+          onClick={() => play(song)} aria-label={song.title + ' 재생'}>
+          <span>{song.title}</span><small>{song.artist || '가수 정보 없음'}</small>
+        </button>
+      </li>) : <li className="muted">곡을 추가하면 여기에 표시됩니다.</li>}
+    </ol>
+  </section>
+}

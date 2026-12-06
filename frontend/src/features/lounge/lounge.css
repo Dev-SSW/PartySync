@@ -1,0 +1,5 @@
+.party-lounge{min-width:0}.lounge-head{margin-bottom:20px}.lounge-head h1{margin-bottom:5px}
+.lounge-tabs{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.lounge-tabs button{display:flex;align-items:center;gap:8px;border:1px solid #5a486e;border-radius:10px;background:#241f35;color:#ddd3ed;padding:10px 18px}
+.lounge-tabs button.active{border-color:#a98af4;background:#513271;color:white}
+.lounge-upcoming{padding:30px;display:flex;flex-direction:column;gap:10px}

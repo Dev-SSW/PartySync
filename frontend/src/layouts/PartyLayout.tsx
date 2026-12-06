@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -25,6 +25,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
     { to: base, label: '캘린더', icon: CalendarDays, end: true },
     { to: base + '/schedule/weekly', label: '반복 일정 설정', icon: Repeat2 },
     { to: base + '/posts', label: '게시판', icon: MessageSquare },
+    { to: base + '/lounge', label: '파티 라운지', icon: Music2 },
     { to: base + '/members', label: '멤버 관리', icon: UsersRound },
     { to: base + '/invite', label: '초대하기', icon: MailPlus },
     { to: base + '/settings', label: '파티 설정', icon: Settings },
