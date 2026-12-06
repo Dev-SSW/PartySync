@@ -60,7 +60,8 @@ public class BoardPollService {
         }
     }
     private Validated validate(Create input) {
-        if(input==null || !List.of("PUBLIC","ANONYMOUS").contains(input.visibility()) ||
+        if(input==null || input.visibility()==null || input.selectionMode()==null ||
+           !List.of("PUBLIC","ANONYMOUS").contains(input.visibility()) ||
            !List.of("SINGLE","MULTIPLE").contains(input.selectionMode()) ||
            input.closesAt()==null || input.options()==null ||
            input.options().size()<2 || input.options().size()>10)
