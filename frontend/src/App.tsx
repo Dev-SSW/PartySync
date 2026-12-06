@@ -55,6 +55,7 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/lounge', element: <PartyLounge /> },
               { path: '/groups/:groupId/posts', element: <PostList /> },
               { path: '/groups/:groupId/posts/new', element: <PostEditor key="new-post" /> },
+              { path: '/groups/:groupId/posts/polls/new', element: <PostEditor key="new-poll" poll /> },
               { path: '/groups/:groupId/posts/:postId', element: <PostDetail /> },
               { path: '/groups/:groupId/posts/:postId/edit', element: <PostEditor key="edit-post" editing /> },
               { path: '/groups/:groupId/categories', element: <Categories /> },

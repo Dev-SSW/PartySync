@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Settings2, Pin, MessageSquare } from 'lucide-react'
+import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3 } from 'lucide-react'
 import { boardApi } from '../api/board'
 import { api, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
@@ -26,7 +26,7 @@ export function PostList() {
   const posts = useQuery({ queryKey: [...key, 'board', 'posts', { page, size: 20, categoryId }], queryFn: () => boardApi.posts(session!, page, 20, categoryId) })
   const base = `/groups/${session!.groupId}`
   function changePage(next: number) { const p = new URLSearchParams(params); p.set('page', String(next)); setParams(p) }
-  return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button primary" to={`${base}/posts/new`}><Plus size={16} /> 게시글 작성</Link></div></div>
+  return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
     <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({})}>전체</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) })}>{c.name}</button>)}</div><div className="card board-list"><label className="board-filter">게임 카테고리<select aria-label="게임 카테고리 필터" value={categoryId || ''} onChange={e => { const next = new URLSearchParams(); if (e.target.value) next.set('categoryId', e.target.value); setParams(next) }}><option value="">전체 게시글</option>{categories.data?.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}</select></label>
       {categories.error && <Feedback error={categories.error} retry={() => void categories.refetch()} />}
       {categories.data?.length === 0 && <p className="feedback">{me.data!.role === 'OWNER' ? <Link to={`${base}/categories`}>게시글을 작성하려면 먼저 카테고리를 만들어 주세요.</Link> : '그룹 관리자가 카테고리를 생성하면 게시글을 작성할 수 있어요.'}</p>}
@@ -49,7 +49,7 @@ export function PostDetail() {
   return <article className="page board-page"><Link className="back-link" to={`/groups/${session!.groupId}/posts`}><ArrowLeft size={16} /> 게시글 목록</Link><div className="card post-detail"><div className="post-detail-top"><span className="badge">{data.categoryName}</span><div className="actions wrap">{data.pinned && <span className="pin-badge"><Pin size={16} />고정 공지</span>}{me.data!.role === 'OWNER' && <button className="button pin-button" disabled={pin.isPending} onClick={() => pin.mutate(!data.pinned)}><Pin size={17} />{data.pinned ? '공지 고정 해제' : '공지 고정'}</button>}</div></div><h1>{data.title}</h1><div className="post-meta"><span>{data.authorNickname}</span><span>작성 {postDate(data.createdAt)}</span>{data.updatedAt !== data.createdAt && <span>수정 {postDate(data.updatedAt)}</span>}</div><FormattedContent content={data.content || ''} format={data.contentFormat} /><PollPanel postId={id}/><div className="post-actions">{own && <Link className="button" to={`/groups/${session!.groupId}/posts/${id}/edit`}>게시글 수정</Link>}{canDelete && <button className="button danger" disabled={remove.isPending} onClick={() => { if (window.confirm('이 게시글을 삭제할까요? 삭제한 내용은 복구할 수 없습니다.')) remove.mutate() }}>{remove.isPending ? '삭제 중…' : '게시글 삭제'}</button>}</div>{remove.error && <Feedback error={remove.error} />}{pin.error && <Feedback error={pin.error} />}</div>{notificationParams.has('comment') && <p role="status" className="muted small-text">댓글 알림에서 이동했어요. 댓글이 보이지 않으면 더 보기를 확인하세요. 삭제된 댓글은 표시되지 않습니다.</p>}<Comments postId={id} /></article>
 }
 
-export function PostEditor({ editing = false }: { editing?: boolean }) {
+export function PostEditor({ editing = false, poll = false }: { editing?: boolean; poll?: boolean }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().postId)
   const categories = useQuery({ queryKey: [...key, 'board', 'categories'], queryFn: () => boardApi.categories(session!) })
@@ -58,14 +58,14 @@ export function PostEditor({ editing = false }: { editing?: boolean }) {
   if (categories.isPending || (editing && post.isPending)) return <Loading />
   if (!categories.data || (categories.error && !isTemporaryError(categories.error)) || (editing && (!post.data || (post.error && !isTemporaryError(post.error))))) return <div className="page"><Feedback error={categories.error || post.error} retry={() => { void categories.refetch(); if (editing) void post.refetch() }} /></div>
   if (editing && post.data!.authorId !== me.data!.memberId) return <div className="page"><p role="alert">작성자만 게시글을 수정할 수 있습니다.</p></div>
-  return <>{(categories.error || (editing && post.error)) && <Feedback error={categories.error || post.error} retry={() => { void categories.refetch(); if (editing) void post.refetch() }} />}<PostForm key={`${session!.revision}-${editing ? id : 'new'}`} initial={editing ? post.data : undefined} categories={categories.data} /></>
+  return <>{(categories.error || (editing && post.error)) && <Feedback error={categories.error || post.error} retry={() => { void categories.refetch(); if (editing) void post.refetch() }} />}<PostForm key={`${session!.revision}-${editing ? id : poll ? 'new-poll' : 'new-post'}`} initial={editing ? post.data : undefined} categories={categories.data} pollForm={poll} /></>
 }
-function PostForm({ initial, categories }: { initial?: PostDetails; categories: { categoryId: number; name: string }[] }) {
+function PostForm({ initial, categories, pollForm = false }: { initial?: PostDetails; categories: { categoryId: number; name: string }[]; pollForm?: boolean }) {
   const { session, me, key } = useGroupSession()
   const navigate = useNavigate(), client = useQueryClient()
   const [category, setCategory] = useState(String(initial?.categoryId || '')), [title, setTitle] = useState(initial?.title || ''), [content, setContent] = useState(initial?.content || '')
   const [contentFormat, setContentFormat] = useState<ContentFormat>(initial?.contentFormat || (initial ? 'PLAIN' : 'MARKDOWN_V1'))
-  const [pollEnabled, setPollEnabled] = useState(false)
+  const pollEnabled = pollForm && !initial
   const [pollVisibility, setPollVisibility] = useState<Visibility>('PUBLIC')
   const [pollMode, setPollMode] = useState<SelectionMode>('SINGLE')
   const [pollDeadline, setPollDeadline] = useState('')
@@ -91,8 +91,8 @@ function PostForm({ initial, categories }: { initial?: PostDetails; categories: 
   }, onSuccess: id => setDestination(id) })
   useEffect(() => { if (saved && destination !== null) navigate(`/groups/${session!.groupId}/posts/${destination}`, { replace: true }) }, [saved, destination, navigate, session])
   const base = `/groups/${session!.groupId}`
-  return <section className="page board-page"><Link className="back-link" to={initial ? `${base}/posts/${initial.postId}` : `${base}/posts`}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link><h1>{initial ? '게시글 수정' : '게시글 작성'}</h1><p className="muted">작성자: {me.data!.nickname}</p>
-    {categories.length === 0 ? <div className="card board-empty"><p>{me.data!.role === 'OWNER' ? '카테고리를 먼저 만들어 주세요.' : '그룹 관리자가 카테고리를 생성해야 글을 작성할 수 있어요.'}</p>{me.data!.role === 'OWNER' && <Link className="button primary" to={`${base}/categories`}>카테고리 관리</Link>}</div> : <form className="card post-form post-editor-form" onSubmit={e => { e.preventDefault(); if (!category || !title.trim() || !content.trim() || title.trim().length > 200 || content.trim().length > 20000) { setValidation('카테고리와 제목·본문을 확인해 주세요. 제목은 200자, 본문은 20,000자까지 입력할 수 있어요.'); return } if (!validateFormatting(content, contentFormat)) { setValidation('링크는 http 또는 https 주소만 사용할 수 있어요.'); return } if (pollEnabled && !initial) {
+  return <section className="page board-page"><Link className="back-link" to={initial ? `${base}/posts/${initial.postId}` : `${base}/posts`}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link><h1>{initial ? '게시글 수정' : pollEnabled ? '새 게시판 투표' : '게시글 작성'}</h1><p className="muted">{pollEnabled ? '일반 글과 별개로 선택지·마감 시각을 설정해 파티원에게 투표를 요청합니다.' : '작성자: ' + me.data!.nickname}</p>
+    {categories.length === 0 ? <div className="card board-empty"><p>{me.data!.role === 'OWNER' ? '카테고리를 먼저 만들어 주세요.' : '그룹 관리자가 카테고리를 생성해야 글을 작성할 수 있어요.'}</p>{me.data!.role === 'OWNER' && <Link className="button primary" to={`${base}/categories`}>카테고리 관리</Link>}</div> : <form className={`card post-form post-editor-form ${pollEnabled ? 'post-poll-create-form' : ''}`} onSubmit={e => { e.preventDefault(); if (!category || !title.trim() || !content.trim() || title.trim().length > 200 || content.trim().length > 20000) { setValidation('카테고리와 제목·본문을 확인해 주세요. 제목은 200자, 본문은 20,000자까지 입력할 수 있어요.'); return } if (!validateFormatting(content, contentFormat)) { setValidation('링크는 http 또는 https 주소만 사용할 수 있어요.'); return } if (pollEnabled && !initial) {
         const trimmed = pollOptions.map(value => value.trim())
         const closes = new Date(pollDeadline + ':00+09:00')
         if (trimmed.length < 2 || trimmed.length > 10 || trimmed.some(value => !value || value.length > 100) ||
@@ -103,12 +103,11 @@ function PostForm({ initial, categories }: { initial?: PostDetails; categories: 
         }
       }
       if (!save.isPending && !saved) { setValidation(''); save.mutate() } }}><label>카테고리<select required value={category} onChange={e => setCategory(e.target.value)} disabled={save.isPending}><option value="">카테고리를 선택하세요</option>{categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}</select></label><label>제목<input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} disabled={save.isPending} /></label><div className="post-body-field"><label htmlFor="post-content">본문</label><FormatEditor content={content} format={contentFormat} disabled={save.isPending} onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} /></div>
-    {!initial && <div className="board-poll-editor">
-      <div className="board-poll-editor-head"><h2>선택지 투표 추가</h2>
-        <label><input type="checkbox" checked={pollEnabled} disabled={save.isPending}
-          onChange={e => setPollEnabled(e.target.checked)}/> 투표 포함</label>
+    {pollEnabled && <div className="board-poll-editor">
+      <div className="board-poll-editor-head"><h2>투표 설정 및 선택지</h2>
+        <span className="badge">투표 글</span>
       </div>
-      {pollEnabled && <>
+      <>
         <div className="board-poll-editor-controls">
           <label>공개 방식<select value={pollVisibility} disabled={save.isPending}
             onChange={e => setPollVisibility(e.target.value as Visibility)}>
@@ -133,8 +132,8 @@ function PostForm({ initial, categories }: { initial?: PostDetails; categories: 
           onClick={() => setPollOptions(values => [...values,''])}>선택지 추가</button>
         <p className="muted small-text">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
           투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
-      </>}
+      </>
     </div>}
-    {validation && <p role="alert" className="feedback error">{validation}</p>}{save.error && <Feedback error={save.error} />}<div className="post-form-actions"><Link className="button" to={initial ? `${base}/posts/${initial.postId}` : `${base}/posts`}>취소</Link><button className="button primary" disabled={save.isPending || saved}>{save.isPending ? '저장 중…' : '게시글 저장'}</button></div></form>}
+    {validation && <p role="alert" className="feedback error">{validation}</p>}{save.error && <Feedback error={save.error} />}<div className="post-form-actions"><Link className="button" to={initial ? `${base}/posts/${initial.postId}` : `${base}/posts`}>취소</Link><button className="button primary" disabled={save.isPending || saved}>{save.isPending ? '저장 중…' : pollEnabled ? '투표 등록' : '게시글 저장'}</button></div></form>}
   </section>
 }

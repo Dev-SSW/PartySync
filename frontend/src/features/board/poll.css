@@ -22,3 +22,12 @@
 .board-poll-option-row input{min-width:0;flex:1}
 .board-poll-option-row button{flex:none}
 @media(max-width:620px){.board-poll-editor-controls{grid-template-columns:1fr}.board-poll{padding:1rem}}
+
+.post-poll-create-form .board-poll-editor { border-radius:14px;background:rgba(140,98,202,.08);padding:20px;gap:16px;min-width:0 }
+.post-poll-create-form .board-poll-editor-head h2 { font-size:18px }
+.post-poll-create-form .board-poll-editor-controls { grid-template-columns:repeat(2,minmax(0,1fr));gap:14px }
+.post-poll-create-form .board-poll-editor-controls select,
+.post-poll-create-form .board-poll-editor input { box-sizing:border-box;width:100%;min-width:0 }
+.post-poll-create-form .board-poll-option-row { gap:10px }
+.post-poll-create-form .board-poll-option-row input { flex:1 }
+@media(max-width:620px){.post-poll-create-form .board-poll-editor { padding:14px }.post-poll-create-form .board-poll-editor-controls{grid-template-columns:1fr} }

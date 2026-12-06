@@ -82,3 +82,13 @@
   .editor-tabs>span { width:100%; margin:0; font-size:11px; }
   .post-form-actions>* { flex:1; text-align:center; justify-content:center; }
 }
+
+/* Separate poll composition from the legacy two-column normal-post editor. */
+.post-poll-create-form { display:flex;flex-direction:column;gap:18px;max-width:980px;margin-top:16px;padding:24px;min-width:0 }
+.post-poll-create-form>label { display:flex;flex-direction:column;gap:8px;min-width:0 }
+.post-poll-create-form>label>input,.post-poll-create-form>label>select { width:100%;max-width:100%;box-sizing:border-box }
+.post-poll-create-form .post-body-field { display:flex;flex-direction:column;min-width:0 }
+.post-poll-create-form .format-editor textarea,.post-poll-create-form .editor-preview { min-height:150px;max-height:350px }
+.post-poll-create-form .post-form-actions { grid-column:auto }
+.board-page .section-head .actions { flex-wrap:wrap;gap:10px }
+@media(max-width:760px){.post-poll-create-form { padding:16px;gap:16px } .board-page .section-head .actions .button { flex:1;justify-content:center;min-width:130px }}
