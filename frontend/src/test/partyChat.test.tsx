@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyChat } from '../features/chat/PartyChat'
@@ -190,4 +190,94 @@ it('진행 중인 증분 페이지 응답이 닫힘 후 도착해도 다음 페�
  release(new Response(JSON.stringify({content:[message(2)],hasMore:true,nextCursor:2}),{status:200}))
  await new Promise(resolve=>setTimeout(resolve,0))
  expect(intercepted.mock.calls.some(([url])=>url.includes('after=2'))).toBe(false)
+})
+
+
+it('읽음 PUT 1회 실패 후 메시지 변동 없는 증분 조회에서 같은 커서를 재전송한다',async()=>{
+ const {client}=setup({messages:[message(1)]})
+ const original=globalThis.fetch
+ let attempts=0
+ let finishFirst!: (response:Response)=>void
+ const firstRead=new Promise<Response>(resolve=>{finishFirst=resolve})
+ const fetch=vi.fn((url:string,options:RequestInit={})=>{
+   if(url.includes('/chat/read') && options.method==='PUT') {
+     attempts++
+     if(attempts===1)return firstRead
+   }
+   return original(url,options)
+ })
+ vi.stubGlobal('fetch',fetch)
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await within(dialog).findByText('채팅 1')
+ await waitFor(()=>expect(attempts).toBe(1))
+ // Initial delta poll has completed before the first PUT is rejected.
+ await waitFor(()=>expect(fetch.mock.calls.some(([url])=>url.includes('after=1'))).toBe(true))
+ await act(async()=>{finishFirst(new Response(JSON.stringify({code:'TEMP'}),{status:500}))})
+ expect(attempts).toBe(1)
+ await act(async()=>{await client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})})
+ await waitFor(()=>expect(attempts).toBe(2))
+ const readCalls=fetch.mock.calls.filter(([url,opts])=>url.includes('/chat/read') && opts?.method==='PUT')
+ expect(readCalls.map(([,opts])=>JSON.parse(opts.body as string).messageId)).toEqual([1,1])
+ await waitFor(()=>expect(client.getQueryData<{count:number}>(['group',1,session.revision,'chat','unread'])?.count).toBe(0))
+})
+
+it('오래 걸린 읽음 실패는 새 커서 성공을 덮어쓰지 않고 요청이 직렬화된다',async()=>{
+ const {client,getMessages}=setup({messages:[message(1)]})
+ const original=globalThis.fetch
+ let attempts=0
+ let finishFirst!: (response:Response)=>void
+ const firstRead=new Promise<Response>(resolve=>{finishFirst=resolve})
+ const fetch=vi.fn((url:string,options:RequestInit={})=>{
+   if(url.includes('/chat/read')&&options.method==='PUT'){
+     attempts++
+     if(attempts===1)return firstRead
+   }
+   return original(url,options)
+ })
+ vi.stubGlobal('fetch',fetch)
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await within(dialog).findByText('채팅 1')
+ await waitFor(()=>expect(attempts).toBe(1))
+ getMessages().push(message(2))
+ await act(async()=>{await client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})})
+ await within(dialog).findByText('채팅 2')
+ // An older in-flight read cannot race with a newer acknowledgement.
+ expect(attempts).toBe(1)
+ await act(async()=>{finishFirst(new Response(JSON.stringify({code:'TEMP'}),{status:500}))})
+ await act(async()=>{await client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})})
+ await waitFor(()=>expect(attempts).toBe(2))
+ const reads=fetch.mock.calls.filter(([url,opts])=>url.includes('/chat/read')&&opts?.method==='PUT')
+ expect(reads.map(([,opts])=>JSON.parse(opts.body as string).messageId)).toEqual([1,2])
+ await waitFor(()=>expect(client.getQueryData<{count:number}>(['group',1,session.revision,'chat','unread'])?.count).toBe(0))
+})
+
+it('읽음 요청 중 패널을 닫으면 취소하고 재진입 시 최신 커서로 복구한다',async()=>{
+ const {client}=setup({messages:[message(1)]})
+ const original=globalThis.fetch
+ let attempts=0
+ let finishFirst!: (response:Response)=>void
+ const firstRead=new Promise<Response>(resolve=>{finishFirst=resolve})
+ const fetch=vi.fn((url:string,options:RequestInit={})=>{
+   if(url.includes('/chat/read')&&options.method==='PUT'){
+     attempts++
+     if(attempts===1)return firstRead
+   }
+   return original(url,options)
+ })
+ vi.stubGlobal('fetch',fetch)
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await within(dialog).findByText('채팅 1')
+ await waitFor(()=>expect(attempts).toBe(1))
+ const firstRequest=fetch.mock.calls.find(([url,opts])=>url.includes('/chat/read')&&opts?.method==='PUT')
+ await userEvent.click(within(dialog).getByRole('button',{name:'파티 공용 대화방 닫기'}))
+ await waitFor(()=>expect(firstRequest?.[1]?.signal?.aborted).toBe(true))
+ await act(async()=>{finishFirst(new Response(JSON.stringify({code:'TEMP'}),{status:500}))})
+ await act(async()=>{await client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})})
+ expect(attempts).toBe(1)
+ await userEvent.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await waitFor(()=>expect(attempts).toBe(2))
 })
