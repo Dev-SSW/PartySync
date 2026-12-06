@@ -10,7 +10,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 @ConditionalOnProperty(name="app.push.dispatch-enabled", havingValue="true", matchIfMissing=true)
 public class PushDispatchScheduler {
     private final SchedulePushNotifications notifications;
-    public PushDispatchScheduler(SchedulePushNotifications notifications) { this.notifications=notifications; }
+    private final github.partysync.recruitment.RecruitmentPushNotifications recruitments;
+    public PushDispatchScheduler(SchedulePushNotifications notifications,github.partysync.recruitment.RecruitmentPushNotifications recruitments) { this.notifications=notifications; this.recruitments=recruitments; }
     @Scheduled(fixedDelay=5000, initialDelay=5000)
-    public void dispatch() { notifications.dispatch(); }
+    public void dispatch() { notifications.dispatch(); recruitments.dispatch(); }
 }

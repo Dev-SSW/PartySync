@@ -29,13 +29,15 @@ public class RecruitmentService {
     private final GroupService groups;
     private final InAppNotifications inbox;
     private final TransactionTemplate transactions;
+    private final RecruitmentPushNotifications push;
 
     public RecruitmentService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
-                              PlatformTransactionManager transactionManager) {
+                              PlatformTransactionManager transactionManager, RecruitmentPushNotifications push) {
         this.db = db;
         this.groups = groups;
         this.inbox = inbox;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.push = push;
     }
 
     public enum Response { PARTICIPATING, DECLINED, UNDECIDED }
@@ -168,6 +170,7 @@ public class RecruitmentService {
             inbox.emit(principal,"RECRUITMENT","새 모임 모집",
                 principal.nickname()+"님이 새 모임을 모집해요: "+f.title(),
                 id,null,null,null,"recruitment-created:"+id);
+            push.enqueue(groupId,id,principal,"recruitment-created:"+id,"CREATED",null);
         }
         return get(groupId,id,principal);
     }
@@ -217,6 +220,7 @@ public class RecruitmentService {
                 for(Long recipient:recipients) inbox.emit(principal,"RECRUITMENT","모임 모집 정원 충족",
                     "모임 모집 정원이 모두 찼어요: "+row.get("title"),id,null,null,recipient,
                     "recruitment-full:"+id);
+                for(Long recipient:recipients) push.enqueue(groupId,id,principal,"recruitment-full:"+id,"FULL",recipient);
             }
         }
         return get(groupId,id,principal);
@@ -258,6 +262,8 @@ public class RecruitmentService {
                 inbox.emit(principal,"RECRUITMENT","모임 일정 변경",
                    "참여 중인 모임의 날짜 또는 마감 시각이 변경됐어요: "+f.title(),
                    id,null,null,recipient,"recruitment-changed:"+id+":"+(lng(row.get("version"))+1));
+            for(Long recipient:recipients) push.enqueue(groupId,id,principal,
+                "recruitment-changed:"+id+":"+(lng(row.get("version"))+1),"UPDATED",recipient);
         }
         return get(groupId,id,principal);
     }
