@@ -14,6 +14,8 @@ public class PartyDeletionRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteContents(Long groupId) {
         jdbc.update("delete from in_app_notification where group_id=?", groupId);
+        jdbc.update("delete from party_chat_read_state where group_id=?", groupId);
+        jdbc.update("delete from party_chat_message where group_id=?", groupId);
         jdbc.update("delete from recruitment where group_id=?", groupId);
         jdbc.update("delete from push_delivery where actor_id in (select id from group_member where group_id=?) or subscription_id in (select s.id from push_subscription s join group_member m on m.id=s.group_member_id where m.group_id=?)", groupId, groupId);
         jdbc.update("delete from push_subscription where group_member_id in (select id from group_member where group_id=?)", groupId);
