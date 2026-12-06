@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyChat } from '../features/chat/PartyChat'
@@ -18,7 +18,7 @@ function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
     addListener: vi.fn(), removeListener: vi.fn(),
   }
   vi.stubGlobal('matchMedia', vi.fn(() => media))
-  let stored = [...messages]
+  const stored = [...messages]
   let read = 0
   const make = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
