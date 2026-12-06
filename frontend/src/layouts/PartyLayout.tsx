@@ -61,6 +61,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
       <NavLink to={base} end><CalendarDays size={21} /><span>캘린더</span></NavLink>
       <NavLink to={base + '/schedule/weekly'}><Repeat2 size={21} /><span>반복 일정</span></NavLink>
       <Link to={base + '/posts'} className={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'active' : ''} aria-current={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'page' : undefined}><MessageSquare size={21} /><span>게시판</span></Link>
+      <NavLink to={base + '/lounge'}><Music2 size={21} /><span>라운지</span></NavLink>
       <Link to={base + '/manage'} className={management ? 'active' : ''} aria-current={management ? 'page' : undefined}><UsersRound size={21} /><span>파티 관리</span></Link>
     </nav>
   </div>
