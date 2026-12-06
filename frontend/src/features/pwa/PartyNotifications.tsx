@@ -111,9 +111,10 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       {preferences.isPending && <p className="small-text muted">알림 설정 확인 중…</p>}
       {preferences.error && <p className="feedback error">알림 종류별 설정을 불러오지 못했어요.</p>}
       {preferences.data?.map(item => <label key={item.category} className="push-category-option">
-        <input type="checkbox" checked={item.enabled} disabled={changePreference.isPending}
+        <input type="checkbox" checked={item.category === 'CHAT' ? false : item.enabled}
+          disabled={changePreference.isPending || item.category === 'CHAT'}
           onChange={event => changePreference.mutate({ category: item.category, enabled: event.target.checked })} />
-        <span>{preferenceLabels[item.category]}</span>
+        <span>{preferenceLabels[item.category]}{item.category === 'CHAT' && ' (푸시 지원 예정)'}</span>
       </label>)}
       {changePreference.error && <p className="feedback error">설정을 저장하지 못했어요.</p>}
     </div>

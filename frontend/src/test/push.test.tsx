@@ -54,11 +54,12 @@ function makeSubscription() {
 
 it('알림 유형별 푸시 설정은 서버에 저장하고 브라우저 권한을 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
-  const option = await screen.findByLabelText('공용 대화방')
+  const option = await screen.findByLabelText('게시판 투표')
   expect(option).not.toBeChecked()
+  expect(await screen.findByLabelText('공용 대화방 (푸시 지원 예정)')).toBeDisabled()
   await userEvent.click(option)
   await waitFor(() => expect(option).toBeChecked())
-  const saved = fetch.mock.calls.find(([url, options]) => url.endsWith('/preferences/CHAT') && options.method === 'PUT')
+  const saved = fetch.mock.calls.find(([url, options]) => url.endsWith('/preferences/BOARD_POLL') && options.method === 'PUT')
   expect(saved).toBeDefined()
   expect(JSON.parse(saved![1].body as string)).toEqual({ enabled: true })
   expect(requestPermission).not.toHaveBeenCalled()
