@@ -208,23 +208,8 @@ public class RecruitmentService {
             SET response=excluded.response,confirmed_at=excluded.confirmed_at,updated_at=now()
             """,id,groupId,principal.groupMemberId(),value.name(),value.name());
         db.update("UPDATE recruitment SET version=version+1,updated_at=now() WHERE id=?",id);
-        if(value==Response.PARTICIPATING && count+1==integer(row.get("capacity"))) {
-            int first=db.update("""
-                UPDATE recruitment SET full_notified_at=now()
-                WHERE id=? AND full_notified_at IS NULL
-                """,id);
-            if(first==1) {
-                var recipients=db.queryForList("""
-                    SELECT DISTINCT member_id FROM recruitment_response
-                    WHERE recruitment_id=? AND response='PARTICIPATING'
-                    UNION SELECT author_member_id FROM recruitment WHERE id=?
-                    """,Long.class,id,id);
-                for(Long recipient:recipients) inbox.emit(principal,"RECRUITMENT","모임 모집 정원 충족",
-                    "모임 모집 정원이 모두 찼어요: "+row.get("title"),id,null,null,recipient,
-                    "recruitment-full:"+id);
-                for(Long recipient:recipients) push.enqueue(groupId,id,principal,"recruitment-full:"+id,"FULL",recipient);
-            }
-        }
+        if(value==Response.PARTICIPATING && count+1==integer(row.get("capacity")))
+            notifyFull(id,groupId,principal,(String)row.get("title"));
         return get(groupId,id,principal);
     }
 
@@ -256,6 +241,8 @@ public class RecruitmentService {
             UPDATE recruitment SET title=?,description=?,starts_at=?,response_deadline=?,
             capacity=?,version=version+1,updated_at=now() WHERE id=?
             """,f.title(),f.description(),stamp(f.start()),stamp(f.deadline()),f.capacity(),id);
+        if(f.capacity()==count && integer(row.get("capacity"))>count)
+            notifyFull(id,groupId,principal,f.title());
         if(scheduleChanged || deadlineChanged) {
             var recipients=db.queryForList("""
                 SELECT member_id FROM recruitment_response
@@ -291,6 +278,26 @@ public class RecruitmentService {
             throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 삭제할 수 있습니다.");
         db.update("DELETE FROM recruitment WHERE id=? AND group_id=?",id,groupId);
         db.update("DELETE FROM in_app_notification WHERE group_id=? AND type='RECRUITMENT' AND target_id=?",groupId,id);
+    }
+
+    /** A recruitment's first full transition is an immutable business event. */
+    private void notifyFull(long id,long groupId,MemberPrincipal actor,String title) {
+        int first=db.update("""
+            UPDATE recruitment SET full_notified_at=now()
+            WHERE id=? AND full_notified_at IS NULL
+            """,id);
+        if(first!=1) return;
+        var recipients=db.queryForList("""
+            SELECT DISTINCT member_id FROM recruitment_response
+            WHERE recruitment_id=? AND response='PARTICIPATING'
+            UNION SELECT author_member_id FROM recruitment WHERE id=?
+            """,Long.class,id,id);
+        for(Long recipient:recipients) {
+            inbox.emit(actor,"RECRUITMENT","모임 모집 정원 충족",
+                "모임 모집 정원이 모두 찼어요: "+title,
+                id,null,null,recipient,"recruitment-full:"+id);
+            push.enqueue(groupId,id,actor,"recruitment-full:"+id,"FULL",recipient);
+        }
     }
 
     private void emitClosed(long id,long groupId,String title) {

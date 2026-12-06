@@ -162,6 +162,25 @@ class RecruitmentIntegrationTest {
             Integer.class,"recruitment-full:"+id)).isEqualTo(1);
     }
 
+    @Test void reducingCapacityToCurrentParticipantsNotifiesFullOnlyOnce() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Capacity reduction",2));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        var detail=json.readTree(mvc.perform(auth(get(uri(owner,id)),owner)).andReturn()
+            .getResponse().getContentAsByteArray());
+        var changes=new HashMap<String,Object>();
+        changes.put("title",detail.get("title").asText());
+        changes.put("description",detail.get("description").asText());
+        changes.put("startsAt",detail.get("startsAt").asText());
+        changes.put("responseDeadline",detail.get("responseDeadline").asText());
+        changes.put("capacity",1);
+        changes.put("version",detail.get("version").asLong());
+        mvc.perform(body(auth(patch(uri(owner,id)),owner),changes))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FULL"));
+        assertThat(jdbc.queryForObject(
+            "select count(*) from in_app_notification where event_key=?",Integer.class,
+            "recruitment-full:"+id)).isEqualTo(1);
+    }
+
     @Test void deadlineExpiryRejectsVotesEvenBeforeSchedulerAndClosesOnce() throws Exception {
         long id=create(owner,UUID.randomUUID().toString(),form("Deadline",3));
         jdbc.update("update recruitment set response_deadline=now()-interval '1 second' where id=?",id);
