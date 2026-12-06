@@ -1,0 +1,113 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { PartyChat } from '../features/chat/PartyChat'
+import type { ChatMessage } from '../features/chat/api'
+
+const session = { groupId: 1, token: 'G'.repeat(43), name: 'Test party', revision: 'chat-ui' }
+vi.mock('../features/member/Auth', () => ({
+  useGroupSession: () => ({
+    session, key: ['group', 1, session.revision],
+    me: { data: { groupId: 1, memberId: 10, nickname: '현재 멤버', role: 'MEMBER' } },
+  }),
+}))
+
+function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
+  const media = {
+    matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    addListener: vi.fn(), removeListener: vi.fn(),
+  }
+  vi.stubGlobal('matchMedia', vi.fn(() => media))
+  let stored = [...messages]
+  let read = 0
+  const make = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
+  const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const path = new URL(url, 'https://test.invalid')
+    if (path.pathname === '/api/groups/1/chat/unread-count') {
+      return make({ count: stored.filter(m => m.messageId > read && m.authorMemberId !== 10).length })
+    }
+    if (path.pathname === '/api/groups/1/chat/messages') {
+      if (init.method === 'POST') {
+        const data = JSON.parse(init.body as string) as { content: string; clientMessageId: string }
+        const message: ChatMessage = {
+          messageId: (stored.at(-1)?.messageId || 0) + 1,
+          groupId: 1, authorMemberId: 10, authorNickname: '현재 멤버',
+          content: data.content, createdAt: '2026-12-06T10:50:00Z',
+        }
+        stored.push(message)
+        return make(message, 201)
+      }
+      const before = Number(path.searchParams.get('before') || Infinity)
+      const after = Number(path.searchParams.get('after') || 0)
+      const selection = stored.filter(m => m.messageId < before && m.messageId > after)
+      const sorted = after ? selection.slice(0, 50) : selection.slice(-50)
+      return make({
+        content: sorted, hasMore: selection.length > 50,
+        nextCursor: sorted.length ? (after ? sorted.at(-1)?.messageId : sorted[0].messageId) : null,
+      })
+    }
+    if (path.pathname === '/api/groups/1/chat/read' && init.method === 'PUT') {
+      const data = JSON.parse(init.body as string) as { messageId: number }
+      read = Math.max(data.messageId, read)
+      return new Response(null, { status: 204 })
+    }
+    throw new Error('Unexpected chat request: ' + url)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(<QueryClientProvider client={client}><PartyChat /></QueryClientProvider>)
+  return { fetch, getMessages: () => stored }
+}
+function message(messageId: number, authorMemberId = 20, content = '채팅 '+messageId): ChatMessage {
+  return { messageId, groupId: 1, authorMemberId, authorNickname: authorMemberId===10?'현재 멤버':'다른 멤버',
+    content, createdAt:'2026-12-06T10:00:00Z' }
+}
+
+it('읽지 않은 수를 표시하고 패널에서 대화 조회·전송·읽음 처리한다', async () => {
+  const { fetch, getMessages } = setup({ messages: [message(1,20,'모임 몇 시에 할까요?')] })
+  await screen.findByRole('button', { name: '파티 대화방, 읽지 않은 메시지 1개' })
+  await userEvent.click(screen.getByRole('button', { name: /파티 대화방/ }))
+  const dialog = await screen.findByRole('dialog', { name: '파티 공용 대화방' })
+  expect(await within(dialog).findByText('모임 몇 시에 할까요?')).toBeInTheDocument()
+  await waitFor(() => expect(fetch.mock.calls.some(([url,init]) =>
+    url.includes('/chat/read') && init?.method === 'PUT')).toBe(true))
+  await userEvent.type(within(dialog).getByLabelText('메시지 작성'), '7시에 시작해요')
+  await userEvent.click(within(dialog).getByRole('button', { name: '보내기' }))
+  expect(await within(dialog).findByText('7시에 시작해요')).toBeInTheDocument()
+  expect(getMessages()).toHaveLength(2)
+  const send = fetch.mock.calls.find(([url,init]) =>
+    url.includes('/chat/messages') && init?.method==='POST')!
+  expect(JSON.parse(send[1]?.body as string).content).toBe('7시에 시작해요')
+  expect(JSON.parse(send[1]?.body as string).clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
+  await userEvent.click(within(dialog).getByRole('button', { name: '파티 공용 대화방 닫기' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+it('최신 50개를 먼저 표시한 뒤 이전 메시지를 커서로 조회한다', async () => {
+  const { fetch } = setup({ messages: Array.from({ length: 53 }, (_, i) => message(i + 1)) })
+  await userEvent.click(await screen.findByRole('button', { name: /파티 대화방/ }))
+  const dialog = await screen.findByRole('dialog', { name: '파티 공용 대화방' })
+  expect(within(dialog).queryByText('채팅 1')).not.toBeInTheDocument()
+  await userEvent.click(within(dialog).getByRole('button', { name: '이전 메시지 50개 보기' }))
+  expect(await within(dialog).findByText('채팅 1')).toBeInTheDocument()
+  expect(fetch.mock.calls.some(([url]) => url.includes('before=4'))).toBe(true)
+})
+
+it('메시지 500자 제한과 XSS 문자열 텍스트 렌더링을 지킨다', async () => {
+  setup({messages:[message(1,20,'<img src=x onerror=alert(1)>')]})
+  await userEvent.click(await screen.findByRole('button', { name: /파티 대화방/ }))
+  const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+  expect(await within(dialog).findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+  expect(dialog.querySelector('img')).toBeNull()
+  const field=within(dialog).getByLabelText('메시지 작성')
+  await userEvent.type(field,'x'.repeat(502),{delay:0})
+  expect(field).toHaveValue('x'.repeat(500))
+})
+
+it('모바일에서 동일한 대화 기능을 바텀시트로 제공한다', async () => {
+  setup({mobile:true,messages:[message(1)]})
+  await userEvent.click(await screen.findByRole('button', { name: /파티 대화방/ }))
+  const dialog=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+  expect(dialog).toHaveClass('bottom-sheet')
+  expect(await within(dialog).findByText('채팅 1')).toBeInTheDocument()
+})
