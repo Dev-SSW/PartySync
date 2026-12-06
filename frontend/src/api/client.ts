@@ -92,9 +92,9 @@ export function errorMessage(error: unknown): string {
 
 export async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; auth?: Credentials | AccountCredentials; signal?: AbortSignal; refreshed?: boolean } = {},
+  options: { method?: string; body?: unknown; auth?: Credentials | AccountCredentials; signal?: AbortSignal; refreshed?: boolean; headers?: Record<string,string> } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', 'X-PartySync-Client': 'web' }
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-PartySync-Client': 'web', ...options.headers }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (options.auth) headers.Authorization = `Bearer ${options.auth.token}`
   const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || '/api'}${path}`, {

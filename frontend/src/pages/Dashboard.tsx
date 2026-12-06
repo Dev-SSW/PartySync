@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { LogOut } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
@@ -8,10 +8,14 @@ import { Feedback, Loading } from '../components/Feedback'
 import { MonthlyAvailability } from '../features/availability/MonthlyAvailability'
 import { PartyNotifications } from '../features/pwa/PartyNotifications'
 import { pushApi } from '../api/push'
+import { RecruitmentList } from '../features/recruitment/Recruitment'
 
 export function Dashboard() {
   const { session, me, key } = useGroupSession()
   const { forget } = useAuth(), navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const recruitmentView = params.get('view') === 'recruitment'
+  function showView(recruitment: boolean) { const updated = new URLSearchParams(params); if (recruitment) updated.set('view','recruitment'); else updated.delete('view'); setParams(updated) }
   const [calendarBusy, setCalendarBusy] = useState(false)
   const [forgetting, setForgetting] = useState(false), [forgetError, setForgetError] = useState(false)
   const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })
@@ -35,7 +39,13 @@ export function Dashboard() {
   return <section className="page dashboard monthly-dashboard">
     <h1 className="sr-only">{group.data.name}</h1>
     {(group.error || members.error) && <Feedback error={group.error || members.error} retry={() => { void group.refetch(); void members.refetch() }} />}
-    <MonthlyAvailability key={session!.revision} members={members.data} memberId={me.data!.memberId} onBusy={setCalendarBusy} />
+    <div className="calendar-view-tabs" role="group" aria-label="캘린더 보기 선택">
+      <button type="button" className={!recruitmentView ? 'active' : ''} onClick={() => showView(false)}>가능 시간</button>
+      <button type="button" className={recruitmentView ? 'active' : ''} onClick={() => showView(true)}>모임 투표</button>
+    </div>
+    {recruitmentView
+      ? <RecruitmentList />
+      : <MonthlyAvailability key={session!.revision} members={members.data} memberId={me.data!.memberId} onBusy={setCalendarBusy} />}
     <PartyNotifications key={me.data!.memberId} memberId={me.data!.memberId} promptOnly />
     <button className="leave-button" disabled={calendarBusy || forgetting} onClick={() => void forgetThisDevice()}><LogOut size={14} />이 기기에서 참여 정보 지우기</button>
     {forgetError && <p role="alert" className="feedback error">알림 해제와 참여 정보 삭제를 완료하지 못했어요. 연결을 확인하고 다시 시도해 주세요.</p>}

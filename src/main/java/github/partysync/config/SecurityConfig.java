@@ -91,7 +91,7 @@ public class SecurityConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(allowed);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-PartySync-Client"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-PartySync-Client", "Idempotency-Key"));
         cors.setExposedHeaders(List.of("Location"));
         cors.setAllowCredentials(false);
         cors.setMaxAge(3600L);
