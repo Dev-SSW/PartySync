@@ -31,9 +31,13 @@ SELECT id,group_id,0 FROM group_member ON CONFLICT(member_id) DO NOTHING;
 
 CREATE FUNCTION party_chat_init_read_state() RETURNS trigger AS $chat$
 BEGIN
-  INSERT INTO party_chat_read_state(member_id,group_id,last_read_message_id)
-  SELECT NEW.id,NEW.group_id,COALESCE(MAX(id),0)
-  FROM party_chat_message WHERE group_id=NEW.group_id;
+  -- Qualify names using the trigger's table schema: Flyway upgrade tests and
+  -- restore checks operate in independent schemas, not always in public.
+  EXECUTE format(
+    'INSERT INTO %I.party_chat_read_state(member_id,group_id,last_read_message_id) ' ||
+    'SELECT $1,$2,COALESCE(MAX(id),0) FROM %I.party_chat_message WHERE group_id=$2',
+    TG_TABLE_SCHEMA,TG_TABLE_SCHEMA
+  ) USING NEW.id,NEW.group_id;
   RETURN NEW;
 END;
 $chat$ LANGUAGE plpgsql;
