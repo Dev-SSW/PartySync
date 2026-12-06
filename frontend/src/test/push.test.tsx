@@ -15,6 +15,10 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   let savingFails = failSave
   let current: ReturnType<typeof makeSubscription> | null = subscribed ? makeSubscription() : null
   let active = subscribed
+  const categories = new Map<string, boolean>([
+    ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',false],
+    ['CHAT',false],['COMMENT',false],['NOTICE',false],
+  ])
   const subscribe = vi.fn().mockImplementation(async () => { current = makeSubscription(); return current })
   const registration = { active: {}, pushManager: { getSubscription: vi.fn(async () => current), subscribe } }
   const register = vi.fn(async () => registration)
@@ -28,11 +32,11 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   const requestPermission = vi.fn(async () => granted ? 'granted' : 'denied')
   vi.stubGlobal('Notification', { permission: 'default', requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
-    if (url.endsWith('/preferences')) return json([
-      { category: 'SCHEDULE', enabled: true }, { category: 'RECRUITMENT', enabled: true },
-      { category: 'BOARD_POLL', enabled: false }, { category: 'CHAT', enabled: false },
-      { category: 'COMMENT', enabled: false }, { category: 'NOTICE', enabled: false },
-    ])
+    if (url.endsWith('/preferences')) return json(Array.from(categories, ([category, enabled]) => ({ category, enabled })))
+    if (url.includes('/preferences/') && options.method === 'PUT') {
+      categories.set(url.split('/').at(-1)!, (JSON.parse(options.body as string) as { enabled: boolean }).enabled)
+      return new Response(null, { status: 204 })
+    }
     if (url.endsWith('/configuration')) return json({ enabled: configured, publicKey: btoa(String.fromCharCode(4) + '\0'.repeat(64)).replace(/=/g, '') })
     if (url.endsWith('/status')) return json({ subscribed: active })
     if (options.method === 'PUT') { if (savingFails) return json({}, 503); active = true; return new Response(null, { status: 204 }) }
@@ -47,6 +51,18 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
 function makeSubscription() {
   return { endpoint: 'https://fcm.googleapis.com/fcm/send/device', options: {}, unsubscribe: vi.fn(), toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: { p256dh: 'public-key', auth: 'auth-key' } }) }
 }
+
+it('알림 유형별 푸시 설정은 서버에 저장하고 브라우저 권한을 자동 요청하지 않는다', async () => {
+  const { fetch, requestPermission } = setup()
+  const option = await screen.findByLabelText('공용 대화방')
+  expect(option).not.toBeChecked()
+  await userEvent.click(option)
+  await waitFor(() => expect(option).toBeChecked())
+  const saved = fetch.mock.calls.find(([url, options]) => url.endsWith('/preferences/CHAT') && options.method === 'PUT')
+  expect(saved).toBeDefined()
+  expect(JSON.parse(saved![1].body as string)).toEqual({ enabled: true })
+  expect(requestPermission).not.toHaveBeenCalled()
+})
 
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {
   const { fetch, requestPermission, subscribe } = setup()
