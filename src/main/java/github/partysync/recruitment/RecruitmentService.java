@@ -19,6 +19,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.HexFormat;
@@ -122,19 +124,37 @@ public class RecruitmentService {
     }
     @Transactional(readOnly=true)
     public Page list(long groupId,MemberPrincipal principal,String filter,int page,int size) {
+        return list(groupId,principal,filter,page,size,null);
+    }
+
+    /** Optional date filters select the chosen calendar day in Asia/Seoul. */
+    @Transactional(readOnly=true)
+    public Page list(long groupId,MemberPrincipal principal,String filter,int page,int size,LocalDate date) {
         groups.requireGroupMember(groupId,principal);
         if(page<0 || size<1 || size>50 || (long)page*size>Integer.MAX_VALUE
            || (filter!=null && !filter.equals("OPEN") && !filter.equals("CLOSED"))) throw bad("조회 범위를 확인하세요.");
         String condition=filter==null?"":filter.equals("OPEN")
             ?" AND r.status='OPEN' AND r.response_deadline>now()"
             :" AND (r.status<>'OPEN' OR r.response_deadline<=now())";
-        long total=db.queryForObject("SELECT count(*) FROM recruitment r WHERE r.group_id=?"+condition,Long.class,groupId);
+        List<Object> values=new ArrayList<>();
+        values.add(groupId);
+        if(date!=null) {
+            condition+=" AND r.starts_at>=? AND r.starts_at<?";
+            var zone=ZoneId.of("Asia/Seoul");
+            values.add(stamp(date.atStartOfDay(zone).toInstant()));
+            values.add(stamp(date.plusDays(1).atStartOfDay(zone).toInstant()));
+        }
+        long total=db.queryForObject("SELECT count(*) FROM recruitment r WHERE r.group_id=?"+condition,
+            Long.class,values.toArray());
+        List<Object> paged=new ArrayList<>(values);
+        paged.add(size);
+        paged.add((long)page*size);
         var rows=db.queryForList("""
             SELECT r.*,m.nickname AS author_nickname FROM recruitment r
             JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
             WHERE r.group_id=?
             """ +condition+" ORDER BY r.starts_at DESC,r.id DESC LIMIT ? OFFSET ?",
-            groupId,size,(long)page*size);
+            paged.toArray());
         return new Page(rows.stream().map(row->detailFrom(row,principal)).toList(),page,size,total,
                         ((long)page+1)*size<total);
     }

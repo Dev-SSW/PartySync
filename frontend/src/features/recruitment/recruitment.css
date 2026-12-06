@@ -46,3 +46,15 @@
 .recruitment-embedded-form .recruitment-form input,.recruitment-embedded-form .recruitment-form textarea{min-width:0}
 .recruitment-embedded-form .recruitment-form-actions{margin-top:8px;justify-content:flex-end}
 @media(max-width:760px){.recruitment-embedded-form .recruitment-form-grid{grid-template-columns:1fr}}
+
+.recruitment-date-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:15px}
+.recruitment-date-tabs button{padding:10px 8px;border:1px solid #5e4d70;border-radius:9px;background:#262033;color:#ddd3ea}
+.recruitment-date-tabs button.active{background:#4f3671;border-color:#b996ef;color:white}
+.recruitment-day-list{display:flex;flex-direction:column;gap:12px;min-width:0}
+.recruitment-day-list ul{display:grid;gap:8px}
+.recruitment-day-list li button{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;padding:12px;border:1px solid #5d4f6e;background:#242034;color:#f1e8ff;border-radius:10px}
+.recruitment-day-list li button:hover{border-color:#b994f4;background:#34284a}
+.recruitment-day-list li span{font-size:12px;color:#bdb2ce;overflow-wrap:anywhere}
+.recruitment-day-empty{padding:23px 10px;text-align:center;color:#bdb1ce;font-size:13px}
+.recruitment-date-pagination{display:flex;gap:12px;justify-content:center;align-items:center;font-size:12px}
+.recruitment-day-list>.button{justify-content:center;align-self:stretch}

@@ -39,6 +39,8 @@ const base = (auth: Credentials) => '/groups/' + auth.groupId + '/recruitments'
 export const recruitmentApi = {
   list: (auth: Credentials, filter: 'OPEN' | 'CLOSED', page = 0) =>
     request<RecruitmentPage>(base(auth) + '?' + new URLSearchParams({ status: filter, page: String(page), size: '12' }), { auth }),
+  byDate: (auth: Credentials, date: string, page = 0) =>
+    request<RecruitmentPage>(base(auth) + '?' + new URLSearchParams({ date, page: String(page), size:'12' }), { auth }),
   get: (auth: Credentials, id: number) => request<Recruitment>(base(auth) + '/' + id, { auth }),
   create: (auth: Credentials, input: RecruitmentInput, idempotencyKey: string) =>
     request<Recruitment>(base(auth), { auth, method: 'POST', body: input, headers: { 'Idempotency-Key': idempotencyKey } }),

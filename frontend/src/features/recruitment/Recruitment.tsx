@@ -161,18 +161,54 @@ export function RecruitmentDetail() {
 
 /** Start a meeting vote directly from the selected calendar date. */
 export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate: string; onClose: () => void }) {
-  const { session } = useGroupSession()
+  const { session, key } = useGroupSession()
   const navigate = useNavigate()
+  const [tab,setTab]=useState<'list'|'create'>('list')
+  const [page,setPage]=useState(0)
+  const datePolls=useQuery({
+    queryKey:[...key,'recruitments','by-date',selectedDate,page],
+    queryFn:()=>recruitmentApi.byDate(session!,selectedDate,page),
+    enabled:tab==='list',
+  })
   const parts = selectedDate.split('-')
   const dayLabel = Number(parts[1]) + '월 ' + Number(parts[2]) + '일'
   return <Modal title={dayLabel + ' 모임 투표'} onClose={onClose}>
     <div className="recruitment-modal-intro">
-      <p>선택한 날짜에 모일 파티원을 모집합니다. 다른 파티원에게 모임 알림이 전달됩니다.</p>
+      <p>선택한 날짜에 진행되는 모임을 확인하거나 새 모임을 모집할 수 있습니다.</p>
       <button type="button" className="button small" onClick={() => {
         onClose();navigate('/groups/' + session!.groupId + '?view=recruitment')
       }}>전체 모임 투표 목록 보기</button>
     </div>
-    <RecruitmentForm embedded initialDate={selectedDate} onClose={onClose} />
+    <div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
+      <button type="button" className={tab==='list'?'active':''}
+        onClick={()=>setTab('list')}>이 날짜 모임</button>
+      <button type="button" className={tab==='create'?'active':''}
+        onClick={()=>setTab('create')}>새 모임 만들기</button>
+    </div>
+    {tab==='create' ? <RecruitmentForm embedded initialDate={selectedDate} onClose={onClose}/> :
+      <div className="recruitment-day-list">
+        {datePolls.isPending && <Loading/>}
+        {datePolls.error && <Feedback error={datePolls.error} retry={()=>void datePolls.refetch()}/>}
+        {datePolls.data && <>
+          {datePolls.data.content.length ? <ul>{datePolls.data.content.map(item=><li key={item.recruitmentId}>
+            <button type="button" onClick={()=>{
+              onClose();navigate('/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId)
+            }}>
+              <strong>{item.title}</strong>
+              <span>{dateLabel(item.startsAt)} · {item.participatingCount}/{item.capacity}명 · {statusLabel[item.status]}</span>
+            </button>
+          </li>)}</ul> :
+            <p className="recruitment-day-empty">아직 이 날짜에 등록된 모임 투표가 없습니다.</p>}
+          <div className="recruitment-date-pagination">
+            <button type="button" className="button small" disabled={page===0} onClick={()=>setPage(v=>v-1)}>이전</button>
+            <span>{page+1}페이지 · 총 {datePolls.data.totalElements}개</span>
+            <button type="button" className="button small" disabled={!datePolls.data.hasNext}
+              onClick={()=>setPage(v=>v+1)}>다음</button>
+          </div>
+        </>}
+        <button type="button" className="button primary" onClick={()=>setTab('create')}>
+          <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
+      </div>}
   </Modal>
 }
 

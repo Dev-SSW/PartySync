@@ -7,6 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import java.net.URI;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import static github.partysync.recruitment.RecruitmentService.*;
 
 @RestController
@@ -18,9 +20,10 @@ public class RecruitmentController {
     @GetMapping
     public Page list(@PathVariable @Positive long groupId, @AuthenticationPrincipal MemberPrincipal member,
                      @RequestParam(required=false) String status,
+                     @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
                      @RequestParam(defaultValue="0") int page,
                      @RequestParam(defaultValue="20") int size) {
-        return service.list(groupId,member,status,page,size);
+        return service.list(groupId,member,status,page,size,date);
     }
     @GetMapping("/{id}")
     public Detail get(@PathVariable @Positive long groupId,@PathVariable @Positive long id,
