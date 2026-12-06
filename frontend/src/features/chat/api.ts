@@ -1,0 +1,31 @@
+import { request, type Credentials } from '../../api/client'
+
+export interface ChatMessage {
+  messageId: number
+  groupId: number
+  authorMemberId: number
+  authorNickname: string
+  content: string
+  createdAt: string
+}
+export interface ChatPage {
+  content: ChatMessage[]
+  hasMore: boolean
+  nextCursor: number | null
+}
+const base = (auth: Credentials) => '/groups/' + auth.groupId + '/chat'
+export const chatApi = {
+  messages: (auth: Credentials, cursor?: { before?: number; after?: number }) => {
+    const params = new URLSearchParams({ size: '50' })
+    if (cursor?.before) params.set('before', String(cursor.before))
+    if (cursor?.after) params.set('after', String(cursor.after))
+    return request<ChatPage>(base(auth) + '/messages?' + params, { auth })
+  },
+  unread: (auth: Credentials) => request<{ count: number }>(base(auth) + '/unread-count', { auth }),
+  send: (auth: Credentials, content: string, clientMessageId: string) =>
+    request<ChatMessage>(base(auth) + '/messages', {
+      auth, method: 'POST', body: { content, clientMessageId },
+    }),
+  read: (auth: Credentials, messageId: number) =>
+    request<void>(base(auth) + '/read', { auth, method: 'PUT', body: { messageId } }),
+}

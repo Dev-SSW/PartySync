@@ -9,6 +9,7 @@ import { useDefaultParty } from '../features/party/defaultPartyStorage'
 import { PartySwitcher } from '../features/party/PartySwitcher'
 import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
 import { Feedback } from '../components/Feedback'
+import { PartyChat } from '../features/chat/PartyChat'
 
 export function PartyLayout() {
   const { session, key } = useGroupSession()
@@ -45,6 +46,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
           </button>
           <p tabIndex={0} aria-label="파티 소개">{group.data?.description || '함께할 시간을 맞춰보세요.'}</p>
         </div>
+        <PartyChat />
         {group.data && <span className="party-member-count"><UsersRound size={18} />멤버 {group.data.memberCount}명</span>}
       </section>
       {switching && <PartySwitcher groupId={groupId} anchor={trigger.current} onClose={() => setSwitching(false)} />}
