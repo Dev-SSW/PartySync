@@ -1,6 +1,8 @@
 package github.partysync;
 
 import github.partysync.group.*;
+import github.partysync.groupmember.GroupRole;
+import github.partysync.groupmember.auth.MemberPrincipal;
 import github.partysync.post.BoardPollService;
 import github.partysync.support.TestDatabaseInitializer;
 import org.junit.jupiter.api.*;
@@ -109,7 +111,8 @@ class BoardPollIntegrationTest {
         long id=create(owner,poll("PUBLIC","SINGLE",List.of("Option A","Option B")));
         long choice=option(detail(first,id),0);
         assertThat(vote(first,id,choice)).isEqualTo(200);
-        jdbc.update("update group_member set active=false where id=?",first.memberId());
+        groups.removeMember(owner.groupId(),first.memberId(),
+            new MemberPrincipal(owner.memberId(),owner.groupId(),"Host",GroupRole.OWNER));
         JsonNode publicView=detail(owner,id);
         assertThat(publicView.get("options").get(0).get("voteCount").asInt()).isEqualTo(1);
         assertThat(publicView.get("options").get(0).get("voters").get(0).get("nickname").asText())
