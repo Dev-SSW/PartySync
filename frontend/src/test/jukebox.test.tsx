@@ -62,11 +62,11 @@ it('허용된 YouTube 링크와 ID만 받으며 위조 도메인은 차단한다
 it('기본 추천곡이 노출되고 여러 플레이리스트와 곡을 공동 추가한다',async()=>{
  const {fetch}=setup()
  await screen.findByText('전체 추천곡')
- expect(screen.getByText(/곡을 추가하면/)).toBeInTheDocument()
+ expect(await screen.findByText(/곡을 추가하면/)).toBeInTheDocument()
  await userEvent.type(screen.getByRole('textbox',{name:'새 플레이리스트 이름'}),'주말 게임')
  await userEvent.click(screen.getByRole('button',{name:'추가'}))
  await screen.findByRole('button',{name:/주말 게임/})
- await userEvent.type(screen.getByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtu.be/M7lc1UVf-VE')
+ await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtu.be/M7lc1UVf-VE')
  await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
  await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
  await screen.findByRole('button',{name:'Demo track 재생'})
@@ -78,7 +78,7 @@ it('기본 추천곡이 노출되고 여러 플레이리스트와 곡을 공동 
 it('유효하지 않은 영상 링크에서는 곡 추가 요청을 보내지 않는다',async()=>{
  const {fetch}=setup()
  await screen.findByText('전체 추천곡')
- await userEvent.type(screen.getByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtube.com.evil.invalid/v')
+ await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtube.com.evil.invalid/v')
  await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
  await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
  expect(await screen.findByRole('alert')).toHaveTextContent(/올바른 YouTube 링크/)
