@@ -86,10 +86,9 @@ public class PartyChatService {
         String content=request.content()==null?"":request.content().strip();
         if(content.isBlank() || content.length()>500)
             throw invalid("메시지는 공백 제외 1~500자까지 입력할 수 있습니다.");
-        // Serialize chat writes per party before allocating sequence IDs. Otherwise
-        // concurrently committed messages can be observed out of order: a client
-        // that advanced its after-ID cursor may permanently miss a late commit.
-        db.queryForList("SELECT id FROM groups WHERE id=? FOR UPDATE",groupId);
+        // requireGroupMember() already locks the party row in a write transaction.
+        // All chat sends for one party therefore commit in sequence-ID order,
+        // protecting clients that paginate new messages with an after-ID cursor.
         List<Long> inserted=db.query("""
             INSERT INTO party_chat_message(group_id,sender_member_id,content,client_message_id)
             VALUES(?,?,?,?) ON CONFLICT(group_id,sender_member_id,client_message_id) DO NOTHING
