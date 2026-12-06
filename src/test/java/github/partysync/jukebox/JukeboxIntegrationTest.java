@@ -108,7 +108,8 @@ class JukeboxIntegrationTest {
    mvc.perform(auth(get(path(foreign)+"/"+id),foreign)).andExpect(status().isNotFound());
    mvc.perform(auth(delete(path(foreign)+"/"+id+"/tracks/"+song),foreign)).andExpect(status().isNotFound());
    mvc.perform(auth(get(path(owner)+"/"+id),owner)).andExpect(jsonPath("$.tracks.length()").value(1));
-   groups.deleteGroup(owner.group, "Music",new MemberPrincipal(owner.member,owner.group,"Host",GroupRole.OWNER));
+   groups.delete(owner.group,new MemberPrincipal(owner.member,owner.group,"Host",GroupRole.OWNER),
+       new GroupRequests.Delete("Music"));
    assertThat(db.queryForObject("select count(*) from jukebox_playlist where group_id=?",Integer.class,owner.group)).isZero();
    assertThat(db.queryForObject("select count(*) from jukebox_track where group_id=?",Integer.class,owner.group)).isZero();
  }
