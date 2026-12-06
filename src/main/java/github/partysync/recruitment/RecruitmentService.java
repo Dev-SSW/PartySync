@@ -94,15 +94,16 @@ public class RecruitmentService {
     private Detail detailFrom(Map<String,Object> row, MemberPrincipal principal) {
         long id=lng(row.get("id"));
         int count=db.queryForObject("""
-            select count(*) from recruitment_response
-            where recruitment_id=? and response='PARTICIPATING'
+            select count(*) from recruitment_response rr
+            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
+            where rr.recruitment_id=? and rr.response='PARTICIPATING'
             """, Integer.class,id);
         var own=db.query("""
             select response from recruitment_response where recruitment_id=? and member_id=?
             """, (rs,i)->Response.valueOf(rs.getString(1)),id,principal.groupMemberId());
         List<Participant> participants=db.query("""
             select gm.id,gm.nickname from recruitment_response rr
-            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id
+            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
             where rr.recruitment_id=? and rr.response='PARTICIPATING'
             order by rr.confirmed_at,rr.member_id
             """,(rs,i)->new Participant(rs.getLong(1),rs.getString(2)),id);
@@ -194,8 +195,9 @@ public class RecruitmentService {
             """,(rs,i)->Response.valueOf(rs.getString(1)),id,principal.groupMemberId());
         if(!existing.isEmpty() && existing.getFirst()==value) return detailFrom(row,principal);
         int count=db.queryForObject("""
-            select count(*) from recruitment_response
-            where recruitment_id=? and response='PARTICIPATING'
+            select count(*) from recruitment_response rr
+            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
+            where rr.recruitment_id=? and rr.response='PARTICIPATING'
             """,Integer.class,id);
         if(value==Response.PARTICIPATING && count>=integer(row.get("capacity")))
             throw conflict("RECRUITMENT_FULL","모집 정원이 모두 찼습니다.");
@@ -240,8 +242,9 @@ public class RecruitmentService {
         Fields f=valid(request.title(),request.description(),request.startsAt(),
                        request.capacity(),request.responseDeadline());
         int count=db.queryForObject("""
-            select count(*) from recruitment_response
-            where recruitment_id=? and response='PARTICIPATING'
+            select count(*) from recruitment_response rr
+            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
+            where rr.recruitment_id=? and rr.response='PARTICIPATING'
             """,Integer.class,id);
         if(f.capacity()<count) throw conflict("CAPACITY_CONFLICT","현재 참여 인원보다 정원을 줄일 수 없습니다.");
         boolean scheduleChanged=!f.start().equals(instant(row.get("starts_at")));

@@ -57,7 +57,7 @@ it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 �
   await screen.findByRole('heading',{name:'참여 여부 선택'})
   await userEvent.click(screen.getByRole('button',{name:'참여'}))
   await waitFor(()=>expect(screen.getByRole('button',{name:/참여 · 선택됨/})).toBeInTheDocument())
-  expect(fetch.mock.calls.some(([url,options])=>url.includes('/my-response') && options.method==='PUT')).toBe(true)
+  expect(fetch.mock.calls.some(([url,options])=>url.includes('/my-response') && options?.method==='PUT')).toBe(true)
 })
 
 it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각을 UTC ISO로 전송한다',async()=>{

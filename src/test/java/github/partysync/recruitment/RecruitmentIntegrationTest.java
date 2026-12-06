@@ -149,6 +149,19 @@ class RecruitmentIntegrationTest {
         mvc.perform(auth(get(uri(first,id)),first)).andExpect(status().isNotFound());
     }
 
+    @Test void removedParticipantFreesCapacityWithoutResendingFullEvent() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("After removal",1));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        groups.removeMember(owner.groupId,first.memberId,
+            new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER));
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.participatingCount").value(0))
+            .andExpect(jsonPath("$.availableSeats").value(1));
+        assertThat(voteStatus(second,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where event_key=?",
+            Integer.class,"recruitment-full:"+id)).isEqualTo(1);
+    }
+
     @Test void deadlineExpiryRejectsVotesEvenBeforeSchedulerAndClosesOnce() throws Exception {
         long id=create(owner,UUID.randomUUID().toString(),form("Deadline",3));
         jdbc.update("update recruitment set response_deadline=now()-interval '1 second' where id=?",id);
