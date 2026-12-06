@@ -35,3 +35,12 @@ CREATE TABLE schedule_push_throttle (
   subscription_id BIGINT PRIMARY KEY REFERENCES push_subscription(id) ON DELETE CASCADE,
   next_allowed_at TIMESTAMPTZ NOT NULL
 );
+
+-- The delivery queue is a per-device notification digest, not a per-actor queue.
+-- Keep the newest pending actor when migrating preexisting queued rows.
+DELETE FROM push_delivery old_row
+USING push_delivery recent
+WHERE old_row.subscription_id=recent.subscription_id AND old_row.id<recent.id;
+
+ALTER TABLE push_delivery DROP CONSTRAINT uk_push_delivery;
+ALTER TABLE push_delivery ADD CONSTRAINT uk_push_delivery_subscription UNIQUE(subscription_id);
