@@ -60,3 +60,32 @@
 - YouTube embed safety (allowed URLs only, CSP, no autoplay guarantee), playlist race conditions
 - Random selection fairness and ladder path/result correctness
 - Accessibility/mobile keyboard/pointer behavior, integration across old routes, CI and deploy health
+
+## 2026-12-07 UI/UX revision — local user feedback
+
+This section supersedes the previous layout of these flows; backend poll and playlist data rules are unchanged.
+
+### Board polls
+- The board lists two independent actions: '일반 글쓰기' at /groups/:groupId/posts/new and '투표 만들기' at /groups/:groupId/posts/polls/new.
+- The ordinary post editor has no poll checkbox. The separate poll editor uses a full-width responsive form for category, title, body, public/anonymous, single/multiple, deadline and 2–10 options.
+- Submission preserves the existing atomic post+poll transaction, categories and comments.
+
+### Calendar recruitment
+- The selected-date panel has two adjacent actions: '이 날짜 내 일정 수정' and '모임 투표'. Voting does not require availability slots.
+- The date-modal offers '이 날짜 모임' (server-filtered, paginated) and '새 모임 만들기', preserving original recruitment detail and management routes.
+- The date parameter uses Asia/Seoul boundaries, including midnight. For future dates the meeting and deadline time fields prefill as 19:00 and 18:00 when still valid.
+
+### Jukebox
+- Reflect approved v0.2 design: compact 16:9 player beside visible scrollable song queue, playlist selectors to the left (or above on mobile).
+- Track creation is in a focused modal, not a long inline form. Original playlist and track APIs and official YouTube embed are retained.
+- Modals are rendered above fixed headers, the chat backdrop and the mobile bottom navigation.
+
+### Ladder
+- Selecting a participant animates the exact highlighted path over ~1.7 seconds before displaying the outcome and creating a shareable history row.
+- '전체 결과 보기 (즉시)' remains immediately available, and reduced-motion preferences skip the animated wait.
+- Editing participants or results, or regenerating, cancels the prior drawing and resets the path.
+
+### Manual verification before merge
+- Check 320, 390, 760, 1024, 1440 px poll composer, calendar footer and date modal, playlist queue and track dialog, ladder path progression.
+- Test playlist creation and real YouTube embed restrictions, two party accounts for date-specific recruitment and 1-to-1 ladder results.
+- Review the PostgreSQL Seoul boundary test and full GitHub Actions on the latest head. This PR stays Draft without merge/deploy.
