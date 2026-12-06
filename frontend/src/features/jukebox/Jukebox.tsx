@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Music2, Plus, Trash2, Pencil, ExternalLink } from 'lucide-react'
+import { Music2, Plus, Trash2, Pencil } from 'lucide-react'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
+import { Modal } from '../../components/Modal'
 import { jukeboxApi, youtubeId } from './api'
 import { JukeboxPlayer } from './Player'
 import './jukebox.css'
@@ -18,6 +19,7 @@ export function Jukebox() {
   const [newArtist,setNewArtist]=useState('')
   const [url,setUrl]=useState('')
   const [validation,setValidation]=useState('')
+  const [addOpen,setAddOpen]=useState(false)
   useEffect(() => {
     if (!playlists.data?.length) return
     if (!selectedId || !playlists.data.some(p=>p.playlistId===selectedId))
@@ -48,7 +50,7 @@ export function Jukebox() {
     onSuccess:()=>{setSelectedId(null);updated()}})
   const add=useMutation({mutationFn:({videoId,title,artist}:{videoId:string;title:string;artist:string})=>
     jukeboxApi.add(session!,selectedId!,{videoId,title,artist}),
-    onSuccess:()=>{setNewTitle('');setNewArtist('');setUrl('');setValidation('');updated()}})
+    onSuccess:()=>{setNewTitle('');setNewArtist('');setUrl('');setValidation('');setAddOpen(false);updated()}})
   const removeTrack=useMutation({mutationFn:(id:number)=>jukeboxApi.removeTrack(session!,selectedId!,id),
     onSuccess:()=>updated()})
   function submitTrack(event:React.FormEvent<HTMLFormElement>) {
@@ -100,35 +102,36 @@ export function Jukebox() {
             {rename.error && <Feedback error={rename.error}/>}
             {remove.error && <Feedback error={remove.error}/>}
           </section>
-          <JukeboxPlayer key={selectedId} playlistId={selectedId!} tracks={details.data.tracks}/>
-          <section className="card jukebox-edit">
-            <h3>곡 추가</h3>
-            <form onSubmit={submitTrack} className="jukebox-track-form">
-              <label>YouTube 영상 링크<input aria-label="YouTube 영상 링크" value={url} onChange={e=>setUrl(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=..." required/></label>
-              <label>곡 제목<input aria-label="곡 제목" value={newTitle} onChange={e=>setNewTitle(e.target.value)}
-                maxLength={200} required placeholder="곡 제목"/></label>
-              <label>아티스트 (선택)<input aria-label="아티스트" value={newArtist} onChange={e=>setNewArtist(e.target.value)}
-                maxLength={120} placeholder="아티스트 이름"/></label>
-              <button className="button primary" type="submit" disabled={add.isPending||details.data.tracks.length>=200}>
-                <Plus size={16}/>곡 추가</button>
-            </form>
-            {validation&&<p role="alert" className="feedback error">{validation}</p>}
-            {add.error&&<Feedback error={add.error}/>}
-            <div className="jukebox-admin-tracklist" aria-label="곡 관리">
-              {details.data.tracks.map(song=><div key={song.trackId} className="jukebox-admin-track">
-                <span><strong>{song.title}</strong><small>{song.artist||'아티스트 미지정'} · {song.addedByNickname} 추가</small></span>
-                <a href={'https://www.youtube.com/watch?v='+song.videoId} target="_blank" rel="noopener noreferrer"
-                  aria-label={song.title+' YouTube에서 열기'}><ExternalLink size={16}/></a>
-                <button type="button" aria-label={song.title+' 삭제'} disabled={removeTrack.isPending}
-                  onClick={()=>{if(window.confirm('플레이리스트에서 이 곡을 제거할까요?'))removeTrack.mutate(song.trackId)}}>
-                  <Trash2 size={16}/></button>
-              </div>)}
-            </div>
-            {removeTrack.error&&<Feedback error={removeTrack.error}/>}
-          </section>
+          <JukeboxPlayer key={selectedId} playlistId={selectedId!} tracks={details.data.tracks}
+            onAdd={() => setAddOpen(true)}
+            onRemove={trackId => { if (window.confirm('플레이리스트에서 이 곡을 제거할까요?')) removeTrack.mutate(trackId) }}
+            removing={removeTrack.isPending}/>
+          {removeTrack.error && <Feedback error={removeTrack.error}/>}
         </>}
       </div>
     </div>}
+    {addOpen && selectedId !== null && details.data && <Modal title={details.data.playlist.name + ' · 곡 추가'}
+      onClose={() => { if (!add.isPending) {setAddOpen(false);setValidation('')} }}>
+      <div className="jukebox-add-dialog">
+        <p className="muted small-text">YouTube 영상 주소를 입력하면 현재 플레이리스트에 곡이 추가됩니다. 영상 자체는 공식 YouTube 플레이어에서 재생됩니다.</p>
+        <form onSubmit={submitTrack} className="jukebox-track-form">
+          <label>YouTube 영상 링크<input aria-label="YouTube 영상 링크" autoFocus value={url}
+            onChange={e=>{setUrl(e.target.value);setValidation('')}}
+            placeholder="https://www.youtube.com/watch?v=..." required/></label>
+          <label>곡 제목<input aria-label="곡 제목" value={newTitle} onChange={e=>setNewTitle(e.target.value)}
+            maxLength={200} required placeholder="곡 제목"/></label>
+          <label>아티스트 (선택)<input aria-label="아티스트" value={newArtist} onChange={e=>setNewArtist(e.target.value)}
+            maxLength={120} placeholder="아티스트 이름"/></label>
+          {validation&&<p role="alert" className="feedback error">{validation}</p>}
+          {add.error&&<Feedback error={add.error}/>}
+          <div className="jukebox-modal-actions">
+            <button type="button" className="button" disabled={add.isPending}
+              onClick={()=>{setAddOpen(false);setValidation('')}}>취소</button>
+            <button className="button primary" type="submit" disabled={add.isPending||details.data.tracks.length>=200}>
+              <Plus size={16}/>{add.isPending?'추가 중…':'곡 추가'}</button>
+          </div>
+        </form>
+      </div>
+    </Modal>}
   </div>
 }

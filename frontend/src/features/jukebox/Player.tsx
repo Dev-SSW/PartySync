@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Plus, ExternalLink, Trash2 } from 'lucide-react'
 import type { Track } from './api'
 import './jukebox.css'
 
@@ -45,7 +46,9 @@ function loadApi(): Promise<YoutubeNamespace> {
   return youtubeReady!
 }
 
-export function JukeboxPlayer({ tracks, playlistId }: { tracks: Track[]; playlistId: number }) {
+export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = false }: {
+  tracks: Track[]; playlistId: number; onAdd?: () => void; onRemove?: (trackId: number) => void; removing?: boolean
+}) {
   const [playingId, setPlayingId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -130,29 +133,50 @@ export function JukeboxPlayer({ tracks, playlistId }: { tracks: Track[]; playlis
   }, [tracks, playingId])
   const selected = tracks.find(song => song.trackId === playingId)
   return <section className="card jukebox-player" aria-label="독립 주크박스 플레이어">
-    <h2>내 주크박스</h2>
-    <p className="small-text muted">각자 다른 곡을 독립적으로 듣습니다. 재생은 이 기기에서만 제어됩니다.</p>
-    <div className="jukebox-embed" aria-label="YouTube 공식 임베드">
-      <div ref={mount} className="jukebox-iframe-mount" />
-      {!playingId && <div className="jukebox-overlay">아래에서 곡을 선택해 재생하세요.</div>}
+    <div className="jukebox-player-layout">
+      <div className="jukebox-now-playing">
+        <h2>내 주크박스</h2>
+        <p className="small-text muted">음악은 각자의 기기에서 독립적으로 재생됩니다.</p>
+        <div className="jukebox-embed" aria-label="YouTube 공식 임베드">
+          <div ref={mount} className="jukebox-iframe-mount" />
+          {!playingId && <div className="jukebox-overlay">오른쪽 목록에서 곡을 선택하세요.</div>}
+        </div>
+        <p className="jukebox-playing-title">{selected ? selected.title : '선택한 곡 없음'}</p>
+        {selected && <p className="small-text muted">{selected.artist || '아티스트 미지정'}</p>}
+        {loading && <p className="small-text muted">플레이어 불러오는 중…</p>}
+        {error && <p className="feedback error" role="alert">{error}</p>}
+        <div className="jukebox-player-controls">
+          <button type="button" className="button small" disabled={!tracks.length} onClick={() => next.current(false)}>다음 곡</button>
+          <label className="jukebox-toggle"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />셔플</label>
+          <label>반복<select aria-label="반복 방식" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
+            <option value="off">반복 안 함</option><option value="all">전체 반복</option><option value="one">한 곡 반복</option>
+          </select></label>
+        </div>
+        <p className="small-text muted jukebox-player-hint">곡이 끝나면 다음 곡을 자동으로 시도합니다. 일부 영상은 자동재생·임베드 제한이 적용될 수 있습니다.</p>
+      </div>
+      <div className="jukebox-queue" aria-label="현재 플레이리스트 곡 목록">
+        <div className="jukebox-queue-header">
+          <div><h3>재생 목록 <span className="muted">{tracks.length}곡</span></h3>
+            <p className="small-text muted">곡을 선택하면 이 기기에서 재생합니다.</p></div>
+          {onAdd && <button type="button" className="button primary jukebox-open-add"
+            disabled={tracks.length>=200} onClick={onAdd}><Plus size={16}/>곡 추가</button>}
+        </div>
+        <ol className="jukebox-track-list">
+          {tracks.length ? tracks.map((song,index) => <li key={song.trackId} className="jukebox-queue-row">
+            <span className="jukebox-track-index">{index+1}</span>
+            <button type="button" className={'jukebox-track-play ' + (song.trackId===playingId?'current':'')}
+              onClick={() => play(song)} aria-label={song.title + ' 재생'}>
+              <span>{song.title}</span><small>{song.artist || '아티스트 미지정'} · {song.addedByNickname} 추가</small>
+            </button>
+            <a className="jukebox-track-action" href={'https://www.youtube.com/watch?v='+song.videoId}
+              target="_blank" rel="noopener noreferrer" aria-label={song.title+' YouTube에서 열기'}>
+              <ExternalLink size={15}/></a>
+            {onRemove && <button type="button" className="jukebox-track-action"
+              aria-label={song.title+' 삭제'} onClick={() => onRemove(song.trackId)} disabled={removing}>
+              <Trash2 size={15}/></button>}
+          </li>) : <li className="jukebox-queue-empty">아직 곡이 없습니다. 곡 추가 버튼으로 추천곡을 등록하세요.</li>}
+        </ol>
+      </div>
     </div>
-    <p className="small-text muted">{selected ? '재생 선택: ' + selected.title : '선택한 곡 없음'}{loading ? ' · 플레이어 불러오는 중…' : ''}</p>
-    {error && <p className="feedback error" role="alert">{error}</p>}
-    <div className="jukebox-player-controls">
-      <button type="button" className="button small" disabled={!tracks.length} onClick={() => next.current(false)}>다음 곡</button>
-      <label className="jukebox-toggle"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />셔플</label>
-      <label>반복<select aria-label="반복 방식" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
-        <option value="off">반복 안 함</option><option value="all">전체 반복</option><option value="one">한 곡 반복</option>
-      </select></label>
-    </div>
-    <p className="small-text muted">한 곡이 끝나면 다음 곡을 자동으로 시도합니다. 브라우저 정책 또는 영상의 임베드 제한에 따라 재생 버튼을 직접 눌러야 할 수 있습니다.</p>
-    <ol className="jukebox-track-list">
-      {tracks.length ? tracks.map(song => <li key={song.trackId}>
-        <button type="button" className={'jukebox-track-play ' + (song.trackId===playingId?'current':'')}
-          onClick={() => play(song)} aria-label={song.title + ' 재생'}>
-          <span>{song.title}</span><small>{song.artist || '가수 정보 없음'}</small>
-        </button>
-      </li>) : <li className="muted">곡을 추가하면 여기에 표시됩니다.</li>}
-    </ol>
   </section>
 }
