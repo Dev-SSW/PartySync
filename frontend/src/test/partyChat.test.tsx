@@ -218,7 +218,7 @@ it('읽음 PUT 1회 실패 후 메시지 변동 없는 증분 조회에서 같�
  await act(async()=>{await client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})})
  await waitFor(()=>expect(attempts).toBe(2))
  const readCalls=fetch.mock.calls.filter(([url,opts])=>url.includes('/chat/read') && opts?.method==='PUT')
- expect(readCalls.map(([,opts])=>JSON.parse(opts.body as string).messageId)).toEqual([1,1])
+ expect(readCalls.map(([,opts])=>JSON.parse(opts?.body as string).messageId)).toEqual([1,1])
  await waitFor(()=>expect(client.getQueryData<{count:number}>(['group',1,session.revision,'chat','unread'])?.count).toBe(0))
 })
 
@@ -249,7 +249,7 @@ it('오래 걸린 읽음 실패는 새 커서 성공을 덮어쓰지 않고 요�
  await act(async()=>{await client.invalidateQueries({queryKey:['group',1,session.revision,'chat','delta']})})
  await waitFor(()=>expect(attempts).toBe(2))
  const reads=fetch.mock.calls.filter(([url,opts])=>url.includes('/chat/read')&&opts?.method==='PUT')
- expect(reads.map(([,opts])=>JSON.parse(opts.body as string).messageId)).toEqual([1,2])
+ expect(reads.map(([,opts])=>JSON.parse(opts?.body as string).messageId)).toEqual([1,2])
  await waitFor(()=>expect(client.getQueryData<{count:number}>(['group',1,session.revision,'chat','unread'])?.count).toBe(0))
 })
 
