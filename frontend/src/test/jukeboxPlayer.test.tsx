@@ -19,7 +19,7 @@ it('YouTube 종료 이벤트가 자동 다음 곡으로 이동하고 반복 한 
      queueMicrotask(()=>options.events.onReady())
    }
    loadVideoById(id:string){loads.push(id)}
-   cueVideoById(_id:string){}
+   cueVideoById(){}
    playVideo(){}
    pauseVideo(){}
    destroy(){}
