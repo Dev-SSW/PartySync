@@ -1,0 +1,107 @@
+package github.partysync.recruitment;
+
+import github.partysync.group.*;
+import github.partysync.groupmember.GroupRole;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import github.partysync.notification.*;
+import github.partysync.support.TestDatabaseInitializer;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+
+@SpringBootTest(properties="app.push.dispatch-enabled=false")
+@ActiveProfiles("test")
+@ContextConfiguration(initializers=TestDatabaseInitializer.class)
+class RecruitmentPushIntegrationTest {
+    private static final String ENDPOINT="https://fcm.googleapis.com/fcm/send/recipient-recruit";
+    private static final String AUTH=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
+    private static final String KEY;
+    static { byte[] bytes=new byte[65]; bytes[0]=4; KEY=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }
+
+    @Autowired JdbcTemplate db;
+    @Autowired GroupService groups;
+    @Autowired PushSubscriptions subscriptions;
+    @Autowired RecruitmentService recruitments;
+    @Autowired RecruitmentPushNotifications push;
+    @Autowired ObjectMapper json;
+    @MockitoBean PushGateway gateway;
+    GroupResponses.Created owner;
+    GroupResponses.Joined participant;
+    MemberPrincipal ownerPrincipal,memberPrincipal;
+
+    @BeforeEach void prepare() throws Exception {
+        when(gateway.enabled()).thenReturn(true);
+        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(201);
+        owner=groups.create(new GroupRequests.Create("Push group",null,"Host"));
+        participant=groups.join(new GroupRequests.Join(owner.inviteCode(),"Guest"));
+        ownerPrincipal=new MemberPrincipal(owner.member().memberId(),owner.group().groupId(),"Host",GroupRole.OWNER);
+        memberPrincipal=new MemberPrincipal(participant.member().memberId(),owner.group().groupId(),"Guest",GroupRole.MEMBER);
+    }
+    @AfterEach void cleanup() {
+        db.execute("truncate groups restart identity cascade");
+        db.execute("truncate user_account restart identity cascade");
+    }
+    private RecruitmentService.Create input(int capacity) {
+        var start=OffsetDateTime.now(ZoneOffset.UTC).plusDays(2).withNano(0);
+        return new RecruitmentService.Create("Game","Party meetup",start,capacity,start.minusHours(3));
+    }
+    private long create(String key,int capacity) {
+        return recruitments.create(owner.group().groupId(),ownerPrincipal,key,input(capacity)).recruitmentId();
+    }
+    private void subscribe(MemberPrincipal p,String token,String endpoint) {
+        subscriptions.subscribe(p,token,endpoint,KEY,AUTH);
+    }
+    @Test void creationPushIsDurableDeduplicatedAndUsesSafeDeepLink() throws Exception {
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        String event=UUID.randomUUID().toString();
+        // Same payload must be reused when the idempotency key is reused.
+        RecruitmentService.Create data=input(2);
+        var first=recruitments.create(owner.group().groupId(),ownerPrincipal,event,data);
+        recruitments.create(owner.group().groupId(),ownerPrincipal,event,data);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
+        db.update("update recruitment_push_delivery set due_at=now()-interval '1 second'");
+        push.dispatch();
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
+        var captured=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway).send(eq(ENDPOINT),eq(KEY),eq(AUTH),captured.capture());
+        assertThat(json.readTree(captured.getValue()).get("url").asText())
+            .isEqualTo("/groups/"+owner.group().groupId()+"/recruitments/"+first.recruitmentId());
+    }
+    @Test void optOutPreventsNewPushAndFullEventTargetsOnlyInterestedMembers() {
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        subscriptions.setPreference(memberPrincipal,"RECRUITMENT",false);
+        long id=create(UUID.randomUUID().toString(),1);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
+        subscriptions.setPreference(memberPrincipal,"RECRUITMENT",true);
+        subscribe(ownerPrincipal,owner.memberAccessToken(),"https://fcm.googleapis.com/fcm/send/owner-recruit");
+        recruitments.vote(owner.group().groupId(),id,memberPrincipal,RecruitmentService.Response.PARTICIPATING);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
+        assertThat(db.queryForObject("select kind from recruitment_push_delivery",String.class)).isEqualTo("FULL");
+    }
+    @Test void removingSubscriptionOrDeletingPartyClearsPendingPushRows() {
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        create(UUID.randomUUID().toString(),2);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
+        subscriptions.unsubscribe(memberPrincipal,ENDPOINT);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        create(UUID.randomUUID().toString(),2);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
+        recruitments.delete(owner.group().groupId(),db.queryForObject(
+            "select id from recruitment order by id desc limit 1",Long.class),ownerPrincipal);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
+        groups.removeMember(owner.group().groupId(),participant.member().memberId(),ownerPrincipal);
+        assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
+    }
+}

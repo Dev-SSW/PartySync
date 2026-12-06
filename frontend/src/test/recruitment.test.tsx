@@ -16,8 +16,8 @@ const base={recruitmentId:100,groupId:1,authorMemberId:10,authorNickname:'Owner'
   startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
   capacity:2,participatingCount:0,availableSeats:2,status:'OPEN',myResponse:null,
   participants:[],version:0,createdAt:'2026-12-06T09:00:00Z',updatedAt:'2026-12-06T09:00:00Z'}
-function setup(path='/groups/1') {
-  let item={...base,myResponse:null as null | string}
+function setup(path='/groups/1', full=false) {
+  let item={...base,myResponse:null as null | string,status:full?'FULL':'OPEN'}
   let lastKey=''
   const fetch=vi.fn(async (url:string,options:RequestInit={})=>{
     const u=new URL(url,'https://example.test'),p=u.pathname
@@ -75,8 +75,10 @@ it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각�
 })
 
 it('정원 마감이면 새 참여를 차단하되 불참과 미정은 허용한다',async()=>{
-  const {fetch}=setup('/groups/1/recruitments/100')
+  const {fetch}=setup('/groups/1/recruitments/100',true)
   await screen.findByRole('heading',{name:'참여 여부 선택'})
-  expect(screen.getByRole('button',{name:'참여'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'참여'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'불참'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()
   expect(fetch).toHaveBeenCalled()
 })
