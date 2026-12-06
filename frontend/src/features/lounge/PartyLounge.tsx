@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { Music2, Dices } from 'lucide-react'
 import { Jukebox } from '../jukebox/Jukebox'
+import { PartyGames } from '../games/PartyGames'
 import './lounge.css'
 export function PartyLounge() {
   const [params,setParams]=useSearchParams()
@@ -11,6 +12,6 @@ export function PartyLounge() {
       <button type="button" className={!games?'active':''} onClick={()=>setParams({})}><Music2 size={18}/>주크박스</button>
       <button type="button" className={games?'active':''} onClick={()=>setParams({tab:'games'})}><Dices size={18}/>파티 놀이</button>
     </div>
-    {games?<div className="card lounge-upcoming"><h2>파티 놀이</h2><p className="muted">돌림판과 사다리 타기 기능이 추가될 예정입니다.</p></div>:<Jukebox/>}
+    {games?<PartyGames/>:<Jukebox/>}
   </section>
 }
