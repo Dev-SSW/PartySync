@@ -28,7 +28,7 @@ it('YouTube 종료 이벤트가 자동 다음 곡으로 이동하고 반복 한 
  try {
    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
    await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
-   await screen.findByText(/재생 선택: 첫 번째 곡/)
+   await waitFor(()=>expect(screen.getByText('첫 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument())
    await act(async()=>{stateChange({data:0})})
    await waitFor(()=>expect(loads.at(-1)).toBe('dQw4w9WgXcQ'))
    await userEvent.selectOptions(screen.getByRole('combobox',{name:'반복 방식'}),'one')
@@ -60,6 +60,6 @@ it('플레이어 초기화 중 곡을 변경해도 마지막으로 선택한 곡
    expect(loaded).toHaveLength(0)
    await act(async()=>{ready?.()})
    await waitFor(()=>expect(loaded).toEqual(['dQw4w9WgXcQ']))
-   expect(screen.getByText(/재생 선택: 두 번째 곡/)).toBeInTheDocument()
+   expect(screen.getByText('두 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument()
  } finally {vi.unstubAllGlobals()}
 })

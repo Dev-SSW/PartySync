@@ -61,7 +61,7 @@ it('결과는 사용자 확인 전 공유되지 않고 명시적으로 채팅에
  expect(screen.getByRole('img',{name:'랜덤 사다리 연결'})).toBeInTheDocument()
  expect(fetch).not.toHaveBeenCalled()
  await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
- await screen.findByText(/사다리 결과: 참가자 1/)
+ await screen.findByText(/사다리 결과: 참가자 1/,{},{timeout:4000})
  expect(fetch).not.toHaveBeenCalled()
  await userEvent.click(screen.getByRole('button',{name:'채팅에 공유'}))
  await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1))
@@ -96,7 +96,7 @@ it('사다리 입력이 바뀌면 이전 경로를 제거하고 같은 사람을
  expect(screen.getByRole('img',{name:'랜덤 사다리 연결'})).toBeInTheDocument()
  await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
  await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
- expect(screen.getAllByRole('button',{name:'채팅에 공유'})).toHaveLength(1)
+ await waitFor(()=>expect(screen.getAllByRole('button',{name:'채팅에 공유'})).toHaveLength(1),{timeout:4000})
  await userEvent.type(screen.getByRole('textbox',{name:'참가자 1'}),' 추가')
  expect(screen.queryByRole('img',{name:'랜덤 사다리 연결'})).not.toBeInTheDocument()
  await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
@@ -122,4 +122,21 @@ it('2명 사다리의 가로줄 홀짝은 양쪽 결과 배정을 모두 만들 
    expect(oneSwap.endColumns).toEqual([1,0])
    expect(ladderPath(oneSwap,0).at(-1)?.x).toBeCloseTo(2*1000/3)
  } finally {random.mockRestore()}
+})
+
+it('선택한 사다리 경로가 먼저 그려지고 결과는 완료 뒤 공개된다',async()=>{
+ setup()
+ await userEvent.click(screen.getByRole('button',{name:'사다리 타기'}))
+ await userEvent.click(screen.getByRole('button',{name:'사다리 생성'}))
+ await userEvent.click(screen.getByRole('button',{name:'참가자 1 결과 확인'}))
+ expect(screen.getByText('경로를 따라 결과 확인 중…')).toBeInTheDocument()
+ expect(screen.queryByText(/사다리 결과: 참가자 1/)).not.toBeInTheDocument()
+ const trace=document.querySelector('.ladder-highlight-path') as SVGPolylineElement
+ expect(trace).not.toBeNull()
+ expect(trace.getAttribute('stroke-dasharray')).toBeTruthy()
+ // The full results are available separately without waiting for the path.
+ await userEvent.click(screen.getByText('전체 결과 보기 (즉시)'))
+ expect(screen.getByText(/참가자 1 →/)).toBeInTheDocument()
+ await screen.findByText(/사다리 결과: 참가자 1/,{},{timeout:4000})
+ expect(trace.getAttribute('stroke-dashoffset')).toBe('0')
 })

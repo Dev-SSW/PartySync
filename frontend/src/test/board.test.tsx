@@ -285,18 +285,18 @@ describe('댓글과 고정 공지', () => {
 })
 
 it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지정해 투표를 원자적으로 전송한다', async () => {
-  const { fetch } = setup('/groups/1/posts/new')
-  await screen.findByRole('heading', { name: '게시글 작성' })
+  const { fetch } = setup('/groups/1/posts/polls/new')
+  await screen.findByRole('heading', { name: '새 게시판 투표' })
+  expect(screen.queryByRole('checkbox', { name: '투표 포함' })).not.toBeInTheDocument()
   await userEvent.selectOptions(screen.getByLabelText('카테고리'), '1')
   await userEvent.type(screen.getByLabelText('제목'), '일요일 모임 투표')
   await userEvent.type(screen.getByLabelText('본문'), '원하는 날짜를 고르세요')
-  await userEvent.click(screen.getByRole('checkbox', { name: '투표 포함' }))
   await userEvent.selectOptions(screen.getByLabelText('공개 방식'), 'ANONYMOUS')
   await userEvent.selectOptions(screen.getByLabelText('선택 방식'), 'MULTIPLE')
   fireEvent.change(screen.getByLabelText('투표 마감 (한국시간)'), { target: { value: '2030-01-01T19:00' } })
   await userEvent.type(screen.getByLabelText('선택지 1'), '토요일')
   await userEvent.type(screen.getByLabelText('선택지 2'), '일요일')
-  await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '투표 등록' }))
   await screen.findByRole('heading', { name: '일요일 모임 투표' })
   const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
   expect(JSON.parse(sent[1].body).poll).toEqual({
@@ -309,4 +309,18 @@ it('게시글 편집에는 투표 새로 만들기 컨트롤이 표시되지 않
   setup('/groups/1/posts/3/edit')
   await screen.findByRole('heading', { name: '게시글 수정' })
   expect(screen.queryByRole('checkbox', { name: '투표 포함' })).not.toBeInTheDocument()
+})
+
+it('게시판에서 글쓰기와 투표 만들기가 별도 경로로 이동하고 일반 글에는 투표 설정이 없다',async()=>{
+  const {router}=setup('/groups/1/posts')
+  const post=await screen.findByRole('link',{name:'일반 글쓰기'})
+  const poll=screen.getByRole('link',{name:'투표 만들기'})
+  expect(post).toHaveAttribute('href','/groups/1/posts/new')
+  expect(poll).toHaveAttribute('href','/groups/1/posts/polls/new')
+  await userEvent.click(poll)
+  await screen.findByRole('heading',{name:'새 게시판 투표'})
+  expect(screen.getByLabelText('선택지 1')).toBeInTheDocument()
+  await act(async()=>{await router.navigate('/groups/1/posts/new')})
+  await screen.findByRole('heading',{name:'게시글 작성'})
+  expect(screen.queryByLabelText('선택지 1')).not.toBeInTheDocument()
 })
