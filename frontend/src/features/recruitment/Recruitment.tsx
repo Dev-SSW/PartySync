@@ -379,7 +379,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
                 <option key={days} value={days}>{days}일{days===7?' (기본값)':''}</option>)}
             </select>
             <span className="muted small-text">실제 마감: {deadline ? deadline.replace('T',' ') : '모임 시작 시간 선택 필요'} · 모임 시작 전에 마감됩니다.</span>
-          </label>
+          </label>}
       </div>
       <label>모집 정원 (1~100명)<input required type="number" min={1} max={100} value={capacity}
         disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/></label>
