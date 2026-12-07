@@ -14,11 +14,28 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /** 본문을 제외하고 작성자·카테고리 정보를 JOIN하여 페이지 조회한다. */
     @org.springframework.data.jpa.repository.Query(value = """
-            select p.id as postId, p.title as title, p.pinned as pinned, c.id as categoryId, c.name as categoryName,
-                   a.id as authorId, a.nickname as authorNickname, p.createdAt as createdAt, p.updatedAt as updatedAt
-            from Post p join p.gameCategory c join p.author a
-            where p.group.id = :groupId and (:categoryId is null or c.id = :categoryId)
-            """, countQuery = "select count(p) from Post p where p.group.id = :groupId and (:categoryId is null or p.gameCategory.id = :categoryId)")
+            SELECT p.id AS "postId", p.title AS "title", p.pinned AS "pinned",
+                   c.id AS "categoryId", c.name AS "categoryName",
+                   a.id AS "authorId", a.nickname AS "authorNickname",
+                   p.created_at AS "createdAt", p.updated_at AS "updatedAt",
+                   (bp.post_id IS NOT NULL) AS "poll",
+                   (bp.post_id IS NOT NULL AND bp.closes_at <= now()) AS "pollClosed"
+            FROM post p
+            JOIN game_category c ON c.id = p.game_category_id
+            JOIN group_member a ON a.id = p.author_id
+            LEFT JOIN board_poll bp ON bp.post_id = p.id
+            WHERE p.group_id = :groupId AND (:categoryId IS NULL OR c.id = :categoryId)
+            ORDER BY CASE
+                WHEN bp.post_id IS NOT NULL AND bp.closes_at > now() THEN 0
+                WHEN p.pinned THEN 1
+                WHEN bp.post_id IS NULL THEN 2
+                ELSE 3 END,
+                p.created_at DESC, p.id DESC
+            """,
+            countQuery = """
+            SELECT count(*) FROM post p
+            WHERE p.group_id = :groupId AND (:categoryId IS NULL OR p.game_category_id = :categoryId)
+            """, nativeQuery = true)
     org.springframework.data.domain.Page<PostSummaryView> findSummaries(
             @org.springframework.data.repository.query.Param("groupId") Long groupId,
             @org.springframework.data.repository.query.Param("categoryId") Long categoryId,
