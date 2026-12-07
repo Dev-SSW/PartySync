@@ -58,3 +58,18 @@
 .recruitment-day-empty{padding:23px 10px;text-align:center;color:#bdb1ce;font-size:13px}
 .recruitment-date-pagination{display:flex;gap:12px;justify-content:center;align-items:center;font-size:12px}
 .recruitment-day-list>.button{justify-content:center;align-self:stretch}
+
+
+/* Date-linked modal stays open through list, creation and voting. */
+.recruitment-modal-detail { display:flex;flex-direction:column;gap:14px;min-width:0;max-height:65dvh;overflow-y:auto; }
+.recruitment-modal-detail > h3 { font-size:20px;margin:0;overflow-wrap:anywhere; }
+.recruitment-modal-detail > h4 { font-size:16px;margin:8px 0 0; }
+.recruitment-modal-detail .recruitment-detail-head { display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+.recruitment-modal-detail .recruitment-vote-actions { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }
+.recruitment-modal-detail .recruitment-vote-button { min-width:0;justify-content:center; }
+.recruitment-modal-detail .recruitment-facts { display:grid;grid-template-columns:1fr;gap:8px; }
+.recruitment-modal-detail .recruitment-participants { display:flex;flex-wrap:wrap;gap:7px; }
+@media(max-width:480px) {
+  .recruitment-modal-detail { max-height:64dvh; }
+  .recruitment-modal-detail .recruitment-vote-button { padding:10px 4px;font-size:12px; }
+}
