@@ -165,3 +165,39 @@
  .schedule-week-editor .full-day-grid .time-grid { grid-template-columns:36px repeat(7,minmax(0,1fr)) !important; }
  .schedule-week-editor .full-day-grid .grid-heading { font-size:9px;letter-spacing:-.4px; }
 }
+
+/* The repeating and dated editors occupy the same single-column workspace. */
+.weekly-page .weekly-layout { grid-template-columns:minmax(0,1fr);gap:12px; }
+.weekly-page .editor-card { width:100%;max-width:none;margin:0;padding:18px; }
+.weekly-page .weekly-guidance { display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;padding:12px 18px; }
+.weekly-page .weekly-guidance h2 { font-size:14px; }
+.weekly-page .weekly-guidance p { margin:0;font-size:12px; }
+.weekly-page .full-day-grid .time-grid { gap:4px;grid-auto-rows:52px; }
+.weekly-page .full-day-grid .hour-cell,.weekly-page .full-day-grid .grid-time { height:52px;min-height:52px; }
+.weekly-page .full-day-grid .selection-cell { border-radius:7px;border:1px solid #5b486c;background:#2d253e; }
+.weekly-page .full-day-grid .selection-cell.selected { background:#9850e4;border-color:#c68cf7; }
+.weekly-page .full-day-grid .selection-cell.partial { background:linear-gradient(135deg,#9850e4 50%,#2d253e 50%);border-color:#c68cf7; }
+.weekly-page .schedule-mode-tabs { max-width:420px;border:0;margin-bottom:16px;padding:0; }
+@media(max-width:760px) {
+ .weekly-page .editor-card { padding:10px; }
+ .weekly-page .schedule-mode-tabs { max-width:none; }
+ .weekly-page .schedule-section-intro h2 { font-size:16px; }
+ .weekly-page .weekly-guidance { padding:12px; }
+ .weekly-page .full-day-grid .time-grid { gap:3px;grid-auto-rows:44px; }
+ .weekly-page .full-day-grid .hour-cell,.weekly-page .full-day-grid .grid-time { height:44px;min-height:44px; }
+ .weekly-page .editor-bottom { align-items:stretch;flex-direction:column;gap:10px; }
+ .weekly-page .editor-bottom .button { justify-content:center; }
+ .weekly-page .schedule-week-navigation { display:grid;grid-template-columns:auto minmax(0,1fr) auto; }
+ .weekly-page .schedule-week-navigation strong { overflow-wrap:anywhere; }
+}
+
+.weekly-page .schedule-section-intro h2 { display:none; }
+.weekly-page .editor-card .section-head>div { display:none; }
+.weekly-page .editor-card .section-head { justify-content:flex-end;margin-bottom:10px; }
+.weekly-page .editor-heading { margin-bottom:16px; }
+@media(max-width:760px) {
+ .weekly-page>.back-link { margin-bottom:8px; }
+ .weekly-page .editor-heading h1 { margin-bottom:4px; }
+ .weekly-page .editor-heading>.badge { display:none; }
+ .weekly-page .schedule-section-intro p { font-size:12px; }
+}

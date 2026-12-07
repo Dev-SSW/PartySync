@@ -146,7 +146,9 @@ function WeekDateEditor({weekStart, initial, onDirty, onMove}: {
       <strong>{days[0]} ~ {days[6]}</strong>
       <button type="button" className="button" onClick={()=>onMove(addDays(weekStart,7))}>다음 주</button>
     </div>
-    {overrides.isPending?<Loading/>:overrides.error?
+    {overrides.error && overrides.data &&
+      <Feedback error={overrides.error} retry={()=>void overrides.refetch()}/>}
+    {overrides.isPending?<Loading/>:overrides.error && !overrides.data?
       <Feedback error={overrides.error} retry={()=>void overrides.refetch()}/>:
       <WeekDateGrid key={weekStart} days={days} overrides={overrides.data ?? []}
         weekly={initial} onDirty={onDirty}/>}
