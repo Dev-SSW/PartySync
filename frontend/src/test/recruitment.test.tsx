@@ -64,7 +64,7 @@ it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각�
   const {fetch,getLastKey}=setup('/groups/1/recruitments/new')
   fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'신규 모임'}})
   fireEvent.change(screen.getByLabelText('모임 시작 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T19:00'}})
-  expect(screen.getByLabelText('응답 마감 기간 (기본 7일)')).toHaveValue('7')
+  expect(screen.getByRole('combobox',{name:/응답 마감 기간/})).toHaveValue('7')
   await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
   await screen.findByRole('heading',{name:'신규 모임'})
   expect(getLastKey()).toBe('37573cb1-c805-4fb5-a142-9d790d5d0ec9')
