@@ -14,7 +14,7 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean } = {}) {
   let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
   let comments: PostComment[] = options.manyComments ? Array.from({ length: 32 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
-  let categories = options.emptyCategories ? [] : [category]
+  let categories = options.emptyCategories ? [] : [category, { ...category, categoryId: 99, name: '공통' }]
   const fetch = vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
     const groupId = (init.headers as Record<string, string>).Authorization?.includes('B'.repeat(43)) ? 2 : 1
     if (url.endsWith('/members/me')) return json({ memberId: options.memberId || 10, groupId, nickname: '현재 멤버', role: options.role || 'MEMBER' })
@@ -69,7 +69,7 @@ describe('게시판 화면과 API', () => {
   it('목록·카테고리 필터·페이지네이션을 API 쿼리에 반영한다', async () => {
     const { fetch } = setup()
     await screen.findByRole('link', { name: /레이드 공략/ })
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: '게임 카테고리 필터' }), '1')
+    await userEvent.click(screen.getByRole('button', { name: '로스트아크' }))
     await waitFor(() => expect(fetch.mock.calls.some(c => c[0].includes('categoryId=1'))).toBe(true))
     await userEvent.click(screen.getByRole('button', { name: '다음 페이지' }))
     await screen.findByText('다음 페이지 글')
@@ -288,17 +288,19 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   const { fetch } = setup('/groups/1/posts/polls/new')
   await screen.findByRole('heading', { name: '새 게시판 투표' })
   expect(screen.queryByRole('checkbox', { name: '투표 포함' })).not.toBeInTheDocument()
-  await userEvent.selectOptions(screen.getByLabelText('카테고리'), '1')
+  expect(screen.queryByLabelText('카테고리')).not.toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('제목'), '일요일 모임 투표')
   await userEvent.type(screen.getByLabelText('본문'), '원하는 날짜를 고르세요')
   await userEvent.selectOptions(screen.getByLabelText('공개 방식'), 'ANONYMOUS')
   await userEvent.selectOptions(screen.getByLabelText('선택 방식'), 'MULTIPLE')
-  fireEvent.change(screen.getByLabelText('투표 마감 (한국시간)'), { target: { value: '2030-01-01T19:00' } })
+  await userEvent.click(screen.getByRole('button', { name: '직접 설정' }))
+  fireEvent.change(screen.getByLabelText('마감 날짜 및 시간'), { target: { value: '2030-01-01T19:00' } })
   await userEvent.type(screen.getByLabelText('선택지 1'), '토요일')
   await userEvent.type(screen.getByLabelText('선택지 2'), '일요일')
   await userEvent.click(screen.getByRole('button', { name: '투표 등록' }))
   await screen.findByRole('heading', { name: '일요일 모임 투표' })
   const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
+  expect(JSON.parse(sent[1].body).categoryId).toBe(99)
   expect(JSON.parse(sent[1].body).poll).toEqual({
     visibility: 'ANONYMOUS', selectionMode: 'MULTIPLE',
     closesAt: '2030-01-01T10:00:00.000Z', options: ['토요일','일요일'],

@@ -200,13 +200,35 @@ class RecruitmentIntegrationTest {
             "recruitment-full:"+id)).isEqualTo(1);
     }
 
+    @Test void manualClosureKeepsAllResponseCountsAndReasonAfterDeadline() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Final results",3));
+        assertThat(voteStatus(owner,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(first,id,"DECLINED")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(200);
+        mvc.perform(auth(post(uri(owner,id)+"/close"),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.closeReason").value("MANUAL"))
+            .andExpect(jsonPath("$.responseCounts.PARTICIPATING").value(1))
+            .andExpect(jsonPath("$.responseCounts.DECLINED").value(1))
+            .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1));
+        // Advance the persisted historical dates together to model a later read.
+        jdbc.update("update recruitment set response_deadline=now()-interval '1 hour', updated_at=now()-interval '2 hours' where id=?",id);
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.closeReason").value("MANUAL"));
+        groups.removeMember(owner.groupId,first.memberId,
+            new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER));
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.responseCounts.DECLINED").value(0));
+    }
+
     @Test void deadlineExpiryRejectsVotesEvenBeforeSchedulerAndClosesOnce() throws Exception {
         long id=create(owner,UUID.randomUUID().toString(),form("Deadline",3));
         jdbc.update("update recruitment set response_deadline=now()-interval '1 second' where id=?",id);
         assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(409);
-        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.status").value("CLOSED"));
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.status").value("CLOSED"))
+            .andExpect(jsonPath("$.closeReason").value("DEADLINE"));
         service.closeExpired();
         service.closeExpired();
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.closeReason").value("DEADLINE"));
         assertThat(jdbc.queryForObject("select status from recruitment where id=?",String.class,id)).isEqualTo("CLOSED");
         assertThat(jdbc.queryForObject("""
             select count(*) from in_app_notification where event_key=?

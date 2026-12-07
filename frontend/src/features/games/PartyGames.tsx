@@ -134,14 +134,14 @@ export function PartyGames() {
           <span style={{background:palette[i%palette.length]}}/><span>{label || '선택지 '+(i+1)}</span></li>)}</ol>
         <p className="game-outcome" role="status">{spinning?'추첨 중…':wheelResult?'결과: '+wheelResult:'돌림판을 돌려 결과를 확인하세요.'}</p>
       </section>
-    </div>:<div className="game-layout">
-      <section className="card game-editor">
-        <h3>사다리 참가자·결과</h3><p className="muted small-text">참가자와 결과를 각각 2~8개로 맞춰 주세요.</p>
+    </div>:<div className="game-layout ladder-layout">
+      <section className="card game-editor game-ladder-editor" aria-label="사다리 설정">
+        <h3>사다리 참가자·결과 설정</h3><p className="muted small-text">참가자와 결과를 각각 2~8개로 맞춰 주세요.</p>
         <div className="game-paired-edit"><div>{editable(names,v=>{clearLadderAnimation();setNames(v);setLadder(null);setChosen(null)},2,8,'참가자',false)}</div>
           <div>{editable(outcomes,v=>{clearLadderAnimation();setOutcomes(v);setLadder(null);setChosen(null)},2,8,'결과',false)}</div></div>
-        <button type="button" className="button primary" onClick={generate}><RotateCw size={16}/>사다리 생성</button>
+        <button type="button" className="button primary" onClick={generate}><RotateCw size={16}/>시작</button>
       </section>
-      <section className="card game-visual ladder-card">
+      <section className="card game-visual ladder-card" aria-label="사다리 화면">
         {ladder?<><div className="ladder-labels" style={{gridTemplateColumns:'repeat('+ladder.participants.length+',minmax(0,1fr))'}}>
           {ladder.participants.map((v,i)=><button type="button" key={i} className={chosen===i?'active':''}
             aria-label={v+' 결과 확인'} disabled={ladderBusy} onClick={()=>reveal(i)}>{v}</button>)}</div>
@@ -159,7 +159,7 @@ export function PartyGames() {
               const points=ladderPath(ladder,chosen)
               const total=points.slice(1).reduce((sum,p,i)=>sum+
                 Math.hypot(p.x-points[i].x,p.y-points[i].y),0)
-              return <polyline className="ladder-highlight-path" fill="none" stroke="#ffd66f" strokeWidth="12"
+              return <polyline className="ladder-highlight-path" fill="none" stroke="#ca8cff" strokeWidth="12"
                 strokeLinecap="round" strokeLinejoin="round"
                 strokeDasharray={total+' '+total}
                 strokeDashoffset={ladderDrawing?0:total}

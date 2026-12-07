@@ -63,3 +63,59 @@
 @media(max-width:960px){.jukebox-columns{grid-template-columns:1fr}.jukebox-list{display:flex;flex-direction:row;overflow-x:auto}.jukebox-list button{min-width:140px}}
 @media(min-width:761px) and (max-width:960px){.jukebox-player-layout{grid-template-columns:minmax(220px,1fr) minmax(250px,1fr)}}
 @media(max-width:560px){.jukebox-player-layout{grid-template-columns:1fr;gap:18px}.jukebox-sidebar,.jukebox-edit,.jukebox-player{padding:13px}.jukebox-embed{max-width:100%}.jukebox-track-list{max-height:340px}}
+
+/* Approved UI: a single selector above the player, never a second playlist list. */
+.jukebox-columns { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.jukebox-toolbar { display:flex; align-items:flex-end; flex-wrap:wrap; gap:10px; padding:14px 16px; }
+.jukebox-toolbar > label { display:flex; align-items:center; gap:12px; min-width:0; flex:1; font-size:13px; }
+.jukebox-toolbar select { flex:1; max-width:420px; min-width:0; color:inherit; }
+.jukebox-toolbar-management { display:flex; gap:7px; flex-wrap:wrap; }
+.jukebox-toolbar .button { white-space:nowrap; }
+.jukebox-create-modal { display:flex; flex-direction:column; gap:18px; }
+.jukebox-create-modal label { display:flex; flex-direction:column; gap:8px; }
+.jukebox-create-modal input { width:100%; min-width:0; }
+.jukebox-detail { min-width:0; }
+.jukebox-player-layout { grid-template-columns:minmax(240px,.9fr) minmax(290px,1.1fr); }
+@media(max-width:1100px) { .jukebox-player-layout { grid-template-columns:1fr; } }
+@media(max-width:760px) {
+ .jukebox-toolbar { padding:12px; align-items:stretch; }
+ .jukebox-toolbar > label { flex-basis:100%; justify-content:space-between; }
+ .jukebox-toolbar select { max-width:none; }
+ .jukebox-toolbar-management { width:100%; }
+ .jukebox-player-layout { grid-template-columns:1fr; gap:12px; }
+ .jukebox-embed { max-width:100%; }
+ .jukebox-player { padding:12px; }
+ .jukebox-queue .jukebox-track-list { max-height:320px; }
+}
+
+/* Keep the player and queue in the first useful viewport. */
+.jukebox-intro { display:none; }
+.jukebox-manage-menu { position:relative;flex:none; }
+.jukebox-manage-menu summary { list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center; }
+.jukebox-manage-menu summary::-webkit-details-marker { display:none; }
+.jukebox-manage-actions { position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:220px;padding:12px;display:grid;gap:10px;border:1px solid #826297;border-radius:12px;background:#252035;box-shadow:0 10px 25px #0008; }
+.jukebox-add-target { padding:12px;border:1px solid #675377;background:#30243f;border-radius:10px;margin-bottom:14px;overflow-wrap:anywhere; }
+@media(max-width:760px) {
+ .jukebox-toolbar { flex-wrap:nowrap;align-items:center;gap:8px; }
+ .jukebox-toolbar>label { flex-basis:auto; }
+ .jukebox-selector-label { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+ .jukebox-toolbar select { width:100%;font-size:13px; }
+ .jukebox-now-playing>h2,.jukebox-now-playing>h2+p { display:none; }
+ .jukebox-embed { max-width:100%;max-height:180px; }
+ .jukebox-player-hint { margin:0; }
+ .jukebox-player-controls { gap:7px; }
+ .jukebox-queue-row { min-height:56px; }
+ .jukebox-track-action { min-width:36px;min-height:36px; }
+ .jukebox-modal-actions>.button { flex:1;justify-content:center; }
+}
+
+.jukebox-columns { align-items:stretch; }
+@media(max-width:760px) { .jukebox-embed { width:min(100%,284px);align-self:center; } .jukebox-player-hint { font-size:10px;line-height:1.4; } }
+
+.jukebox-open-add.button.primary { background:linear-gradient(110deg,#af65ff,#7c2cf3);color:white; }
+
+@media(max-width:760px) {
+ .jukebox-queue-header>div>p { display:none; }
+ .jukebox-player-hint { padding-top:8px;border-top:1px solid #51415f; }
+ .jukebox-now-playing .jukebox-player-controls { margin-top:0; }
+}

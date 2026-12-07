@@ -151,3 +151,15 @@
   .frame-header .header-inner { padding-inline: 8px; gap: 4px; }
   .frame-header .brand-icon { display: none; }
 }
+
+/* Preserve the party row while keeping long names from consuming narrow screens. */
+@media(max-width:760px) {
+ .party-name-trigger { flex-wrap:nowrap;width:100%; }
+ .party-name-trigger strong { min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+ .party-context .default-badge { flex:none; }
+}
+
+.frame-header .brand-icon { flex:none;margin-right:0;overflow:hidden;box-shadow:none; }
+.frame-header .brand-icon img { display:block;width:100%;height:100%;object-fit:contain;border-radius:8px; }
+@media(max-width:760px) { .frame-header .brand-icon { width:28px;height:28px; } }
+@media(max-width:350px) { .frame-header .brand-icon { display:grid;width:24px;height:24px; } }

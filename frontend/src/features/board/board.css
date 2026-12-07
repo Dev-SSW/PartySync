@@ -92,3 +92,71 @@
 .post-poll-create-form .post-form-actions { grid-column:auto }
 .board-page .section-head .actions { flex-wrap:wrap;gap:10px }
 @media(max-width:760px){.post-poll-create-form { padding:16px;gap:16px } .board-page .section-head .actions .button { flex:1;justify-content:center;min-width:130px }}
+
+
+/* Mixed board list: active polls, pinned notices and posts share one list. */
+.board-list .post-list > .active-poll-post {
+  background:linear-gradient(105deg, #463063, #25203c);
+  border:1px solid #9861d8;
+  border-radius:10px;
+  margin:7px 0;
+}
+.board-list .post-list > .pinned-post {
+  background:linear-gradient(105deg, #442541, #2c2036);
+  border:1px solid #a66b9e;
+  border-radius:10px;
+  margin:7px 0;
+}
+.board-list .post-list > .closed-poll-post {
+  background:#211f2c;
+  border:1px solid #403b50;
+  border-radius:10px;
+  opacity:.78;
+  margin:7px 0;
+}
+.board-list .post-list > .active-poll-post a,
+.board-list .post-list > .pinned-post a,
+.board-list .post-list > .closed-poll-post a { border-bottom:0; }
+.poll-list-badge {
+  display:inline-flex;align-items:center;gap:5px;
+  color:#e5caff;font-size:12px;font-weight:700;white-space:nowrap;
+}
+.closed-poll-post .poll-list-badge { color:#bbb4c9; }
+.board-poll-deadline { display:flex;flex-direction:column;gap:10px; }
+.board-poll-deadline > label { display:flex;flex-direction:column;gap:6px; }
+.board-poll-presets { display:flex;flex-wrap:wrap;gap:7px; }
+.board-poll-presets .button { min-width:50px; }
+.board-poll-presets .button.active { background:#613598;border-color:#d1a1ff;color:white; }
+
+/* Keep the approved mixed list compact without adding metadata features. */
+.board-list .post-list { padding:8px 10px; }
+.board-list .post-list-head { display:none; }
+.board-list .post-list-title { align-items:center; }
+.board-list .pin-badge { background:#65304e;color:#ffd2e2; }
+.board-list .post-list .post-list-title strong { min-width:0; }
+.board-page .section-head .actions .button { min-width:0; }
+@media(max-width:760px) {
+ .board-list .post-list a { padding:12px;gap:6px; }
+ .board-list .post-list-title { flex-direction:row;gap:6px; }
+ .board-list .post-list-title strong { flex-basis:100%;line-height:1.5; }
+ .board-page .section-head .actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+ .board-page .section-head .actions .button { padding:10px 6px;font-size:12px; }
+ .board-page .section-head .actions .button:first-child:nth-last-child(3) { grid-column:1/-1;justify-self:end; }
+}
+
+.board-poll-options-editor { display:flex;flex-direction:column;gap:12px;min-width:0; }
+@media(min-width:1000px) {
+ .post-form.post-poll-create-form { display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);align-items:start;gap:20px;max-width:1100px; }
+ .post-poll-create-form>label { grid-column:1;grid-row:1; }
+ .post-poll-create-form>.post-body-field { grid-column:1;grid-row:2; }
+ .post-poll-create-form>.board-poll-editor { display:contents; }
+ .post-poll-create-form .board-poll-editor-head { grid-column:2;grid-row:1; }
+ .post-poll-create-form .board-poll-editor-controls { grid-column:2;grid-row:2; }
+ .post-poll-create-form .board-poll-options-editor { grid-column:1;grid-row:3; }
+ .post-poll-create-form .board-poll-deadline { grid-column:2;grid-row:3; }
+ .post-poll-create-form .board-poll-editor>p { grid-column:1/-1; }
+ .post-poll-create-form>.post-form-actions { grid-column:1/-1; }
+}
+
+.post-form.post-poll-create-form .format-editor textarea { height:180px;min-height:150px;max-height:280px; }
+.post-form.post-poll-create-form .editor-preview { min-height:150px;max-height:280px; }

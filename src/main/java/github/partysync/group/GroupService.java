@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GroupService {
     private static final int MAX_ATTEMPTS = 3;
     private final GroupRepository groups;
+    private final github.partysync.category.GameCategoryRepository categories;
     private final GroupMemberRepository members;
     private final SecureCodeGenerator codes;
     private final MemberTokenService tokens;
@@ -44,8 +45,10 @@ public class GroupService {
                         github.partysync.availability.AvailabilityOverrideRepository overrides,
                         github.partysync.account.MemberSessionRepository memberSessions,
                         github.partysync.notification.PushSubscriptions pushSubscriptions,
-                        PartyDeletionRepository deletion, jakarta.persistence.EntityManager entityManager) {
+                        PartyDeletionRepository deletion, jakarta.persistence.EntityManager entityManager,
+                        github.partysync.category.GameCategoryRepository categories) {
         this.groups = groups;
+        this.categories = categories;
         this.deletion = deletion;
         this.entityManager = entityManager;
         this.members = members;
@@ -77,6 +80,7 @@ public class GroupService {
                     // flush로 현재 시도 안에서 제약조건 위반을 확인
                     // 이후 OWNER 저장 실패 시 그룹도 롤백된다.
                     Group group = groups.saveAndFlush(new Group(request.name(), request.description(), codes.generate()));
+                    categories.saveAndFlush(new github.partysync.category.GameCategory(group, "공통", "모든 파티원이 이용하는 기본 게시판"));
                     var token = tokens.issue();
                     GroupMember owner = members.saveAndFlush(new GroupMember(
                             group, request.ownerNickname(), GroupRole.OWNER, token.hash()));

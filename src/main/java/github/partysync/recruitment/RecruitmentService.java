@@ -53,7 +53,7 @@ public class RecruitmentService {
                          String title, String description, Instant startsAt, Instant responseDeadline,
                          int capacity, int participatingCount, int availableSeats, String status,
                          Response myResponse, List<Participant> participants, long version,
-                         Instant createdAt, Instant updatedAt) {}
+                         Instant createdAt, Instant updatedAt, String closeReason, Map<Response, Integer> responseCounts) {}
     public record Page(List<Detail> content, int page, int size, long totalElements, boolean hasNext) {}
     private record Fields(String title, String description, Instant start, Instant deadline, int capacity) {}
 
@@ -109,12 +109,28 @@ public class RecruitmentService {
             where rr.recruitment_id=? and rr.response='PARTICIPATING'
             order by rr.confirmed_at,rr.member_id
             """,(rs,i)->new Participant(rs.getLong(1),rs.getString(2)),id);
+        Map<Response, Integer> responseCounts = new EnumMap<>(Response.class);
+        for (Response response : Response.values()) responseCounts.put(response, 0);
+        db.query("""
+            SELECT rr.response, count(*) AS total FROM recruitment_response rr
+            JOIN group_member gm ON gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
+            WHERE rr.recruitment_id=? GROUP BY rr.response
+            """, rs -> { responseCounts.put(Response.valueOf(rs.getString("response")), rs.getInt("total")); }, id);
+        String closeReason = null;
+        if ("CLOSED".equals(status(row, count))) {
+            // Closed rows cannot be edited: updated_at records the close transition.
+            // The scheduler runs at or after the deadline; an earlier close is manual.
+            closeReason = "CLOSED".equals(row.get("status"))
+                && instant(row.get("updated_at")).isBefore(instant(row.get("response_deadline")))
+                ? "MANUAL" : "DEADLINE";
+        }
         int capacity=integer(row.get("capacity"));
         return new Detail(id,lng(row.get("group_id")),lng(row.get("author_member_id")),
             (String)row.get("author_nickname"),(String)row.get("title"),(String)row.get("description"),
             instant(row.get("starts_at")),instant(row.get("response_deadline")),capacity,count,
             Math.max(0,capacity-count),status(row,count),own.isEmpty()?null:own.getFirst(),
-            participants,lng(row.get("version")),instant(row.get("created_at")),instant(row.get("updated_at")));
+            participants,lng(row.get("version")),instant(row.get("created_at")),instant(row.get("updated_at")),
+            closeReason,Collections.unmodifiableMap(responseCounts));
     }
 
     @Transactional(readOnly=true)

@@ -61,9 +61,9 @@ describe('공통 프레임과 내비게이션', () => {
   it('PC 메뉴 순서와 모바일 5탭을 유지하고 실제 관리 화면으로 이동한다', async () => {
     const { router } = setup()
     const desktop = await screen.findByRole('navigation', { name: '파티 메뉴' })
-    expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '반복 일정 설정', '게시판', '파티 라운지', '멤버 관리', '초대하기', '파티 설정', '도움말'])
+    expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '일정 설정', '게시판', '파티 라운지', '멤버 관리', '초대하기', '파티 설정', '도움말'])
     const mobile = screen.getByRole('navigation', { name: '모바일 파티 메뉴' })
-    expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '반복 일정', '게시판', '라운지', '파티 관리'])
+    expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '일정 설정', '게시판', '라운지', '파티 관리'])
     expect(within(desktop).getByRole('link', { name: '도움말' })).toHaveAttribute('aria-current', 'page')
     await userEvent.click(within(mobile).getByRole('link', { name: '파티 관리' }))
     expect(router.state.location.pathname).toBe('/groups/1/manage')

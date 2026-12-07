@@ -33,6 +33,7 @@ class BoardPollIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired BoardPollService polls;
+    @Autowired github.partysync.post.BoardPollRetentionCleanup retention;
 
     record Access(long groupId,long memberId,String token) {}
     Access owner,first,second,foreign;
@@ -201,4 +202,57 @@ class BoardPollIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from board_poll_selection where post_id=?",Integer.class,id)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from board_poll where post_id=?",Integer.class,other)).isEqualTo(1);
     }
+
+    @Test void closedPinnedPollAlwaysSortsLastBeforePagination() throws Exception {
+        long active=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
+        long notice=create(owner,null);
+        long ordinary=create(owner,null);
+        long closed=create(owner,poll("PUBLIC","SINGLE",List.of("C","D")));
+        for (long id : List.of(notice, closed)) {
+            mvc.perform(body(auth(patch(base(owner)+"/posts/"+id+"/pin"),owner),Map.of("pinned",true)))
+                .andExpect(status().isOk());
+        }
+        jdbc.update("update board_poll set closes_at=now()-interval '1 second' where post_id=?",closed);
+        mvc.perform(auth(get(base(owner)+"/posts?page=0&size=2"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].postId").value(active))
+            .andExpect(jsonPath("$.content[1].postId").value(notice))
+            .andExpect(jsonPath("$.totalElements").value(4));
+        mvc.perform(auth(get(base(owner)+"/posts?page=1&size=2"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].postId").value(ordinary))
+            .andExpect(jsonPath("$.content[1].postId").value(closed))
+            .andExpect(jsonPath("$.content[1].pollClosed").value(true));
+    }
+
+    @Test void retentionRemovesOnlyPollsAfterThreeCalendarMonthsAndTheirRelations() throws Exception {
+        long expired=create(owner,poll("PUBLIC","SINGLE",List.of("Old A","Old B")));
+        long retained=create(owner,poll("PUBLIC","SINGLE",List.of("Recent A","Recent B")));
+        long active=create(owner,poll("PUBLIC","SINGLE",List.of("Live A","Live B")));
+        long ordinary=create(owner,null);
+        assertThat(vote(first,expired,option(detail(first,expired),0))).isEqualTo(200);
+        mvc.perform(body(auth(post(base(owner)+"/posts/"+expired+"/comments"),first),Map.of("content","Old comment")))
+            .andExpect(status().isCreated());
+        mvc.perform(body(auth(patch(base(owner)+"/posts/"+expired+"/pin"),owner),Map.of("pinned",true)))
+            .andExpect(status().isOk());
+        jdbc.update("update board_poll set closes_at=now()-interval '3 months'-interval '1 day' where post_id=?",expired);
+        jdbc.update("update board_poll set closes_at=now()-interval '3 months'+interval '1 day' where post_id=?",retained);
+        jdbc.update("update post set created_at=now()-interval '1 year' where id in (?,?)",active,ordinary);
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where group_id=? and target_id=? and type in ('BOARD_POLL','COMMENT','NOTICE')",
+            Integer.class,owner.groupId,expired)).isGreaterThan(0);
+        retention.purgeExpiredBoardPolls();
+        retention.purgeExpiredBoardPolls();
+        for(String table:List.of("post_comment","board_poll","board_poll_option","board_poll_ballot","board_poll_selection")) {
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where post_id=?",Integer.class,expired)).isZero();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from post where id=?",Integer.class,expired)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where group_id=? and target_id=? and type in ('BOARD_POLL','COMMENT','NOTICE')",
+            Integer.class,owner.groupId,expired)).isZero();
+        for(long id:List.of(retained,active,ordinary)) {
+            assertThat(jdbc.queryForObject("select count(*) from post where id=?",Integer.class,id)).isEqualTo(1);
+        }
+        mvc.perform(auth(get(base(owner)+"/categories"),owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.name == '공통')]").isNotEmpty());
+    }
+
 }

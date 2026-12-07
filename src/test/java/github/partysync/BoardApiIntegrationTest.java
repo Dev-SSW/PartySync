@@ -75,7 +75,7 @@ class BoardApiIntegrationTest {
 
     @Test void ownerCategoryCrudNormalizesAndKeepsPosts() throws Exception {
         long category = category(owner, "  cafe\u0301  ");
-        mvc.perform(auth(get(base(owner) + "/categories"), author)).andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("café"));
+        mvc.perform(auth(get(base(owner) + "/categories"), author)).andExpect(status().isOk()).andExpect(jsonPath("$[1].name").value("café"));
         long post = createPost(author, category, "Guide");
         mvc.perform(body(auth(put(base(owner) + "/categories/" + category), owner), Map.of("name", "Renamed", "description", "New description")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.description").value("New description"));

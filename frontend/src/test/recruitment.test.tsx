@@ -64,7 +64,7 @@ it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각�
   const {fetch,getLastKey}=setup('/groups/1/recruitments/new')
   fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'신규 모임'}})
   fireEvent.change(screen.getByLabelText('모임 시작 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T19:00'}})
-  fireEvent.change(screen.getByLabelText('응답 마감 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T18:00'}})
+  expect(screen.getByRole('combobox',{name:/응답 마감 기간/})).toHaveValue('7')
   await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
   await screen.findByRole('heading',{name:'신규 모임'})
   expect(getLastKey()).toBe('37573cb1-c805-4fb5-a142-9d790d5d0ec9')
@@ -72,7 +72,8 @@ it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각�
   expect(sent).toBeDefined()
   const input=JSON.parse(sent![1]?.body as string) as {startsAt:string,responseDeadline:string}
   expect(input.startsAt).toBe('2030-01-01T10:00:00.000Z')
-  expect(input.responseDeadline).toBe('2030-01-01T09:00:00.000Z')
+  expect(new Date(input.responseDeadline).getTime()).toBeLessThan(new Date(input.startsAt).getTime())
+  expect(new Date(input.responseDeadline).getTime()).toBeGreaterThan(Date.now())
 })
 
 it('정원 마감이면 새 참여를 차단하되 불참과 미정은 허용한다',async()=>{
@@ -82,4 +83,29 @@ it('정원 마감이면 새 참여를 차단하되 불참과 미정은 허용한
   expect(screen.getByRole('button',{name:'불참'})).toBeEnabled()
   expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()
   expect(fetch).toHaveBeenCalled()
+})
+
+it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로 재시도한다',async()=>{
+ const now=vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-12-07T10:00:00Z'))
+ try {
+  const attempts:{body:string;key:string}[]=[]
+  vi.stubGlobal('fetch',vi.fn(async(_url:string,options:RequestInit={})=>{
+   attempts.push({body:options.body as string,key:(options.headers as Record<string,string>)['Idempotency-Key']})
+   if(attempts.length===1)return new Response(JSON.stringify({code:'INTERNAL_ERROR',message:'응답 유실'}),{status:503})
+   return new Response(JSON.stringify({...base,recruitmentId:101}),{status:201})
+  }))
+  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+  const onCreated=vi.fn()
+  render(<QueryClientProvider client={client}><MemoryRouter>
+   <RecruitmentForm embedded initialDate="2030-01-01" onCreated={onCreated}/>
+  </MemoryRouter></QueryClientProvider>)
+  fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'재시도 모임'}})
+  await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
+  await screen.findByRole('alert')
+  now.mockReturnValue(Date.parse('2026-12-07T10:02:00Z'))
+  await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
+  await waitFor(()=>expect(onCreated).toHaveBeenCalledWith(101))
+  expect(attempts).toHaveLength(2)
+  expect(attempts[1]).toEqual(attempts[0])
+ } finally { now.mockRestore() }
 })

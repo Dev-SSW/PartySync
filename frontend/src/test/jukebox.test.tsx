@@ -65,11 +65,12 @@ it('허용된 YouTube 링크와 ID만 받으며 위조 도메인은 차단한다
 
 it('기본 추천곡이 노출되고 여러 플레이리스트와 곡을 공동 추가한다',async()=>{
  const {fetch}=setup()
- await screen.findByText('전체 추천곡')
+ await screen.findByRole('combobox',{name:'플레이리스트 선택'})
  expect(await screen.findByText(/아직 곡이 없습니다/)).toBeInTheDocument()
- await userEvent.type(screen.getByRole('textbox',{name:'새 플레이리스트 이름'}),'주말 게임')
- await userEvent.click(screen.getByRole('button',{name:'추가'}))
- await screen.findByRole('button',{name:/주말 게임/})
+ await userEvent.click(screen.getByRole('button',{name:'새 플레이리스트'}))
+ await userEvent.type(screen.getByRole('textbox',{name:'플레이리스트 이름'}),'주말 게임')
+ await userEvent.click(screen.getByRole('button',{name:'플레이리스트 만들기'}))
+ await waitFor(()=>expect(screen.getByRole('combobox',{name:'플레이리스트 선택'})).toHaveValue('12'))
  await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
  await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtu.be/M7lc1UVf-VE')
  await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
@@ -82,7 +83,7 @@ it('기본 추천곡이 노출되고 여러 플레이리스트와 곡을 공동 
 
 it('유효하지 않은 영상 링크에서는 곡 추가 요청을 보내지 않는다',async()=>{
  const {fetch}=setup()
- await screen.findByText('전체 추천곡')
+ await screen.findByRole('combobox',{name:'플레이리스트 선택'})
  await userEvent.click(await screen.findByRole('button',{name:'곡 추가'}))
  await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtube.com.evil.invalid/v')
  await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
@@ -95,11 +96,11 @@ it('유효하지 않은 영상 링크에서는 곡 추가 요청을 보내지 �
 it('플레이리스트 생성 후 목록 재조회가 지연돼도 새 목록을 유지하고 그 목록에 곡을 추가한다',async()=>{
  const {fetch,releaseRefresh}=setup({delayRefresh:true})
  try {
-   await screen.findByText('전체 추천곡')
-   await userEvent.type(screen.getByRole('textbox',{name:'새 플레이리스트 이름'}),'새로 만든 목록')
-   await userEvent.click(screen.getByRole('button',{name:'추가'}))
-   const newList=await screen.findByRole('button',{name:/새로 만든 목록/})
-   expect(newList).toHaveClass('selected')
+   await screen.findByRole('combobox',{name:'플레이리스트 선택'})
+   await userEvent.click(screen.getByRole('button',{name:'새 플레이리스트'}))
+   await userEvent.type(screen.getByRole('textbox',{name:'플레이리스트 이름'}),'새로 만든 목록')
+   await userEvent.click(screen.getByRole('button',{name:'플레이리스트 만들기'}))
+   await waitFor(()=>expect(screen.getByRole('combobox',{name:'플레이리스트 선택'})).toHaveValue('12'))
    await userEvent.click(await screen.findByRole('button',{name:'곡 추가'}))
    await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),
      'https://youtu.be/M7lc1UVf-VE')
@@ -108,7 +109,7 @@ it('플레이리스트 생성 후 목록 재조회가 지연돼도 새 목록을
    await waitFor(()=>expect(fetch.mock.calls.some(([url,init])=>
      url.includes('/playlists/12/tracks')&&init?.method==='POST')).toBe(true))
  } finally {releaseRefresh()}
- await waitFor(()=>expect(screen.getByRole('button',{name:/새로 만든 목록/})).toHaveClass('selected'))
+ await waitFor(()=>expect(screen.getByRole('combobox',{name:'플레이리스트 선택'})).toHaveValue('12'))
 })
 
 it('곡 추가 모달을 닫으면 목록·플레이어가 유지되고 입력란이 사라진다',async()=>{

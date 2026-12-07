@@ -20,10 +20,11 @@ export function Jukebox() {
   const [url,setUrl]=useState('')
   const [validation,setValidation]=useState('')
   const [addOpen,setAddOpen]=useState(false)
+  const [createOpen,setCreateOpen]=useState(false)
   useEffect(() => {
     if (!playlists.data?.length) return
     if (!selectedId || !playlists.data.some(p=>p.playlistId===selectedId))
-      setSelectedId(playlists.data[0].playlistId)
+      setSelectedId((playlists.data.find(p=>p.isDefault) ?? playlists.data[0]).playlistId)
   },[playlists.data,selectedId])
   const details=useQuery({queryKey:[...key,'jukebox','playlist',selectedId],queryFn:()=>jukeboxApi.get(session!,selectedId!),
     enabled:selectedId!==null})
@@ -41,6 +42,7 @@ export function Jukebox() {
         previous?.some(item=>item.playlistId===data.playlistId)
           ? previous : [...(previous ?? []),data])
       setCreateName('')
+      setCreateOpen(false)
       setSelectedId(data.playlistId)
       void client.invalidateQueries({queryKey:listKey})
     }})
@@ -69,50 +71,57 @@ export function Jukebox() {
     {playlists.isPending && <Loading/>}
     {playlists.error && <Feedback error={playlists.error} retry={()=>void playlists.refetch()}/>}
     {playlists.data && <div className="jukebox-columns">
-      <aside className="card jukebox-sidebar" aria-label="주크박스 플레이리스트">
-        <h3>플레이리스트 ({playlists.data.length}/21)</h3>
-        <div className="jukebox-list" role="group" aria-label="플레이리스트 선택">
-          {playlists.data.map(p=><button type="button" key={p.playlistId} className={selectedId===p.playlistId?'selected':''}
-            onClick={()=>setSelectedId(p.playlistId)}>
-            <strong>{p.name}</strong><span>{p.trackCount}곡{p.isDefault?' · 기본':''}</span>
-          </button>)}
-        </div>
-        <form className="jukebox-create" onSubmit={event=>{event.preventDefault();if(createName.trim())create.mutate()}}>
-          <label>새 플레이리스트 이름<input aria-label="새 플레이리스트 이름" maxLength={80} required value={createName}
-            onChange={e=>setCreateName(e.target.value)} placeholder="예: 주말 게임 음악"/></label>
-          <button type="submit" className="button small" disabled={create.isPending||!createName.trim()||playlists.data.length>=21}>
-            <Plus size={15}/>추가</button>
-        </form>
-        {create.error && <Feedback error={create.error}/>}
-      </aside>
+      <div className="jukebox-toolbar card" aria-label="주크박스 플레이리스트 선택 및 관리">
+        <label htmlFor="jukebox-playlist-select"><span className="jukebox-selector-label">플레이리스트</span>
+          <select id="jukebox-playlist-select" value={selectedId ?? ''}
+            onChange={e=>setSelectedId(Number(e.target.value))} aria-label="플레이리스트 선택">
+            {playlists.data.map(p=><option key={p.playlistId} value={p.playlistId}>
+              {p.name} ({p.trackCount}곡)
+            </option>)}
+          </select>
+        </label>
+        <details className="jukebox-manage-menu"><summary className="button">관리</summary><div className="jukebox-manage-actions">
+        <button type="button" className="button jukebox-create-open" disabled={playlists.data.length>=21}
+          onClick={()=>setCreateOpen(true)}><Plus size={16}/>새 플레이리스트</button>
+        {details.data && !details.data.playlist.isDefault && <div className="jukebox-toolbar-management">
+          <button type="button" className="button small" disabled={rename.isPending} onClick={()=>{
+            const name=window.prompt('변경할 플레이리스트 이름',details.data!.playlist.name)
+            if(name?.trim())rename.mutate(name.trim())
+          }}><Pencil size={14}/>이름 변경</button>
+          <button type="button" className="button small" disabled={remove.isPending} onClick={()=>{
+            if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate()
+          }}><Trash2 size={14}/>삭제</button>
+        </div>}
+        </div></details>
+      </div>
+      {create.error && <Feedback error={create.error}/>}
+      {rename.error && <Feedback error={rename.error}/>}
+      {remove.error && <Feedback error={remove.error}/>}
       <div className="jukebox-detail">
         {details.isPending && <Loading/>}
         {details.error && <Feedback error={details.error} retry={()=>void details.refetch()}/>}
-        {details.data && <>
-          <section className="card jukebox-edit">
-            <div className="jukebox-section-header"><h3>{details.data.playlist.name}</h3><span>{details.data.tracks.length}곡</span></div>
-            {!details.data.playlist.isDefault && <div className="jukebox-management">
-              <button className="button small" disabled={rename.isPending} onClick={()=>{
-                const name=window.prompt('변경할 플레이리스트 이름',details.data!.playlist.name)
-                if(name?.trim())rename.mutate(name.trim())}}><Pencil size={14}/>이름 변경</button>
-              <button className="button small" disabled={remove.isPending} onClick={()=>{
-                if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate()
-              }}><Trash2 size={14}/>삭제</button>
-            </div>}
-            {rename.error && <Feedback error={rename.error}/>}
-            {remove.error && <Feedback error={remove.error}/>}
-          </section>
-          <JukeboxPlayer key={selectedId} playlistId={selectedId!} tracks={details.data.tracks}
-            onAdd={() => setAddOpen(true)}
-            onRemove={trackId => { if (window.confirm('플레이리스트에서 이 곡을 제거할까요?')) removeTrack.mutate(trackId) }}
-            removing={removeTrack.isPending}/>
-          {removeTrack.error && <Feedback error={removeTrack.error}/>}
-        </>}
+        {details.data && <JukeboxPlayer key={selectedId} playlistId={selectedId!} tracks={details.data.tracks}
+          onAdd={()=>setAddOpen(true)}
+          onRemove={trackId=>{if(window.confirm('플레이리스트에서 이 곡을 제거할까요?'))removeTrack.mutate(trackId)}}
+          removing={removeTrack.isPending}/>}
+        {removeTrack.error && <Feedback error={removeTrack.error}/>}
       </div>
     </div>}
+    {createOpen && <Modal title="새 플레이리스트" onClose={()=>{if(!create.isPending)setCreateOpen(false)}}>
+      <form className="jukebox-create-modal" onSubmit={e=>{e.preventDefault();if(createName.trim())create.mutate()}}>
+        <label>플레이리스트 이름<input autoFocus value={createName} required maxLength={80}
+          onChange={e=>setCreateName(e.target.value)} placeholder="예: 주말 게임 음악"/></label>
+        <div className="jukebox-modal-actions">
+          <button type="button" className="button" disabled={create.isPending} onClick={()=>setCreateOpen(false)}>취소</button>
+          <button type="submit" className="button primary" disabled={create.isPending||!createName.trim()}>
+            {create.isPending?'생성 중…':'플레이리스트 만들기'}</button>
+        </div>
+      </form>
+    </Modal>}
     {addOpen && selectedId !== null && details.data && <Modal title={details.data.playlist.name + ' · 곡 추가'}
       onClose={() => { if (!add.isPending) {setAddOpen(false);setValidation('')} }}>
       <div className="jukebox-add-dialog">
+        <p className="jukebox-add-target">추가할 플레이리스트: <strong>{details.data.playlist.name}</strong></p>
         <p className="muted small-text">YouTube 영상 주소를 입력하면 현재 플레이리스트에 곡이 추가됩니다. 영상 자체는 공식 YouTube 플레이어에서 재생됩니다.</p>
         <form onSubmit={submitTrack} className="jukebox-track-form">
           <label>YouTube 영상 링크<input aria-label="YouTube 영상 링크" autoFocus value={url}
