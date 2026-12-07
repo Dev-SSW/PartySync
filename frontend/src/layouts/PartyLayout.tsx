@@ -23,7 +23,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
   const base = `/groups/${groupId}`
   const links = [
     { to: base, label: '캘린더', icon: CalendarDays, end: true },
-    { to: base + '/schedule/weekly', label: '반복 일정 설정', icon: Repeat2 },
+    { to: base + '/schedule/weekly', label: '일정 설정', icon: Repeat2 },
     { to: base + '/posts', label: '게시판', icon: MessageSquare },
     { to: base + '/lounge', label: '파티 라운지', icon: Music2 },
     { to: base + '/members', label: '멤버 관리', icon: UsersRound },
@@ -59,7 +59,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
     </div>
     <nav className="party-bottom-nav" aria-label="모바일 파티 메뉴">
       <NavLink to={base} end><CalendarDays size={21} /><span>캘린더</span></NavLink>
-      <NavLink to={base + '/schedule/weekly'}><Repeat2 size={21} /><span>반복 일정</span></NavLink>
+      <NavLink to={base + '/schedule/weekly'}><Repeat2 size={21} /><span>일정 설정</span></NavLink>
       <Link to={base + '/posts'} className={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'active' : ''} aria-current={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'page' : undefined}><MessageSquare size={21} /><span>게시판</span></Link>
       <NavLink to={base + '/lounge'}><Music2 size={21} /><span>라운지</span></NavLink>
       <Link to={base + '/manage'} className={management ? 'active' : ''} aria-current={management ? 'page' : undefined}><UsersRound size={21} /><span>파티 관리</span></Link>
