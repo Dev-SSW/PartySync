@@ -1,0 +1,4 @@
+.party-push-categories { border-top: 1px solid var(--border, #38354e); margin-top: 1rem; padding-top: 1rem; }
+.party-push-categories h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.push-category-option { display: flex; align-items: center; gap: .65rem; padding: .5rem 0; cursor: pointer; }
+.push-category-option input { width: 1.1rem; height: 1.1rem; accent-color: #c87dff; flex: none; }

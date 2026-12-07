@@ -1,0 +1,258 @@
+package github.partysync;
+
+import github.partysync.group.*;
+import github.partysync.groupmember.GroupRole;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import github.partysync.post.BoardPollService;
+import github.partysync.support.TestDatabaseInitializer;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.*;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties="app.push.dispatch-enabled=false")
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
+@ActiveProfiles("test")
+@ContextConfiguration(initializers=TestDatabaseInitializer.class)
+class BoardPollIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired GroupService groups;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired BoardPollService polls;
+    @Autowired github.partysync.post.BoardPollRetentionCleanup retention;
+
+    record Access(long groupId,long memberId,String token) {}
+    Access owner,first,second,foreign;
+    long categoryId;
+
+    @BeforeEach void prepare() throws Exception {
+        var created=groups.create(new GroupRequests.Create("Polls",null,"Host"));
+        owner=new Access(created.group().groupId(),created.member().memberId(),created.memberAccessToken());
+        var joined=groups.join(new GroupRequests.Join(created.inviteCode(),"Alice"));
+        first=new Access(owner.groupId,joined.member().memberId(),joined.memberAccessToken());
+        joined=groups.join(new GroupRequests.Join(created.inviteCode(),"Bob"));
+        second=new Access(owner.groupId,joined.member().memberId(),joined.memberAccessToken());
+        var outside=groups.create(new GroupRequests.Create("Foreign polls",null,"Outside"));
+        foreign=new Access(outside.group().groupId(),outside.member().memberId(),outside.memberAccessToken());
+        categoryId=node(mvc.perform(body(auth(post(base(owner)+"/categories"),owner),
+            Map.of("name","Game"))).andExpect(status().isCreated()).andReturn()
+            .getResponse().getContentAsByteArray()).get("categoryId").asLong();
+    }
+    @AfterEach void clean() {
+        jdbc.execute("truncate groups restart identity cascade");
+        jdbc.execute("truncate user_account restart identity cascade");
+    }
+    String base(Access actor) { return "/api/groups/"+actor.groupId; }
+    String path(Access actor,long postId) { return base(actor)+"/posts/"+postId+"/poll"; }
+    MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder req,Access actor) {
+        return req.header("Authorization","Bearer "+actor.token);
+    }
+    MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder req,Object payload) throws Exception {
+        return req.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload));
+    }
+    JsonNode node(byte[] bytes) throws Exception { return json.readTree(bytes); }
+    Map<String,Object> poll(String visibility,String mode,List<String> options) {
+        return Map.of("visibility",visibility,"selectionMode",mode,
+            "closesAt",OffsetDateTime.now(ZoneOffset.UTC).plusDays(2).withNano(0).toString(),
+            "options",options);
+    }
+    long create(Access actor,Object pollData) throws Exception {
+        Map<String,Object> request=new LinkedHashMap<>();
+        request.put("categoryId",categoryId);request.put("title","Game night");
+        request.put("content","Where shall we play?");request.put("contentFormat","PLAIN");
+        if(pollData!=null)request.put("poll",pollData);
+        var out=mvc.perform(body(auth(post(base(actor)+"/posts"),actor),request))
+            .andExpect(status().isCreated()).andReturn();
+        return node(out.getResponse().getContentAsByteArray()).get("postId").asLong();
+    }
+    JsonNode detail(Access actor,long id) throws Exception {
+        return node(mvc.perform(auth(get(path(actor,id)),actor)).andExpect(status().isOk())
+                   .andReturn().getResponse().getContentAsByteArray());
+    }
+    long option(JsonNode poll,int index) { return poll.get("options").get(index).get("optionId").asLong(); }
+    int vote(Access actor,long id,Long...choices) throws Exception {
+        return mvc.perform(body(auth(put(path(actor,id)+"/my-vote"),actor),
+                    Map.of("optionIds",List.of(choices)))).andReturn().getResponse().getStatus();
+    }
+
+    @Test void publicSingleVoteShowsNamesAndSameAnswerIsIdempotent() throws Exception {
+        long id=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
+        JsonNode before=detail(first,id);
+        assertThat(before.get("resultsVisible").asBoolean()).isTrue();
+        long a=option(before,0),b=option(before,1);
+        assertThat(vote(first,id,a)).isEqualTo(200);
+        assertThat(vote(first,id,a)).isEqualTo(200);
+        assertThat(detail(owner,id).get("options").get(0).get("voteCount").asInt()).isEqualTo(1);
+        assertThat(detail(owner,id).get("options").get(0).get("voters").get(0).get("nickname").asText())
+            .isEqualTo("Alice");
+        assertThat(vote(first,id,b)).isEqualTo(200);
+        assertThat(detail(owner,id).get("options").get(0).get("voteCount").asInt()).isZero();
+        assertThat(detail(owner,id).get("options").get(1).get("voteCount").asInt()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from board_poll_selection where post_id=?",
+            Integer.class,id)).isEqualTo(1);
+        assertThat(vote(second,id,a,b)).isEqualTo(400);
+        assertThat(vote(second,id,a,a)).isEqualTo(400);
+    }
+
+    @Test void publicPollKeepsHistoricalTotalsButMasksKickedMemberIdentity() throws Exception {
+        long id=create(owner,poll("PUBLIC","SINGLE",List.of("Option A","Option B")));
+        long choice=option(detail(first,id),0);
+        assertThat(vote(first,id,choice)).isEqualTo(200);
+        groups.removeMember(owner.groupId(),first.memberId(),
+            new MemberPrincipal(owner.memberId(),owner.groupId(),"Host",GroupRole.OWNER));
+        JsonNode publicView=detail(owner,id);
+        assertThat(publicView.get("options").get(0).get("voteCount").asInt()).isEqualTo(1);
+        assertThat(publicView.get("options").get(0).get("voters").get(0).get("nickname").asText())
+            .isEqualTo("탈퇴한 사용자");
+    }
+
+    @Test void anonymousResultsStayHiddenFromAuthorUntilDeadlineAndNeverExposeNames() throws Exception {
+        long id=create(owner,poll("ANONYMOUS","MULTIPLE",List.of("Friday","Saturday","Sunday")));
+        JsonNode original=detail(first,id);
+        long a=option(original,0),b=option(original,1),c=option(original,2);
+        assertThat(vote(first,id,a,b)).isEqualTo(200);
+        assertThat(vote(second,id,c)).isEqualTo(200);
+        JsonNode authorView=detail(owner,id);
+        assertThat(authorView.get("resultsVisible").asBoolean()).isFalse();
+        assertThat(authorView.get("ballotCount").isNull()).isTrue();
+        for(JsonNode item:authorView.get("options")) {
+            assertThat(item.get("voteCount").isNull()).isTrue();
+            assertThat(item.get("voters").size()).isZero();
+        }
+        assertThat(authorView.get("myOptionIds").size()).isZero();
+        assertThat(detail(first,id).get("myOptionIds").size()).isEqualTo(2);
+        assertThat(vote(first,id,a,c)).isEqualTo(200);
+        jdbc.update("update board_poll set closes_at=now()-interval '1 second' where post_id=?",id);
+        JsonNode closed=detail(owner,id);
+        assertThat(closed.get("closed").asBoolean()).isTrue();
+        assertThat(closed.get("resultsVisible").asBoolean()).isTrue();
+        assertThat(closed.get("ballotCount").asInt()).isEqualTo(2);
+        assertThat(closed.get("options").get(0).get("voteCount").asInt()).isEqualTo(1);
+        for(JsonNode item:closed.get("options")) assertThat(item.get("voters").size()).isZero();
+        assertThat(vote(first,id,a)).isEqualTo(409);
+        polls.notifyExpiredPolls();polls.notifyExpiredPolls();
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where event_key=?",
+            Integer.class,"board-poll-closed:"+id)).isEqualTo(3);
+    }
+
+    @Test void invalidChoicesAndGroupSpoofingAreRejectedWithoutUpdatingVote() throws Exception {
+        long id=create(owner,poll("PUBLIC","MULTIPLE",List.of("A","B")));
+        long outside=createForeignPostWithPoll();
+        JsonNode original=detail(first,id);
+        long a=option(original,0), foreignChoice=option(detail(foreign,outside),0);
+        assertThat(vote(first,id,a)).isEqualTo(200);
+        assertThat(vote(first,id,foreignChoice)).isEqualTo(400);
+        assertThat(vote(first,id)).isEqualTo(400);
+        assertThat(detail(first,id).get("myOptionIds").size()).isEqualTo(1);
+        mvc.perform(auth(get(path(owner,id)),foreign)).andExpect(status().isForbidden());
+        mvc.perform(auth(get(path(foreign,id)),foreign)).andExpect(status().isNotFound());
+        mvc.perform(body(auth(put(path(owner,id)+"/my-vote"),foreign),
+            Map.of("optionIds",List.of(a)))).andExpect(status().isForbidden());
+    }
+
+    /** Foreign group has its own category; a post's options cannot be cross-applied. */
+    private long createForeignPostWithPoll() throws Exception {
+        long category=node(mvc.perform(body(auth(post(base(foreign)+"/categories"),foreign),
+            Map.of("name","Foreign game"))).andExpect(status().isCreated()).andReturn()
+            .getResponse().getContentAsByteArray()).get("categoryId").asLong();
+        var request=Map.of("categoryId",category,"title","Other","content","Different",
+            "poll",poll("PUBLIC","SINGLE",List.of("A","B")));
+        return node(mvc.perform(body(auth(post(base(foreign)+"/posts"),foreign),request))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray())
+            .get("postId").asLong();
+    }
+
+    @Test void invalidPollRollsBackParentPostAndExistingPostCannotReplacePoll() throws Exception {
+        int before=jdbc.queryForObject("select count(*) from post where group_id=?",
+            Integer.class,owner.groupId);
+        var invalid=Map.of("categoryId",categoryId,"title","Invalid","content","Body",
+            "poll",poll("ANONYMOUS","SINGLE",List.of("Same","Same")));
+        mvc.perform(body(auth(post(base(owner)+"/posts"),owner),invalid))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_POLL"));
+        assertThat(jdbc.queryForObject("select count(*) from post where group_id=?",
+            Integer.class,owner.groupId)).isEqualTo(before);
+        long id=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
+        mvc.perform(body(auth(put(base(owner)+"/posts/"+id),owner),
+            Map.of("categoryId",categoryId,"title","Edit","content","Body",
+                "poll",poll("PUBLIC","SINGLE",List.of("X","Y")))))
+            .andExpect(status().isBadRequest());
+        assertThat(detail(owner,id).get("options").get(0).get("label").asText()).isEqualTo("A");
+    }
+
+    @Test void deletionCascadesBallotsAndOptionsWithoutBreakingOtherPosts() throws Exception {
+        long id=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
+        long other=create(owner,poll("PUBLIC","MULTIPLE",List.of("X","Y")));
+        vote(first,id,option(detail(first,id),0));
+        mvc.perform(auth(delete(base(owner)+"/posts/"+id),owner)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from board_poll where post_id=?",Integer.class,id)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from board_poll_selection where post_id=?",Integer.class,id)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from board_poll where post_id=?",Integer.class,other)).isEqualTo(1);
+    }
+
+    @Test void closedPinnedPollAlwaysSortsLastBeforePagination() throws Exception {
+        long active=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
+        long notice=create(owner,null);
+        long ordinary=create(owner,null);
+        long closed=create(owner,poll("PUBLIC","SINGLE",List.of("C","D")));
+        for (long id : List.of(notice, closed)) {
+            mvc.perform(body(auth(patch(base(owner)+"/posts/"+id+"/pin"),owner),Map.of("pinned",true)))
+                .andExpect(status().isOk());
+        }
+        jdbc.update("update board_poll set closes_at=now()-interval '1 second' where post_id=?",closed);
+        mvc.perform(auth(get(base(owner)+"/posts?page=0&size=2"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].postId").value(active))
+            .andExpect(jsonPath("$.content[1].postId").value(notice))
+            .andExpect(jsonPath("$.totalElements").value(4));
+        mvc.perform(auth(get(base(owner)+"/posts?page=1&size=2"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].postId").value(ordinary))
+            .andExpect(jsonPath("$.content[1].postId").value(closed))
+            .andExpect(jsonPath("$.content[1].pollClosed").value(true));
+    }
+
+    @Test void retentionRemovesOnlyPollsAfterThreeCalendarMonthsAndTheirRelations() throws Exception {
+        long expired=create(owner,poll("PUBLIC","SINGLE",List.of("Old A","Old B")));
+        long retained=create(owner,poll("PUBLIC","SINGLE",List.of("Recent A","Recent B")));
+        long active=create(owner,poll("PUBLIC","SINGLE",List.of("Live A","Live B")));
+        long ordinary=create(owner,null);
+        assertThat(vote(first,expired,option(detail(first,expired),0))).isEqualTo(200);
+        mvc.perform(body(auth(post(base(owner)+"/posts/"+expired+"/comments"),first),Map.of("content","Old comment")))
+            .andExpect(status().isCreated());
+        mvc.perform(body(auth(patch(base(owner)+"/posts/"+expired+"/pin"),owner),Map.of("pinned",true)))
+            .andExpect(status().isOk());
+        jdbc.update("update board_poll set closes_at=now()-interval '3 months'-interval '1 day' where post_id=?",expired);
+        jdbc.update("update board_poll set closes_at=now()-interval '3 months'+interval '1 day' where post_id=?",retained);
+        jdbc.update("update post set created_at=now()-interval '1 year' where id in (?,?)",active,ordinary);
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where group_id=? and target_id=? and type in ('BOARD_POLL','COMMENT','NOTICE')",
+            Integer.class,owner.groupId,expired)).isGreaterThan(0);
+        retention.purgeExpiredBoardPolls();
+        retention.purgeExpiredBoardPolls();
+        for(String table:List.of("post_comment","board_poll","board_poll_option","board_poll_ballot","board_poll_selection")) {
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where post_id=?",Integer.class,expired)).isZero();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from post where id=?",Integer.class,expired)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where group_id=? and target_id=? and type in ('BOARD_POLL','COMMENT','NOTICE')",
+            Integer.class,owner.groupId,expired)).isZero();
+        for(long id:List.of(retained,active,ordinary)) {
+            assertThat(jdbc.queryForObject("select count(*) from post where id=?",Integer.class,id)).isEqualTo(1);
+        }
+        mvc.perform(auth(get(base(owner)+"/categories"),owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.name == '공통')]").isNotEmpty());
+    }
+
+}

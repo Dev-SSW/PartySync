@@ -1,0 +1,121 @@
+.jukebox-workspace{min-width:0}.jukebox-intro{margin:10px 0 18px}.jukebox-intro h2{display:flex;align-items:center;gap:8px;font-size:22px;margin-bottom:5px}
+.jukebox-columns{display:grid;grid-template-columns:minmax(190px,250px) minmax(0,1fr);gap:16px;align-items:start}
+.jukebox-sidebar,.jukebox-edit,.jukebox-player{padding:16px;min-width:0}.jukebox-sidebar h3{margin-bottom:14px}
+.jukebox-list{display:flex;flex-direction:column;gap:5px}.jukebox-list button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;border-radius:9px;padding:11px;background:#201d34;color:#eee7ff;border:1px solid #474059;text-align:left}
+.jukebox-list button.selected{background:#4e366d;border-color:#b78df0}
+.jukebox-list button strong{overflow-wrap:anywhere}.jukebox-list button span,.jukebox-admin-track small{font-size:11px;color:#b9b2c9}
+.jukebox-create{display:flex;flex-direction:column;gap:8px;margin-top:20px}.jukebox-create label{min-width:0}.jukebox-detail{min-width:0;display:flex;flex-direction:column;gap:16px}
+.jukebox-section-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.jukebox-management{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+.jukebox-edit h3{margin-bottom:12px}.jukebox-player{display:flex;flex-direction:column;gap:11px}.jukebox-player h2{font-size:18px}
+.jukebox-embed{aspect-ratio:16/9;min-height:180px;background:#09090f;position:relative;border-radius:12px;overflow:hidden}
+.jukebox-iframe-mount{width:100%;height:100%}.jukebox-iframe-mount iframe{width:100%;height:100%;border:0}
+.jukebox-overlay{position:absolute;inset:0;display:grid;place-items:center;color:#b3acc7;padding:20px;text-align:center;pointer-events:none}
+.jukebox-player-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.jukebox-player-controls label{display:flex;align-items:center;flex-direction:row;gap:6px;font-size:12px}
+.jukebox-player-controls select{width:auto;max-width:180px;padding:7px;font-size:12px}
+.jukebox-toggle input{width:auto;min-width:0}.jukebox-track-list{display:flex;flex-direction:column;max-height:220px;overflow:auto;gap:5px}
+.jukebox-track-list li{min-width:0}.jukebox-track-play{width:100%;text-align:left;color:inherit;background:#292439;border:1px solid #4b415a;border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.jukebox-track-play.current{border-color:#bc9cff;background:#4f3970}
+.jukebox-track-play span{overflow-wrap:anywhere}.jukebox-track-play small{font-size:11px;color:#cabed8}
+.jukebox-track-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.jukebox-track-form label:first-child{grid-column:1/-1}.jukebox-track-form button{justify-self:start}
+.jukebox-admin-tracklist{margin-top:20px;display:flex;flex-direction:column;gap:7px}.jukebox-admin-track{display:flex;align-items:center;gap:8px;background:#262137;border-radius:8px;padding:10px}
+.jukebox-admin-track>span{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.jukebox-admin-track strong{overflow-wrap:anywhere}
+.jukebox-admin-track a,.jukebox-admin-track button{display:grid;place-items:center;padding:9px;background:transparent;color:#dfd1fa;border:1px solid #62556e;border-radius:7px;flex-shrink:0}
+@media(max-width:790px){.jukebox-columns{grid-template-columns:1fr}.jukebox-list{flex-direction:row;overflow-x:auto;gap:8px}
+.jukebox-list button{min-width:140px}.jukebox-create{flex-direction:row;align-items:end;flex-wrap:wrap}.jukebox-create label{flex:1}
+.jukebox-track-form{grid-template-columns:1fr}.jukebox-track-form label:first-child{grid-column:1}.jukebox-track-play{flex-direction:column;align-items:flex-start}}
+
+/* v0.2 aligned: compact player on the left, queue and add action on the right. */
+.jukebox-columns{grid-template-columns:minmax(185px,235px) minmax(0,1fr);gap:14px}
+.jukebox-detail{gap:12px}
+.jukebox-player{padding:16px}
+.jukebox-player-layout{display:grid;grid-template-columns:minmax(240px,.95fr) minmax(250px,1.2fr);gap:18px;align-items:start;min-width:0}
+.jukebox-now-playing,.jukebox-queue{min-width:0}
+.jukebox-now-playing{display:flex;flex-direction:column;gap:8px}
+.jukebox-now-playing h2{font-size:17px}
+.jukebox-embed{width:100%;max-width:420px;aspect-ratio:16/9;min-height:0}
+.jukebox-playing-title{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.jukebox-player-controls{gap:8px;margin-top:4px}
+.jukebox-player-hint{font-size:11px;line-height:1.5}
+.jukebox-queue{display:flex;flex-direction:column;gap:10px}
+.jukebox-queue-header{display:flex;align-items:flex-start;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.jukebox-queue-header h3{font-size:16px;margin-bottom:4px}
+.jukebox-queue-header h3 span{font-size:12px}
+.jukebox-open-add{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;padding:8px 12px;min-height:36px}
+.jukebox-track-list{max-height:470px;overflow:auto;gap:7px}
+.jukebox-queue-row{display:flex;align-items:center;gap:7px;padding:7px;border:1px solid #49405c;border-radius:10px;background:#221e32;min-width:0}
+.jukebox-queue-row:has(.jukebox-track-play.current){border-color:#a683e6;background:#35264c}
+.jukebox-track-index{width:20px;text-align:center;flex:none;font-size:11px;color:#c9b9dc}
+.jukebox-queue-row .jukebox-track-play{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;flex:1;min-width:0;gap:4px;border:0;background:transparent;padding:5px 3px;font-size:12px}
+.jukebox-queue-row .jukebox-track-play.current{border:0;background:transparent;color:#f2d5ff}
+.jukebox-queue-row .jukebox-track-play span{font-weight:650;text-align:left}
+.jukebox-queue-row .jukebox-track-play small{font-size:10px;color:#c7b8da}
+.jukebox-track-action{border:1px solid #62556e;border-radius:7px;padding:7px;background:transparent;color:#ddd0fa;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.jukebox-queue-empty{padding:24px 12px;text-align:center;color:#bcb4ce;font-size:12px;line-height:1.6}
+.jukebox-add-dialog{min-width:0}
+.jukebox-add-dialog>.muted{margin-bottom:18px;line-height:1.6}
+.jukebox-add-dialog .jukebox-track-form{display:flex;flex-direction:column;gap:13px;min-width:0}
+.jukebox-add-dialog .jukebox-track-form label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.jukebox-add-dialog .jukebox-track-form input{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.jukebox-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}
+.jukebox-add-dialog .jukebox-track-form .feedback{align-items:flex-start}
+@media(max-width:1280px){.jukebox-player-layout{grid-template-columns:1fr}.jukebox-embed{max-width:400px}.jukebox-queue .jukebox-track-list{max-height:310px}}
+@media(max-width:960px){.jukebox-columns{grid-template-columns:1fr}.jukebox-list{display:flex;flex-direction:row;overflow-x:auto}.jukebox-list button{min-width:140px}}
+@media(min-width:761px) and (max-width:960px){.jukebox-player-layout{grid-template-columns:minmax(220px,1fr) minmax(250px,1fr)}}
+@media(max-width:560px){.jukebox-player-layout{grid-template-columns:1fr;gap:18px}.jukebox-sidebar,.jukebox-edit,.jukebox-player{padding:13px}.jukebox-embed{max-width:100%}.jukebox-track-list{max-height:340px}}
+
+/* Approved UI: a single selector above the player, never a second playlist list. */
+.jukebox-columns { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.jukebox-toolbar { display:flex; align-items:flex-end; flex-wrap:wrap; gap:10px; padding:14px 16px; }
+.jukebox-toolbar > label { display:flex; align-items:center; gap:12px; min-width:0; flex:1; font-size:13px; }
+.jukebox-toolbar select { flex:1; max-width:420px; min-width:0; color:inherit; }
+.jukebox-toolbar-management { display:flex; gap:7px; flex-wrap:wrap; }
+.jukebox-toolbar .button { white-space:nowrap; }
+.jukebox-create-modal { display:flex; flex-direction:column; gap:18px; }
+.jukebox-create-modal label { display:flex; flex-direction:column; gap:8px; }
+.jukebox-create-modal input { width:100%; min-width:0; }
+.jukebox-detail { min-width:0; }
+.jukebox-player-layout { grid-template-columns:minmax(240px,.9fr) minmax(290px,1.1fr); }
+@media(max-width:1100px) { .jukebox-player-layout { grid-template-columns:1fr; } }
+@media(max-width:760px) {
+ .jukebox-toolbar { padding:12px; align-items:stretch; }
+ .jukebox-toolbar > label { flex-basis:100%; justify-content:space-between; }
+ .jukebox-toolbar select { max-width:none; }
+ .jukebox-toolbar-management { width:100%; }
+ .jukebox-player-layout { grid-template-columns:1fr; gap:12px; }
+ .jukebox-embed { max-width:100%; }
+ .jukebox-player { padding:12px; }
+ .jukebox-queue .jukebox-track-list { max-height:320px; }
+}
+
+/* Keep the player and queue in the first useful viewport. */
+.jukebox-intro { display:none; }
+.jukebox-manage-menu { position:relative;flex:none; }
+.jukebox-manage-menu summary { list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center; }
+.jukebox-manage-menu summary::-webkit-details-marker { display:none; }
+.jukebox-manage-actions { position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:220px;padding:12px;display:grid;gap:10px;border:1px solid #826297;border-radius:12px;background:#252035;box-shadow:0 10px 25px #0008; }
+.jukebox-add-target { padding:12px;border:1px solid #675377;background:#30243f;border-radius:10px;margin-bottom:14px;overflow-wrap:anywhere; }
+@media(max-width:760px) {
+ .jukebox-toolbar { flex-wrap:nowrap;align-items:center;gap:8px; }
+ .jukebox-toolbar>label { flex-basis:auto; }
+ .jukebox-selector-label { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+ .jukebox-toolbar select { width:100%;font-size:13px; }
+ .jukebox-now-playing>h2,.jukebox-now-playing>h2+p { display:none; }
+ .jukebox-embed { max-width:100%;max-height:180px; }
+ .jukebox-player-hint { margin:0; }
+ .jukebox-player-controls { gap:7px; }
+ .jukebox-queue-row { min-height:56px; }
+ .jukebox-track-action { min-width:36px;min-height:36px; }
+ .jukebox-modal-actions>.button { flex:1;justify-content:center; }
+}
+
+.jukebox-columns { align-items:stretch; }
+@media(max-width:760px) { .jukebox-embed { width:min(100%,284px);align-self:center; } .jukebox-player-hint { font-size:10px;line-height:1.4; } }
+
+.jukebox-open-add.button.primary { background:linear-gradient(110deg,#af65ff,#7c2cf3);color:white; }
+
+@media(max-width:760px) {
+ .jukebox-queue-header>div>p { display:none; }
+ .jukebox-player-hint { padding-top:8px;border-top:1px solid #51415f; }
+ .jukebox-now-playing .jukebox-player-controls { margin-top:0; }
+}

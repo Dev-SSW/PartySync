@@ -13,7 +13,7 @@ import { AdaptivePanel } from '../../components/AdaptivePanel'
 import { Feedback, Loading } from '../../components/Feedback'
 import './inbox.css'
 
-export interface NotificationItem { notificationId: number; groupId: number; type: 'SCHEDULE' | 'COMMENT' | 'NOTICE'; title: string; body: string; targetId: number | null; commentId: number | null; targetDate: string | null; createdAt: string; readAt: string | null }
+export interface NotificationItem { notificationId: number; groupId: number; type: 'SCHEDULE' | 'COMMENT' | 'NOTICE' | 'RECRUITMENT' | 'BOARD_POLL' | 'CHAT'; title: string; body: string; targetId: number | null; commentId: number | null; targetDate: string | null; createdAt: string; readAt: string | null; eventCount?: number; latestEventAt?: string }
 interface NotificationPage { content: NotificationItem[]; page: number; size: number; totalElements: number; hasNext: boolean }
 const base = '/members/me/notifications'
 export const notificationApi = {
@@ -40,8 +40,8 @@ function useInboxAccess(party: Party) {
  }
  return { credentials, key: (party.kind === 'account' && !session ? ['account', account.account?.revision, 'inbox', party.groupId] : ['group', party.groupId, session?.revision, 'inbox']) as readonly unknown[] }
 }
-const labels = { SCHEDULE: '일정', COMMENT: '댓글', NOTICE: '공지' }
-const icons = { SCHEDULE: CalendarDays, COMMENT: MessageSquare, NOTICE: Pin }
+const labels = { SCHEDULE: '일정', COMMENT: '댓글', NOTICE: '공지', RECRUITMENT: '모임 모집', BOARD_POLL: '게시판 투표', CHAT: '대화' }
+const icons = { SCHEDULE: CalendarDays, COMMENT: MessageSquare, NOTICE: Pin, RECRUITMENT: CalendarDays, BOARD_POLL: MessageSquare, CHAT: MessageSquare }
 export function NotificationList({ party, compact = false, onNavigate }: { party: Party; compact?: boolean; onNavigate?: () => void }) {
  const { credentials, key } = useInboxAccess(party), client = useQueryClient(), enter = usePartyEntry(), navigate = useNavigate()
  const [page, setPage] = useState(0)
@@ -56,7 +56,12 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
   await enter(party)
   await notificationApi.read(await credentials(), item.notificationId)
   await refresh()
-  const path = '/groups/' + item.groupId + (item.type === 'SCHEDULE' ? (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '') : '/posts/' + item.targetId + (item.commentId ? '?comment=' + item.commentId : ''))
+  const groupPath = '/groups/' + item.groupId
+  const path = item.type === 'SCHEDULE' ? groupPath + (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '')
+    : item.type === 'RECRUITMENT' && item.targetId ? groupPath + '/recruitments/' + item.targetId
+    : (item.type === 'COMMENT' || item.type === 'NOTICE' || item.type === 'BOARD_POLL') && item.targetId
+      ? groupPath + '/posts/' + item.targetId + (item.commentId ? '?comment=' + item.commentId : '')
+      : groupPath
   onNavigate?.(); navigate(path)
  } })
  return <div className="inbox-section">
@@ -67,7 +72,7 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
   {query.data && !query.data.content.length && <div className="inbox-empty"><Bell size={32} /><strong>아직 알림이 없어요</strong><p className="muted">새로운 일정 변경, 댓글, 공지를 여기서 확인하세요.</p></div>}
   <ul className="inbox-list">{query.data?.content.map(item => { const Icon = icons[item.type]; return <li key={item.notificationId} className={item.readAt ? 'is-read' : 'is-unread'}>
    <Icon className="inbox-type-icon" size={21} aria-hidden="true" /><div className="inbox-item-content">
-    <button className="inbox-target" disabled={open.isPending} onClick={() => open.mutate(item)}><span className="inbox-meta">{labels[item.type]}{!item.readAt && <span className="inbox-dot" aria-label="읽지 않음" />}</span><strong>{item.title}</strong><span>{item.body}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('ko-KR')}</time></button>
+    <button className="inbox-target" disabled={open.isPending} onClick={() => open.mutate(item)}><span className="inbox-meta">{labels[item.type]}{!item.readAt && <span className="inbox-dot" aria-label="읽지 않음" />}</span><strong>{item.title}</strong><span>{item.body}</span><time dateTime={item.latestEventAt ?? item.createdAt}>{new Date(item.latestEventAt ?? item.createdAt).toLocaleString('ko-KR')}</time></button>
     {!compact && !item.readAt && <button className="button small" disabled={read.isPending} onClick={() => read.mutate(item.notificationId)}>읽음 처리</button>}
    </div></li> })}</ul>
   {!compact && query.data && <div className="actions inbox-pagination"><button className="button small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>이전</button><span>{page + 1} 페이지 · {query.data.totalElements}개</span><button className="button small" disabled={!query.data.hasNext} onClick={() => setPage(p => p + 1)}>다음</button></div>}

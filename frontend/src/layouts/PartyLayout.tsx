@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -9,6 +9,7 @@ import { useDefaultParty } from '../features/party/defaultPartyStorage'
 import { PartySwitcher } from '../features/party/PartySwitcher'
 import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
 import { Feedback } from '../components/Feedback'
+import { PartyChat } from '../features/chat/PartyChat'
 
 export function PartyLayout() {
   const { session, key } = useGroupSession()
@@ -22,8 +23,9 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
   const base = `/groups/${groupId}`
   const links = [
     { to: base, label: '캘린더', icon: CalendarDays, end: true },
-    { to: base + '/schedule/weekly', label: '반복 일정 설정', icon: Repeat2 },
+    { to: base + '/schedule/weekly', label: '일정 설정', icon: Repeat2 },
     { to: base + '/posts', label: '게시판', icon: MessageSquare },
+    { to: base + '/lounge', label: '파티 라운지', icon: Music2 },
     { to: base + '/members', label: '멤버 관리', icon: UsersRound },
     { to: base + '/invite', label: '초대하기', icon: MailPlus },
     { to: base + '/settings', label: '파티 설정', icon: Settings },
@@ -45,6 +47,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
           </button>
           <p tabIndex={0} aria-label="파티 소개">{group.data?.description || '함께할 시간을 맞춰보세요.'}</p>
         </div>
+        <PartyChat />
         {group.data && <span className="party-member-count"><UsersRound size={18} />멤버 {group.data.memberCount}명</span>}
       </section>
       {switching && <PartySwitcher groupId={groupId} anchor={trigger.current} onClose={() => setSwitching(false)} />}
@@ -56,8 +59,9 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
     </div>
     <nav className="party-bottom-nav" aria-label="모바일 파티 메뉴">
       <NavLink to={base} end><CalendarDays size={21} /><span>캘린더</span></NavLink>
-      <NavLink to={base + '/schedule/weekly'}><Repeat2 size={21} /><span>반복 일정</span></NavLink>
+      <NavLink to={base + '/schedule/weekly'}><Repeat2 size={21} /><span>일정 설정</span></NavLink>
       <Link to={base + '/posts'} className={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'active' : ''} aria-current={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'page' : undefined}><MessageSquare size={21} /><span>게시판</span></Link>
+      <NavLink to={base + '/lounge'}><Music2 size={21} /><span>라운지</span></NavLink>
       <Link to={base + '/manage'} className={management ? 'active' : ''} aria-current={management ? 'page' : undefined}><UsersRound size={21} /><span>파티 관리</span></Link>
     </nav>
   </div>

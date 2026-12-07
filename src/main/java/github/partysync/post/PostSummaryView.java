@@ -7,6 +7,8 @@ public interface PostSummaryView {
     Long getPostId();
     String getTitle();
     boolean getPinned();
+    boolean getPoll();
+    boolean getPollClosed();
     Long getCategoryId();
     String getCategoryName();
     Long getAuthorId();

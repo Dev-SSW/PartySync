@@ -1,0 +1,243 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MessageCircle, Send, RefreshCw } from 'lucide-react'
+import { chatApi, type ChatMessage } from './api'
+import { useGroupSession } from '../member/Auth'
+import { AdaptivePanel } from '../../components/AdaptivePanel'
+import { Feedback, Loading } from '../../components/Feedback'
+import './chat.css'
+
+function useVisibility() {
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible')
+  useEffect(() => {
+    const update = () => setVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+  return visible
+}
+function mergeMessages(previous: ChatMessage[], incoming: ChatMessage[]) {
+  if (!incoming.length) return previous
+  const map = new Map(previous.map(message => [message.messageId, message]))
+  for (const message of incoming) map.set(message.messageId, message)
+  return [...map.values()].sort((a,b) => a.messageId - b.messageId)
+}
+
+export function PartyChat() {
+  const { session, key } = useGroupSession()
+  const [open, setOpen] = useState(false)
+  const visible = useVisibility()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const client = useQueryClient()
+  const countKey = [...key, 'chat', 'unread']
+  // Only small unread-count metadata is polled while the panel is closed.
+  const unread = useQuery({
+    queryKey: countKey, queryFn: () => chatApi.unread(session!),
+    enabled: !open && visible, refetchInterval: !open && visible ? 60000 : false,
+    refetchOnWindowFocus: true,
+  })
+  const count = typeof unread.data?.count === 'number' ? unread.data.count : 0
+  return <>
+    <button type="button" ref={trigger} className="party-chat-trigger"
+      aria-label={count ? '파티 대화방, 읽지 않은 메시지 ' + count + '개' : '파티 대화방'}
+      aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => setOpen(true)}>
+      <MessageCircle size={20}/>
+      {count > 0 && <span className="party-chat-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+    </button>
+    {open && <AdaptivePanel title="파티 공용 대화방" anchor={trigger.current} placement="right"
+      onClose={() => {setOpen(false); void client.invalidateQueries({ queryKey: countKey })}}>
+      <ChatConversation key={session!.revision} onClose={() => setOpen(false)} visible={visible}/>
+    </AdaptivePanel>}
+  </>
+}
+
+function ChatConversation({ visible }: { visible: boolean; onClose: () => void }) {
+  const { session, me, key } = useGroupSession()
+  const client = useQueryClient()
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [hasOlder, setHasOlder] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [clientMessageId, setClientMessageId] = useState(() => crypto.randomUUID())
+  const [olderError, setOlderError] = useState<unknown>(null)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  // Only server-fetched pages may advance this cursor. An optimistic own-send
+  // response may have an ID beyond messages we have not fetched yet.
+  const fetchedCursor = useRef(0)
+  const [confirmedCursor, setConfirmedCursor] = useState(0)
+  const [initialReady, setInitialReady] = useState(false)
+  // Keep the server-acknowledged cursor separate from the highest fetched ID.
+  // Only one read acknowledgement may be in flight, so an older failure can
+  // never overwrite a newer successful acknowledgement.
+  const acknowledgedReadCursor = useRef(0)
+  const readInFlight = useRef<AbortController | null>(null)
+  const latestConfirmedCursor = useRef(0)
+  const [readWakeup, setReadWakeup] = useState(0)
+  const olderAbort = useRef<AbortController | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const initial = useQuery({
+    queryKey: [...key, 'chat', 'latest'], queryFn: ({ signal }) => chatApi.messages(session!, undefined, signal),
+    // Chat content is subject to six-month expiry. Never reuse an old page
+    // after closing/reopening the panel.
+    staleTime: 0, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false,
+  })
+  useEffect(() => {
+    if (!initial.data) return
+    setMessages(previous => mergeMessages(previous, initial.data!.content))
+    setHasOlder(initial.data.hasMore)
+    fetchedCursor.current = Math.max(
+      fetchedCursor.current, initial.data.content.at(-1)?.messageId ?? 0,
+    )
+    setConfirmedCursor(fetchedCursor.current)
+    setInitialReady(true)
+  }, [initial.data])
+  useEffect(() => () => {
+    olderAbort.current?.abort()
+    readInFlight.current?.abort()
+  }, [])
+  useEffect(() => {
+    if (!visible) readInFlight.current?.abort()
+  }, [visible])
+  // Delta polling starts only after initial 50 messages are loaded, and pauses
+  // when the browser tab is in the background or when this panel is unmounted.
+  const delta = useQuery({
+    queryKey: [...key, 'chat', 'delta'],
+    gcTime: 0,
+    enabled: initial.isSuccess && initialReady && visible,
+    queryFn: async ({ signal }) => {
+      const collected: ChatMessage[] = []
+      let cursor = fetchedCursor.current
+      for (let pageNumber = 0; pageNumber < 10; pageNumber++) {
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        const page = cursor > 0
+          ? await chatApi.messages(session!, { after: cursor }, signal)
+          : await chatApi.messages(session!, undefined, signal)
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+        collected.push(...page.content)
+        if (page.content.length) cursor = page.content.at(-1)!.messageId
+        if (!page.hasMore || !page.content.length) break
+      }
+      return { messages: collected, cursor }
+    },
+    refetchInterval: visible ? 20000 : false,
+    refetchOnWindowFocus: true,
+  })
+  useEffect(() => {
+    if (!delta.data) return
+    if (delta.data.messages.length)
+      setMessages(previous => mergeMessages(previous, delta.data!.messages))
+    fetchedCursor.current = Math.max(fetchedCursor.current, delta.data.cursor)
+    setConfirmedCursor(fetchedCursor.current)
+  }, [delta.data])
+  useEffect(() => {
+    if (!visible) void client.cancelQueries({ queryKey: [...key, 'chat', 'delta'] })
+  }, [visible, client, key])
+  // An acknowledged cursor advances only after the server confirms the PUT.
+  // On failure, leave the target pending and retry after the next successful
+  // delta fetch (dataUpdatedAt changes even when no new messages arrive).
+  // No retry timers or requests survive panel unmount/backgrounding.
+  latestConfirmedCursor.current = confirmedCursor
+  useEffect(() => {
+    if (!visible || !confirmedCursor ||
+        confirmedCursor <= acknowledgedReadCursor.current || readInFlight.current) return
+    const target = confirmedCursor
+    const controller = new AbortController()
+    readInFlight.current = controller
+    let succeeded = false
+    void chatApi.read(session!, target, controller.signal).then(() => {
+      if (controller.signal.aborted) return
+      acknowledgedReadCursor.current = Math.max(acknowledgedReadCursor.current, target)
+      succeeded = true
+      void client.invalidateQueries({ queryKey: [...key, 'chat', 'unread'] })
+    }).catch(() => {
+      // A transient error leaves the cursor unacknowledged. The next
+      // successful delta poll retries it; repeated failures do not busy-loop.
+    }).finally(() => {
+      if (readInFlight.current === controller) readInFlight.current = null
+      // If newer messages arrived while this request was in flight,
+      // acknowledge them promptly after this successful request settles.
+      if (succeeded && !controller.signal.aborted &&
+          latestConfirmedCursor.current > acknowledgedReadCursor.current)
+        setReadWakeup(value => value + 1)
+    })
+  }, [confirmedCursor, visible, delta.dataUpdatedAt, readWakeup, client, key, session])
+  const last = messages.at(-1)?.messageId || 0
+  const send = useMutation({
+    mutationFn: () => chatApi.send(session!, draft.trim(), clientMessageId),
+    onSuccess: message => {
+      setMessages(previous => mergeMessages(previous,[message]))
+      setDraft('')
+      setClientMessageId(crypto.randomUUID())
+      void client.invalidateQueries({ queryKey: [...key, 'chat', 'unread'] })
+    },
+  })
+  async function older() {
+    const first = messages[0]?.messageId
+    if (!first || loadingOlder) return
+    const controller = new AbortController()
+    olderAbort.current = controller
+    setLoadingOlder(true); setOlderError(null)
+    try {
+      const page = await chatApi.messages(session!, { before: first }, controller.signal)
+      if (controller.signal.aborted) return
+      setMessages(previous => mergeMessages(previous,page.content))
+      setHasOlder(page.hasMore)
+    } catch (error) {
+      if (!controller.signal.aborted) setOlderError(error)
+    } finally {
+      if (olderAbort.current === controller) olderAbort.current = null
+      if (!controller.signal.aborted) setLoadingOlder(false)
+    }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!send.isPending && draft.trim() && draft.trim().length <= 500) send.mutate()
+  }
+  useEffect(() => {
+    if (!list.current) return
+    const node = list.current
+    if (node.scrollHeight - node.scrollTop - node.clientHeight < 200 || node.scrollTop === 0) {
+      node.scrollTop = node.scrollHeight
+    }
+  }, [last])
+  return <div className="party-chat-root">
+    <p className="party-chat-policy">일정 조율을 위한 파티 대화방 · 메시지는 6개월 후 자동 삭제됩니다.</p>
+    <div className="party-chat-list" ref={list} role="log" aria-label="파티 메시지" aria-live="polite">
+      {initial.isPending && <Loading/>}
+      {initial.error && <Feedback error={initial.error} retry={() => void initial.refetch()}/>}
+      {hasOlder && <button type="button" className="button small chat-more" disabled={loadingOlder}
+        onClick={() => void older()}>{loadingOlder ? '불러오는 중…' : '이전 메시지 50개 보기'}</button>}
+      {olderError !== null && <Feedback error={olderError} retry={() => void older()}/>}
+      {!initial.isPending && !initial.error && messages.length===0 &&
+        <p className="party-chat-empty">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>}
+      {messages.map(message => <article key={message.messageId}
+        className={'party-chat-message ' + (message.authorMemberId === me.data?.memberId ? 'own' : '')}>
+        <div className="party-chat-byline">
+          <strong>{message.authorNickname}</strong>
+          <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}</time>
+        </div>
+        <p>{message.content}</p>
+      </article>)}
+    </div>
+    {delta.error && <p className="party-chat-warning" role="alert">새 메시지를 불러오지 못했어요.
+      <button type="button" className="button small" onClick={() => void delta.refetch()}><RefreshCw size={14}/>다시 조회</button></p>}
+    <form className="party-chat-compose" onSubmit={submit}>
+      <label htmlFor="party-chat-input">메시지 작성</label>
+      <textarea id="party-chat-input" rows={2} maxLength={500} value={draft} disabled={send.isPending}
+        placeholder="모임 일정을 이야기해 보세요."
+        onChange={event => {setDraft(event.target.value); setClientMessageId(crypto.randomUUID())}}
+        onKeyDown={event => {
+          if (event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            if (draft.trim() && !send.isPending) send.mutate()
+          }
+        }}/>
+      <div className="party-chat-actions">
+        <span>{draft.length}/500 · Enter 전송 / Shift+Enter 줄바꿈</span>
+        <button className="button primary" type="submit" disabled={!draft.trim() || draft.trim().length>500 || send.isPending}>
+          <Send size={16}/>{send.isPending?'전송 중…':'보내기'}</button>
+      </div>
+      {send.error && <Feedback error={send.error}/>}
+    </form>
+  </div>
+}

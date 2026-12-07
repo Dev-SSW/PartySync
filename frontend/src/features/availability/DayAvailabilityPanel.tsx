@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { CalendarDays, Check, Pencil, Sparkles, UsersRound } from 'lucide-react'
+import { CalendarDays, Check, Pencil, Sparkles, UsersRound, Vote } from 'lucide-react'
 import type { MemberAvailability } from '../../types/api'
 import { time, weekdayIndex, DAY_LABELS, type ScheduleDay } from '../../utils/schedule'
 
-export function DayAvailabilityPanel({ date, day, own, summary, names, memberId, selectedHours, busy, status, onToggle, onSave }: {
+export function DayAvailabilityPanel({ date, day, own, summary, names, memberId, selectedHours, busy, status, onToggle, onSave, onRecruitment }: {
   date: string | null; day?: ScheduleDay; own?: MemberAvailability
   summary: { count: number; total: number; hour: number } | undefined
   names: Map<number, string>; memberId: number; selectedHours: number[]; busy: boolean
   status?: ReactNode
-  onToggle: (hour: number) => void; onSave: () => void
+  onToggle: (hour: number) => void; onSave: () => void; onRecruitment: () => void
 }) {
   const scroll = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -43,7 +43,11 @@ export function DayAvailabilityPanel({ date, day, own, summary, names, memberId,
     </div>
     <div className="day-panel-footer">
       {status}
-      <button type="button" className="button primary" disabled={!date || !selectedHours.length || busy} onClick={onSave}><Pencil size={19} />{busy ? '저장 중…' : '이 날짜 내 일정 수정'}</button>
+      <div className="day-panel-footer-actions">
+        <button type="button" className="button primary" disabled={!date || !selectedHours.length || busy} onClick={onSave}><Pencil size={18} />{busy ? '저장 중…' : '이 날짜 내 일정 수정'}</button>
+        <button type="button" className="button day-recruitment-button" disabled={!date || busy}
+          onClick={onRecruitment}><Vote size={18} />모임 투표</button>
+      </div>
     </div>
   </section>
 }

@@ -42,6 +42,8 @@ public class CategoryService {
     public CategoryResponse update(Long groupId, Long categoryId, MemberPrincipal principal, CategoryRequest request) {
         requireOwner(groupId, principal);
         GameCategory category = requireCategory(groupId, categoryId);
+        if ("공통".equals(category.getName())) throw new ApiException(HttpStatus.CONFLICT, "DEFAULT_CATEGORY", "기본 카테고리 공통은 변경할 수 없습니다.");
+        if ("공통".equals(request.name())) throw new ApiException(HttpStatus.CONFLICT, "DEFAULT_CATEGORY", "기본 카테고리 이름은 예약되어 있습니다.");
         checkName(groupId, request.name(), categoryId);
         category.update(request.name(), request.description());
         categories.flush();
@@ -53,6 +55,7 @@ public class CategoryService {
     public void delete(Long groupId, Long categoryId, MemberPrincipal principal) {
         requireOwner(groupId, principal);
         GameCategory category = requireCategory(groupId, categoryId);
+        if ("공통".equals(category.getName())) throw new ApiException(HttpStatus.CONFLICT, "DEFAULT_CATEGORY", "기본 카테고리 공통은 삭제할 수 없습니다.");
         if (posts.existsByGameCategoryId(categoryId)) throw new ApiException(HttpStatus.CONFLICT, "CATEGORY_IN_USE", "게시글을 먼저 정리해 주세요.");
         // 검사 직후 게시글이 생겨도 FK의 NO ACTION 정책이 삭제·유실을 막는다.
         categories.delete(category);

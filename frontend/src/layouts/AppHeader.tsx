@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Home, CalendarDays, ChevronDown, LogOut, UserRound, UsersRound } from 'lucide-react'
+import { Home, ChevronDown, LogOut, UserRound, UsersRound } from 'lucide-react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { useAccount } from '../features/account/AccountAuth'
@@ -16,11 +16,11 @@ export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: 
   const authScreen = /^\/(login|register|join)(\/|$)/.test(location.pathname) || location.pathname === '/groups/new'
   const name = nickname || (account.ready ? account.account!.user.loginId : '비회원')
   const logout = useMutation({ mutationFn: () => account.logout(), onSuccess: () => { setOpen(false); navigate('/login') } })
-  if (authScreen) return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a><div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><CalendarDays size={25} /></span>PartySync</Link><HeaderInstall /><Link className="icon-button" to="/" aria-label="홈으로 돌아가기"><Home size={22} /></Link></div></header>
+  if (authScreen) return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a><div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><img src="/icons/icon-192.png?v=approved-20261204" alt="" width={36} height={36} /></span>PartySync</Link><HeaderInstall /><Link className="icon-button" to="/" aria-label="홈으로 돌아가기"><Home size={22} /></Link></div></header>
   return <header className="app-header frame-header">
     <a className="skip-link" href="#main-content">본문 바로가기</a>
     <div className="header-inner">
-      <Link to="/" className="brand"><span className="brand-icon"><CalendarDays size={25} /></span>PartySync</Link>
+      <Link to="/" className="brand"><span className="brand-icon"><img src="/icons/icon-192.png?v=approved-20261204" alt="" width={36} height={36} /></span>PartySync</Link>
       <nav className="header-actions" aria-label="사용자 메뉴">
         {!account.ready && !groupId && !sessions.length && <Link className="button small" to="/login">로그인</Link>}
         <HeaderInstall />

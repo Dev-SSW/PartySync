@@ -122,12 +122,12 @@ describe('월간 캘린더 조회와 시간 선택', () => {
     expect(hour('23:00~24:00')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '시간대별 멤버 목록' }).scrollTop).toBe(18 * 56)
   })
-  it('모바일에서도 미선택 패널과 공통 4탭을 유지한다', async () => {
+  it('모바일에서도 미선택 패널과 공통 5탭을 유지한다', async () => {
     const { date } = setup({ mobile: true })
     await waitFor(() => expect(dayButton(date)).toBeEnabled())
     expect(screen.getByRole('region', { name: '날짜 상세' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '시간대별 멤버 목록' })).toBeEmptyDOMElement()
-    expect(within(screen.getByRole('navigation', { name: '모바일 파티 메뉴' })).getAllByRole('link')).toHaveLength(4)
+    expect(within(screen.getByRole('navigation', { name: '모바일 파티 메뉴' })).getAllByRole('link')).toHaveLength(5)
   })
   it('월간 조회를 31일 이하로 분할하고 날짜를 중복 없이 표시한다', async () => {
     const { date, fetch, dates } = setup()

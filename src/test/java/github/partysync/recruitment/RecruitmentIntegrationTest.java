@@ -1,0 +1,237 @@
+package github.partysync.recruitment;
+
+import github.partysync.group.*;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import github.partysync.groupmember.GroupRole;
+import github.partysync.support.TestDatabaseInitializer;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.*;
+
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties="app.push.dispatch-enabled=false")
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
+@ActiveProfiles("test")
+@ContextConfiguration(initializers=TestDatabaseInitializer.class)
+class RecruitmentIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired GroupService groups;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired RecruitmentService service;
+    Access owner, first, second, outsider;
+    record Access(long groupId,long memberId,String token) {}
+    String base(Access member) { return "/api/groups/"+member.groupId+"/recruitments"; }
+    String uri(Access member,long id) { return base(member)+"/"+id; }
+    MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request,Access member) {
+        return request.header("Authorization","Bearer "+member.token);
+    }
+    MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder request,Object value) throws Exception {
+        return request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(value));
+    }
+    Map<String,Object> form(String title,int capacity) {
+        var start=OffsetDateTime.now(ZoneOffset.UTC).plusDays(3).withNano(0);
+        return Map.of("title",title,"description","Party meetup","startsAt",start.toString(),
+            "responseDeadline",start.minusHours(2).toString(),"capacity",capacity);
+    }
+    long create(Access actor,String key,Map<String,Object> input) throws Exception {
+        var result=mvc.perform(body(auth(post(base(actor)),actor).header("Idempotency-Key",key),input))
+            .andExpect(status().isCreated()).andReturn();
+        return json.readTree(result.getResponse().getContentAsByteArray()).get("recruitmentId").asLong();
+    }
+    int voteStatus(Access actor,long id,String response) throws Exception {
+        return mvc.perform(body(auth(put(uri(actor,id)+"/my-response"),actor),Map.of("response",response)))
+            .andReturn().getResponse().getStatus();
+    }
+    @BeforeEach void setup() {
+        var created=groups.create(new GroupRequests.Create("Recruitment",null,"Host"));
+        owner=new Access(created.group().groupId(),created.member().memberId(),created.memberAccessToken());
+        var a=groups.join(new GroupRequests.Join(created.inviteCode(),"A"));
+        first=new Access(owner.groupId,a.member().memberId(),a.memberAccessToken());
+        a=groups.join(new GroupRequests.Join(created.inviteCode(),"B"));
+        second=new Access(owner.groupId,a.member().memberId(),a.memberAccessToken());
+        var other=groups.create(new GroupRequests.Create("Foreign",null,"Foreign"));
+        outsider=new Access(other.group().groupId(),other.member().memberId(),other.memberAccessToken());
+    }
+    @AfterEach void cleanup() {
+        jdbc.execute("truncate groups restart identity cascade");
+        jdbc.execute("truncate user_account restart identity cascade");
+    }
+
+    @Test void calendarDateFilterUsesSeoulLocalDayAndPartyAuthorization() throws Exception {
+        var firstDay=new HashMap<String,Object>(form("Jan 1 Seoul",3));
+        firstDay.put("startsAt","2030-01-01T14:30:00Z");
+        firstDay.put("responseDeadline","2030-01-01T13:30:00Z");
+        long one=create(owner,UUID.randomUUID().toString(),firstDay);
+        var nextDay=new HashMap<String,Object>(form("Jan 2 Seoul",3));
+        nextDay.put("startsAt","2030-01-01T15:30:00Z");
+        nextDay.put("responseDeadline","2030-01-01T14:00:00Z");
+        long two=create(owner,UUID.randomUUID().toString(),nextDay);
+        mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].recruitmentId").value(one));
+        mvc.perform(auth(get(base(owner)+"?date=2030-01-02"),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].recruitmentId").value(two));
+        mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),outsider))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test void createIdempotencyAndNoAutomaticParticipation() throws Exception {
+        var data=form("Saturday",1);
+        String key=UUID.randomUUID().toString();
+        long id=create(owner,key,data);
+        assertThat(create(owner,key,data)).isEqualTo(id);
+        assertThat(jdbc.queryForObject("select count(*) from recruitment",Long.class)).isEqualTo(1);
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.participatingCount").value(0))
+            .andExpect(jsonPath("$.myResponse").isEmpty())
+            .andExpect(jsonPath("$.availableSeats").value(1));
+        mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",key),form("Different",1)))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        mvc.perform(auth(get(uri(owner,id)),outsider)).andExpect(status().isForbidden());
+        mvc.perform(auth(get(base(owner)),outsider)).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("""
+            select count(*) from in_app_notification where type='RECRUITMENT'
+            """,Integer.class)).isEqualTo(2);
+    }
+
+    @Test void concurrentLastSeatProducesOneSuccessAndOneConflict() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("One seat",1));
+        var pool=Executors.newFixedThreadPool(2);
+        var gate=new CountDownLatch(1);
+        try {
+            Future<Integer> a=pool.submit(()->{gate.await();return voteStatus(first,id,"PARTICIPATING");});
+            Future<Integer> b=pool.submit(()->{gate.await();return voteStatus(second,id,"PARTICIPATING");});
+            gate.countDown();
+            assertThat(List.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(200,409);
+        } finally {pool.shutdownNow();}
+        assertThat(jdbc.queryForObject("""
+            select count(*) from recruitment_response where recruitment_id=? and response='PARTICIPATING'
+            """,Integer.class,id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            select count(*) from in_app_notification where type='RECRUITMENT'
+              and event_key=?
+            """,Integer.class,"recruitment-full:"+id)).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test void withdrawalReopensSeatAndRepeatedResponseDoesNotIncreaseVersion() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Open again",1));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select version from recruitment where id=?",Long.class,id)).isEqualTo(1);
+        assertThat(voteStatus(second,id,"PARTICIPATING")).isEqualTo(409);
+        assertThat(voteStatus(first,id,"DECLINED")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(jdbc.queryForObject("""
+            select count(*) from recruitment_response where recruitment_id=? and response='PARTICIPATING'
+            """,Integer.class,id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            select count(*) from in_app_notification where event_key=?
+            """,Integer.class,"recruitment-full:"+id)).isEqualTo(1);
+    }
+
+    @Test void onlyAuthorEditsAndCloseOrDeleteRequiresOwnerOrAuthor() throws Exception {
+        long id=create(first,UUID.randomUUID().toString(),form("Team",2));
+        mvc.perform(body(auth(patch(uri(first,id)),second),Map.of(
+            "title","No","description","","startsAt",form("tmp",2).get("startsAt"),
+            "responseDeadline",form("tmp",2).get("responseDeadline"),"capacity",2,"version",0)))
+            .andExpect(status().isForbidden());
+        var form=form("Changed",2);
+        var update=new HashMap<>(form);
+        update.put("version",0);
+        mvc.perform(body(auth(patch(uri(first,id)),first),update))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(body(auth(patch(uri(first,id)),first),update))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+        mvc.perform(auth(post(uri(first,id)+"/close"),second)).andExpect(status().isForbidden());
+        mvc.perform(auth(post(uri(first,id)+"/close"),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(post(uri(first,id)+"/close"),owner)).andExpect(status().isNoContent());
+        assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(409);
+        mvc.perform(auth(delete(uri(first,id)),second)).andExpect(status().isForbidden());
+        mvc.perform(auth(delete(uri(first,id)),first)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(uri(first,id)),first)).andExpect(status().isNotFound());
+    }
+
+    @Test void removedParticipantFreesCapacityWithoutResendingFullEvent() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("After removal",1));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        groups.removeMember(owner.groupId,first.memberId,
+            new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER));
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.participatingCount").value(0))
+            .andExpect(jsonPath("$.availableSeats").value(1));
+        assertThat(voteStatus(second,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where event_key=?",
+            Integer.class,"recruitment-full:"+id)).isEqualTo(1);
+    }
+
+    @Test void reducingCapacityToCurrentParticipantsNotifiesFullOnlyOnce() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Capacity reduction",2));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        var detail=json.readTree(mvc.perform(auth(get(uri(owner,id)),owner)).andReturn()
+            .getResponse().getContentAsByteArray());
+        var changes=new HashMap<String,Object>();
+        changes.put("title",detail.get("title").asText());
+        changes.put("description",detail.get("description").asText());
+        changes.put("startsAt",detail.get("startsAt").asText());
+        changes.put("responseDeadline",detail.get("responseDeadline").asText());
+        changes.put("capacity",1);
+        changes.put("version",detail.get("version").asLong());
+        mvc.perform(body(auth(patch(uri(owner,id)),owner),changes))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FULL"));
+        assertThat(jdbc.queryForObject(
+            "select count(*) from in_app_notification where event_key=?",Integer.class,
+            "recruitment-full:"+id)).isEqualTo(1);
+    }
+
+    @Test void manualClosureKeepsAllResponseCountsAndReasonAfterDeadline() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Final results",3));
+        assertThat(voteStatus(owner,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(first,id,"DECLINED")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(200);
+        mvc.perform(auth(post(uri(owner,id)+"/close"),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.closeReason").value("MANUAL"))
+            .andExpect(jsonPath("$.responseCounts.PARTICIPATING").value(1))
+            .andExpect(jsonPath("$.responseCounts.DECLINED").value(1))
+            .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1));
+        // Advance the persisted historical dates together to model a later read.
+        jdbc.update("update recruitment set response_deadline=now()-interval '1 hour', updated_at=now()-interval '2 hours' where id=?",id);
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.closeReason").value("MANUAL"));
+        groups.removeMember(owner.groupId,first.memberId,
+            new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER));
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.responseCounts.DECLINED").value(0));
+    }
+
+    @Test void deadlineExpiryRejectsVotesEvenBeforeSchedulerAndClosesOnce() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Deadline",3));
+        jdbc.update("update recruitment set response_deadline=now()-interval '1 second' where id=?",id);
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(409);
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.status").value("CLOSED"))
+            .andExpect(jsonPath("$.closeReason").value("DEADLINE"));
+        service.closeExpired();
+        service.closeExpired();
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.closeReason").value("DEADLINE"));
+        assertThat(jdbc.queryForObject("select status from recruitment where id=?",String.class,id)).isEqualTo("CLOSED");
+        assertThat(jdbc.queryForObject("""
+            select count(*) from in_app_notification where event_key=?
+            """,Integer.class,"recruitment-closed:"+id)).isEqualTo(1);
+    }
+}

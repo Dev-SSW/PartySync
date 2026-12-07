@@ -8,7 +8,6 @@ import github.partysync.groupmember.GroupMemberRepository;
 import github.partysync.groupmember.GroupRole;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,8 +19,11 @@ public class PostService {
     private final GameCategoryRepository categories;
     private final GroupMemberRepository members;
     private final PostRepository posts;
-    public PostService(GroupService groups, GameCategoryRepository categories, GroupMemberRepository members, PostRepository posts, github.partysync.notification.InAppNotifications inbox) {
+    private final BoardPollService polls;
+    public PostService(GroupService groups, GameCategoryRepository categories, GroupMemberRepository members, PostRepository posts, github.partysync.notification.InAppNotifications inbox,
+                       BoardPollService polls) {
         this.inbox=inbox;
+        this.polls=polls;
         this.groups = groups; this.categories = categories; this.members = members; this.posts = posts;
     }
 
@@ -36,6 +38,7 @@ public class PostService {
         var value = new Post(group, category, author, request.title(), request.content());
         value.setContentFormat(request.contentFormat());
         var post = posts.saveAndFlush(value);
+        if(request.poll()!=null) polls.createForPost(groupId,post.getId(),principal,request.poll());
         return new PostResponses.Created(post.getId());
     }
 
@@ -45,7 +48,7 @@ public class PostService {
         groups.requireGroupMember(groupId, principal);
         if (page < 0 || size < 1 || size > 50 || (long) page * size > Integer.MAX_VALUE || (categoryId != null && categoryId < 1)) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "페이지와 조회 개수를 확인하세요.");
         if (categoryId != null) requireCategory(groupId, categoryId);
-        var result = posts.findSummaries(groupId, categoryId, PageRequest.of(page, size, Sort.by(Sort.Order.desc("pinned"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
+        var result = posts.findSummaries(groupId, categoryId, PageRequest.of(page, size));
         return new PostResponses.Page(result.getContent().stream().map(PostResponses.Summary::from).toList(), page, size, result.getTotalElements(), result.getTotalPages(), result.hasNext());
     }
 
@@ -61,6 +64,8 @@ public class PostService {
     public PostResponses.Details update(Long groupId, Long postId, MemberPrincipal principal, PostRequest request) {
         groups.requireGroupMember(groupId, principal);
         Post post = requirePost(groupId, postId);
+        if(request.poll()!=null) throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_POLL",
+            "작성된 투표의 선택지는 변경할 수 없습니다.");
         if (!post.getAuthor().getId().equals(principal.groupMemberId())) throw forbidden();
         // 권한을 먼저 검사한 뒤 대상 카테고리를 확인한다.
         BoardFormatting.validate(request);

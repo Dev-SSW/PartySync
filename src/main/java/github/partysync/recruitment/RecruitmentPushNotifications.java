@@ -1,0 +1,120 @@
+package github.partysync.recruitment;
+
+import github.partysync.notification.PushGateway;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+import java.sql.Timestamp;
+import java.util.List;
+import java.util.Map;
+
+/** A durable Web Push queue; provider I/O is outside business transactions. */
+@Service
+public class RecruitmentPushNotifications {
+    private static final Logger log=LoggerFactory.getLogger(RecruitmentPushNotifications.class);
+    private final JdbcTemplate db;
+    private final PushGateway gateway;
+    private final ObjectMapper json;
+
+    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json) {
+        this.db=db; this.gateway=gateway; this.json=json;
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void enqueue(long groupId,long recruitmentId,MemberPrincipal actor,String eventKey,
+                        String kind,Long onlyRecipient) {
+        if(!gateway.enabled()) return;
+        db.update("""
+            INSERT INTO recruitment_push_delivery(recruitment_id,group_id,subscription_id,event_key,kind,due_at)
+            SELECT ?,?,s.id,?,?,now()+interval '3 seconds'
+            FROM push_subscription s
+            JOIN group_member m ON m.id=s.group_member_id
+            LEFT JOIN user_session us ON us.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
+            WHERE m.group_id=? AND m.active AND m.id<>?
+              AND (?::bigint IS NULL OR m.id=?)
+              AND (s.user_session_id IS NULL OR us.revoked_at IS NULL)
+              AND coalesce(p.enabled,true)
+            ON CONFLICT(subscription_id,event_key) DO NOTHING
+            """,recruitmentId,groupId,eventKey,kind,groupId,actor.groupMemberId(),onlyRecipient,onlyRecipient);
+    }
+
+    private record Delivery(long id,long subscriptionId,long recruitmentId,String kind,int attempts,Timestamp lease) {}
+
+    public void dispatch() {
+        if(!gateway.enabled()) return;
+        for(int i=0;i<20;i++) {
+            List<Delivery> claimed=db.query("""
+                WITH next AS (
+                  SELECT id FROM recruitment_push_delivery
+                  WHERE due_at<=now() ORDER BY due_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+                )
+                UPDATE recruitment_push_delivery d SET due_at=now()+interval '60 seconds'
+                FROM next WHERE d.id=next.id
+                RETURNING d.id,d.subscription_id,d.recruitment_id,d.kind,d.attempts,d.due_at
+                """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
+                    rs.getString(4),rs.getInt(5),rs.getTimestamp(6)));
+            if(claimed.isEmpty()) return;
+            deliver(claimed.getFirst());
+        }
+    }
+
+    private void deliver(Delivery job) {
+        var rows=db.queryForList("""
+            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name
+            FROM recruitment_push_delivery d
+            JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
+            JOIN groups g ON g.id=r.group_id
+            JOIN push_subscription s ON s.id=d.subscription_id
+            JOIN group_member m ON m.id=s.group_member_id AND m.group_id=r.group_id
+            LEFT JOIN user_session us ON us.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
+            WHERE d.id=? AND m.active
+              AND (s.user_session_id IS NULL OR us.revoked_at IS NULL)
+              AND coalesce(p.enabled,true)
+            """,job.id());
+        if(rows.isEmpty()) { complete(job); return; }
+        Map<String,Object> row=rows.getFirst();
+        String body=switch(job.kind()) {
+            case "CREATED" -> "새 모임이 등록됐어요: "+row.get("title");
+            case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");
+            default -> "참여 중인 모임의 시간이 변경됐어요: "+row.get("title");
+        };
+        try {
+            String payload=json.writeValueAsString(Map.of(
+                "title",row.get("name")+" · 모임 모집",
+                "body",body,
+                "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
+                "tag","recruitment-"+job.recruitmentId()
+            ));
+            int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
+                                    (String)row.get("auth"),payload);
+            if(status==404 || status==410) db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
+            else if(status>=200 && status<300) complete(job);
+            else if(status==429 || status>=500) retry(job);
+            else {complete(job);log.warn("Recruitment Web Push rejected {} (HTTP {})",job.id(),status);}
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt(); retry(job);
+        } catch(Exception e) {
+            log.warn("Recruitment Web Push {} failed; retry scheduled",job.id()); retry(job);
+        }
+    }
+
+    private void complete(Delivery job) {
+        db.update("DELETE FROM recruitment_push_delivery WHERE id=? AND due_at=?",job.id(),job.lease());
+    }
+    private void retry(Delivery job) {
+        if(job.attempts()>=2) {complete(job);return;}
+        db.update("""
+            UPDATE recruitment_push_delivery SET attempts=attempts+1,
+                due_at=now()+interval '1 minute'
+            WHERE id=? AND due_at=?
+            """,job.id(),job.lease());
+    }
+}

@@ -1,0 +1,65 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { JukeboxPlayer } from '../features/jukebox/Player'
+import type { Track } from '../features/jukebox/api'
+
+const tracks:Track[]=[
+ {trackId:1,playlistId:1,provider:'YOUTUBE',videoId:'M7lc1UVf-VE',title:'첫 번째 곡',artist:'A',
+   addedByMemberId:2,addedByNickname:'A',createdAt:'2026-12-06T00:00:00Z'},
+ {trackId:2,playlistId:1,provider:'YOUTUBE',videoId:'dQw4w9WgXcQ',title:'두 번째 곡',artist:'B',
+   addedByMemberId:2,addedByNickname:'A',createdAt:'2026-12-06T00:00:00Z'},
+]
+
+it('YouTube 종료 이벤트가 자동 다음 곡으로 이동하고 반복 한 곡 설정을 따른다',async()=>{
+ const loads:string[]=[]
+ let stateChange:(event:{data:number})=>void=()=>{}
+ class MockPlayer {
+   constructor(_node:HTMLElement,options:{events:{onReady:()=>void;onStateChange:(event:{data:number})=>void}}){
+     stateChange=options.events.onStateChange
+     queueMicrotask(()=>options.events.onReady())
+   }
+   loadVideoById(id:string){loads.push(id)}
+   cueVideoById(){}
+   playVideo(){}
+   pauseVideo(){}
+   destroy(){}
+ }
+ vi.stubGlobal('YT',{Player:MockPlayer,PlayerState:{ENDED:0}})
+ try {
+   render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
+   await waitFor(()=>expect(screen.getByText('첫 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument())
+   await act(async()=>{stateChange({data:0})})
+   await waitFor(()=>expect(loads.at(-1)).toBe('dQw4w9WgXcQ'))
+   await userEvent.selectOptions(screen.getByRole('combobox',{name:'반복 방식'}),'one')
+   await act(async()=>{stateChange({data:0})})
+   await waitFor(()=>expect(loads.at(-1)).toBe('dQw4w9WgXcQ'))
+ } finally {vi.unstubAllGlobals()}
+})
+
+
+it('플레이어 초기화 중 곡을 변경해도 마지막으로 선택한 곡만 재생한다',async()=>{
+ const loaded:string[]=[]
+ let ready:(()=>void)|null=null
+ class SlowPlayer {
+   constructor(_node:HTMLElement,options:{events:{onReady:()=>void}}){
+     ready=options.events.onReady
+   }
+   loadVideoById(id:string){loaded.push(id)}
+   cueVideoById(){}
+   playVideo(){}
+   pauseVideo(){}
+   destroy(){}
+ }
+ vi.stubGlobal('YT',{Player:SlowPlayer,PlayerState:{ENDED:0}})
+ try {
+   render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
+   await waitFor(()=>expect(ready).not.toBeNull())
+   await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 재생'}))
+   expect(loaded).toHaveLength(0)
+   await act(async()=>{ready?.()})
+   await waitFor(()=>expect(loaded).toEqual(['dQw4w9WgXcQ']))
+   expect(screen.getByText('두 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument()
+ } finally {vi.unstubAllGlobals()}
+})
