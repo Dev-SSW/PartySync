@@ -11,6 +11,14 @@
 .team-editor-tools { display:flex; flex-wrap:wrap; gap:8px; }
 .team-editor-tools .button { min-height:36px; }
 .team-player-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+/* Keep the first five people in the left column, and 6–10 in the right. */
+.team-player-grid > :nth-child(-n+5) { grid-column:1; }
+.team-player-grid > :nth-child(n+6) { grid-column:2; }
+.team-player-grid > :nth-child(5n+1) { grid-row:1; }
+.team-player-grid > :nth-child(5n+2) { grid-row:2; }
+.team-player-grid > :nth-child(5n+3) { grid-row:3; }
+.team-player-grid > :nth-child(5n+4) { grid-row:4; }
+.team-player-grid > :nth-child(5n+5) { grid-row:5; }
 .team-player-row { display:grid; grid-template-columns:23px minmax(0,1fr) minmax(90px,0.9fr) 68px; gap:6px; align-items:end;
   padding:11px 8px; border:1px solid #493e60; border-radius:12px; background:#18182b; min-width:0; }
 .team-player-index { color:#b99adf; font-size:12px; align-self:center; text-align:center; }
@@ -71,11 +79,13 @@
 .team-summary small { font-size:11px; color:#a59ab9; }
 .team-result-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .team-result-actions .button { min-height:42px; white-space:nowrap; }
-@container (max-width:760px) { .team-player-grid { grid-template-columns:minmax(0,1fr); } }
+@container (max-width:760px) { .team-player-grid { grid-template-columns:minmax(0,1fr); }
+  .team-player-grid > .team-player-row { grid-row:auto; grid-column:auto; } }
 @media (max-width:1020px) { .team-input-layout { grid-template-columns:1fr; } .team-guide { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .team-guide>h4 { grid-column:1/-1; } }
 @media (max-width:760px) {
   .team-results-grid { grid-template-columns:minmax(0,1fr); gap:12px; }
   .team-player-grid { grid-template-columns:minmax(0,1fr); }
+  .team-player-grid > .team-player-row { grid-column:auto; grid-row:auto; }
   .team-guide { display:flex; }
   .team-editor-footer .button { width:100%; justify-content:center; }
   .team-result-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
