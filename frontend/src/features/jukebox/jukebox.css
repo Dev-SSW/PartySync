@@ -87,3 +87,35 @@
  .jukebox-player { padding:12px; }
  .jukebox-queue .jukebox-track-list { max-height:320px; }
 }
+
+/* Keep the player and queue in the first useful viewport. */
+.jukebox-intro { display:none; }
+.jukebox-manage-menu { position:relative;flex:none; }
+.jukebox-manage-menu summary { list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center; }
+.jukebox-manage-menu summary::-webkit-details-marker { display:none; }
+.jukebox-manage-actions { position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:220px;padding:12px;display:grid;gap:10px;border:1px solid #826297;border-radius:12px;background:#252035;box-shadow:0 10px 25px #0008; }
+.jukebox-add-target { padding:12px;border:1px solid #675377;background:#30243f;border-radius:10px;margin-bottom:14px;overflow-wrap:anywhere; }
+@media(max-width:760px) {
+ .jukebox-toolbar { flex-wrap:nowrap;align-items:center;gap:8px; }
+ .jukebox-toolbar>label { flex-basis:auto; }
+ .jukebox-selector-label { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+ .jukebox-toolbar select { width:100%;font-size:13px; }
+ .jukebox-now-playing>h2,.jukebox-now-playing>h2+p { display:none; }
+ .jukebox-embed { max-width:100%;max-height:180px; }
+ .jukebox-player-hint { margin:0; }
+ .jukebox-player-controls { gap:7px; }
+ .jukebox-queue-row { min-height:56px; }
+ .jukebox-track-action { min-width:36px;min-height:36px; }
+ .jukebox-modal-actions>.button { flex:1;justify-content:center; }
+}
+
+.jukebox-columns { align-items:stretch; }
+@media(max-width:760px) { .jukebox-embed { width:min(100%,284px);align-self:center; } .jukebox-player-hint { font-size:10px;line-height:1.4; } }
+
+.jukebox-open-add.button.primary { background:linear-gradient(110deg,#af65ff,#7c2cf3);color:white; }
+
+@media(max-width:760px) {
+ .jukebox-queue-header>div>p { display:none; }
+ .jukebox-player-hint { padding-top:8px;border-top:1px solid #51415f; }
+ .jukebox-now-playing .jukebox-player-controls { margin-top:0; }
+}

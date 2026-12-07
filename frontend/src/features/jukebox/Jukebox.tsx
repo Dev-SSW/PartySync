@@ -72,7 +72,7 @@ export function Jukebox() {
     {playlists.error && <Feedback error={playlists.error} retry={()=>void playlists.refetch()}/>}
     {playlists.data && <div className="jukebox-columns">
       <div className="jukebox-toolbar card" aria-label="주크박스 플레이리스트 선택 및 관리">
-        <label htmlFor="jukebox-playlist-select">플레이리스트
+        <label htmlFor="jukebox-playlist-select"><span className="jukebox-selector-label">플레이리스트</span>
           <select id="jukebox-playlist-select" value={selectedId ?? ''}
             onChange={e=>setSelectedId(Number(e.target.value))} aria-label="플레이리스트 선택">
             {playlists.data.map(p=><option key={p.playlistId} value={p.playlistId}>
@@ -80,6 +80,7 @@ export function Jukebox() {
             </option>)}
           </select>
         </label>
+        <details className="jukebox-manage-menu"><summary className="button">관리</summary><div className="jukebox-manage-actions">
         <button type="button" className="button jukebox-create-open" disabled={playlists.data.length>=21}
           onClick={()=>setCreateOpen(true)}><Plus size={16}/>새 플레이리스트</button>
         {details.data && !details.data.playlist.isDefault && <div className="jukebox-toolbar-management">
@@ -91,6 +92,7 @@ export function Jukebox() {
             if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate()
           }}><Trash2 size={14}/>삭제</button>
         </div>}
+        </div></details>
       </div>
       {create.error && <Feedback error={create.error}/>}
       {rename.error && <Feedback error={rename.error}/>}
@@ -119,6 +121,7 @@ export function Jukebox() {
     {addOpen && selectedId !== null && details.data && <Modal title={details.data.playlist.name + ' · 곡 추가'}
       onClose={() => { if (!add.isPending) {setAddOpen(false);setValidation('')} }}>
       <div className="jukebox-add-dialog">
+        <p className="jukebox-add-target">추가할 플레이리스트: <strong>{details.data.playlist.name}</strong></p>
         <p className="muted small-text">YouTube 영상 주소를 입력하면 현재 플레이리스트에 곡이 추가됩니다. 영상 자체는 공식 YouTube 플레이어에서 재생됩니다.</p>
         <form onSubmit={submitTrack} className="jukebox-track-form">
           <label>YouTube 영상 링크<input aria-label="YouTube 영상 링크" autoFocus value={url}

@@ -141,7 +141,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
           <div ref={mount} className="jukebox-iframe-mount" />
           {!playingId && <div className="jukebox-overlay">오른쪽 목록에서 곡을 선택하세요.</div>}
         </div>
-        <p className="jukebox-playing-title">{selected ? selected.title : '선택한 곡 없음'}</p>
+        {selected && <p className="jukebox-playing-title">{selected.title}</p>}
         {selected && <p className="small-text muted">{selected.artist || '아티스트 미지정'}</p>}
         {loading && <p className="small-text muted">플레이어 불러오는 중…</p>}
         {error && <p className="feedback error" role="alert">{error}</p>}
@@ -152,7 +152,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
             <option value="off">반복 안 함</option><option value="all">전체 반복</option><option value="one">한 곡 반복</option>
           </select></label>
         </div>
-        <p className="small-text muted jukebox-player-hint">곡이 끝나면 다음 곡을 자동으로 시도합니다. 일부 영상은 자동재생·임베드 제한이 적용될 수 있습니다.</p>
+
       </div>
       <div className="jukebox-queue" aria-label="현재 플레이리스트 곡 목록">
         <div className="jukebox-queue-header">
@@ -178,5 +178,6 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
         </ol>
       </div>
     </div>
+        <p className="small-text muted jukebox-player-hint">곡이 끝나면 다음 곡을 자동으로 시도합니다. 일부 영상은 자동재생·임베드 제한이 적용될 수 있습니다.</p>
   </section>
 }

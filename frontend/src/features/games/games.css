@@ -33,3 +33,11 @@
 .ladder-highlight-path{filter:drop-shadow(0 0 5px rgba(255,216,115,.65))}
 .ladder-labels button:disabled{cursor:progress;opacity:.68}
 @media(prefers-reduced-motion:reduce){.ladder-highlight-path{transition:none!important}}
+
+.ladder-highlight-path { filter:drop-shadow(0 0 5px #c788f9aa); }
+.ladder-labels button.active { background:#7431b6;border-color:#c890ef; }
+.ladder-labels button { min-height:44px; }
+.ladder-card .game-outcome { color:#dbc1f3; }
+.ladder-all>summary { min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #a271ce;border-radius:10px; }
+.game-ladder-editor h3 { margin:0; }
+@media(max-width:900px) { .ladder-labels button { font-size:11px; } }
