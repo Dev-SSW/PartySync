@@ -37,7 +37,7 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
  await userEvent.click(within(dialog).getByRole('button',{name:'새 모임 만들기'}))
  expect(within(dialog).getByLabelText(/모임 시작 시간/)).toHaveValue('19:00')
  expect(within(dialog).getByRole('combobox',{name:/응답 마감 기간/})).toHaveValue('7')
- expect(within(dialog)).toHaveTextContent('선택 날짜: 2030-01-01')
+ expect(dialog).toHaveTextContent('선택 날짜: 2030-01-01')
  await userEvent.click(within(dialog).getByRole('button',{name:'취소'}))
  expect(onClose).not.toHaveBeenCalled()
  expect(within(dialog).getByRole('button',{name:'이 날짜 모임'})).toBeInTheDocument()
