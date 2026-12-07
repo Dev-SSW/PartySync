@@ -3,7 +3,7 @@ export interface Category { categoryId: number; name: string; description: strin
 export interface PostSummary {
   postId: number; title: string; categoryId: number; categoryName: string
   authorId: number; authorNickname: string; createdAt: string; updatedAt: string
-  pinned?: boolean
+  pinned?: boolean; poll?: boolean; pollClosed?: boolean
 }
 export type ContentFormat = 'PLAIN' | 'MARKDOWN_V1'
 export interface PostDetails extends PostSummary { groupId: number; content: string; contentFormat?: ContentFormat }
