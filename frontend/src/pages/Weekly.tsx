@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Save, RotateCcw } from 'lucide-react'
@@ -6,24 +6,56 @@ import { api, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { WeeklySlotEditor } from '../components/SlotEditor'
-import { cellsToWeekly, emptyCells, weeklyToCells } from '../utils/schedule'
+import { addDays, cellsToSlots, cellsToWeekly, DAY_LABELS, emptyCells, monday, seoulToday, slotsToCells, weekDates, weeklyToCells } from '../utils/schedule'
 import { useUnsaved } from '../hooks/useUnsaved'
-import type { WeeklySchedule } from '../types/api'
+import type { WeeklySchedule, OverrideSchedule } from '../types/api'
 
 export function Weekly() {
   const { session, key } = useGroupSession()
+  const [mode, setMode] = useState<'repeating' | 'week'>('repeating')
+  const [weekStart, setWeekStart] = useState(() => monday(seoulToday()))
+  const [dirty, setDirty] = useState(false)
   const query = useQuery({ queryKey: [...key, 'weekly'], queryFn: () => api.weekly(session!) })
+  function switchMode(next: 'repeating' | 'week') {
+    if (next === mode) return
+    if (dirty && !window.confirm('저장하지 않은 일정 변경사항이 있습니다. 이동할까요?')) return
+    setDirty(false)
+    setMode(next)
+  }
   if (query.isPending) return <Loading />
   if (!query.data || (query.error && !isTemporaryError(query.error)))
     return <Feedback error={query.error} retry={() => void query.refetch()} />
   return (
-    <>
+    <section className="page weekly-page">
+      <Link className="back-link" to={'/groups/' + session!.groupId}>
+        <ArrowLeft size={16} /> 캘린더로
+      </Link>
+      <div className="section-head editor-heading">
+        <div><h1>일정 설정</h1><p className="muted">반복 일정과 선택한 한 주의 가능 시간을 설정하세요.</p></div>
+        <span className="badge">1시간 단위 · KST</span>
+      </div>
+      <div className="schedule-mode-tabs" role="group" aria-label="일정 설정 방식">
+        <button type="button" aria-pressed={mode === 'repeating'}
+          className={mode === 'repeating' ? 'active' : ''}
+          onClick={() => switchMode('repeating')}>반복 일정 설정</button>
+        <button type="button" aria-pressed={mode === 'week'}
+          className={mode === 'week' ? 'active' : ''}
+          onClick={() => switchMode('week')}>주간 일정 설정</button>
+      </div>
       {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
-      <WeeklyEditor key={session!.revision} initial={query.data} />
-    </>
+      {mode === 'repeating'
+        ? <WeeklyEditor key={String(session!.revision) + ':repeating'} initial={query.data} onDirty={setDirty} />
+        : <WeekDateEditor key={weekStart} weekStart={weekStart} initial={query.data}
+            onDirty={setDirty} onMove={next => {
+              if (dirty && !window.confirm('저장하지 않은 변경사항이 있습니다. 다른 주로 이동할까요?')) return
+              setDirty(false)
+              setWeekStart(next)
+            }}/>
+      }
+    </section>
   )
 }
-function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
+function WeeklyEditor({ initial, onDirty }: { initial: WeeklySchedule; onDirty: (value: boolean) => void }) {
   const { session, key } = useGroupSession()
   const client = useQueryClient()
   const [cells, setCells] = useState(() => weeklyToCells(initial.slots))
@@ -31,6 +63,7 @@ function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
   const [success, setSuccess] = useState(false)
   const dirty = saved !== JSON.stringify(cellsToWeekly(cells))
   useUnsaved(dirty)
+  useEffect(() => onDirty(dirty), [dirty, onDirty])
   const save = useMutation({
     mutationFn: () => api.saveWeekly(session!, cellsToWeekly(cells)),
     onSuccess: async (data) => {
@@ -41,20 +74,9 @@ function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
     },
   })
   return (
-    <section className="page weekly-page">
-      <Link className="back-link" to={`/groups/${session!.groupId}`}>
-        <ArrowLeft size={16} /> 대시보드
-      </Link>
-      <div className="section-head editor-heading">
-        <div>
-          <div className="eyebrow">MY WEEKLY SCHEDULE</div>
-          <h1>나의 주간 반복 일정</h1>
-          <p className="muted">
-            매주 가능한 시간을 선택하세요. 날짜별 예외는 대시보드에서 따로 설정할 수 있어요.
-          </p>
-        </div>
-        <span className="badge">1시간 선택 · KST</span>
-      </div>
+    <div className="schedule-setting-panel">
+      <div className="schedule-section-intro"><h2>반복 일정 설정</h2>
+        <p className="muted">매주 반복되는 기본 가능한 시간을 설정합니다. 특정 주의 변경은 주간 일정 설정에서 관리합니다.</p></div>
       <div className="weekly-layout"><div className="card editor-card">
         <div className="section-head">
           <div>
@@ -102,7 +124,93 @@ function WeeklyEditor({ initial }: { initial: WeeklySchedule }) {
           </p>
         )}
       </div>
-      <aside className="card weekly-guidance"><h2>반복 일정 적용 안내</h2><p>매주 가능한 시간을 선택하고 저장하세요.</p><p>날짜별 변경 사항은 캘린더에서 따로 설정할 수 있어요.</p><p>선택한 시간을 다시 클릭하면 해제됩니다.</p><p className="muted small-text">저장 버튼을 누르면 변경 사항이 적용됩니다.</p></aside></div>
-    </section>
+      <aside className="card weekly-guidance"><h2>반복 일정 적용 안내</h2><p>매주 가능한 시간을 선택하고 저장하세요.</p><p>주간 일정 설정의 예외는 반복 설정을 변경하지 않습니다.</p><p>선택한 시간을 다시 클릭하면 해제됩니다.</p><p className="muted small-text">저장 버튼을 누르면 변경 사항이 적용됩니다.</p></aside></div>
+    </div>
   )
+}
+
+function WeekDateEditor({weekStart, initial, onDirty, onMove}: {
+  weekStart: string; initial: WeeklySchedule; onDirty: (value:boolean)=>void;
+  onMove: (value:string)=>void
+}) {
+  const {session,key}=useGroupSession()
+  const days=useMemo(()=>weekDates(weekStart),[weekStart])
+  const overrides=useQuery({queryKey:[...key,'overrides','week',weekStart],
+    queryFn:()=>api.overrides(session!,days[0],days[6])})
+  return <div className="schedule-setting-panel">
+    <div className="schedule-section-intro"><h2>주간 일정 설정</h2>
+      <p className="muted">이 주에만 적용되는 날짜별 일정을 한꺼번에 편집합니다. 반복 일정은 변경되지 않습니다.</p>
+    </div>
+    <div className="schedule-week-navigation">
+      <button type="button" className="button" onClick={()=>onMove(addDays(weekStart,-7))}>이전 주</button>
+      <strong>{days[0]} ~ {days[6]}</strong>
+      <button type="button" className="button" onClick={()=>onMove(addDays(weekStart,7))}>다음 주</button>
+    </div>
+    {overrides.isPending?<Loading/>:overrides.error?
+      <Feedback error={overrides.error} retry={()=>void overrides.refetch()}/>:
+      <WeekDateGrid key={weekStart} days={days} overrides={overrides.data ?? []}
+        weekly={initial} onDirty={onDirty}/>}
+  </div>
+}
+function WeekDateGrid({days,overrides,weekly,onDirty}:{
+  days:string[];overrides:OverrideSchedule[];weekly:WeeklySchedule;onDirty:(value:boolean)=>void
+}) {
+  const {session,key}=useGroupSession()
+  const client=useQueryClient()
+  const weeklyCells=useMemo(()=>weeklyToCells(weekly.slots),[weekly.slots])
+  const baseline=useMemo(()=>days.map((date,i)=>{
+    const override=overrides.find(row=>row.date===date)
+    return override ? slotsToCells(override.slots) : [...weeklyCells[i]]
+  }),[days,overrides,weeklyCells])
+  const [cells,setCells]=useState<boolean[][]>(()=>baseline.map(day=>[...day]))
+  const [saved,setSaved]=useState<boolean[][]>(()=>baseline.map(day=>[...day]))
+  const [success,setSuccess]=useState(false)
+  const changedDays=days.filter((_,i)=>JSON.stringify(cells[i])!==JSON.stringify(saved[i]))
+  const dirty=changedDays.length>0
+  useUnsaved(dirty)
+  useEffect(()=>onDirty(dirty),[dirty,onDirty])
+  const save=useMutation({
+    mutationFn:async()=>{
+      for(const date of changedDays) {
+        const index=days.indexOf(date)
+        const slots=cellsToSlots(cells[index])
+        const sameAsRepeat=JSON.stringify(slots)===JSON.stringify(cellsToSlots(weeklyCells[index]))
+        if(sameAsRepeat) await api.deleteOverride(session!,date)
+        else await api.saveOverride(session!,date,slots)
+      }
+    },
+    onSuccess:async()=>{
+      setSaved(cells.map(day=>[...day]))
+      setSuccess(true)
+      await Promise.all([
+        client.invalidateQueries({queryKey:[...key,'overrides']}),
+        client.invalidateQueries({queryKey:[...key,'availability']}),
+        client.invalidateQueries({queryKey:[...key,'common']}),
+      ])
+    },
+    onError:()=>{
+      void client.invalidateQueries({queryKey:[...key,'overrides'],refetchType:'none'})
+    },
+  })
+  return <div className="card editor-card schedule-week-editor">
+    <div className="section-head">
+      <div><strong>선택한 주의 가능 시간</strong>
+        <p className="small-text muted">날짜별 시간 칸을 클릭하거나 드래그해 편집하세요.</p></div>
+      <button type="button" className="button small" disabled={save.isPending} onClick={()=>{
+        setCells(weeklyCells.map(day=>[...day]));setSuccess(false)
+      }}><RotateCcw size={15}/>반복 일정 불러오기</button>
+    </div>
+    <WeeklySlotEditor cells={cells} disabled={save.isPending}
+      headings={days.map((date,i)=>date.slice(8)+' '+DAY_LABELS[i])}
+      onChange={next=>{setCells(next);setSuccess(false)}}/>
+    <div className="editor-bottom"><span className="small-text muted">
+        {dirty ? changedDays.length+'개 날짜에 저장하지 않은 변경사항이 있습니다.' : '저장된 주간 일정입니다.'}
+      </span>
+      <button type="button" className="button primary" disabled={save.isPending||!dirty}
+        onClick={()=>save.mutate()}><Save size={17}/>
+        {save.isPending?'저장 중…':'주간 일정 저장'}</button>
+    </div>
+    {save.error&&<p className="feedback error" role="alert">일부 날짜는 저장되었을 수 있습니다. 연결을 확인하고 다시 저장하세요.</p>}
+    {success&&<p className="feedback success" role="status">선택한 주의 변경사항이 저장되었습니다.</p>}
+  </div>
 }
