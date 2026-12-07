@@ -27,10 +27,12 @@ export function WeeklySlotEditor({
   cells,
   onChange,
   disabled = false,
+  headings,
 }: {
   cells: boolean[][]
   onChange: (cells: boolean[][]) => void
   disabled?: boolean
+  headings?: string[]
 }) {
   return (
     <SelectionGrid
@@ -39,6 +41,7 @@ export function WeeklySlotEditor({
       onChange={onChange}
       disabled={disabled}
       fullDay
+      headings={headings}
     />
   )
 }
@@ -48,12 +51,14 @@ function SelectionGrid({
   onChange,
   disabled,
   fullDay = false,
+  headings,
 }: {
   days: boolean[][]
   labels: string[]
   onChange: (days: boolean[][]) => void
   disabled: boolean
   fullDay?: boolean
+  headings?: string[]
 }) {
   const latest = useRef(days)
   latest.current = days
@@ -71,7 +76,7 @@ function SelectionGrid({
       fullDay={fullDay}
       label="가능 시간 선택"
       hiddenNote={(col) => (days[col].slice(4, 16).some(Boolean) ? '선택 있음' : undefined)}
-      columns={labels.map((label, index) => ({ id: label, label, header: fullDay ? DAY_LABELS[index] : undefined }))}
+      columns={labels.map((label, index) => ({ id: label, label, header: fullDay ? (headings?.[index] ?? DAY_LABELS[index]) : undefined }))}
       renderCell={(col, row) => (
         <button
           type="button"
