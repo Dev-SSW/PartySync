@@ -56,3 +56,37 @@ it('날짜 상세의 일정 수정과 모임 투표 버튼은 나란히 존재�
  expect(onRecruitment).toHaveBeenCalledOnce()
  expect(onSave).not.toHaveBeenCalled()
 })
+
+it.each([
+ {status:'FULL',closeReason:null},
+ {status:'OPEN',closeReason:null},
+ {status:'CLOSED',closeReason:'MANUAL'},
+ {status:'CLOSED',closeReason:'DEADLINE'},
+])('날짜 모임 상태 $status/$closeReason 에서 목록과 응답·결과를 보존한다',async state=>{
+ const item={...sample,...state,myResponse:null,responseCounts:{PARTICIPATING:2,DECLINED:1,UNDECIDED:3}}
+ vi.stubGlobal('fetch',vi.fn(async(url:string)=>new Response(JSON.stringify(
+  url.includes('/recruitments/91') ? item : {content:[item],page:0,size:12,totalElements:1,hasNext:false}
+ ),{status:200})))
+ const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+ render(<QueryClientProvider client={client}><MemoryRouter>
+   <RecruitmentCreateModal selectedDate="2030-01-01" onClose={vi.fn()}/>
+ </MemoryRouter></QueryClientProvider>)
+ await userEvent.click(await screen.findByRole('button',{name:/1월 1일 모임.*명/}))
+ const detail=await screen.findByText('참여 확정자 (2명)')
+ expect(detail).toBeInTheDocument()
+ expect(screen.getByRole('complementary',{name:'선택 날짜 모임 목록'})).toBeInTheDocument()
+ if(state.status==='CLOSED') {
+  const result=screen.getByLabelText('모임 최종 결과')
+  expect(result).toHaveTextContent('참여 2명')
+  expect(result).toHaveTextContent('불참 1명')
+  expect(result).toHaveTextContent('미정 3명')
+  expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
+  expect(screen.getByText(state.closeReason==='MANUAL'?'수동 종료':'기간 마감')).toBeInTheDocument()
+ } else {
+  const join=screen.getByRole('button',{name:'참여'})
+  if(state.status==='FULL')expect(join).toBeDisabled()
+  else expect(join).toBeEnabled()
+  expect(screen.getByRole('button',{name:'불참'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()
+ }
+})

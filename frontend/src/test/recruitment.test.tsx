@@ -84,3 +84,28 @@ it('정원 마감이면 새 참여를 차단하되 불참과 미정은 허용한
   expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()
   expect(fetch).toHaveBeenCalled()
 })
+
+it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로 재시도한다',async()=>{
+ const now=vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-12-07T10:00:00Z'))
+ try {
+  const attempts:{body:string;key:string}[]=[]
+  vi.stubGlobal('fetch',vi.fn(async(_url:string,options:RequestInit={})=>{
+   attempts.push({body:options.body as string,key:(options.headers as Record<string,string>)['Idempotency-Key']})
+   if(attempts.length===1)return new Response(JSON.stringify({code:'INTERNAL_ERROR',message:'응답 유실'}),{status:503})
+   return new Response(JSON.stringify({...base,recruitmentId:101}),{status:201})
+  }))
+  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+  const onCreated=vi.fn()
+  render(<QueryClientProvider client={client}><MemoryRouter>
+   <RecruitmentForm embedded initialDate="2030-01-01" onCreated={onCreated}/>
+  </MemoryRouter></QueryClientProvider>)
+  fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'재시도 모임'}})
+  await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
+  await screen.findByRole('alert')
+  now.mockReturnValue(Date.parse('2026-12-07T10:02:00Z'))
+  await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
+  await waitFor(()=>expect(onCreated).toHaveBeenCalledWith(101))
+  expect(attempts).toHaveLength(2)
+  expect(attempts[1]).toEqual(attempts[0])
+ } finally { now.mockRestore() }
+})

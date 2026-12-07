@@ -15,6 +15,8 @@ export interface Recruitment {
   participatingCount: number
   availableSeats: number
   status: RecruitmentStatus
+  closeReason?: 'MANUAL' | 'DEADLINE' | null
+  responseCounts?: Record<RecruitmentResponse, number>
   myResponse: RecruitmentResponse | null
   participants: { memberId: number; nickname: string }[]
   version: number
