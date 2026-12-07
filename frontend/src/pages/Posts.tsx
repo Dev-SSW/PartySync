@@ -116,6 +116,18 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
         <span className="badge">투표 글</span>
       </div>
       <>
+        <div className="board-poll-options-editor">
+        <strong>선택지 ({pollOptions.length}/10)</strong>
+        {pollOptions.map((value,i) => <div className="board-poll-option-row" key={i}>
+          <input aria-label={`선택지 ${i+1}`} required maxLength={100} placeholder={`선택지 ${i+1}`}
+            disabled={save.isPending} value={value}
+            onChange={e => setPollOptions(values => values.map((v,j) => j===i ? e.target.value : v))}/>
+          <button type="button" className="button small" disabled={pollOptions.length<=2 || save.isPending}
+            onClick={() => setPollOptions(values => values.filter((_,j) => j!==i))}>삭제</button>
+        </div>)}
+        <button type="button" className="button small" disabled={pollOptions.length>=10 || save.isPending}
+          onClick={() => setPollOptions(values => [...values,''])}>선택지 추가</button>
+        </div>
         <div className="board-poll-editor-controls">
           <label>공개 방식<select value={pollVisibility} disabled={save.isPending}
             onChange={e => setPollVisibility(e.target.value as Visibility)}>
@@ -141,16 +153,6 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
             disabled={save.isPending || pollPeriod !== 'custom'}
             onChange={e => setPollDeadline(e.target.value)}/></label>
         </div>
-        <strong>선택지 ({pollOptions.length}/10)</strong>
-        {pollOptions.map((value,i) => <div className="board-poll-option-row" key={i}>
-          <input aria-label={`선택지 ${i+1}`} required maxLength={100} placeholder={`선택지 ${i+1}`}
-            disabled={save.isPending} value={value}
-            onChange={e => setPollOptions(values => values.map((v,j) => j===i ? e.target.value : v))}/>
-          <button type="button" className="button small" disabled={pollOptions.length<=2 || save.isPending}
-            onClick={() => setPollOptions(values => values.filter((_,j) => j!==i))}>삭제</button>
-        </div>)}
-        <button type="button" className="button small" disabled={pollOptions.length>=10 || save.isPending}
-          onClick={() => setPollOptions(values => [...values,''])}>선택지 추가</button>
         <p className="muted small-text">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
           투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
       </>

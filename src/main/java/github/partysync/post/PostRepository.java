@@ -27,7 +27,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             WHERE p.group_id = :groupId AND (:categoryId IS NULL OR c.id = :categoryId)
             ORDER BY CASE
                 WHEN bp.post_id IS NOT NULL AND bp.closes_at > now() THEN 0
-                WHEN p.pinned THEN 1
+                WHEN p.pinned AND bp.post_id IS NULL THEN 1
                 WHEN bp.post_id IS NULL THEN 2
                 ELSE 3 END,
                 p.created_at DESC, p.id DESC

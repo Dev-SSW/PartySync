@@ -127,3 +127,36 @@
 .board-poll-presets { display:flex;flex-wrap:wrap;gap:7px; }
 .board-poll-presets .button { min-width:50px; }
 .board-poll-presets .button.active { background:#613598;border-color:#d1a1ff;color:white; }
+
+/* Keep the approved mixed list compact without adding metadata features. */
+.board-list .post-list { padding:8px 10px; }
+.board-list .post-list-head { display:none; }
+.board-list .post-list-title { align-items:center; }
+.board-list .pin-badge { background:#65304e;color:#ffd2e2; }
+.board-list .post-list .post-list-title strong { min-width:0; }
+.board-page .section-head .actions .button { min-width:0; }
+@media(max-width:760px) {
+ .board-list .post-list a { padding:12px;gap:6px; }
+ .board-list .post-list-title { flex-direction:row;gap:6px; }
+ .board-list .post-list-title strong { flex-basis:100%;line-height:1.5; }
+ .board-page .section-head .actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+ .board-page .section-head .actions .button { padding:10px 6px;font-size:12px; }
+ .board-page .section-head .actions .button:first-child:nth-last-child(3) { grid-column:1/-1;justify-self:end; }
+}
+
+.board-poll-options-editor { display:flex;flex-direction:column;gap:12px;min-width:0; }
+@media(min-width:1000px) {
+ .post-form.post-poll-create-form { display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);align-items:start;gap:20px;max-width:1100px; }
+ .post-poll-create-form>label { grid-column:1;grid-row:1; }
+ .post-poll-create-form>.post-body-field { grid-column:1;grid-row:2; }
+ .post-poll-create-form>.board-poll-editor { display:contents; }
+ .post-poll-create-form .board-poll-editor-head { grid-column:2;grid-row:1; }
+ .post-poll-create-form .board-poll-editor-controls { grid-column:2;grid-row:2; }
+ .post-poll-create-form .board-poll-options-editor { grid-column:1;grid-row:3; }
+ .post-poll-create-form .board-poll-deadline { grid-column:2;grid-row:3; }
+ .post-poll-create-form .board-poll-editor>p { grid-column:1/-1; }
+ .post-poll-create-form>.post-form-actions { grid-column:1/-1; }
+}
+
+.post-form.post-poll-create-form .format-editor textarea { height:180px;min-height:150px;max-height:280px; }
+.post-form.post-poll-create-form .editor-preview { min-height:150px;max-height:280px; }
