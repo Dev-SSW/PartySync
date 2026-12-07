@@ -905,7 +905,7 @@ textarea {
   inset: 0;
   background: #05070bbd;
   backdrop-filter: blur(5px);
-  z-index: 10;
+  z-index: 120;
   display: grid;
   place-items: center;
   padding: 22px;

@@ -11,6 +11,7 @@ import { seoulToday, summarizeWeek } from '../../utils/schedule'
 import { monthRanges, monthStart, monthSummary, moveMonth, recommendedDates } from '../../utils/month'
 import { DayAvailabilityPanel } from './DayAvailabilityPanel'
 import { MonthCalendar } from './MonthCalendar'
+import { RecruitmentCreateModal } from '../recruitment/Recruitment'
 
 interface MonthlyProps { members: Member[]; memberId: number; onBusy: (busy: boolean) => void }
 export function MonthlyAvailability(props: MonthlyProps) {
@@ -23,6 +24,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
   const { session, key } = useGroupSession(), client = useQueryClient()
   const [month, setMonth] = useState(() => monthStart(initialDate || seoulToday()))
   const [date, setDate] = useState<string | null>(initialDate)
+  const [recruitmentDate, setRecruitmentDate] = useState<string | null>(null)
   const [hours, setHours] = useState<number[]>([])
   const [saved, setSaved] = useState(false)
   const inFlight = useRef(false)
@@ -64,6 +66,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
     setDate(null); setHours([]); setSaved(false); save.reset()
   }
   return <div className="monthly-workspace">
+    {recruitmentDate && <RecruitmentCreateModal selectedDate={recruitmentDate} onClose={() => setRecruitmentDate(null)} />}
     <div className="monthly-heading"><div><h2><CalendarDays size={27} />파티 캘린더</h2><p className="muted">멤버들의 가능한 시간을 한눈에 확인하고,<br className="mobile-break" /> 모이기 좋은 날짜를 찾아보세요.</p></div>
       <div className="month-recommendations" aria-label="이번 달 모이기 좋은 날짜 TOP 3"><strong><Sparkles size={18} />이번 달 모이기 좋은 날짜</strong>
         {recommendations.length ? recommendations.map((item, index) => <button type="button" className="button small" key={item.date} disabled={save.isPending} onClick={() => select(item.date)} aria-label={`추천 날짜 ${item.date} ${item.count}/${item.total}명`}>{index === 0 && '♛ '}{Number(item.date.slice(5, 7))}월 {Number(item.date.slice(8))}일 ({item.count}/{item.total})</button>) : <span className="small-text muted">가능 시간을 등록하면 표시됩니다.</span>}
@@ -80,6 +83,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
       <DayAvailabilityPanel date={date} day={selectedDay} own={own} summary={summary} names={names} memberId={memberId} selectedHours={hours} busy={save.isPending}
         status={saved && <p role="status" className="feedback success">{query.error ? '일정은 저장되었습니다. 최신 인원 정보를 다시 불러와 주세요.' : '선택한 시간을 가능한 시간으로 저장했습니다.'}</p>}
         onToggle={hour => { setSaved(false); save.reset(); setHours(current => current.includes(hour) ? current.filter(value => value !== hour) : [...current, hour]) }}
+        onRecruitment={() => { if (date && !save.isPending) setRecruitmentDate(date) }}
         onSave={() => {
           if (!date || !hours.length || inFlight.current) return
           inFlight.current = true; setSaved(false); save.mutate({ date, hours: [...hours].sort((a, b) => a - b) })

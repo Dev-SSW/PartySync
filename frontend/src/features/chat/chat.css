@@ -1,0 +1,30 @@
+.party-chat-trigger{border:1px solid #614c7a;color:#dfc5ff;background:#312441;border-radius:10px;
+  min-width:42px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;position:relative;flex-shrink:0}
+.party-chat-trigger:hover{background:#513363}
+.party-chat-count{position:absolute;top:-7px;right:-7px;background:#ae89fc;color:#190d2c;border-radius:999px;
+  min-width:19px;height:19px;display:flex;align-items:center;justify-content:center;padding:0 4px;font-size:10px;font-weight:800}
+.adaptive-panel.party-chat-drawer.dropdown-panel{padding:16px;max-height:calc(100dvh - 110px);height:min(690px,calc(100dvh - 110px))}
+.adaptive-panel.party-chat-drawer.bottom-sheet{height:min(86dvh,740px)}
+.party-chat-root{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}
+.party-chat-policy{font-size:11px;color:#bbb2d0;line-height:1.5}
+.party-chat-list{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;flex:1;
+  padding:10px 4px;scrollbar-color:#6c5985 transparent}
+.party-chat-message{max-width:91%;align-self:flex-start;min-width:0}
+.party-chat-message.own{align-self:flex-end}
+.party-chat-byline{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:11px;margin-bottom:5px}
+.party-chat-byline strong{overflow-wrap:anywhere}.party-chat-byline time{color:#9c94ad;flex-shrink:0}
+.party-chat-message p{font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;
+  color:#efebfa;background:#342d4d;border:1px solid #635178;border-radius:12px;padding:10px 12px}
+.party-chat-message.own p{background:#634491;border-color:#9a79d2}
+.party-chat-empty{font-size:13px;color:#bdb1ce;text-align:center;padding:32px 10px}
+.chat-more{align-self:center;flex-shrink:0}
+.party-chat-warning{font-size:12px;color:#ffced7;display:flex;justify-content:space-between;gap:9px}
+.party-chat-compose{display:flex;flex-direction:column;gap:7px;flex-shrink:0;padding-top:10px;border-top:1px solid #534563}
+.party-chat-compose label{font-size:12px}
+.party-chat-compose textarea{resize:none;min-height:68px;padding:9px;font-size:13px}
+.party-chat-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.party-chat-actions span{font-size:10px;color:#b8b1c6}
+.party-chat-actions button{min-height:35px;white-space:nowrap;padding:6px 10px}
+@media(max-width:760px){.party-chat-trigger{min-width:38px;min-height:38px}
+  .party-chat-actions span{max-width:160px;line-height:1.4}
+  .party-chat-message{max-width:95%}}

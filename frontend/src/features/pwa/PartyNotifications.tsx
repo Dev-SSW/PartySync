@@ -2,10 +2,11 @@ import type { Session } from '../member/storage'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
-import { pushApi } from '../../api/push'
+import { pushApi, type PushCategory } from '../../api/push'
 import { useGroupSession } from '../member/Auth'
 import { applicationServerKey, pushSupport, readyServiceWorker } from './push'
 import { Modal } from '../../components/Modal'
+import './notificationCategories.css'
 import { InstallHint } from '../../components/InstallHint'
 import { readNotificationChoice, saveNotificationChoice, type NotificationChoice } from './notificationChoice'
 
@@ -26,6 +27,21 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   function choose(value: NotificationChoice) {
     saveNotificationChoice(memberId, value)
     setChoice(value)
+  }
+  const preferences = useQuery({
+    queryKey: [...key, 'push-preferences'], enabled: support === 'ready' && !promptOnly,
+    queryFn: () => pushApi.preferences(session!),
+    retry: false,
+  })
+  const changePreference = useMutation({
+    mutationFn: ({ category, enabled }: { category: PushCategory; enabled: boolean }) =>
+      pushApi.setPreference(session!, category, enabled),
+    onSuccess: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
+  })
+  const pushAvailable = (category: PushCategory) => category === 'SCHEDULE' || category === 'RECRUITMENT'
+  const preferenceLabels: Record<PushCategory,string> = {
+    SCHEDULE: '일정 변경', RECRUITMENT: '모임 모집', BOARD_POLL: '게시판 투표',
+    CHAT: '공용 대화방', COMMENT: '새 댓글', NOTICE: '공지',
   }
   const query = useQuery({
     queryKey: [...key, 'push'], enabled: support === 'ready', retry: false,
@@ -90,6 +106,20 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
             : !query.data?.enabled ? <p className="muted small-text">아직 알림 서비스를 준비 중입니다.</p>
               : <button className="button small" disabled={action.isPending} onClick={() => action.mutate()}>{action.isPending ? '알림 설정 중…' : query.data.subscribed ? '이 파티 알림 끄기' : '이 파티 알림 켜기'}</button>}
     {!asking && feedback}
+    <div className="party-push-categories" aria-label="알림 종류별 설정">
+      <h3>알림 종류별 푸시 설정</h3>
+      <p className="small-text muted">기기 알림이 켜져 있어야 푸시를 받을 수 있습니다. 인앱 알림 기록은 별도로 유지됩니다.</p>
+      {support === 'ready' && preferences.isPending && <p className="small-text muted">알림 설정 확인 중…</p>}
+      {support === 'ready' && preferences.error && <p className="feedback error">알림 종류별 설정을 불러오지 못했어요.</p>}
+      {support !== 'ready' && <p className="small-text muted">지원되는 기기·브라우저에서만 종류별 푸시를 설정할 수 있습니다.</p>}
+      {preferences.data?.map(item => <label key={item.category} className="push-category-option">
+        <input type="checkbox" checked={pushAvailable(item.category) && item.enabled}
+          disabled={changePreference.isPending || !pushAvailable(item.category)}
+          onChange={event => changePreference.mutate({ category: item.category, enabled: event.target.checked })} />
+        <span>{preferenceLabels[item.category]}{!pushAvailable(item.category) && ' (푸시 지원 예정)'}</span>
+      </label>)}
+      {changePreference.error && <p className="feedback error">설정을 저장하지 못했어요.</p>}
+    </div>
   </section>}
     {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 일정 알림을 받을까요?`} onClose={dismiss}>
       <p>다른 파티원이 일정을 등록하거나 변경하면 이 기기로 알려드려요. 내 일정 변경은 제외합니다.</p>

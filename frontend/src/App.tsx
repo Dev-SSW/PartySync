@@ -1,3 +1,5 @@
+import { PartyLounge } from './features/lounge/PartyLounge'
+import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
 import { NotificationSettings } from './features/notifications/NotificationSettings'
 import { createBrowserRouter, Link, RouterProvider, type RouteObject } from 'react-router-dom'
 import { Layout } from './layouts/Layout'
@@ -47,8 +49,13 @@ export const routes: RouteObject[] = [
             children: [
               { path: '/groups/:groupId', element: <Dashboard /> },
               { path: '/groups/:groupId/schedule/weekly', element: <Weekly /> },
+              { path: '/groups/:groupId/recruitments/new', element: <RecruitmentForm /> },
+              { path: '/groups/:groupId/recruitments/:id/edit', element: <RecruitmentForm editing /> },
+              { path: '/groups/:groupId/recruitments/:id', element: <RecruitmentDetail /> },
+              { path: '/groups/:groupId/lounge', element: <PartyLounge /> },
               { path: '/groups/:groupId/posts', element: <PostList /> },
               { path: '/groups/:groupId/posts/new', element: <PostEditor key="new-post" /> },
+              { path: '/groups/:groupId/posts/polls/new', element: <PostEditor key="new-poll" poll /> },
               { path: '/groups/:groupId/posts/:postId', element: <PostDetail /> },
               { path: '/groups/:groupId/posts/:postId/edit', element: <PostEditor key="edit-post" editing /> },
               { path: '/groups/:groupId/categories', element: <Categories /> },

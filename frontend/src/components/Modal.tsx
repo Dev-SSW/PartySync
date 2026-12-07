@@ -4,10 +4,12 @@ export function Modal({
   title,
   onClose,
   children,
+  className = '',
 }: {
   title: string
   onClose: () => void
   children: ReactNode
+  className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
@@ -60,7 +62,7 @@ export function Modal({
     <div className="overlay">
       <div
         ref={ref}
-        className="modal"
+        className={'modal ' + className}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

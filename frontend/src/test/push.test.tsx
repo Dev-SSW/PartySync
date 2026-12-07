@@ -15,6 +15,10 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   let savingFails = failSave
   let current: ReturnType<typeof makeSubscription> | null = subscribed ? makeSubscription() : null
   let active = subscribed
+  const categories = new Map<string, boolean>([
+    ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',false],
+    ['CHAT',false],['COMMENT',false],['NOTICE',false],
+  ])
   const subscribe = vi.fn().mockImplementation(async () => { current = makeSubscription(); return current })
   const registration = { active: {}, pushManager: { getSubscription: vi.fn(async () => current), subscribe } }
   const register = vi.fn(async () => registration)
@@ -28,6 +32,11 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   const requestPermission = vi.fn(async () => granted ? 'granted' : 'denied')
   vi.stubGlobal('Notification', { permission: 'default', requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith('/preferences')) return json(Array.from(categories, ([category, enabled]) => ({ category, enabled })))
+    if (url.includes('/preferences/') && options.method === 'PUT') {
+      categories.set(url.split('/').at(-1)!, (JSON.parse(options.body as string) as { enabled: boolean }).enabled)
+      return new Response(null, { status: 204 })
+    }
     if (url.endsWith('/configuration')) return json({ enabled: configured, publicKey: btoa(String.fromCharCode(4) + '\0'.repeat(64)).replace(/=/g, '') })
     if (url.endsWith('/status')) return json({ subscribed: active })
     if (options.method === 'PUT') { if (savingFails) return json({}, 503); active = true; return new Response(null, { status: 204 }) }
@@ -42,6 +51,22 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
 function makeSubscription() {
   return { endpoint: 'https://fcm.googleapis.com/fcm/send/device', options: {}, unsubscribe: vi.fn(), toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: { p256dh: 'public-key', auth: 'auth-key' } }) }
 }
+
+it('알림 유형별 푸시 설정은 서버에 저장하고 브라우저 권한을 자동 요청하지 않는다', async () => {
+  const { fetch, requestPermission } = setup()
+  const option = await screen.findByLabelText('모임 모집')
+  expect(option).toBeChecked()
+  expect(await screen.findByLabelText('게시판 투표 (푸시 지원 예정)')).toBeDisabled()
+  expect(await screen.findByLabelText('공용 대화방 (푸시 지원 예정)')).toBeDisabled()
+  expect(await screen.findByLabelText('새 댓글 (푸시 지원 예정)')).toBeDisabled()
+  expect(await screen.findByLabelText('공지 (푸시 지원 예정)')).toBeDisabled()
+  await userEvent.click(option)
+  await waitFor(() => expect(option).not.toBeChecked())
+  const saved = fetch.mock.calls.find(([url, options]) => url.endsWith('/preferences/RECRUITMENT') && options.method === 'PUT')
+  expect(saved).toBeDefined()
+  expect(JSON.parse(saved![1].body as string)).toEqual({ enabled: false })
+  expect(requestPermission).not.toHaveBeenCalled()
+})
 
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {
   const { fetch, requestPermission, subscribe } = setup()
@@ -196,6 +221,24 @@ it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을
   await pending
   expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
 })
+it('서비스 워커가 승인된 모임 상세 경로만 열고 외부 경로를 차단한다', async () => {
+  const { listeners, openWindow } = worker()
+  let pending: Promise<unknown> = Promise.resolve()
+  const waitUntil = (value: Promise<unknown>) => { pending = value }
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/recruitments/10' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/recruitments/10')
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/lounge' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/lounge')
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/lounge/jukebox/3' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42/../../admin' } }, waitUntil })
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
+})
+
 it('알림을 누르면 해당 파티를 열고 손상된 데이터도 기본 알림으로 표시한다', async () => {
   const { listeners, openWindow, showNotification } = worker()
   let pending: Promise<unknown> = Promise.resolve()

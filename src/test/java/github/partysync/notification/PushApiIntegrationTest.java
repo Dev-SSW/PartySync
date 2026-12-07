@@ -153,7 +153,46 @@ class PushApiIntegrationTest {
         notifications.dispatch();
         assertThat(count("push_delivery")).isEqualTo(1);
         when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(201);
+        jdbc.update("update schedule_push_throttle set next_allowed_at=now()-interval '1 second'");
         due(); notifications.dispatch();
+        assertThat(count("push_delivery")).isZero();
+    }
+
+    @Test void preferenceUpdateIsAuthenticatedAndStopsQueuedSchedule() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        String route="/api/members/me/push/preferences";
+        mvc.perform(get(route).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken())))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].category").value("SCHEDULE"))
+            .andExpect(jsonPath("$[0].enabled").value(true));
+        saveWeekly(60);
+        assertThat(count("push_delivery")).isEqualTo(1);
+        mvc.perform(put(route+"/SCHEDULE").header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+            .contentType("application/json").content("{\"enabled\":false}"))
+            .andExpect(status().isNoContent());
+        assertThat(count("push_delivery")).isZero();
+        saveWeekly(120);
+        assertThat(count("push_delivery")).isZero();
+        mvc.perform(put(route+"/INVALID").header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+            .contentType("application/json").content("{\"enabled\":true}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put(route+"/SCHEDULE").header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+            .contentType("application/json").content("{\"enabled\":true}"))
+            .andExpect(status().isNoContent());
+        saveWeekly(180);
+        assertThat(count("push_delivery")).isEqualTo(1);
+    }
+
+    @Test void schedulePushIsCoalescedPerDeviceAndThrottledForTenMinutes() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        saveWeekly(60); due(); notifications.dispatch();
+        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+        saveWeekly(120); due(); notifications.dispatch();
+        assertThat(count("push_delivery")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select due_at>now() from push_delivery",Boolean.class)).isTrue();
+        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+        jdbc.update("update schedule_push_throttle set next_allowed_at=now()-interval '1 second'");
+        due(); notifications.dispatch();
+        verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
         assertThat(count("push_delivery")).isZero();
     }
 

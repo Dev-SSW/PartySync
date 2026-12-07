@@ -21,6 +21,55 @@ public class PushSubscriptions {
     }
 
     public record Configuration(boolean enabled, String publicKey) { }
+
+    public record CategoryPreference(String category, boolean enabled) { }
+    private static final java.util.List<String> CATEGORIES =
+        java.util.List.of("SCHEDULE","RECRUITMENT","BOARD_POLL","CHAT","COMMENT","NOTICE");
+
+    /**
+     * Defaults apply without creating database rows. Explicit choices remain
+     * independent of each browser's permission and Web Push subscription.
+     */
+    @Transactional(readOnly=true)
+    public java.util.List<CategoryPreference> preferences(MemberPrincipal principal) {
+        requireActive(principal);
+        var rows = jdbc.queryForList("""
+            select category,enabled from notification_push_preference
+            where member_id=? and group_id=?
+            """, principal.groupMemberId(), principal.groupId());
+        java.util.Map<String,Boolean> overrides = new java.util.HashMap<>();
+        for (var row : rows) overrides.put((String)row.get("category"), (Boolean)row.get("enabled"));
+        return CATEGORIES.stream().map(category -> new CategoryPreference(
+            category, overrides.getOrDefault(category, category.equals("SCHEDULE") || category.equals("RECRUITMENT"))
+        )).toList();
+    }
+
+    @Transactional
+    public void setPreference(MemberPrincipal principal, String category, boolean enabled) {
+        requireActive(principal);
+        if (!CATEGORIES.contains(category)) throw new ApiException(HttpStatus.BAD_REQUEST,
+            "INVALID_REQUEST", "지원하지 않는 알림 유형입니다.");
+        jdbc.update("""
+            insert into notification_push_preference(member_id,group_id,category,enabled)
+            values(?,?,?,?)
+            on conflict(member_id,category) do update set enabled=excluded.enabled, updated_at=now()
+            """, principal.groupMemberId(),principal.groupId(),category,enabled);
+        // Turning a category off must cancel queued schedule pushes immediately.
+        if (category.equals("SCHEDULE") && !enabled) {
+            jdbc.update("""
+                delete from push_delivery where subscription_id in
+                (select id from push_subscription where group_member_id=?)
+                """,principal.groupMemberId());
+        }
+    }
+
+    private void requireActive(MemberPrincipal p) {
+        if (p==null || !Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from group_member where id=? and group_id=? and active)
+            """, Boolean.class, p.groupMemberId(),p.groupId())))
+            throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","접근 권한이 없습니다.");
+    }
+
     public Configuration configuration() { return new Configuration(gateway.enabled(), gateway.publicKey()); }
 
     public boolean subscribed(MemberPrincipal principal, String endpoint) {
