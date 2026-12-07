@@ -72,7 +72,7 @@ it('티어 점수 차이를 최소화하고 같은 격차에서는 분포 차이
 })
 
 it('어떤 조합도 균형을 맞출 수 없다면 경고 수준을 정확히 판정한다', () => {
-  const values=players().map(p=>({ ...p,tier:'IRON' as const,division:'IV' as const }))
+  const values: TeamPlayer[] = players().map(p=>({ ...p,tier:'IRON' as const,division:'IV' as const }))
   values[0]={...values[0],tier:'CHALLENGER',division:null}
   const best=calculateTeamAssignments(values)[0]
   expect(best.gap).toBe(900)
