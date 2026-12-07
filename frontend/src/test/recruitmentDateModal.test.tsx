@@ -35,10 +35,12 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
  expect(await within(dialog).findByText('1월 1일 모임')).toBeInTheDocument()
  expect(fetch.mock.calls.some(([url])=>url.includes('date=2030-01-01'))).toBe(true)
  await userEvent.click(within(dialog).getByRole('button',{name:'새 모임 만들기'}))
- expect(within(dialog).getByLabelText('모임 시작 날짜·시간 (한국시간)')).toHaveValue('2030-01-01T19:00')
- expect(within(dialog).getByLabelText('응답 마감 날짜·시간 (한국시간)')).toHaveValue('2030-01-01T18:00')
+ expect(within(dialog).getByLabelText('모임 시작 시간 (한국시간)')).toHaveValue('19:00')
+ expect(within(dialog).getByLabelText('응답 마감 기간 (기본 7일)')).toHaveValue('7')
+ expect(within(dialog)).toHaveTextContent('선택 날짜: 2030-01-01')
  await userEvent.click(within(dialog).getByRole('button',{name:'취소'}))
- expect(onClose).toHaveBeenCalledOnce()
+ expect(onClose).not.toHaveBeenCalled()
+ expect(within(dialog).getByRole('button',{name:'이 날짜 모임'})).toBeInTheDocument()
 })
 
 it('날짜 상세의 일정 수정과 모임 투표 버튼은 나란히 존재하고 독립적으로 활성화된다',async()=>{
