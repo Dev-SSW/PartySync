@@ -14,7 +14,7 @@ const dateLabel = (value: string) =>
     hour: '2-digit', minute: '2-digit', hour12: false,
   })
 const statusLabel: Record<Recruitment['status'], string> = {
-  OPEN: '모집 중', FULL: '정원 마감', CLOSED: '모집 종료',
+  OPEN: '모집 중', FULL: '정원 충족', CLOSED: '투표 종료',
 }
 const responseLabel: Record<RecruitmentResponse, string> = {
   PARTICIPATING: '참여', DECLINED: '불참', UNDECIDED: '미정',
@@ -148,7 +148,7 @@ export function RecruitmentDetail() {
       <div className="recruitment-manage-actions">
         {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
-          onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>모집 마감</button>}
+          onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
         {canManage && <button className="button danger" disabled={remove.isPending}
           onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
       </div>
@@ -212,6 +212,16 @@ export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate
   </Modal>
 }
 
+function proposedDeadline(startValue: string, days: number): string {
+  const startTime = Date.parse(startValue + ':00+09:00')
+  if (!Number.isFinite(startTime) || startTime <= Date.now()) return ''
+  const deadline = Math.min(Date.now() + days * 86_400_000, startTime - 60_000)
+  return new Date(deadline).toLocaleString('sv-SE', {
+    timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', hour12:false,
+  }).replace(' ', 'T').slice(0,16)
+}
+
 function defaultRecruitmentTime(day: string | undefined, hour: number) {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return ''
   const result = day + 'T' + String(hour).padStart(2,'0') + ':00'
@@ -226,7 +236,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const navigate = useNavigate(), client = useQueryClient()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
-  const [deadline, setDeadline] = useState(() => defaultRecruitmentTime(initialDate,18))
+  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
+  const [closingDays, setClosingDays] = useState(7)
   const [capacity, setCapacity] = useState(5)
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
@@ -281,10 +292,33 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       <label>모임 안내<textarea rows={4} maxLength={2000} value={description} disabled={submit.isPending}
         onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/></label>
       <div className="recruitment-form-grid">
-        <label>모임 시작 날짜·시간 (한국시간)<input required type="datetime-local" value={startsAt} disabled={submit.isPending}
-          onChange={e => { setStartsAt(e.target.value); updateId() }}/></label>
-        <label>응답 마감 날짜·시간 (한국시간)<input required type="datetime-local" value={deadline} disabled={submit.isPending}
-          onChange={e => { setDeadline(e.target.value); updateId() }}/></label>
+        {embedded && initialDate && !editing
+          ? <label>모임 시작 시간 (한국시간)<span className="muted small-text">선택 날짜: {initialDate}</span>
+              <input required type="time" value={startsAt.slice(11,16)} disabled={submit.isPending}
+                onChange={e => {
+                  const next = initialDate + 'T' + e.target.value
+                  setStartsAt(next); setDeadline(proposedDeadline(next,closingDays)); updateId()
+                }}/>
+            </label>
+          : <label>모임 시작 날짜·시간 (한국시간)<input required type="datetime-local" value={startsAt}
+              disabled={submit.isPending} onChange={e => {
+                setStartsAt(e.target.value)
+                if (!editing) setDeadline(proposedDeadline(e.target.value,closingDays))
+                updateId()
+              }}/></label>}
+        {editing
+          ? <label>응답 마감 날짜·시간 (한국시간)<input required type="datetime-local" value={deadline}
+              disabled={submit.isPending} onChange={e => {setDeadline(e.target.value); updateId()}}/></label>
+          : <label>응답 마감 기간 (기본 7일)<select value={closingDays} disabled={submit.isPending}
+              onChange={e => {
+                const days = Number(e.target.value)
+                setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId()
+              }}>
+              {Array.from({length:30},(_,i)=>i+1).map(days=>
+                <option key={days} value={days}>{days}일{days===7?' (기본값)':''}</option>)}
+            </select>
+            <span className="muted small-text">실제 마감: {deadline ? deadline.replace('T',' ') : '모임 시작 시간 선택 필요'} · 모임 시작 전에 마감됩니다.</span>
+          </label>
       </div>
       <label>모집 정원 (1~100명)<input required type="number" min={1} max={100} value={capacity}
         disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/></label>
