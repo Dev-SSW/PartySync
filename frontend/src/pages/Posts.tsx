@@ -15,6 +15,13 @@ import type { PollCreation, SelectionMode, Visibility } from '../features/board/
 import { useUnsaved } from '../hooks/useUnsaved'
 import type { ContentFormat, PostDetails } from '../features/board/types'
 
+function deadlineInDays(days: number): string {
+  return new Date(Date.now() + days * 86_400_000)
+    .toLocaleString('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    .replace(' ', 'T').slice(0,16)
+}
+
 export function PostList() {
   const { session, me, key } = useGroupSession()
   const [params, setParams] = useSearchParams()
@@ -27,10 +34,10 @@ export function PostList() {
   const base = `/groups/${session!.groupId}`
   function changePage(next: number) { const p = new URLSearchParams(params); p.set('page', String(next)); setParams(p) }
   return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
-    <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({})}>전체</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) })}>{c.name}</button>)}</div><div className="card board-list"><label className="board-filter">게임 카테고리<select aria-label="게임 카테고리 필터" value={categoryId || ''} onChange={e => { const next = new URLSearchParams(); if (e.target.value) next.set('categoryId', e.target.value); setParams(next) }}><option value="">전체 게시글</option>{categories.data?.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}</select></label>
+    <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({})}>모든 글</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) })}>{c.name}</button>)}</div><div className="card board-list">
       {categories.error && <Feedback error={categories.error} retry={() => void categories.refetch()} />}
-      {categories.data?.length === 0 && <p className="feedback">{me.data!.role === 'OWNER' ? <Link to={`${base}/categories`}>게시글을 작성하려면 먼저 카테고리를 만들어 주세요.</Link> : '그룹 관리자가 카테고리를 생성하면 게시글을 작성할 수 있어요.'}</p>}
-      {posts.isPending ? <Loading /> : posts.error ? <Feedback error={posts.error} retry={() => void posts.refetch()} /> : <><div className="post-list-head"><span>제목</span><span>작성자</span><span>작성일</span></div>{posts.data.content.length ? <ul className="post-list">{posts.data.content.map(post => <li key={post.postId} className={post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`}><span className="post-list-title">{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span><strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}</ul> : <p className="board-empty">게시글이 없습니다.</p>}<div className="pagination"><button className="button small" disabled={page === 0} onClick={() => changePage(page - 1)}>이전 페이지</button><span>{page + 1} / {Math.max(posts.data.totalPages, 1)} · 총 {posts.data.totalElements}개</span><button className="button small" disabled={!posts.data.hasNext} onClick={() => changePage(page + 1)}>다음 페이지</button></div></>}
+      {categories.data?.length === 0 && <p className="feedback">기본 카테고리를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
+      {posts.isPending ? <Loading /> : posts.error ? <Feedback error={posts.error} retry={() => void posts.refetch()} /> : <><div className="post-list-head"><span>제목</span><span>작성자</span><span>작성일</span></div>{posts.data.content.length ? <ul className="post-list">{posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}</ul> : <p className="board-empty">게시글이 없습니다.</p>}<div className="pagination"><button className="button small" disabled={page === 0} onClick={() => changePage(page - 1)}>이전 페이지</button><span>{page + 1} / {Math.max(posts.data.totalPages, 1)} · 총 {posts.data.totalElements}개</span><button className="button small" disabled={!posts.data.hasNext} onClick={() => changePage(page + 1)}>다음 페이지</button></div></>}
     </div></section>
 }
 
@@ -63,12 +70,13 @@ export function PostEditor({ editing = false, poll = false }: { editing?: boolea
 function PostForm({ initial, categories, pollForm = false }: { initial?: PostDetails; categories: { categoryId: number; name: string }[]; pollForm?: boolean }) {
   const { session, me, key } = useGroupSession()
   const navigate = useNavigate(), client = useQueryClient()
-  const [category, setCategory] = useState(String(initial?.categoryId || '')), [title, setTitle] = useState(initial?.title || ''), [content, setContent] = useState(initial?.content || '')
+  const [category, setCategory] = useState(String(initial?.categoryId ?? categories.find(c=>c.name==='공통')?.categoryId ?? '')), [title, setTitle] = useState(initial?.title || ''), [content, setContent] = useState(initial?.content || '')
   const [contentFormat, setContentFormat] = useState<ContentFormat>(initial?.contentFormat || (initial ? 'PLAIN' : 'MARKDOWN_V1'))
   const pollEnabled = pollForm && !initial
   const [pollVisibility, setPollVisibility] = useState<Visibility>('PUBLIC')
   const [pollMode, setPollMode] = useState<SelectionMode>('SINGLE')
-  const [pollDeadline, setPollDeadline] = useState('')
+  const [pollDeadline, setPollDeadline] = useState(() => deadlineInDays(7))
+  const [pollPeriod, setPollPeriod] = useState<number | 'custom'>(7)
   const [pollOptions, setPollOptions] = useState(['', ''])
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
   const [destination, setDestination] = useState<number | null>(null)
@@ -102,7 +110,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
           return
         }
       }
-      if (!save.isPending && !saved) { setValidation(''); save.mutate() } }}><label>카테고리<select required value={category} onChange={e => setCategory(e.target.value)} disabled={save.isPending}><option value="">카테고리를 선택하세요</option>{categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}</select></label><label>제목<input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} disabled={save.isPending} /></label><div className="post-body-field"><label htmlFor="post-content">본문</label><FormatEditor content={content} format={contentFormat} disabled={save.isPending} onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} /></div>
+      if (!save.isPending && !saved) { setValidation(''); save.mutate() } }}>{!pollEnabled && <label>카테고리<select required value={category} onChange={e => setCategory(e.target.value)} disabled={save.isPending}><option value="">카테고리를 선택하세요</option>{categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}</select></label>}<label>제목<input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} disabled={save.isPending} /></label><div className="post-body-field"><label htmlFor="post-content">본문</label><FormatEditor content={content} format={contentFormat} disabled={save.isPending} onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} /></div>
     {pollEnabled && <div className="board-poll-editor">
       <div className="board-poll-editor-head"><h2>투표 설정 및 선택지</h2>
         <span className="badge">투표 글</span>
@@ -118,8 +126,21 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
               <option value="SINGLE">단일 선택</option><option value="MULTIPLE">복수 선택</option>
             </select></label>
         </div>
-        <label>투표 마감 (한국시간)<input type="datetime-local" required value={pollDeadline}
-          disabled={save.isPending} onChange={e => setPollDeadline(e.target.value)}/></label>
+        <div className="board-poll-deadline">
+          <strong>투표 마감 (한국시간)</strong>
+          <div className="board-poll-presets" role="group" aria-label="마감 기간 빠른 선택">
+            {([1,3,7,14,30] as const).map(days => <button type="button" key={days}
+              className={'button small ' + (pollPeriod === days ? 'active' : '')}
+              aria-pressed={pollPeriod === days} disabled={save.isPending}
+              onClick={() => {setPollPeriod(days);setPollDeadline(deadlineInDays(days))}}>{days}일</button>)}
+            <button type="button" className={'button small ' + (pollPeriod === 'custom' ? 'active' : '')}
+              aria-pressed={pollPeriod === 'custom'} disabled={save.isPending}
+              onClick={() => setPollPeriod('custom')}>직접 설정</button>
+          </div>
+          <label>마감 날짜 및 시간<input type="datetime-local" required value={pollDeadline}
+            disabled={save.isPending || pollPeriod !== 'custom'}
+            onChange={e => setPollDeadline(e.target.value)}/></label>
+        </div>
         <strong>선택지 ({pollOptions.length}/10)</strong>
         {pollOptions.map((value,i) => <div className="board-poll-option-row" key={i}>
           <input aria-label={`선택지 ${i+1}`} required maxLength={100} placeholder={`선택지 ${i+1}`}
