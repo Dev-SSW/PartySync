@@ -48,7 +48,7 @@ export function playerScore(player: TeamPlayer): number {
 export function validateTeamPlayers(players: TeamPlayer[]): string | null {
   if (players.length !== 10) return '팀 밸런서는 정확히 10명이 필요합니다.'
   const names = players.map(player => player.name.trim().normalize('NFC'))
-  if (names.some(name => !name || name.length > 30)) return '참가자 10명의 이름을 각각 1~30자로 입력해 주세요.'
+  if (names.some(name => !name || name.length > 20)) return '참가자 10명의 이름을 각각 1~20자로 입력해 주세요.'
   if (new Set(names.map(name => name.toLocaleLowerCase('ko-KR'))).size !== 10)
     return '중복되지 않는 참가자 이름을 입력해 주세요.'
   if (new Set(players.map(player => player.id)).size !== 10) return '참가자 식별 정보가 중복되었습니다.'
