@@ -139,3 +139,29 @@
 .day-panel-footer .button.day-recruitment-button{background:#30243e;border:1px solid #9673c4;color:#e6cfff}
 .day-panel-footer .button.day-recruitment-button:hover:not(:disabled){background:#503667}
 @media(max-width:360px){.day-panel-footer-actions{gap:6px}.day-panel-footer-actions .button{font-size:12px;padding:9px 5px}}
+
+
+/* Approved schedule settings: repeat/week share a 7-column hourly grid. */
+.schedule-mode-tabs { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  max-width:700px;margin:4px 0 22px;border-bottom:1px solid #514364;padding-bottom:8px; }
+.schedule-mode-tabs button { min-width:0;padding:12px 9px;border:1px solid #605079;
+  border-radius:11px;background:#242038;color:#dbd2e8;font-weight:700;cursor:pointer; }
+.schedule-mode-tabs button.active { background:#603a93;color:#fff;border-color:#c38bf4; }
+.schedule-setting-panel { display:flex;flex-direction:column;gap:14px; }
+.schedule-section-intro { display:flex;flex-direction:column;gap:6px; }
+.schedule-section-intro h2 { font-size:20px;margin:0; }
+.schedule-section-intro p { margin:0 0 4px; }
+.schedule-week-navigation { display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px; }
+.schedule-week-navigation strong { text-align:center;font-size:14px; }
+.schedule-week-editor { padding:18px; }
+.schedule-week-editor .full-day-grid .time-grid { padding-bottom:0; }
+@media(max-width:760px) {
+ .schedule-mode-tabs { max-width:none;gap:6px; }
+ .schedule-mode-tabs button { font-size:12px;padding:12px 5px; }
+ .schedule-week-navigation { gap:6px;justify-content:space-between; }
+ .schedule-week-navigation strong { font-size:11px; }
+ .schedule-week-navigation .button { padding:8px;font-size:11px; }
+ .schedule-week-editor { padding:10px; }
+ .schedule-week-editor .full-day-grid .time-grid { grid-template-columns:36px repeat(7,minmax(0,1fr)) !important; }
+ .schedule-week-editor .full-day-grid .grid-heading { font-size:9px;letter-spacing:-.4px; }
+}
