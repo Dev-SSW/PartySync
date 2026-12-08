@@ -88,12 +88,14 @@ public class RecoveryCodeService {
     public void reset(String rawLoginId, String rawCode, String newPassword) {
         String loginId = AccountInput.loginId(rawLoginId);
         AccountInput.validatePassword(newPassword);
-        boolean formatted = rawCode != null && CODE_PATTERN.matcher(rawCode).matches();
+        // Match the UI's paste behavior: surrounding whitespace is not part of a recovery secret.
+        String normalizedCode = rawCode == null ? null : rawCode.strip();
+        boolean formatted = normalizedCode != null && CODE_PATTERN.matcher(normalizedCode).matches();
         String invalid = "복구 코드가 올바르지 않거나 이미 사용되었습니다.";
         UserAccount user = loginId == null ? null : users.findForAuthentication(loginId).orElse(null);
         if (!formatted || user == null)
             throw new ApiException(HttpStatus.BAD_REQUEST, "RECOVERY_CODE_INVALID", invalid);
-        String code = rawCode.replace("-", "").toUpperCase(Locale.ROOT);
+        String code = normalizedCode.replace("-", "").toUpperCase(Locale.ROOT);
         int consumed = jdbc.update(
             "update account_recovery_code set used_at=? where user_id=? and code_hash=? and used_at is null",
             OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), user.getId(), sha256(code));
