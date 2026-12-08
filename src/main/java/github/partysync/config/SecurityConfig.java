@@ -67,7 +67,7 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/groups", "/api/groups/join", "/api/groups/invite/preview", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/forget").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").denyAll()
-                        .requestMatchers("/api/account/**", "/api/auth/logout").hasRole("ACCOUNT")
+                        .requestMatchers("/api/account", "/api/account/**", "/api/auth/logout").hasRole("ACCOUNT")
                         .requestMatchers("/api/groups/**", "/api/members/**").hasAnyRole("OWNER", "MEMBER")
                         .anyRequest().authenticated())
                 .addFilterBefore(new MemberAuthenticationFilter(authentication, errors, accounts),

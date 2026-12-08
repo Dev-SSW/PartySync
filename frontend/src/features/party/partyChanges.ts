@@ -1,6 +1,6 @@
 export const PARTY_CHANGED = 'partysync:party-changed'
 export const PARTY_EVENT_KEY = 'partysync.party-event.v1'
-export interface PartyChange { groupId: number; deleted?: boolean; name?: string }
+export interface PartyChange { groupId: number; deleted?: boolean; left?: boolean; name?: string }
 /** No credentials; local event plus cross-tab invalidation, including account member sessions. */
 export function notifyPartyChange(change: PartyChange) {
   window.dispatchEvent(new CustomEvent(PARTY_CHANGED, { detail: change }))

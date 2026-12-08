@@ -32,6 +32,7 @@ class AccountApiIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
     @Autowired PasswordEncoder passwords;
+    @Autowired AccountDeletionService accountDeletion;
     @MockitoSpyBean MemberSessionRepository memberSessions;
     private final List<Long> userIds = new ArrayList<>(), groupIds = new ArrayList<>();
     private static final String PASSWORD = "Safe-password-123!";
@@ -251,9 +252,8 @@ class AccountApiIntegrationTest {
         mvc.perform(delete(path+party.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))).andExpect(status().isForbidden());
         mvc.perform(delete(path+party.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isForbidden());
         mvc.perform(delete(path+foreign.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isForbidden());
-        jdbc.update("update group_member set role='OWNER' where id=?",member.member().memberId());
-        mvc.perform(delete(path+member.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isForbidden());
-        jdbc.update("update group_member set role='MEMBER' where id=?",member.member().memberId());
+        assertThatThrownBy(() -> jdbc.update("update group_member set role='OWNER' where id=?",member.member().memberId()))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         jdbc.update("insert into weekly_availability(group_member_id,day_of_week,start_minute,end_minute) values(?,'MONDAY',0,60)",member.member().memberId());
         Long overrideId=jdbc.queryForObject("insert into availability_override(group_member_id,target_date,created_at) values(?,'2026-11-16',localtimestamp) returning id",Long.class,member.member().memberId());
         jdbc.update("insert into availability_override_slot(availability_override_id,start_minute,end_minute) values(?,120,180)",overrideId);
@@ -287,6 +287,54 @@ class AccountApiIntegrationTest {
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(guest.memberAccessToken()))).andExpect(status().isUnauthorized());
         send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","Guest")).andExpect(status().isCreated());
         send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","NewGuest")).andExpect(status().isCreated());
+    }
+
+    @Test void accountDeletionRequiresPasswordAndOwnerHandoffAndRevokesAllSessions() throws Exception {
+        Login user=register();
+        var party=guest();
+        String memberToken=claim(user,party.memberAccessToken()).get("memberAccessToken").asText();
+        var next=groups.join(new GroupRequests.Join(party.inviteCode(),"Successor"));
+        var deleteAccount=delete("/api/account").header("X-PartySync-Client","web")
+            .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json");
+        mvc.perform(deleteAccount.content(json.writeValueAsString(Map.of("password","incorrect"))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+                .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("password",PASSWORD))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OWNER_TRANSFER_REQUIRED"));
+        mvc.perform(patch("/api/groups/"+party.group().groupId()+"/owner")
+                .header(HttpHeaders.AUTHORIZATION,bearer(memberToken)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("nextOwnerId",next.member().memberId()))))
+            .andExpect(status().isNoContent());
+        String secondToken=login(user.id);
+        mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+                .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("password",PASSWORD))))
+            .andExpect(status().isNoContent()).andExpect(header().string("Cache-Control","no-store"));
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=?",Integer.class,user.userId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,party.group().groupId())).isEqualTo(1);
+        for(String token:List.of(user.token,secondToken,memberToken))
+            mvc.perform(get(token.startsWith("u_")?"/api/account/me":"/api/members/me")
+                .header(HttpHeaders.AUTHORIZATION,bearer(token))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(next.memberAccessToken())))
+            .andExpect(status().isOk()).andExpect(jsonPath("role").value("OWNER"));
+    }
+
+    @Test void accountDeletionWithNoMembershipRemovesCredentials() throws Exception {
+        // Service-level assertion exposes the root exception rather than a generic HTTP 500.
+        Login direct=register();
+        Long directSession=jdbc.queryForObject("select id from user_session where user_id=?",Long.class,direct.userId);
+        accountDeletion.delete(new AccountPrincipal(direct.userId,directSession,direct.id),PASSWORD);
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,direct.userId)).isZero();
+        Login user=register();
+        var response=mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+                .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("password",PASSWORD)))).andReturn();
+        assertThat(response.getResponse().getStatus())
+            .as("delete response: %s",response.getResponse().getContentAsString()).isEqualTo(204);
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token))).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
     }
 
     private jakarta.servlet.http.Cookie cookieFrom(MvcResult result) {

@@ -13,6 +13,7 @@ public final class GroupRequests {
     public record Update(@NotBlank @Size(max = 100) String name, @Size(max = 2000) String description) {
         public Update { name = TextInput.normalize(name); description = TextInput.normalize(description); }
     }
+    public record TransferOwner(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long nextOwnerId) { }
     // Exact comparison: never trim or normalize the confirmation string.
     public record Delete(@NotBlank @Size(max = 100) String confirmationName) { }
     public record Nickname(@NotBlank @Size(max = 50) String nickname) {

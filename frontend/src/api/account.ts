@@ -9,6 +9,7 @@ export const accountApi = {
   login: (loginId: string, password: string, remember = true) => request<AccountLogin>(`/auth/login?rememberMe=${remember}`, { method: 'POST', body: { loginId, password } }),
   resumeInvite: (auth: AccountCredentials, inviteCode: string) => request<Membership>('/account/invite/session', { auth, method: 'POST', body: { inviteCode } }),
   join: (auth: AccountCredentials, inviteCode: string, nickname: string) => request<Membership>('/account/groups/join', { auth, method: 'POST', body: { inviteCode, nickname } }),
+  deleteAccount: (auth: AccountCredentials, password: string) => request<void>('/account', { auth, method: 'DELETE', body: { password } }),
   changePassword: (auth: AccountCredentials, currentPassword: string, newPassword: string) => request<void>('/account/password', { auth, method: 'PATCH', body: { currentPassword, newPassword } }),
   forget: () => request<void>('/auth/forget', { method: 'POST' }),
   me: (auth: AccountCredentials) => request<AccountUser>('/account/me', { auth }),

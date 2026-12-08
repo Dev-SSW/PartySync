@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GroupService {
     private static final int MAX_ATTEMPTS = 3;
     private final GroupRepository groups;
+    private final MemberParticipationCleanup participation;
     private final github.partysync.category.GameCategoryRepository categories;
     private final GroupMemberRepository members;
     private final SecureCodeGenerator codes;
@@ -46,8 +47,10 @@ public class GroupService {
                         github.partysync.account.MemberSessionRepository memberSessions,
                         github.partysync.notification.PushSubscriptions pushSubscriptions,
                         PartyDeletionRepository deletion, jakarta.persistence.EntityManager entityManager,
-                        github.partysync.category.GameCategoryRepository categories) {
+                        github.partysync.category.GameCategoryRepository categories,
+                        MemberParticipationCleanup participation) {
         this.groups = groups;
+        this.participation = participation;
         this.categories = categories;
         this.deletion = deletion;
         this.entityManager = entityManager;
@@ -193,10 +196,55 @@ public class GroupService {
         target.deactivate();
         // 일정 삭제가 영속성 컨텍스트를 비우기 전에 익명화와 연결 해제를 저장한다.
         members.flush();
+        participation.deleteMemberParticipation(memberId);
         pushSubscriptions.removeMember(memberId);
         memberSessions.deleteForMember(memberId);
         weekly.deleteForMember(memberId);
         overrides.deleteForMember(memberId);
+    }
+
+    /** Active owners must hand off leadership before leaving; uses the shared group row lock. */
+    @Transactional
+    public void leave(Long groupId, MemberPrincipal principal) {
+        requireGroupMember(groupId, principal);
+        GroupMember actor = members.findForAvailabilityUpdate(principal.groupMemberId())
+            .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "유효한 멤버가 아닙니다."));
+        if (!actor.isActive() || !actor.getGroup().getId().equals(groupId))
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "유효한 파티 멤버가 아닙니다.");
+        if (actor.getRole() == GroupRole.OWNER)
+            throw new ApiException(HttpStatus.CONFLICT, "OWNER_TRANSFER_REQUIRED", "파티장 권한을 위임하거나 파티를 삭제한 뒤 탈퇴할 수 있습니다.");
+        deactivateMember(actor);
+    }
+
+    /** Demote and promote atomically; ordering also meets the unique active-owner index. */
+    @Transactional
+    public void transferOwner(Long groupId, Long nextOwnerId, MemberPrincipal principal) {
+        requireGroupMember(groupId, principal);
+        GroupMember actor = members.findForAvailabilityUpdate(principal.groupMemberId())
+            .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "파티장만 위임할 수 있습니다."));
+        if (!actor.isActive() || !actor.getGroup().getId().equals(groupId) ||
+            actor.getRole() != GroupRole.OWNER)
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "파티장만 위임할 수 있습니다.");
+        GroupMember next = members.findForAvailabilityUpdate(nextOwnerId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "대상 멤버가 없습니다."));
+        if (!next.isActive() || !next.getGroup().getId().equals(groupId) ||
+            next.getId().equals(actor.getId()) || next.getRole() != GroupRole.MEMBER)
+            throw new ApiException(HttpStatus.CONFLICT, "OWNER_TARGET_INVALID", "같은 파티의 활성 멤버를 선택해 주세요.");
+        actor.assignRole(GroupRole.MEMBER);
+        members.flush();
+        next.assignRole(GroupRole.OWNER);
+        members.flush();
+    }
+
+    private void deactivateMember(GroupMember member) {
+        Long id = member.getId();
+        member.deactivate();
+        members.flush();
+        participation.deleteMemberParticipation(id);
+        pushSubscriptions.removeMember(id);
+        memberSessions.deleteForMember(id);
+        weekly.deleteForMember(id);
+        overrides.deleteForMember(id);
     }
 
     /** 인증된 멤버의 그룹과 초대 코드가 일치하는지 확인한다. */

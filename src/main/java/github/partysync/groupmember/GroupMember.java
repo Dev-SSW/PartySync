@@ -84,6 +84,7 @@ public class GroupMember {
     private LocalDateTime joinedAt;
 
     public void rename(String nickname) { this.nickname = nickname; }
+    public void assignRole(GroupRole next) { this.role = java.util.Objects.requireNonNull(next); }
 
     public GroupMember(Group group, String nickname, GroupRole role, String accessTokenHash) {
         this.group = java.util.Objects.requireNonNull(group);
