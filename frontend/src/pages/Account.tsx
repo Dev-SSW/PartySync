@@ -60,7 +60,7 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
     <p className="muted small-text">12자 이상, UTF-8 72바이트 이하. 한글은 보통 한 글자당 3바이트입니다. {registering ? '가입 직후 일회용 복구 코드 8개를 발급합니다.' : '비밀번호를 잊었다면 보관한 복구 코드로 재설정할 수 있습니다.'}</p>
     {validation && <p role="alert" className="feedback error">{validation}</p>}{mutation.error instanceof ApiError && mutation.error.status === 401 ? <p role="alert" className="feedback error">아이디 또는 비밀번호를 확인해 주세요.</p> : mutation.error && <Feedback error={mutation.error} />}<button className="button primary" disabled={mutation.isPending}>{mutation.isPending ? '처리 중…' : registering ? '회원가입' : '로그인'}</button>
     {!registering && <div className="auth-login-extras"><label className="remember-login"><input type="checkbox" checked={rememberLogin} onChange={e => setRememberLogin(e.target.checked)} />로그인 유지</label>
-      <Link className="board-text-link" to="/recover">비밀번호 재설정</Link></div>}
+      <Link className="board-text-link" to={'/recover?returnTo=' + encodeURIComponent(returnTo)}>비밀번호 재설정</Link></div>}
     <Link className="auth-switch" to={`${registering ? '/login' : '/register'}${location.search}`}>{registering ? '이미 계정이 있나요? 로그인' : '계정이 없으신가요? 회원가입'}</Link><p className="auth-footnote muted small-text">초대 링크를 통해 접속했다면 완료 후 해당 파티 가입 화면으로 돌아갑니다. 비회원 참여는 초대 링크에서 선택할 수 있습니다.</p></form></section></div>
 }
 
