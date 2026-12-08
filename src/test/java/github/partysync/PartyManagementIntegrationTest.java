@@ -123,6 +123,32 @@ class PartyManagementIntegrationTest {
         }
     }
 
+    @Test void accountDeletionRollsBackAllPartiesIfSecondLeaveFails() throws Exception {
+        linkTwoParties();
+        var successor=groups.join(new GroupRequests.Join(
+            jdbc.queryForObject("select invite_code from groups where id=?",String.class,other.groupId),"Successor"));
+        groups.transferOwner(owner.groupId,member.memberId,principal(owner));
+        groups.transferOwner(other.groupId,successor.member().memberId(),principal(other));
+        String password="multi-group-deletion-password";
+        jdbc.update("update user_account set password_hash=? where id=?",passwordEncoder.encode(password),userId);
+        String login=jdbc.queryForObject("select login_id from user_account where id=?",String.class,userId);
+        Long sessionId=jdbc.queryForObject("select id from user_session where user_id=?",Long.class,userId);
+        var before=snapshot();
+        doThrow(new IllegalStateException("Injected second party failure"))
+            .when(memberRepository).findForAvailabilityUpdate(other.memberId);
+        try {
+            assertThatThrownBy(()->accountDeletion.delete(new AccountPrincipal(userId,sessionId,login),password))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("second party failure");
+        } finally {
+            reset(memberRepository);
+        }
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select count(*) from group_member where id in (?,?) and active=true",
+            Integer.class,owner.memberId,other.memberId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=? and revoked_at is null",
+            Integer.class,userId)).isEqualTo(1);
+    }
+
     @Test void accountWithdrawalRechecksOwnerAfterConcurrentTransfer() throws Exception {
         String login="race_"+UUID.randomUUID().toString().replace("-","").substring(0,16);
         String password="concurrency-test-password-2026";
