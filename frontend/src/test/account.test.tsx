@@ -16,7 +16,7 @@ const membership = { group: { groupId: 1, name: '원래 파티', description: ''
 const guest = { groupId: 1, name: '원래 파티', token: guestToken, revision: 'guest' }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 function seedAccount() { storeAccount({ token: accountToken, user, revision: 'account-one', expiresAt: expiry }) }
-function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; passwordFailure?: boolean; joinConflictOnce?: boolean } = {}) {
+function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; passwordFailure?: boolean; deleteFailure?: boolean; joinConflictOnce?: boolean } = {}) {
   let claimed = false, signedOut = false
   let joinAttempts = 0
   let pushSubscribed = false
@@ -26,6 +26,10 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.includes('/auth/') && init.method !== 'POST') throw new Error('Expected POST authentication request')
     if (url.endsWith('/auth/login') || url.endsWith('/auth/register')) return options.failLogin ? json({ code: 'UNAUTHORIZED' }, 401) : json({ user, accountAccessToken: accountToken, expiresAt: expiry }, url.endsWith('register') ? 201 : 200)
     if (url.endsWith('/account/password')) return options.passwordFailure ? json({ code: 'CURRENT_PASSWORD_INVALID' }, 400) : new Response(null, { status: 204 })
+    if (url.endsWith('/account') && init.method==='DELETE') {
+      if(options.deleteFailure) return json({code:'OWNER_TRANSFER_REQUIRED'},409)
+      signedOut=true;return new Response(null,{status:204})
+    }
     if (url.endsWith('/account/me')) return options.expireAccount || signedOut ? json({ code: 'UNAUTHORIZED' }, 401) : json(user)
     if (url.endsWith('/account/groups')) return json(options.groupsEmpty && !claimed ? [] : [{ groupId: 1, groupName: '원래 파티', memberId: 10, nickname: '원래 닉네임', role: 'OWNER', joinedAt: '' }])
     if (url.endsWith('/account/invite/session')) return options.resume ? json(membership) : json({ code: 'MEMBERSHIP_NOT_FOUND' }, 404)
@@ -373,4 +377,36 @@ it('파티 가입의 기존 계정 로그인 실패는 초대와 닉네임을 �
   expect(screen.getByLabelText(/내 닉네임/)).toHaveValue('가입 닉네임')
   expect(screen.getByLabelText(/초대 코드 또는 초대 링크/)).toHaveValue('invitation')
   expect(fetch.mock.calls.some(c=>c[0].endsWith('/account/groups/join'))).toBe(false)
+})
+
+
+describe('회원 탈퇴',()=>{
+  it('현재 계정 ID·비밀번호로 재확인 후 계정과 연결 파티 세션을 정리한다',async()=>{
+    seedAccount()
+    writeSessions([{ ...guest,token:memberToken,accountUserId:1 },{ ...guest,groupId:2,name:'독립 비회원 파티' }])
+    const {fetch,router}=setup('/account')
+    await userEvent.click(await screen.findByRole('button',{name:'회원 탈퇴'}))
+    const dialog=screen.getByRole('dialog',{name:'회원 탈퇴'})
+    const buttons=within(dialog).getAllByRole('button',{name:'회원 탈퇴'})
+    expect(buttons[0]).toBeDisabled()
+    await userEvent.type(within(dialog).getByRole('textbox',{name:'로그인 ID 확인'}),'raidmaster')
+    await userEvent.type(within(dialog).getByLabelText('현재 비밀번호'),'safe-password-123')
+    await userEvent.click(buttons[0])
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/'))
+    expect(readAccount()).toBeNull()
+    expect(readSessions().map(s=>s.groupId)).toEqual([2])
+    const req=fetch.mock.calls.find(([url,init])=>url.endsWith('/account')&&init.method==='DELETE')
+    expect(JSON.parse(req![1].body)).toEqual({password:'safe-password-123'})
+  })
+  it('파티장 위임이 필요한 계정은 탈퇴 오류 후 계정과 입력 정보를 보존한다',async()=>{
+    seedAccount()
+    setup('/account',{deleteFailure:true})
+    await userEvent.click(await screen.findByRole('button',{name:'회원 탈퇴'}))
+    const dialog=screen.getByRole('dialog',{name:'회원 탈퇴'})
+    await userEvent.type(within(dialog).getByRole('textbox',{name:'로그인 ID 확인'}),'raidmaster')
+    await userEvent.type(within(dialog).getByLabelText('현재 비밀번호'),'safe-password-123')
+    await userEvent.click(within(dialog).getByRole('button',{name:'회원 탈퇴'}))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('파티장 권한')
+    expect(readAccount()).not.toBeNull()
+  })
 })

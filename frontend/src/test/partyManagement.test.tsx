@@ -11,7 +11,7 @@ import { PARTY_EVENT_KEY } from '../features/party/partyChanges'
 
 function setup(path = 'members', options: { owner?: boolean; account?: boolean; mobile?: boolean; failSave?: boolean; many?: boolean } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
-  const role = options.owner === false ? 'MEMBER' : 'OWNER'
+  let role = options.owner === false ? 'MEMBER' : 'OWNER'
   const guest = 'G'.repeat(43), linked = 'm_' + 'A'.repeat(43), expiry = '2030-01-01T00:00:00Z'
   if (options.account) storeAccount({ user: { userId: 1, loginId: 'raidmaster', createdAt: '' }, token: 'u_' + 'A'.repeat(43), expiresAt: expiry, revision: 'account' })
   writeSessions([{ groupId: 1, name: '주말 파티', token: options.account ? linked : guest, revision: 'one', accountUserId: options.account ? 1 : undefined, expiresAt: expiry },
@@ -35,6 +35,13 @@ function setup(path = 'members', options: { owner?: boolean; account?: boolean; 
     if (path === '/api/members/me') {
       const other = (init.headers as Record<string, string>)?.Authorization === 'Bearer ' + 'H'.repeat(43)
       return reply({ groupId: other ? 2 : 1, memberId: other ? 20 : 10, nickname: other ? '유지' : nickname, role })
+    }
+    if (path === '/api/groups/1/owner' && init.method === 'PATCH') {
+      role='MEMBER';members[0].role='MEMBER';members[1].role='OWNER'
+      return new Response(null,{status:204})
+    }
+    if (path === '/api/groups/1/members/me' && init.method === 'DELETE') {
+      deleted=true;return new Response(null,{status:204})
     }
     if (path === '/api/groups/1/members/11') { members = members.filter(m => m.memberId !== 11); return new Response(null, { status: 204 }) }
     if (path === '/api/groups/1/members') return reply(members)
@@ -100,6 +107,34 @@ describe('파티 관리 3B', () => {
     modal = screen.getByRole('dialog', { name: '멤버 강퇴' })
     await userEvent.click(within(modal).getByRole('button', { name: '강퇴하기' }))
     await waitFor(() => expect(list).not.toHaveTextContent('다른 멤버'))
+  })
+  it('파티장은 다른 멤버에게 권한을 위임하고 일반 멤버로 변경된다',async()=>{
+    const {fetch}=setup()
+    const list=await screen.findByRole('list',{name:'파티 멤버'})
+    await userEvent.click(within(list).getByRole('button',{name:'권한 위임'}))
+    const dialog=screen.getByRole('dialog',{name:'파티장 권한 위임'})
+    expect(dialog).toHaveTextContent('다른 멤버')
+    await userEvent.click(within(dialog).getByRole('button',{name:'권한 위임'}))
+    await waitFor(()=>expect(within(list).getByText('다른 멤버').closest('li')).toHaveTextContent('파티장'))
+    expect(fetch.mock.calls.some(([u,init])=>u.endsWith('/groups/1/owner')&&init?.method==='PATCH')).toBe(true)
+    expect(screen.queryByRole('button',{name:'강퇴'})).not.toBeInTheDocument()
+  })
+  it('일반 멤버는 확인창 이후 파티에서 나가며 계정과 다른 파티를 유지한다',async()=>{
+    writeDefaultParty(1,1)
+    const {router,client,fetch}=setup('settings',{owner:false,account:true})
+    await userEvent.click(await screen.findByRole('button',{name:'파티 나가기'}))
+    const modal=screen.getByRole('dialog',{name:'파티 나가기'})
+    await userEvent.click(within(modal).getByRole('button',{name:'파티 나가기'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/account/groups'))
+    expect(readSessions().map(s=>s.groupId)).toEqual([2])
+    expect(readDefaultParty(1)).toBeNull()
+    expect(client.getQueryData(['group',2,'preserved'])).toBe('other cache')
+    expect(fetch.mock.calls.some(([u,init])=>u.endsWith('/groups/1/members/me')&&init?.method==='DELETE')).toBe(true)
+  })
+  it('파티장은 위임 전 파티 탈퇴 버튼 대신 멤버 관리 안내를 확인한다',async()=>{
+    setup('settings')
+    expect(await screen.findByRole('link',{name:'멤버 관리에서 권한 위임'})).toHaveAttribute('href','/groups/1/members')
+    expect(screen.queryByRole('button',{name:'파티 나가기'})).not.toBeInTheDocument()
   })
   it('일반 멤버는 강퇴·파티 수정·삭제 UI가 없다', async () => {
     const { router } = setup('members', { owner: false })
