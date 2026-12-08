@@ -33,7 +33,7 @@ function TeamCard({ title, variant, roster, total }: {
     <ol>{roster.map((player, index) => <li key={player.id}>
       <span className="team-roster-number">{index + 1}</span>
       <strong>{player.name}</strong>
-      <span className="team-rank">{playerRankLabel(player)}</span>
+      <span className="team-rank" data-tier={player.tier}>{playerRankLabel(player)}</span>
     </li>)}</ol>
     <footer><span>팀 평균 점수</span><strong>{(total / 5).toFixed(0)}점</strong></footer>
   </section>
