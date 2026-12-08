@@ -66,6 +66,17 @@
 .team-roster-number { color:#a898c1; font-size:11px; width:16px; flex-shrink:0; }
 .team-roster li strong { flex:1; min-width:0; overflow-wrap:anywhere; font-size:13px; }
 .team-rank { font-size:11px; color:#eddefb; background:#3b2c54; border:1px solid #624985; border-radius:6px; padding:5px 8px; white-space:nowrap; }
+/* Tier-specific badges match the approved balance-result mockups. */
+.team-rank[data-tier="IRON"] { color:#c8bdc4; background:#3d333b; border-color:#69565f; }
+.team-rank[data-tier="BRONZE"] { color:#edb88d; background:#4a2f25; border-color:#8e6044; }
+.team-rank[data-tier="SILVER"] { color:#d9e0e9; background:#343945; border-color:#6e7d91; }
+.team-rank[data-tier="GOLD"] { color:#ffdf81; background:#534321; border-color:#a0853d; }
+.team-rank[data-tier="PLATINUM"] { color:#b0e8e5; background:#244748; border-color:#518889; }
+.team-rank[data-tier="EMERALD"] { color:#97edbe; background:#20503d; border-color:#42866a; }
+.team-rank[data-tier="DIAMOND"] { color:#8cdff4; background:#24475b; border-color:#4a91ac; }
+.team-rank[data-tier="MASTER"] { color:#e2b7ff; background:#47305a; border-color:#9065ae; }
+.team-rank[data-tier="GRANDMASTER"] { color:#f9b4be; background:#582e42; border-color:#ad5b79; }
+.team-rank[data-tier="CHALLENGER"] { color:#ffe69f; background:#594825; border-color:#b29a4b; }
 .team-roster footer { padding-top:12px; border-top:1px solid #4c3f62; color:#c2b8d1; font-size:12px; }
 .team-roster footer strong { color:#e5d5ff; font-size:20px; }
 .team-summary { display:flex; flex-direction:column; gap:9px; }
