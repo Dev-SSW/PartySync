@@ -4,6 +4,8 @@ import { accountApi, type AccountLogin } from '../../api/account'
 import { ACCOUNT_INVALID, ACCOUNT_RESTORED, restoreAccount, type AccountCredentials } from '../../api/client'
 import { readAccount, storeAccount, type AccountSession } from './accountStorage'
 import { useAuth } from '../member/Auth'
+import { notifyPartyChange } from '../party/partyChanges'
+import { defaultPartyKey } from '../party/defaultPartyStorage'
 
 interface AccountState {
   account: AccountSession | null
@@ -13,6 +15,7 @@ interface AccountState {
   credentials: AccountCredentials | undefined
   accept: (response: AccountLogin) => void
   changePassword: (current: string, next: string) => Promise<void>
+  deleteAccount: (password: string) => Promise<void>
   logout: () => Promise<void>
   retry: () => void
 }
@@ -22,7 +25,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState(readAccount)
   const [restoring, setRestoring] = useState(true)
   const [restoreError, setRestoreError] = useState<unknown>(null)
-  const client = useQueryClient(), { forgetAccount } = useAuth()
+  const client = useQueryClient(), { forgetAccount, sessions } = useAuth()
   const credentials: AccountCredentials | undefined = account ? { account: true, token: account.token } : undefined
   const me = useQuery({ queryKey: ['account', account?.revision, 'me'], queryFn: () => accountApi.me(credentials!), enabled: !!account, retry: false, staleTime: 30000 })
   /** 비회원 참여 정보는 남기고 계정 인증과 관련 캐시를 정리한다. */
@@ -78,9 +81,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     await accountApi.changePassword(credentials, current, next)
     clear()
   }
+  async function deleteAccount(password: string) {
+    if (!credentials || !account) throw new Error('Account required')
+    await accountApi.deleteAccount(credentials, password)
+    // Only after server commit: clear account-linked party sessions across this browser's tabs.
+    for (const session of sessions.filter(s => s.accountUserId === account.user.userId))
+      notifyPartyChange({ groupId: session.groupId, left: true })
+    try { localStorage.removeItem(defaultPartyKey(account.user.userId)) } catch { /* server membership is already revoked */ }
+    clear()
+  }
   async function logout() { if (credentials) await accountApi.logout(credentials); else await accountApi.forget(); clear() }
   const ready = !restoring && !!account && Date.parse(account.expiresAt) > Date.now() && !!me.data && me.data.userId === account.user.userId
-  return <Context.Provider value={{ account, ready, restoring, credentials, error: restoreError || me.error, accept, logout, changePassword, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
+  return <Context.Provider value={{ account, ready, restoring, credentials, error: restoreError || me.error, accept, logout, deleteAccount, changePassword, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
 }
 export function useAccount() {
   const context = useContext(Context)

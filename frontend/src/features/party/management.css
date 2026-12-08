@@ -22,3 +22,11 @@
 .confirmation-dialog p { line-height:1.8; }.confirmation-dialog label { font-size:13px;margin-top:24px; }.dialog-actions { display:flex;justify-content:flex-end;gap:10px;margin-top:24px; }.dialog-actions .button { min-width:90px; }
 .confirmation-dialog :focus-visible { outline:2px solid #d1a1ff;outline-offset:3px; }
 @media(max-width:760px) { .management-grid { grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px; }.management-page .card { padding:18px; }.management-member-list { max-height:380px;padding-right:4px; }.management-member-list li { gap:10px; }.management-member-list li strong { font-size:14px; }.management-member-list li p { font-size:11px;line-height:1.7; }.management-member-list .button { padding:8px;font-size:12px; }.management-page h2 { font-size:17px; }.confirmation-backdrop { padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)); }.confirmation-dialog { padding:20px;max-height:calc(100dvh - 24px); }.confirmation-dialog input { font-size:16px; }.party-information .section-head { flex-wrap:wrap;gap:12px; } }
+
+.member-admin-actions { display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end; }
+.member-admin-actions .button { white-space:nowrap; }
+.party-leave h2 { display:flex;align-items:center;gap:9px; }
+.party-leave .button { margin-top:12px; }
+.account-delete { border-color:#825168!important; }
+.account-delete h2 { color:#eab2bd; }
+@media(max-width:500px) { .member-admin-actions { flex-direction:column;align-items:stretch; } }

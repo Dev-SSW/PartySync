@@ -60,11 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const changed = (event: Event) => {
       const value = (event as CustomEvent<PartyChange>).detail
       if (!value || !Number.isSafeInteger(value.groupId) || value.groupId < 1) return
-      const next = value.deleted ? readSessions().filter(s => s.groupId !== value.groupId)
+      const next = (value.deleted || value.left) ? readSessions().filter(s => s.groupId !== value.groupId)
         : readSessions().map(s => s.groupId === value.groupId && typeof value.name === 'string' ? { ...s, name: value.name } : s)
       try { writeSessions(next) } catch { /* preserve in-memory state */ }
       setSessions(next)
-      if (value.deleted) {
+      if (value.deleted || value.left) {
         try { clearDeletedDefaultParty(value.groupId) } catch { /* launch revalidates inaccessible defaults */ }
         void client.cancelQueries({ queryKey: ['group', value.groupId] })
         client.removeQueries({ queryKey: ['group', value.groupId] })
