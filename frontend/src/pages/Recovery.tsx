@@ -8,6 +8,7 @@ import { AuthIntro } from '../features/account/AuthIntro'
 import { validPassword } from '../utils/accountInput'
 import { accountReturnTo } from '../utils/accountNavigation'
 import { Feedback, Loading } from '../components/Feedback'
+import { ConfirmationDialog } from '../components/ConfirmationDialog'
 import '../features/account/auth.css'
 import './recovery.css'
 
@@ -101,34 +102,90 @@ function StatusGrid({status}:{status: RecoveryStatus}) {
   })}</div>
 }
 
-export function RecoveryManager() {
-  const {account,ready,credentials}=useAccount()
-  const navigate=useNavigate()
-  const [password,setPassword]=useState(''),[reissue,setReissue]=useState(false)
-  const status=useQuery({queryKey:['account','recovery-status'],queryFn:()=>accountApi.recoveryStatus(credentials!),enabled:ready&&!!credentials})
-  const issue=useMutation({mutationFn:()=>accountApi.issueRecovery(credentials!,password),
-    onSuccess: value=>{setPassword('');setReissue(false);navigate('/account/recovery/issued',{state:{codes:value.codes,returnTo:'/account/recovery'}})} })
+export function RecoveryManager({ embedded = false }: { embedded?: boolean } = {}) {
+  const { account, ready, credentials } = useAccount()
+  const navigate = useNavigate()
+  const [password, setPassword] = useState('')
+  const [reissue, setReissue] = useState(false)
+  const [issuedCodes, setIssuedCodes] = useState<string[]>([])
+  const [confirmed, setConfirmed] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState(false)
+  const status = useQuery({
+    queryKey: ['account', 'recovery-status'],
+    queryFn: () => accountApi.recoveryStatus(credentials!),
+    enabled: ready && !!credentials,
+  })
+  const issue = useMutation({
+    mutationFn: () => accountApi.issueRecovery(credentials!, password),
+    onSuccess: value => {
+      setPassword('')
+      setReissue(false)
+      void status.refetch()
+      if (embedded) {
+        setIssuedCodes(value.codes)
+        setConfirmed(false)
+        setCopied(false)
+        setCopyError(false)
+      } else {
+        navigate('/account/recovery/issued', { state: { codes: value.codes, returnTo: '/account/recovery' } })
+      }
+    },
+  })
   if (!account || !ready) return <section className="page narrow"><h1>계정 로그인이 필요합니다</h1><Link className="button" to="/login">로그인</Link></section>
-  return <section className="page recovery-page"><div className="section-head"><div><h1><KeyRound size={27}/> 복구 코드 관리</h1>
+  async function copyIssued() {
+    try {
+      await navigator.clipboard.writeText(issuedCodes.map((code, i) => String(i + 1).padStart(2, '0') + '. ' + code).join('\n'))
+      setCopied(true)
+      setCopyError(false)
+    } catch { setCopyError(true) }
+  }
+  function saveIssued() {
+    const blob = new Blob(['PartySync 복구 코드 (각 1회 사용)\n\n', ...issuedCodes.map((code, i) => String(i + 1).padStart(2, '0') + '. ' + code + '\n')], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'partysync-recovery-codes.txt'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const body = issuedCodes.length ? <>
+    <div className="recovery-notice"><AlertTriangle size={20}/><p>새 복구 코드 8개가 발급되었습니다. 이 화면을 벗어나면 원본은 다시 확인할 수 없습니다.</p></div>
+    <CodeRows codes={issuedCodes}/>
+    <div className="recovery-actions"><button className="button" type="button" onClick={() => void copyIssued()}><ClipboardCopy size={16}/>{copied ? '복사됨' : '코드 복사'}</button>
+      <button className="button" type="button" onClick={saveIssued}><Download size={16}/>파일로 저장</button></div>
+    {copyError && <p className="feedback error" role="alert">복사 권한이 없습니다. 직접 기록하거나 파일로 저장해 주세요.</p>}
+    <label className="recovery-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>복구 코드를 안전한 곳에 저장했습니다.</label>
+    <button className="button primary recovery-next" disabled={!confirmed} onClick={() => { setIssuedCodes([]); void status.refetch() }}>확인했어요</button>
+  </> : status.isPending ? <Loading/> : status.error ? <Feedback error={status.error} retry={() => void status.refetch()}/> : status.data && <>
+    <div className="recovery-count"><div>사용 가능 <strong>{status.data.available}개</strong></div><div>사용 완료 <strong>{status.data.total - status.data.available}개</strong></div></div>
+    <p className="muted small-text">발급된 코드의 원본은 다시 조회할 수 없습니다.</p>
+    <StatusGrid status={status.data}/>
+    {status.data.issued && status.data.available === 0 && <p role="alert" className="feedback error">남은 복구 코드가 없습니다. 로그인한 상태에서 새 복구 코드를 발급해 주세요.</p>}
+    <p className="muted small-text">재발급하면 기존에 사용하지 않은 코드도 모두 무효화됩니다.</p>
+    <button className="button primary recovery-next" onClick={() => { issue.reset(); setReissue(true) }}><RefreshCcw size={17}/>{status.data.issued ? '새 복구 코드 발급' : '복구 코드 최초 발급'}</button>
+  </>
+  const modal = reissue && <ConfirmationDialog title="새 복구 코드 발급" busy={issue.isPending} onClose={() => { setReissue(false); setPassword('') }}>
+    <p><strong>복구 코드 8개를 새로 발급할까요?</strong></p>
+    <div className="recovery-notice"><AlertTriangle size={18}/><p>재발급 시 기존 복구 코드 8개는 모두 무효화되어 사용할 수 없습니다.</p></div>
+    <p className="muted small-text">보안을 위해 현재 비밀번호를 다시 입력해 주세요.</p>
+    <form onSubmit={event => { event.preventDefault(); if (password && !issue.isPending) issue.mutate() }}>
+      <label>현재 비밀번호<input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)}/></label>
+      {issue.error && <Feedback error={issue.error}/>}
+      <div className="dialog-actions"><button type="button" className="button" disabled={issue.isPending} onClick={() => { setReissue(false); setPassword('') }}>취소</button>
+        <button className="button primary" disabled={!password || issue.isPending}>{issue.isPending ? '발급 중…' : '새 코드 발급'}</button></div>
+    </form>
+  </ConfirmationDialog>
+  if (embedded) return <aside id="recovery-account-panel" className="card account-recovery-aside" aria-label="복구 코드 관리">
+    <div className="recovery-embedded-header"><h2><KeyRound size={21}/>복구 코드 관리</h2>
+      <p className="muted small-text">비밀번호 분실 시 사용할 일회용 복구 코드를 확인합니다.</p></div>
+    <div className="recovery-panel recovery-embedded-content">{body}</div>
+    {modal}
+  </aside>
+  return <section className="page recovery-page"><div className="section-head"><div><h1><KeyRound size={27}/>복구 코드 관리</h1>
     <p className="muted">복구 코드 사용 현황을 확인하고 새 코드를 발급합니다.</p></div></div>
-    <div className="card recovery-panel">
-      {status.isPending?<Loading/>:status.error?<Feedback error={status.error} retry={()=>void status.refetch()}/>:status.data&&<>
-        <div className="recovery-count"><div>사용 가능 <strong>{status.data.available}개</strong></div><div>사용 완료 <strong>{status.data.total-status.data.available}개</strong></div></div>
-        <p className="muted small-text">코드 원본은 발급 시에만 보여주며 다시 조회할 수 없습니다.</p>
-        <StatusGrid status={status.data}/>
-        {status.data.issued && status.data.available === 0 && <p role="alert" className="feedback error">남은 복구 코드가 없습니다. 로그인한 상태에서 새 복구 코드를 발급해 주세요.</p>}
-        <div className="recovery-notice"><AlertTriangle size={20}/><p>코드를 분실했다면 새로 발급할 수 있습니다. 재발급 시 기존 미사용 코드도 모두 폐기됩니다.</p></div>
-        {!reissue?<button className="button primary" onClick={()=>{issue.reset();setReissue(true)}}><RefreshCcw size={17}/>{status.data.issued?'새 복구 코드 발급':'복구 코드 최초 발급'}</button>:
-          <form className="recovery-reissue" onSubmit={event=>{event.preventDefault();if(password&&!issue.isPending)issue.mutate()}}>
-            <p>현재 비밀번호를 다시 입력해 주세요. 새 코드를 발급하면 이전 코드는 모두 사용할 수 없게 됩니다.</p>
-            <label>현재 비밀번호<input type="password" autoComplete="current-password" value={password} required onChange={event=>setPassword(event.target.value)}/></label>
-            {issue.error&&<Feedback error={issue.error}/>}
-            <div className="recovery-actions"><button className="button" type="button" disabled={issue.isPending} onClick={()=>{setReissue(false);setPassword('')}}>취소</button>
-              <button className="button primary" disabled={!password||issue.isPending}>{issue.isPending?'발급 중…':'기존 코드 폐기 후 발급'}</button></div>
-          </form>}
-      </>}
-      <Link className="board-text-link" to="/account">내 계정으로 돌아가기</Link>
-    </div>
+    <div className="card recovery-panel">{body}<Link className="board-text-link" to="/account">내 계정으로 돌아가기</Link></div>
+    {modal}
   </section>
 }
 
