@@ -8,7 +8,7 @@ import { Feedback, Loading } from '../../components/Feedback'
 import { useGroupSession } from '../member/Auth'
 import { useUpdateSafety } from '../pwa/updateSafety'
 import { seoulToday, summarizeWeek } from '../../utils/schedule'
-import { monthRanges, monthStart, monthSummary, moveMonth, recommendedDates } from '../../utils/month'
+import { monthRanges, monthStart, monthSummary, moveMonth, recommendedDates, msUntilNextSeoulMidnight } from '../../utils/month'
 import { DayAvailabilityPanel } from './DayAvailabilityPanel'
 import { MonthCalendar } from './MonthCalendar'
 import { RecruitmentCreateModal } from '../recruitment/Recruitment'
@@ -25,11 +25,24 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
   const [today, setToday] = useState(seoulToday)
   const [month, setMonth] = useState(() => monthStart(initialDate || seoulToday()))
   useEffect(() => {
+    let timer: number
     const refreshToday = () => setToday(seoulToday())
-    const timer = window.setInterval(refreshToday, 60_000)
-    window.addEventListener('focus', refreshToday)
-    document.addEventListener('visibilitychange', refreshToday)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshToday); document.removeEventListener('visibilitychange', refreshToday) }
+    const schedule = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        refreshToday()
+        schedule()
+      }, msUntilNextSeoulMidnight())
+    }
+    const onResume = () => { refreshToday(); schedule() }
+    schedule()
+    window.addEventListener('focus', onResume)
+    document.addEventListener('visibilitychange', onResume)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', onResume)
+      document.removeEventListener('visibilitychange', onResume)
+    }
   }, [])
   const [date, setDate] = useState<string | null>(initialDate)
   const [recruitmentDate, setRecruitmentDate] = useState<string | null>(null)
