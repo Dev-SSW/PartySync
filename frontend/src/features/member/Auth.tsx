@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try { writeSessions(next) } catch { /* preserve in-memory state */ }
       setSessions(next)
       if (value.deleted || value.left) {
-        try { clearDeletedDefaultParty(value.groupId) } catch { /* launch revalidates inaccessible defaults */ }
+        try { if (value.deleted) clearDeletedDefaultParty(value.groupId) } catch { /* launch revalidates inaccessible defaults */ }
         void client.cancelQueries({ queryKey: ['group', value.groupId] })
         client.removeQueries({ queryKey: ['group', value.groupId] })
         client.removeQueries({ queryKey: ['member-recovery', String(value.groupId)] })

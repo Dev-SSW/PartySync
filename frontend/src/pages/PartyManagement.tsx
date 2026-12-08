@@ -125,7 +125,7 @@ export function PartySettings() {
   const remove = useMutation({ mutationFn: () => api.deleteGroup(session!, confirmation),
     onSuccess: () => { notifyPartyChange({ groupId: session!.groupId, deleted: true }); navigate('/account/groups?deleted=1', { replace: true }) } })
   const leave = useMutation({ mutationFn: () => api.leaveGroup(session!),
-    onSuccess: () => { notifyPartyChange({ groupId: session!.groupId, left: true }); navigate('/account/groups?left=1', { replace: true }) } })
+    onSuccess: () => { if (defaults.id === session!.groupId) defaults.set(null); notifyPartyChange({ groupId: session!.groupId, left: true }); navigate('/account/groups?left=1', { replace: true }) } })
   const dirty = !!group.data && (name !== group.data.name || description !== (group.data.description || ''))
   const canSave = dirty && !!name.trim() && name.length <= 100 && description.length <= 2000 && !save.isPending
   return <section className="page management-page"><h1><Settings size={28} />파티 설정</h1><p className="muted">파티 정보와 기본 파티를 관리하세요.</p>
