@@ -97,7 +97,11 @@ class PartyManagementIntegrationTest {
         var snapshotRead=new CountDownLatch(1);
         var resumeDeletion=new CountDownLatch(1);
         doAnswer(invocation->{
-            var ids=invocation.callRealMethod();
+            // A Spring Data repository interface method has no callable Mockito "real method".
+            // Read the same IDs directly so the latch is reliably triggered after the query.
+            var ids=jdbc.query(
+                "select id,group_id from group_member where user_id=? and active=true order by group_id,id",
+                (rs,row)->new Object[]{rs.getLong(1),rs.getLong(2)},userId);
             snapshotRead.countDown();
             if(!resumeDeletion.await(15,TimeUnit.SECONDS))
                 throw new AssertionError("Timed out before ownership transfer");
