@@ -27,3 +27,22 @@
 .recovery-reset-done .button {width:100%;}
 @media(max-width:760px){.recovery-code-grid,.recovery-status-grid {grid-template-columns:1fr;}
  .recovery-panel {padding:18px;}.recovery-actions .button {flex:1;}.recovery-code-grid code {font-size:11px;}}
+
+/* Keep recovery management within the approved Account screen: right on PC, below on mobile. */
+.account-recovery-aside { min-width:0;display:flex;flex-direction:column;gap:15px;align-self:stretch;scroll-margin-top:90px; }
+.recovery-embedded-header h2 { display:flex;align-items:center;gap:9px;margin-bottom:6px; }
+.recovery-embedded-header h2 svg { flex:none;color:#cf9cf3; }
+.recovery-embedded-header p {margin:0;line-height:1.6;}
+.recovery-embedded-content {padding:0;gap:13px;min-width:0;}
+.account-recovery-aside .recovery-count {margin-top:6px;}
+.account-recovery-aside .recovery-count > div { padding:12px;min-width:0; }
+.account-recovery-aside .recovery-count strong {font-size:17px;}
+.account-recovery-aside .recovery-status-grid {gap:8px;}
+.account-recovery-aside .recovery-status-code {padding:10px;gap:6px;min-width:0; }
+.account-recovery-aside .recovery-status-code span {font-size:11px;}
+.account-recovery-aside .recovery-status-code strong {font-size:11px;white-space:nowrap;}
+.account-recovery-aside .recovery-code-grid {gap:8px;}
+.account-recovery-aside .recovery-code-grid li {padding:9px;gap:6px;}
+@media(max-width:1020px) { .account-recovery-aside .recovery-status-grid,.account-recovery-aside .recovery-code-grid {grid-template-columns:1fr;} }
+@media(min-width:761px) and (max-width:1200px) { .account-security-grid {grid-template-columns:minmax(0,1fr) minmax(0,1fr);} }
+@media(max-width:760px) { .account-recovery-aside {order:2;} .account-recovery-aside .recovery-status-grid {grid-template-columns:1fr;} }
