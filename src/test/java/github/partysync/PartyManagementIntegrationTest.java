@@ -4,6 +4,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import github.partysync.group.*;
 import github.partysync.groupmember.*;
+import github.partysync.account.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import github.partysync.groupmember.auth.*;
 import github.partysync.common.ApiException;
 import github.partysync.support.TestDatabaseInitializer;
@@ -35,6 +37,9 @@ class PartyManagementIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired MemberTokenService tokens;
+    @Autowired AccountDeletionService accountDeletion;
+    @Autowired PasswordEncoder passwordEncoder;
+    @MockitoSpyBean GroupMemberRepository memberRepository;
     @MockitoSpyBean PartyDeletionRepository deletion;
     Access owner, member, other;
     String invite;
@@ -58,6 +63,7 @@ class PartyManagementIntegrationTest {
     }
     @AfterEach void cleanup() {
         reset(deletion);
+        reset(memberRepository);
         for (long id : created) deletionCleanup(id);
         if (userId != null) {
             jdbc.update("delete from account_refresh_token where user_session_id in (select id from user_session where user_id=?)",userId);
@@ -75,6 +81,43 @@ class PartyManagementIntegrationTest {
         jdbc.update("delete from game_category where group_id=?",id);
         jdbc.update("delete from group_member where group_id=?",id);
         jdbc.update("delete from groups where id=?",id);
+    }
+
+    @Test void accountWithdrawalRechecksOwnerAfterConcurrentTransfer() throws Exception {
+        String login="race_"+UUID.randomUUID().toString().replace("-","").substring(0,16);
+        String password="concurrency-test-password-2026";
+        userId=jdbc.queryForObject(
+            "insert into user_account(login_id,password_hash,created_at,updated_at) values(?,?,now(),now()) returning id",
+            Long.class, login, passwordEncoder.encode(password));
+        jdbc.update("update group_member set user_id=?,access_token_hash=null where id=?",userId,member.memberId);
+        Long sessionId=jdbc.queryForObject(
+            "insert into user_session(user_id,token_hash,created_at,expires_at) values(?,?,now(),now()+interval '1 day') returning id",
+            Long.class,userId,tokens.hash("u_"+UUID.randomUUID()));
+        var principal=new AccountPrincipal(userId,sessionId,login);
+        var snapshotRead=new CountDownLatch(1);
+        var resumeDeletion=new CountDownLatch(1);
+        doAnswer(invocation->{
+            var ids=invocation.callRealMethod();
+            snapshotRead.countDown();
+            if(!resumeDeletion.await(15,TimeUnit.SECONDS))
+                throw new AssertionError("Timed out before ownership transfer");
+            return ids;
+        }).when(memberRepository).findActiveMemberKeysForAccount(userId);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var withdrawal=pool.submit(()->outcome(()->accountDeletion.delete(principal,password)));
+            try {
+                assertThat(snapshotRead.await(15,TimeUnit.SECONDS)).isTrue();
+                groups.transferOwner(owner.groupId,member.memberId,principal(owner));
+            } finally { resumeDeletion.countDown(); }
+            assertThat(withdrawal.get(15,TimeUnit.SECONDS)).isEqualTo("OWNER_TRANSFER_REQUIRED");
+        }
+        assertThat(jdbc.queryForObject(
+            "select count(*) from group_member where group_id=? and active=true and role='OWNER'",
+            Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+            "select role from group_member where id=?",String.class,member.memberId)).isEqualTo("OWNER");
+        assertThat(jdbc.queryForObject(
+            "select count(*) from user_account where id=?",Integer.class,userId)).isEqualTo(1);
     }
 
     @Test void ownerAndMemberCanRenameOnlyAuthenticatedSelfAndKeepAllReferences() throws Exception {
