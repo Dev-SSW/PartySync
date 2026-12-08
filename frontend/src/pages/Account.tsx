@@ -68,10 +68,12 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
 export function AccountPage() {
   const { account, ready, restoring, credentials, error, logout, deleteAccount, retry } = useAccount()
   const [deleting, setDeleting] = useState(false), [deletePassword, setDeletePassword] = useState(''), [confirmId, setConfirmId] = useState('')
+  const [showRecovery, setShowRecovery] = useState(false)
   const navigate = useNavigate()
   const action = useMutation({ mutationFn: () => logout(), onSuccess: () => navigate('/login') })
   const withdraw = useMutation({ mutationFn: () => deleteAccount(deletePassword), onSuccess: () => navigate('/?accountDeleted=1', { replace: true }) })
   const parties = useQuery({ queryKey:['account','withdraw-owned-parties', account?.user.userId], queryFn:()=>accountApi.groups(credentials!), enabled:deleting&&ready&&!!credentials })
+  const recoveryStatus = useQuery({queryKey:['account','recovery-status'],queryFn:()=>accountApi.recoveryStatus(credentials!),enabled:ready&&!!credentials})
   const owned = parties.data?.filter(group => group.role === 'OWNER') || []
   if (restoring) return <Loading />
   if (!account && error) return <section className="page narrow"><Feedback error={error} retry={retry} /></section>
@@ -79,14 +81,35 @@ export function AccountPage() {
   if (!ready) return <section className="page narrow">{error ? <Feedback error={error} retry={retry} /> : <Loading />}</section>
   return <section className="page account-page"><div className="section-head"><div><div className="eyebrow">MY ACCOUNT</div><h1>내 계정</h1><p className="muted">계정 정보와 보안을 관리하세요.</p></div></div>
     <div className="account-security-grid"><div className="account-security-main">
-      <section className="card"><h2>기본 정보</h2><div className="account-identity"><span className="profile-avatar" aria-hidden="true">{account.user.loginId.slice(0, 1)}</span><div><span className="muted small-text">로그인 ID</span><p><strong>{account.user.loginId}</strong></p></div></div></section>
-      <section className="card"><h2>계정 보안</h2><h3>비밀번호 변경</h3><p className="muted small-text">현재 비밀번호를 확인하고 변경합니다. 변경 후 모든 기기에서 다시 로그인해 주세요.</p><PasswordChange /></section>
-      <section className="card"><h2>복구 코드 관리</h2><p className="muted small-text">일회용 복구 코드 8개를 관리하고 사용 현황을 확인합니다.</p>
-        <a className="button" href="#recovery-account-panel">복구 코드 관리 패널로 이동</a></section>
-      <section className="card"><h2>이 기기 로그아웃</h2><p className="muted small-text">이 기기의 계정과 연결된 파티 세션을 종료합니다.<br />비회원 참여 정보는 유지됩니다.</p><button className="button" disabled={action.isPending} onClick={() => action.mutate()}>{action.isPending ? '로그아웃 중…' : '이 기기 로그아웃'}</button>{action.error && <Feedback error={action.error} />}</section>
-      <section className="card account-delete"><h2>회원 탈퇴</h2><p className="muted small-text">계정과 연결한 모든 파티에서 탈퇴하고 계정 인증 정보를 삭제합니다. 파티장을 맡고 있다면 먼저 권한을 위임하거나 파티를 삭제해 주세요.</p>
-        <button type="button" className="button danger" onClick={() => { withdraw.reset(); setDeletePassword(''); setConfirmId(''); setDeleting(true) }}>회원 탈퇴</button></section>
-    </div><RecoveryManager embedded /></div>
+      <section className="card account-identity-card"><h2>기본 정보</h2>
+        <div className="account-identity"><span className="profile-avatar" aria-hidden="true">{account.user.loginId.slice(0,1)}</span>
+          <div><span className="muted small-text">로그인 ID</span><p><strong>{account.user.loginId}</strong></p></div></div>
+      </section>
+      <section className="account-security-row"><span className="account-security-row-icon" aria-hidden="true">♢</span>
+        <div className="account-security-row-copy"><strong>비밀번호 변경</strong></div><PasswordChange /></section>
+      <button type="button" className="account-security-row account-recovery-entry" aria-expanded={showRecovery}
+        aria-controls="recovery-account-panel" onClick={()=>setShowRecovery(true)}>
+        <span className="account-security-row-icon" aria-hidden="true">♢</span>
+        <span className="account-security-row-copy"><strong>복구 코드 관리</strong></span>
+        <span className="account-recovery-badge">{recoveryStatus.data?.issued ? recoveryStatus.data.available+'개 사용 가능' : '발급 필요'}</span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <section className="account-security-row"><span className="account-security-row-icon" aria-hidden="true">⇥</span>
+        <span className="account-security-row-copy"><strong>이 기기 로그아웃</strong></span>
+        <button type="button" className="button small" disabled={action.isPending} onClick={()=>action.mutate()}>{action.isPending?'로그아웃 중…':'로그아웃'}</button>
+        {action.error && <Feedback error={action.error}/>}
+      </section>
+      <section className="card account-delete"><h2>회원 탈퇴</h2>
+        <p className="muted small-text">PartySync 계정과 연결된 파티 정보를 정리합니다. 파티장을 맡고 있다면 먼저 위임하거나 파티를 삭제해야 합니다.</p>
+        <button type="button" className="button danger" onClick={()=>{withdraw.reset();setDeletePassword('');setConfirmId('');setDeleting(true)}}>회원 탈퇴</button>
+      </section>
+    </div>{showRecovery?<RecoveryManager embedded />:
+    <aside id="recovery-account-panel" className="card account-guidance" aria-label="안내 사항"><h2>안내 사항</h2>
+      <p>✔ 로그인 ID는 변경할 수 없습니다.</p>
+      <p>✔ 비밀번호는 주기적으로 변경하는 것이 좋습니다.</p>
+      <p>✔ 공용 기기에서는 사용 후 로그아웃하세요.</p>
+      <p>✔ 파티에 사용하는 멤버 연결은 계정과 동기화됩니다.</p>
+    </aside>}</div>
     {deleting && <ConfirmationDialog title="회원 탈퇴" busy={withdraw.isPending} onClose={() => setDeleting(false)}>
       {parties.isPending ? <Loading/> : parties.error ? <Feedback error={parties.error} retry={()=>void parties.refetch()}/> : owned.length ? <>
         <h3>지금은 회원 탈퇴를 완료할 수 없습니다.</h3>
