@@ -5,6 +5,7 @@ import { useGroupSession } from '../member/Auth'
 import { chatApi } from '../chat/api'
 import { Feedback } from '../../components/Feedback'
 import { generateLadder, ladderPath, randomBelow, shareText, wheelTarget, type Ladder } from './logic'
+import { TeamBalancer } from './TeamBalancer'
 import './games.css'
 
 type GameMode = 'wheel'|'ladder'
@@ -24,7 +25,7 @@ function editable(items:string[], set:(value:string[])=>void, min:number,max:num
 export function PartyGames() {
   const {session,key}=useGroupSession()
   const client=useQueryClient()
-  const [mode,setMode]=useState<GameMode>('wheel')
+  const [mode,setMode]=useState<GameMode|'balance'>('wheel')
   const [wheelItems,setWheelItems]=useState(['첫 번째 선택지','두 번째 선택지','세 번째 선택지','네 번째 선택지'])
   const [names,setNames]=useState(['참가자 1','참가자 2','참가자 3','참가자 4'])
   const [outcomes,setOutcomes]=useState(['당첨','다음 기회','간식 담당','면제'])
@@ -116,6 +117,7 @@ export function PartyGames() {
     <div className="games-mode" role="group" aria-label="파티 놀이 선택">
       <button type="button" className={mode==='wheel'?'active':''} onClick={()=>{setMode('wheel');setError('')}}>돌림판</button>
       <button type="button" className={mode==='ladder'?'active':''} onClick={()=>{setMode('ladder');setError('')}}>사다리 타기</button>
+      <button type="button" className={mode==='balance'?'active':''} onClick={()=>{setMode('balance');setError('')}}>팀 밸런서</button>
     </div>
     {mode==='wheel'?<div className="game-layout">
       <section className="card game-editor"><h3>돌림판 선택지</h3>
@@ -134,7 +136,7 @@ export function PartyGames() {
           <span style={{background:palette[i%palette.length]}}/><span>{label || '선택지 '+(i+1)}</span></li>)}</ol>
         <p className="game-outcome" role="status">{spinning?'추첨 중…':wheelResult?'결과: '+wheelResult:'돌림판을 돌려 결과를 확인하세요.'}</p>
       </section>
-    </div>:<div className="game-layout ladder-layout">
+    </div>:mode==='ladder'?<div className="game-layout ladder-layout">
       <section className="card game-editor game-ladder-editor" aria-label="사다리 설정">
         <h3>사다리 참가자·결과 설정</h3><p className="muted small-text">참가자와 결과를 각각 2~8개로 맞춰 주세요.</p>
         <div className="game-paired-edit"><div>{editable(names,v=>{clearLadderAnimation();setNames(v);setLadder(null);setChosen(null)},2,8,'참가자',false)}</div>
@@ -176,9 +178,9 @@ export function PartyGames() {
             <li key={i}>{name} → {ladder.outcomes[ladder.endColumns[i]]}</li>)}</ul></details>
         </>:<p className="muted">사다리를 생성하면 참가자별 경로와 결과를 확인할 수 있습니다.</p>}
       </section>
-    </div>}
+    </div>:<TeamBalancer/>}
     {error&&<p className="feedback error" role="alert">{error}</p>}
-    <section className="card game-history"><div className="game-history-heading"><h3>결과 기록</h3>
+    {mode!=='balance' && <section className="card game-history"><div className="game-history-heading"><h3>결과 기록</h3>
       <button type="button" className="button small" disabled={!history.length} onClick={()=>{setHistory([]);setShared([])}}>기록 비우기</button></div>
       <p className="small-text muted">결과는 현재 화면에만 저장되며 새로고침하면 사라집니다.</p>
       {history.length===0?<p className="muted">아직 실행한 게임이 없습니다.</p>:<ul>{history.map(row=><li key={row.id}>
@@ -188,6 +190,6 @@ export function PartyGames() {
       </li>)}</ul>}
       {send.error&&<Feedback error={send.error}/>}
       {send.isSuccess&&<p className="feedback success" role="status">파티 공용 대화방에 결과를 공유했습니다.</p>}
-    </section>
+    </section>}
   </section>
 }
