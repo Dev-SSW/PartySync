@@ -56,6 +56,7 @@ public class AccountDeletionService {
         jdbc.update("delete from push_subscription where user_session_id in (select id from user_session where user_id=?)", user.getId());
         jdbc.update("delete from member_session where user_session_id in (select id from user_session where user_id=?)", user.getId());
         jdbc.update("delete from user_session where user_id=?", user.getId());
-        users.deleteAndFlush(user);
+        users.delete(user);
+        users.flush();
     }
 }

@@ -150,7 +150,7 @@ export function PartySettings() {
         <h2><LogOut size={20}/>파티 나가기</h2>
         <p className="muted">이 파티에서만 탈퇴하며 다른 파티와 계정은 유지됩니다. 일정과 참여 기록은 정리되고 작성한 글은 익명화되어 남을 수 있습니다.</p>
         {owner ? <><p className="muted small-text">현재 파티장이므로 먼저 다른 멤버에게 권한을 위임해야 합니다.</p>
-          <Link className="button" to={\`/groups/\${session!.groupId}/members\`}>멤버 관리에서 권한 위임</Link></> :
+          <Link className="button" to={'/groups/' + session!.groupId + '/members'}>멤버 관리에서 권한 위임</Link></> :
           <button className="button danger" disabled={editing} onClick={() => { leave.reset(); setLeaving(true) }}>파티 나가기</button>}
       </div>{owner && <div className="card party-danger"><h2>파티 삭제</h2><p className="muted">멤버와 모든 파티 데이터가 삭제됩니다.<br />삭제한 파티는 복구할 수 없습니다.</p><button className="button danger" disabled={editing} onClick={() => { setConfirmation(''); remove.reset(); setDeleting(true) }}>파티 삭제</button></div>}</div>
     </div>}
