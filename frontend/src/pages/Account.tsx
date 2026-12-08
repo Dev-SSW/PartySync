@@ -36,7 +36,7 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
     return null
   }, onSuccess: issued => {
     setPassword(''); setConfirm('')
-    navigate(registering ? issued ? '/account/recovery/issued' : '/account/recovery' : returnTo,
+    navigate(registering ? '/account/recovery/welcome' : returnTo,
       { replace:true, state: registering ? { codes:issued?.codes || [], returnTo, initial:true } : null })
   } })
   function submit(e: FormEvent) {
