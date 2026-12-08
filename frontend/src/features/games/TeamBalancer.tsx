@@ -29,13 +29,13 @@ function TeamCard({ title, variant, roster, total }: {
 }) {
   return <section className={'card team-roster ' + variant} aria-label={title}>
     <header><div className="team-roster-heading"><span className="team-roster-icon" aria-hidden="true"><UsersRound size={19}/></span>
-      <h4>{title}</h4></div><span className="team-size">5명</span></header>
+      <h4>{title}</h4></div><div className="team-roster-meta"><span className="team-size">5명</span><strong>평균 {(total / 5).toFixed(0)}점</strong></div></header>
     <ol>{roster.map((player, index) => <li key={player.id}>
       <span className="team-roster-number">{index + 1}</span>
       <strong>{player.name}</strong>
       <span className="team-rank" data-tier={player.tier}>{playerRankLabel(player)}</span>
     </li>)}</ol>
-    <footer><span>팀 평균 점수</span><strong>{(total / 5).toFixed(0)}점</strong></footer>
+
   </section>
 }
 export function TeamBalancer() {
@@ -97,9 +97,9 @@ export function TeamBalancer() {
   const blue = selected && (swapped ? selected.red : selected.blue)
   const red = selected && (swapped ? selected.blue : selected.red)
   return <section className="team-balancer" aria-label="팀 밸런서">
-    <div className="team-balancer-heading"><div><h3>팀 밸런서</h3>
+    {!selected && <div className="team-balancer-heading"><div><h3>팀 밸런서</h3>
       <p className="muted small-text">티어를 기준으로 참가자 10명을 두 팀으로 균형 있게 나눕니다. 포지션은 고려하지 않습니다.</p></div>
-      <span className="team-mode-badge">10명 · 5:5</span></div>
+      <span className="team-mode-badge">10명 · 5:5</span></div>}
     {!selected ? <div className="team-input-layout">
       <section className="card team-player-editor" aria-label="참가자 입력">
         <div className="team-editor-header"><div><h4>참가자 입력</h4>
@@ -137,7 +137,7 @@ export function TeamBalancer() {
           <p><span className="team-dot poor"/>20% 초과 불균형</p></div>
       </aside>
     </div> : <div className="team-results">
-      <div className="team-result-title"><div><h4>팀 구성 결과</h4><p className="muted small-text">가장 점수 차이가 작고 티어 분포가 유사한 조합을 우선 제안합니다.</p></div>
+      <div className="team-result-title"><div><h4>팀 구성 결과</h4></div>
         <span className={'team-rating ' + rating}>{BALANCE_LABELS[rating!]}</span></div>
       <div className="team-results-grid">
         <TeamCard title="블루팀" variant="blue" roster={blue!} total={swapped ? selected.redTotal : selected.blueTotal}/>
@@ -147,19 +147,20 @@ export function TeamBalancer() {
         <div className="team-summary-top"><span>팀 평균 점수 격차</span><strong>{selected.gapPercent.toFixed(1)}%</strong></div>
         <div className="team-summary-track" aria-hidden="true"><span style={{ width: Math.min(100, selected.gapPercent * 5) + '%' }}/></div>
         <p>팀 합계 차이 {selected.gap}점 · {BALANCE_LABELS[rating!]} · 비교한 전체 조합 126개</p>
-        {rating === 'poor' ? <p className="team-warning"><AlertTriangle size={17}/>모든 조합을 비교했지만 균형 기준을 충족하지 못합니다. 참가자 또는 티어를 조정해 보세요.</p> :
-          rating === 'caution' ? <p className="team-warning"><AlertTriangle size={17}/>다소 차이가 있습니다. 결과를 확인한 뒤 진행해 주세요.</p> :
-          <p>두 팀의 평균 점수가 비슷합니다. 실제 경기 실력과 결과는 다를 수 있습니다.</p>}
+        {rating === 'very-good' || rating === 'good' ? <p>두 팀의 평균 점수가 비슷합니다. 실제 경기 실력과 결과는 다를 수 있습니다.</p> : null}
         <small>이 수치는 자체 티어 환산 점수로, 공식 MMR·실제 승률이 아닙니다.</small>
       </section>
-      <div className="team-result-actions"><button type="button" className="button" disabled={share.isPending}
-        onClick={() => { setAssignments([]); setIndex(0); setError(''); clearShareStatus() }}><ArrowLeft size={16}/>참가자 수정</button>
-        <button type="button" className="button primary" disabled={choices.length <= 1 || share.isPending} onClick={reroll}><Shuffle size={16}/>다시 나누기</button>
+      {(rating === 'poor' || rating === 'caution') && <div className="team-warning-banner" role="alert"><AlertTriangle size={18}/>
+        {rating === 'poor' ? '가능한 조합을 비교했지만 균형 기준을 충족하지 못했습니다. 참가자 또는 티어를 조정해 보세요.' : '두 팀의 점수 차이가 있습니다. 구성 결과를 확인해 주세요.'}
+      </div>}
+      <div className="team-result-actions"><button type="button" className="button" disabled={choices.length <= 1 || share.isPending} onClick={reroll}><Shuffle size={16}/>다시 나누기</button>
         <button type="button" className="button" disabled={share.isPending} onClick={() => { setSwapped(value => !value); clearShareStatus() }}><ArrowLeftRight size={16}/>팀 교환</button>
         <button type="button" className="button" onClick={() => void copy()}><Copy size={16}/>결과 복사</button>
-        <button type="button" className="button" disabled={share.isPending || shared} onClick={() => {
+        <button type="button" className="button primary" disabled={share.isPending || shared} onClick={() => {
           share.mutate({ text: teamResultText(selected, swapped).slice(0, 500), id: shareId })
-        }}>{shared ? <><Check size={16}/>공유됨</> : <><Send size={16}/>{share.isPending ? '공유 중…' : '채팅에 공유'}</>}</button></div>
+        }}>{shared ? <><Check size={16}/>공유됨</> : <><Send size={16}/>{share.isPending ? '공유 중…' : '채팅에 공유'}</>}</button>
+        <button type="button" className="button" disabled={share.isPending}
+          onClick={() => { setAssignments([]); setIndex(0); setError(''); clearShareStatus() }}><ArrowLeft size={16}/>참가자 수정</button></div>
       {choices.length <= 1 && <p className="muted small-text">현재 허용 범위에서 다른 균형 조합이 없습니다. 참가자나 티어를 조정해 주세요.</p>}
       {copyNotice && <p className="muted small-text" role="status">{copyNotice}</p>}
       {share.error && <Feedback error={share.error}/>}
