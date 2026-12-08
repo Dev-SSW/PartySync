@@ -2,6 +2,12 @@ import { addDays, monday, seoulToday, summarizeWeek, type ScheduleDay } from './
 import type { CommonAvailability } from '../types/api'
 
 export const monthStart = (date: string) => date.slice(0, 7) + '-01'
+/** Seoul is UTC+09:00 year-round; schedule a refresh just after the next Korean midnight. */
+export function msUntilNextSeoulMidnight(now: Date = new Date()) {
+  const DAY_MS = 86_400_000, KST_OFFSET_MS = 9 * 60 * 60 * 1000
+  const elapsed = ((now.getTime() + KST_OFFSET_MS) % DAY_MS + DAY_MS) % DAY_MS
+  return DAY_MS - elapsed + 50
+}
 export function moveMonth(month: string, delta: number) {
   const date = new Date(month + 'T00:00:00Z')
   date.setUTCMonth(date.getUTCMonth() + delta)
