@@ -44,7 +44,7 @@ export function SignupComplete() {
       <p>비밀번호를 잊었을 때 사용할 복구 코드를 확인하고 안전한 곳에 보관해 주세요.</p></div>
     <div className="recovery-notice"><p>복구 코드는 발급 시 한 번만 확인할 수 있습니다. 코드를 분실하면 계정에 로그인한 상태에서 재발급할 수 있습니다.</p></div>
     <button type="button" className="button primary recovery-next" onClick={() => navigate(issued.length ? '/account/recovery/issued' : '/account/recovery', { replace: true, state: issued.length ? { codes:issued, returnTo:destination, initial:true } : null })}>
-      '복구 코드 발급하기'
+      복구 코드 발급하기
     </button>
   </section></div>
 }
