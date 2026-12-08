@@ -117,7 +117,7 @@ describe('파티 관리 3B', () => {
     await userEvent.click(within(dialog).getByRole('button',{name:'권한 위임'}))
     expect(await screen.findByRole('heading',{name:'파티장 권한을 위임했습니다'})).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button',{name:'멤버 목록 확인'}))
-    await waitFor(()=>expect(within(list).getByText('다른 멤버').closest('li')).toHaveTextContent('파티장'))
+    await waitFor(()=>expect(within(screen.getByRole('list',{name:'파티 멤버'})).getByText('다른 멤버').closest('li')).toHaveTextContent('파티장'))
     expect(fetch.mock.calls.some(([u,init])=>u.endsWith('/groups/1/owner')&&init?.method==='PATCH')).toBe(true)
     expect(screen.queryByRole('button',{name:'강퇴'})).not.toBeInTheDocument()
   })
