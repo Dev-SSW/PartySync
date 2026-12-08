@@ -1,6 +1,7 @@
 import { validPassword } from '../utils/accountInput'
 import { AuthIntro } from '../features/account/AuthIntro'
 import { PasswordChange } from '../features/account/PasswordChange'
+import { RecoveryManager } from './Recovery'
 import { accountReturnTo } from '../utils/accountNavigation'
 import '../features/account/auth.css'
 import { useState, type FormEvent } from 'react'
@@ -80,12 +81,12 @@ export function AccountPage() {
     <div className="account-security-grid"><div className="account-security-main">
       <section className="card"><h2>기본 정보</h2><div className="account-identity"><span className="profile-avatar" aria-hidden="true">{account.user.loginId.slice(0, 1)}</span><div><span className="muted small-text">로그인 ID</span><p><strong>{account.user.loginId}</strong></p></div></div></section>
       <section className="card"><h2>계정 보안</h2><h3>비밀번호 변경</h3><p className="muted small-text">현재 비밀번호를 확인하고 변경합니다. 변경 후 모든 기기에서 다시 로그인해 주세요.</p><PasswordChange /></section>
-      <section className="card"><h2>복구 코드 관리</h2><p className="muted small-text">이메일이나 전화번호 없이 비밀번호를 재설정할 수 있는 일회용 복구 코드 8개를 관리합니다.</p>
-        <Link className="button" to="/account/recovery">복구 코드 관리</Link></section>
+      <section className="card"><h2>복구 코드 관리</h2><p className="muted small-text">일회용 복구 코드 8개를 관리하고 사용 현황을 확인합니다.</p>
+        <a className="button" href="#recovery-account-panel">복구 코드 관리 패널로 이동</a></section>
       <section className="card"><h2>이 기기 로그아웃</h2><p className="muted small-text">이 기기의 계정과 연결된 파티 세션을 종료합니다.<br />비회원 참여 정보는 유지됩니다.</p><button className="button" disabled={action.isPending} onClick={() => action.mutate()}>{action.isPending ? '로그아웃 중…' : '이 기기 로그아웃'}</button>{action.error && <Feedback error={action.error} />}</section>
       <section className="card account-delete"><h2>회원 탈퇴</h2><p className="muted small-text">계정과 연결한 모든 파티에서 탈퇴하고 계정 인증 정보를 삭제합니다. 파티장을 맡고 있다면 먼저 권한을 위임하거나 파티를 삭제해 주세요.</p>
         <button type="button" className="button danger" onClick={() => { withdraw.reset(); setDeletePassword(''); setConfirmId(''); setDeleting(true) }}>회원 탈퇴</button></section>
-    </div><aside className="card account-guidance"><h2>안내 사항</h2><p>로그인 ID는 변경할 수 없습니다.</p><p>공용 기기에서는 사용 후 로그아웃하세요.</p><p>다른 브라우저에는 인증 정보가 공유되지 않습니다.</p><p className="muted small-text">파티 입장과 비회원 파티 연결은 내 파티에서 관리할 수 있습니다.</p><Link className="button" to="/account/groups">내 파티</Link></aside></div>
+    </div><RecoveryManager embedded /></div>
     {deleting && <ConfirmationDialog title="회원 탈퇴" busy={withdraw.isPending} onClose={() => setDeleting(false)}>
       {parties.isPending ? <Loading/> : parties.error ? <Feedback error={parties.error} retry={()=>void parties.refetch()}/> : owned.length ? <>
         <h3>지금은 회원 탈퇴를 완료할 수 없습니다.</h3>
