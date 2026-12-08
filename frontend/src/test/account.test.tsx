@@ -16,7 +16,7 @@ const membership = { group: { groupId: 1, name: '원래 파티', description: ''
 const guest = { groupId: 1, name: '원래 파티', token: guestToken, revision: 'guest' }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 function seedAccount() { storeAccount({ token: accountToken, user, revision: 'account-one', expiresAt: expiry }) }
-function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; passwordFailure?: boolean; deleteFailure?: boolean; joinConflictOnce?: boolean } = {}) {
+function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; passwordFailure?: boolean; deleteFailure?: boolean; joinConflictOnce?: boolean; recoveryExhausted?: boolean } = {}) {
   let claimed = false, signedOut = false
   let joinAttempts = 0
   let pushSubscribed = false
@@ -27,7 +27,7 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.endsWith('/auth/login') || url.endsWith('/auth/register')) return options.failLogin ? json({ code: 'UNAUTHORIZED' }, 401) : json({ user, accountAccessToken: accountToken, expiresAt: expiry }, url.endsWith('register') ? 201 : 200)
     if (url.endsWith('/account/recovery-codes')) return init.method==='POST'
       ? json({ codes:Array.from({length:8},(_,i)=>'0000-0000-0000-0000-0000-0000-0000-000'+i) })
-      : json({ issued:true,available:8,total:8,codes:Array.from({length:8},(_,i)=>({number:i+1,used:false})) })
+      : json({ issued:true,available:options.recoveryExhausted?0:8,total:8,codes:Array.from({length:8},(_,i)=>({number:i+1,used:!!options.recoveryExhausted})) })
     if (url.endsWith('/auth/recovery/reset')) return new Response(null,{status:204})
     if (url.endsWith('/account/password')) return options.passwordFailure ? json({ code: 'CURRENT_PASSWORD_INVALID' }, 400) : new Response(null, { status: 204 })
     if (url.endsWith('/account') && init.method==='DELETE') {
@@ -429,6 +429,18 @@ describe('회원 탈퇴',()=>{
 })
 
 describe('복구 코드와 비밀번호 재설정 화면',()=>{
+
+  it('회원가입 완료 경로를 직접 열어도 가입 성공으로 오인시키지 않는다',async()=>{
+    setup('/account/recovery/welcome')
+    expect(await screen.findByRole('heading',{name:'회원가입 완료 화면이 종료되었습니다'})).toBeInTheDocument()
+    expect(screen.queryByRole('heading',{name:'회원가입이 완료되었습니다'})).not.toBeInTheDocument()
+  })
+  it('복구 코드가 전부 소진되면 재발급 안내를 표시한다',async()=>{
+    seedAccount()
+    setup('/account/recovery',{recoveryExhausted:true})
+    expect(await screen.findByRole('alert')).toHaveTextContent('남은 복구 코드가 없습니다')
+    expect(await screen.findByRole('button',{name:/새 복구 코드 발급/})).toBeInTheDocument()
+  })
   it('로그인 UI에서 기존 회원가입 버튼과 비밀번호 재설정 링크를 제공한다',async()=>{
     const {router}=setup('/login')
     expect(await screen.findByRole('link',{name:'비밀번호 재설정'})).toHaveAttribute('href','/recover')
