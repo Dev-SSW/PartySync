@@ -322,10 +322,11 @@ class AccountApiIntegrationTest {
 
     @Test void accountDeletionWithNoMembershipRemovesCredentials() throws Exception {
         Login user=register();
-        mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+        var response=mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
                 .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
-                .content(json.writeValueAsString(Map.of("password",PASSWORD))))
-            .andExpect(status().isNoContent());
+                .content(json.writeValueAsString(Map.of("password",PASSWORD)))).andReturn();
+        assertThat(response.getResponse().getStatus())
+            .as("delete response: %s",response.getResponse().getContentAsString()).isEqualTo(204);
         mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token))).andExpect(status().isUnauthorized());
         assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
     }
