@@ -30,7 +30,7 @@
 .team-player-row input:focus-visible,.team-player-row select:focus-visible { outline:2px solid #c49cfa; outline-offset:1px; }
 .team-editor-footer { display:flex; flex-direction:column; align-items:flex-start; gap:12px; margin-top:18px; }
 .team-editor-footer p { margin:0; }
-.team-editor-footer .button { min-height:46px; }
+.team-editor-footer .button { width:100%; justify-content:center; min-height:46px; }
 .team-guide { display:flex; flex-direction:column; gap:20px; }
 .team-guide ol { list-style:none; counter-reset:team-step; display:grid; gap:17px; padding:0; margin:0; }
 .team-guide li { position:relative; padding-left:30px; display:flex; flex-direction:column; gap:4px; font-size:12px; }
@@ -43,7 +43,8 @@
 .team-dot { display:inline-block; width:9px; height:9px; border-radius:50%; flex-shrink:0; }
 .team-dot.very-good { background:#59cbaa; }.team-dot.good { background:#92c7e4; }
 .team-dot.caution { background:#e6bc65; }.team-dot.poor { background:#f28991; }
-.team-results { display:grid; grid-template-columns:minmax(0,1fr) 240px; gap:16px; min-width:0; }
+.team-results { display:grid; grid-template-columns:minmax(0,1fr) 240px; gap:16px; min-width:0;
+  padding:18px; border:1px solid #655079; border-radius:17px; background:linear-gradient(135deg,#241e38,#171a2c); }
 .team-result-title,.team-result-actions,.team-results > .muted,.team-results > .feedback { grid-column:1/-1; }
 .team-results-grid { grid-column:1; }
 .team-summary { grid-column:2; grid-row:2; justify-content:center; align-self:stretch; }
