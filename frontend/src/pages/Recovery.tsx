@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Check, ClipboardCopy, Download, KeyRound, LockKeyhole, RefreshCcw } from 'lucide-react'
+import { AlertTriangle, Check, ClipboardCopy, Download, KeyRound, RefreshCcw } from 'lucide-react'
 import { accountApi, type RecoveryStatus } from '../api/account'
 import { useAccount } from '../features/account/AccountAuth'
 import { AuthIntro } from '../features/account/AuthIntro'
