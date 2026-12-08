@@ -5,7 +5,7 @@ import { accountReturnTo } from '../utils/accountNavigation'
 import '../features/account/auth.css'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { accountApi } from '../api/account'
 import { ApiError } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
@@ -65,11 +65,13 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
 }
 
 export function AccountPage() {
-  const { account, ready, restoring, error, logout, deleteAccount, retry } = useAccount()
+  const { account, ready, restoring, credentials, error, logout, deleteAccount, retry } = useAccount()
   const [deleting, setDeleting] = useState(false), [deletePassword, setDeletePassword] = useState(''), [confirmId, setConfirmId] = useState('')
   const navigate = useNavigate()
   const action = useMutation({ mutationFn: () => logout(), onSuccess: () => navigate('/login') })
   const withdraw = useMutation({ mutationFn: () => deleteAccount(deletePassword), onSuccess: () => navigate('/?accountDeleted=1', { replace: true }) })
+  const parties = useQuery({ queryKey:['account','withdraw-owned-parties', account?.user.userId], queryFn:()=>accountApi.groups(credentials!), enabled:deleting&&ready&&!!credentials })
+  const owned = parties.data?.filter(group => group.role === 'OWNER') || []
   if (restoring) return <Loading />
   if (!account && error) return <section className="page narrow"><Feedback error={error} retry={retry} /></section>
   if (!account) return <section className="page narrow"><h1>계정 로그인이 필요해요</h1><Link className="button primary" to="/login">로그인</Link><Link className="button" to="/register">계정 만들기</Link><p className="muted">비회원 참여 정보는 그대로 유지됩니다.</p><Link className="board-text-link" to="/account/groups">내 파티 보기</Link></section>
@@ -85,6 +87,14 @@ export function AccountPage() {
         <button type="button" className="button danger" onClick={() => { withdraw.reset(); setDeletePassword(''); setConfirmId(''); setDeleting(true) }}>회원 탈퇴</button></section>
     </div><aside className="card account-guidance"><h2>안내 사항</h2><p>로그인 ID는 변경할 수 없습니다.</p><p>공용 기기에서는 사용 후 로그아웃하세요.</p><p>다른 브라우저에는 인증 정보가 공유되지 않습니다.</p><p className="muted small-text">파티 입장과 비회원 파티 연결은 내 파티에서 관리할 수 있습니다.</p><Link className="button" to="/account/groups">내 파티</Link></aside></div>
     {deleting && <ConfirmationDialog title="회원 탈퇴" busy={withdraw.isPending} onClose={() => setDeleting(false)}>
+      {parties.isPending ? <Loading/> : parties.error ? <Feedback error={parties.error} retry={()=>void parties.refetch()}/> : owned.length ? <>
+        <h3>지금은 회원 탈퇴를 완료할 수 없습니다.</h3>
+        <p className="muted">파티장으로 관리 중인 파티가 {owned.length}개 있습니다. 모든 파티의 권한을 다른 멤버에게 위임하거나 파티를 삭제한 뒤 다시 시도해 주세요.</p>
+        <ul className="account-owner-groups">{owned.map(group => <li key={group.groupId}><strong>{group.groupName}</strong>
+          <span className="badge">파티장</span><Link className="button small" to={'/groups/' + group.groupId + '/members'}>멤버 관리로 이동</Link>
+          <Link className="button small" to={'/groups/' + group.groupId + '/settings'}>파티 설정</Link></li>)}</ul>
+        <div className="dialog-actions"><button className="button" onClick={() => setDeleting(false)}>나중에 하기</button></div>
+      </> : <>
       <p>이 계정의 회원 탈퇴를 진행할까요?</p>
       <p className="muted">모든 연결 파티에서 탈퇴하고 인증 정보를 삭제합니다. 작성한 게시글·댓글은 '탈퇴한 사용자'로 남을 수 있습니다. 복구할 수 없습니다.</p>
       <form onSubmit={event => { event.preventDefault(); if (account && confirmId === account.user.loginId && deletePassword && !withdraw.isPending) withdraw.mutate() }}>
@@ -93,7 +103,7 @@ export function AccountPage() {
         {withdraw.error && <Feedback error={withdraw.error}/>}
         <div className="dialog-actions"><button type="button" className="button" disabled={withdraw.isPending} onClick={() => setDeleting(false)}>취소</button>
           <button className="button danger" disabled={!account || confirmId !== account.user.loginId || !deletePassword || withdraw.isPending}>{withdraw.isPending ? '탈퇴 중…' : '회원 탈퇴'}</button></div>
-      </form>
+      </form></>}
     </ConfirmationDialog>}
   </section>
 }

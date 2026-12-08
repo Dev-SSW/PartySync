@@ -30,3 +30,8 @@
 .account-delete { border-color:#825168!important; }
 .account-delete h2 { color:#eab2bd; }
 @media(max-width:500px) { .member-admin-actions { flex-direction:column;align-items:stretch; } }
+
+.account-owner-groups {list-style:none;padding:0;margin:16px 0;display:grid;gap:10px;max-height:38dvh;overflow-y:auto;}
+.account-owner-groups li {display:flex;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid #705480;border-radius:10px;padding:12px;}
+.account-owner-groups li strong {flex:1;min-width:120px;overflow-wrap:anywhere;}
+@media(max-width:500px){.account-owner-groups li .button {flex:1;}}

@@ -131,10 +131,12 @@ describe('파티 관리 3B', () => {
     expect(client.getQueryData(['group',2,'preserved'])).toBe('other cache')
     expect(fetch.mock.calls.some(([u,init])=>u.endsWith('/groups/1/members/me')&&init?.method==='DELETE')).toBe(true)
   })
-  it('파티장은 위임 전 파티 탈퇴 버튼 대신 멤버 관리 안내를 확인한다',async()=>{
+  it('파티장은 나가기 버튼에서 권한 위임 필요 안내를 확인한다',async()=>{
     setup('settings')
-    expect(await screen.findByRole('link',{name:'멤버 관리에서 권한 위임'})).toHaveAttribute('href','/groups/1/members')
-    expect(screen.queryByRole('button',{name:'파티 나가기'})).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button',{name:'파티 나가기'}))
+    const dialog=screen.getByRole('dialog',{name:'파티 나가기'})
+    expect(within(dialog).getByText('지금은 파티를 나갈 수 없습니다.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link',{name:'멤버 관리로 이동'})).toHaveAttribute('href','/groups/1/members')
   })
   it('일반 멤버는 강퇴·파티 수정·삭제 UI가 없다', async () => {
     const { router } = setup('members', { owner: false })
