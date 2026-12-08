@@ -167,7 +167,7 @@ export function PartySettings() {
         <div className="dialog-actions"><button className="button" disabled={leave.isPending} onClick={() => setLeaving(false)}>취소</button>
           <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate()}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>
       </>}
-    </ConfirmationDialog>
+    </ConfirmationDialog>}
     {deleting && group.data && <ConfirmationDialog title="파티 삭제" busy={remove.isPending} onClose={() => setDeleting(false)}>
       <p><strong>{group.data.name}</strong> 파티를 삭제할까요?</p><p className="muted">모든 멤버·일정·게시글·댓글·초대 코드·파티 세션·푸시 구독이 삭제되며 복구할 수 없습니다.</p><p className="muted small-text">회원 계정과 다른 파티의 데이터는 유지됩니다.</p>
       <form onSubmit={event => { event.preventDefault(); if (confirmation === group.data!.name && !remove.isPending) remove.mutate() }}>
