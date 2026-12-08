@@ -28,6 +28,8 @@ export function SignupComplete() {
     return Array.isArray(state?.codes) && state.codes.length === 8 ? [...state.codes] : []
   })
   const [destination] = useState(() => (location.state as IssuedState)?.returnTo || '/account')
+  // We intentionally clear history state only once; the codes remain in component memory.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { navigate(location.pathname, { replace: true, state: null }) }, [])
   return <div className="auth-scene"><AuthIntro/><section className="card auth-form-panel">
     <div className="eyebrow">계정 보호 설정하기</div>
