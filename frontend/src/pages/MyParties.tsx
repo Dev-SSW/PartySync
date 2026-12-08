@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Link2, Plus, Star, UsersRound } from 'lucide-react'
+import { Check, ShieldCheck, Link2, Plus, Star, UsersRound } from 'lucide-react'
 import { accountApi } from '../api/account'
 import { api, ApiError } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
@@ -60,6 +60,7 @@ export function MyParties() {
   }
   if (new URLSearchParams(location.search).get('left') === '1') return <section className="page approval-success-screen">
     <div className="card approval-success-card" role="status">
+      <div className="approval-success-title"><ShieldCheck size={20}/> 파티에서 나갔습니다</div>
       <span className="approval-success-icon"><Check size={27}/></span>
       <h1>파티에서 나갔습니다</h1>
       <p className="muted">해당 파티의 이용 권한·일정·참여 기록은 정리되었습니다. 계정과 다른 파티는 유지됩니다.</p>
