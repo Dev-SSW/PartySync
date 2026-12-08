@@ -63,7 +63,6 @@ describe('시간 교집합·월간 히트맵·추천', () => {
     expect(result.map(item => item.date)).toEqual(['2026-12-07', '2026-12-08', '2026-12-09'])
     expect(result.every(item => item.hour === 18)).toBe(true)
   })
-}
   it('어제까지는 제외하고 오늘부터만 TOP 3에 포함한다', () => {
     const day = summarizeWeek(common([[1,2],[1,2]]))[0]
     const candidates = ['2026-12-06','2026-12-07','2026-12-08','2026-12-09','2026-12-10']
