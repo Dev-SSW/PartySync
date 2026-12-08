@@ -58,6 +58,8 @@
 .team-roster header,.team-roster footer,.team-roster-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .team-roster-heading { justify-content:flex-start; }.team-roster-heading h4 { margin:0; font-size:18px; }
 .team-roster-icon { display:inline-grid; place-items:center; width:34px; height:34px; border-radius:10px; }
+.team-roster-meta {display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;font-size:12px;color:#b6b0ca;}
+.team-roster-meta strong {color:#f2eaff;font-size:15px;}
 .team-roster.blue .team-roster-icon { background:#254477; color:#9dc7ff; }
 .team-roster.red .team-roster-icon { background:#703a57; color:#ffb3d1; }
 .team-size { color:#a8a4bf; font-size:12px; }
@@ -71,9 +73,9 @@
 .team-rank[data-tier="BRONZE"] { color:#edb88d; background:#4a2f25; border-color:#8e6044; }
 .team-rank[data-tier="SILVER"] { color:#d9e0e9; background:#343945; border-color:#6e7d91; }
 .team-rank[data-tier="GOLD"] { color:#ffdf81; background:#534321; border-color:#a0853d; }
-.team-rank[data-tier="PLATINUM"] { color:#b0e8e5; background:#244748; border-color:#518889; }
+.team-rank[data-tier="PLATINUM"] { color:#91e6ff; background:#244a61; border-color:#538db0; }
 .team-rank[data-tier="EMERALD"] { color:#97edbe; background:#20503d; border-color:#42866a; }
-.team-rank[data-tier="DIAMOND"] { color:#8cdff4; background:#24475b; border-color:#4a91ac; }
+.team-rank[data-tier="DIAMOND"] { color:#dbc1ff; background:#443260; border-color:#8759bb; }
 .team-rank[data-tier="MASTER"] { color:#e2b7ff; background:#47305a; border-color:#9065ae; }
 .team-rank[data-tier="GRANDMASTER"] { color:#f9b4be; background:#582e42; border-color:#ad5b79; }
 .team-rank[data-tier="CHALLENGER"] { color:#ffe69f; background:#594825; border-color:#b29a4b; }
@@ -92,6 +94,8 @@
 .team-summary .team-warning { display:flex; align-items:flex-start; gap:8px; color:#ffb1b5; }
 .team-summary .team-warning svg { flex-shrink:0; margin-top:1px; }
 .team-summary small { font-size:11px; color:#a59ab9; }
+.team-warning-banner {grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;padding:13px 15px;background:#49351f;border:1px solid #98703a;border-radius:9px;color:#ffdf9d;font-size:12px;line-height:1.6;}
+.team-warning-banner svg {flex-shrink:0;margin-top:1px;}
 .team-result-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .team-result-actions .button { min-height:42px; white-space:nowrap; }
 @container (max-width:760px) { .team-player-grid { grid-template-columns:minmax(0,1fr); }
@@ -108,7 +112,7 @@
   .team-editor-footer .button { width:100%; justify-content:center; }
   .team-result-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .team-result-actions .button { white-space:normal; justify-content:center; }
-  .team-result-actions .button:first-child { grid-column:1/-1; }
+  .team-result-actions .button:last-child { grid-column:1/-1; }
 }
 @media (max-width:430px) {
   .team-player-editor,.team-guide,.team-roster,.team-summary { padding:13px; }
@@ -120,3 +124,13 @@
   .team-result-title { align-items:flex-start; flex-wrap:wrap; }
   .team-roster li { padding:9px 7px; }.team-rank { font-size:10px; padding:4px 5px; }
 }
+
+/* Approved compact result: per-team mean stays in the card header; whole-width warning follows assessment. */
+.team-roster {gap:10px;}
+.team-roster header {padding-bottom:9px;border-bottom:1px solid #4c3f62;}
+.team-roster ol {gap:5px;}
+.team-roster li {min-height:39px;padding:8px 9px;}
+.team-results {row-gap:12px;}
+.team-result-title h4 {margin:0;}
+.team-result-actions .button.primary {color:#fff;background:linear-gradient(180deg,#ba6cf7,#8133e9);border-color:transparent;}
+@media(max-width:760px) { .team-roster-meta strong {font-size:13px;} .team-warning-banner {font-size:11px;} }
