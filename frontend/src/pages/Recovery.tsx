@@ -6,6 +6,7 @@ import { accountApi, type RecoveryStatus } from '../api/account'
 import { useAccount } from '../features/account/AccountAuth'
 import { AuthIntro } from '../features/account/AuthIntro'
 import { validPassword } from '../utils/accountInput'
+import { accountReturnTo } from '../utils/accountNavigation'
 import { Feedback, Loading } from '../components/Feedback'
 import '../features/account/auth.css'
 import './recovery.css'
@@ -132,9 +133,12 @@ export function RecoveryManager() {
 }
 
 export function RecoveryReset() {
+  const location = useLocation()
+  const returnTo = accountReturnTo(new URLSearchParams(location.search).get('returnTo'))
+  const loginPath = '/login?returnTo=' + encodeURIComponent(returnTo)
   const [loginId,setLoginId]=useState(''),[code,setCode]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState('')
   const [validation,setValidation]=useState(''),[lost,setLost]=useState(false)
-  const reset=useMutation({mutationFn:()=>accountApi.resetRecovery(loginId,code,password)})
+  const reset=useMutation({mutationFn:()=>accountApi.resetRecovery(loginId,code.trim(),password)})
   function submit(event: FormEvent) {
     event.preventDefault()
     if(!/^[a-z0-9][a-z0-9_]{3,31}$/.test(loginId.trim().toLowerCase())) {setValidation('아이디를 확인해 주세요.');return}
@@ -143,11 +147,11 @@ export function RecoveryReset() {
     setValidation('');reset.mutate()
   }
   return <div className="auth-scene"><AuthIntro/><section className="card auth-form-panel">
-    <Link className="back-link" to="/login">로그인으로 돌아가기</Link><div className="eyebrow">계정으로 시작하기</div>
+    <Link className="back-link" to={loginPath}>로그인으로 돌아가기</Link><div className="eyebrow">계정으로 시작하기</div>
     <h1>비밀번호 재설정</h1>
     {reset.isSuccess?<div className="recovery-reset-done"><Check size={32}/><h2>비밀번호가 변경되었습니다</h2>
       <p>사용한 복구 코드는 폐기되었고, 모든 기기에서 다시 로그인해야 합니다.</p>
-      <Link className="button primary" to="/login">새 비밀번호로 로그인</Link></div>:
+      <Link className="button primary" to={loginPath}>새 비밀번호로 로그인</Link></div>:
     lost?<div className="recovery-reset-done"><AlertTriangle size={28}/><h2>복구 코드가 없다면</h2>
       <p>현재 로그인된 기기가 있다면 내 계정에서 새 코드를 발급받으세요. 로그인된 기기도 없고 코드를 모두 잃어버렸다면 안전한 계정 소유권 확인이 어려워 자동 복구할 수 없습니다.</p>
       <button className="button" onClick={()=>setLost(false)}>재설정 화면으로 돌아가기</button></div>:
