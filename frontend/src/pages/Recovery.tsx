@@ -85,7 +85,7 @@ export function RecoveryIssued() {
     <label className="recovery-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>복구 코드를 안전한 곳에 저장했습니다.</label>
     <div className="recovery-actions"><button className="button" onClick={() => void copyCodes()}><ClipboardCopy size={17}/>{copied ? '복사됨' : '코드 복사'}</button>
       <button className="button" onClick={saveFile}><Download size={17}/>파일로 저장</button></div>
-    {copyError && <p role="alert" className="feedback error">클립보드 권한이 없어 복사하지 못했습니다. 파일로 저장하거나 직접 기록해 주세요.</p>
+    {copyError && <p role="alert" className="feedback error">클립보드 권한이 없어 복사하지 못했습니다. 파일로 저장하거나 직접 기록해 주세요.</p>}
     <button className="button primary recovery-next" disabled={!confirmed} onClick={() => navigate(destination, { replace:true })}>확인했어요</button>
   </>
   if (initial) return <div className="auth-scene"><AuthIntro/><section className="card auth-form-panel recovery-auth-panel">
@@ -165,7 +165,7 @@ export function RecoveryManager({ embedded = false }: { embedded?: boolean } = {
     <label className="recovery-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>복구 코드를 안전한 곳에 저장했습니다.</label>
     <div className="recovery-actions"><button className="button" type="button" onClick={() => void copyIssued()}><ClipboardCopy size={16}/>{copied ? '복사됨' : '코드 복사'}</button>
       <button className="button" type="button" onClick={saveIssued}><Download size={16}/>파일로 저장</button></div>
-    {copyError && <p className="feedback error" role="alert">복사 권한이 없습니다. 직접 기록하거나 파일로 저장해 주세요.</p>
+    {copyError && <p className="feedback error" role="alert">복사 권한이 없습니다. 직접 기록하거나 파일로 저장해 주세요.</p>}
     <button className="button primary recovery-next" disabled={!confirmed} onClick={() => { setIssuedCodes([]); void status.refetch() }}>확인했어요</button>
   </> : status.isPending ? <Loading/> : status.error ? <Feedback error={status.error} retry={() => void status.refetch()}/> : status.data && <>
     <div className="recovery-balance-banner"><span>남은 복구 코드</span><strong>{status.data.available}/{status.data.total || 8}개</strong><span className="recovery-balance-badge">{status.data.issued ? '재발급 가능' : '미발급'}</span></div>
