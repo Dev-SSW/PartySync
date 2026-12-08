@@ -58,3 +58,58 @@
 .recovery-auth-panel .recovery-code-grid li span {padding:4px 6px;}
 .recovery-auth-panel .recovery-next {max-width:none;}
 @media(max-width:760px){.recovery-auth-panel .recovery-code-grid {grid-template-columns:1fr;}}
+
+/* Approved account view: compact security rows on the left, guidance/recovery panel on the right. */
+.account-security-main .account-identity-card {padding:20px 24px;}
+.account-security-main .account-identity {margin:14px 0 0;gap:15px;}
+.account-security-main .account-identity .profile-avatar {width:52px;height:52px;font-size:23px;}
+.account-security-main .account-identity strong {font-size:18px;}
+.account-security-row {display:flex;align-items:center;gap:12px;min-width:0;min-height:58px;padding:15px 19px;border:1px solid #5f4b7b;background:linear-gradient(140deg,#22203a,#17192d);border-radius:12px;color:#eee5fc;font:inherit;text-align:left;width:100%;box-sizing:border-box;}
+.account-security-row-copy {display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;overflow-wrap:anywhere;}
+.account-security-row-copy strong {font-size:14px;font-weight:650;}
+.account-security-row-icon {font-size:19px;color:#d5a8ff;line-height:1;flex:none;}
+.account-security-row .button {margin-left:auto;min-height:34px;flex-shrink:0;}
+.account-security-row .button:not(:hover) {background:transparent;}
+.account-recovery-entry {cursor:pointer;transition:border-color .15s ease;}
+.account-recovery-entry:hover,.account-recovery-entry:focus-visible {border-color:#b66ef5;outline-offset:2px;}
+.account-recovery-badge {font-size:11px;color:#e7b3ff;background:#46305c;border-radius:999px;padding:3px 8px;white-space:nowrap;}
+.account-security-main .account-delete {padding:20px 24px;background:linear-gradient(140deg,#302038,#24182a);border-color:#96506b!important;}
+.account-security-main .account-delete h2 {margin:0 0 10px;}
+.account-security-main .account-delete .button {display:block;width:100%;min-height:37px;margin-top:14px;}
+.account-security-grid .account-guidance {padding:24px;min-height:100%;}
+.account-guidance p {margin:18px 0;color:#d8c9e4;}
+/* Management and reissue follow the approved remaining/total summary hierarchy. */
+.recovery-balance-banner {display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:12px 14px;background:#392747;border:1px solid #765085;border-radius:10px;font-size:12px;}
+.recovery-balance-banner strong {font-size:19px;white-space:nowrap;color:#e5c6ff;}
+.recovery-balance-badge {margin-left:auto;border-radius:999px;background:#533366;color:#ebcaff;padding:4px 9px;white-space:nowrap;font-size:10px;}
+.recovery-list-label {font-size:13px;font-weight:650;margin:0;}
+.recovery-critical-warning {display:flex;align-items:flex-start;gap:7px;padding:11px 12px;margin:0;border-radius:9px;color:#ffb3bb;background:#492837;border:1px solid #8a465f;font-size:12px;line-height:1.6;}
+.recovery-critical-warning svg {flex:none;margin-top:1px;}
+.recovery-critical-warning p {margin:0;}
+.recovery-reissue-warning {margin:16px 0 0;}
+.recovery-confirm {display:flex;align-items:center;gap:9px;line-height:1.4;}
+.recovery-confirm input[type="checkbox"] {width:18px!important;height:18px!important;min-height:18px!important;flex:0 0 18px!important;margin:0;accent-color:#a94cef;}
+.recovery-signup-success {justify-items:center;text-align:center;margin-block:25px 16px;}
+.recovery-signup-check {width:56px;height:56px;border-radius:13px;display:grid;place-items:center;background:#53366e;color:#f0d9ff;}
+.recovery-signup-success h2 {margin:0;}
+.recovery-signup-success p {margin:0;text-align:center;}
+.recovery-auth-panel .recovery-code-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+.recovery-auth-panel .recovery-code-grid li {min-width:0;gap:5px;}
+.recovery-auth-panel .recovery-code-grid code {min-width:0;overflow-wrap:anywhere;}
+.account-recovery-aside .recovery-code-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+@media(max-width:760px) {
+  .account-security-main .account-identity-card {padding:16px;}
+  .account-security-main .account-delete {padding:17px;}
+  .account-security-row {padding:13px 14px;min-height:54px;}
+  .account-recovery-aside .recovery-code-grid,.recovery-auth-panel .recovery-code-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .recovery-auth-panel .recovery-code-grid code,.account-recovery-aside .recovery-code-grid code {font-size:9px;letter-spacing:0;}
+  .recovery-auth-panel .recovery-code-grid li,.account-recovery-aside .recovery-code-grid li {padding:6px 4px;gap:3px;}
+  .recovery-auth-panel .recovery-code-grid li span,.account-recovery-aside .recovery-code-grid li span {padding:3px 4px;font-size:10px;}
+  .recovery-balance-banner {gap:6px;padding:10px;}
+  .recovery-balance-banner strong {font-size:16px;}
+}
+@media(max-width:360px) {
+  .account-security-row {gap:8px;padding-inline:11px;}
+  .account-recovery-badge {font-size:10px;padding:2px 6px;}
+  .recovery-auth-panel .recovery-code-grid code,.account-recovery-aside .recovery-code-grid code {font-size:8px;}
+}
