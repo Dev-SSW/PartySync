@@ -443,10 +443,31 @@ describe('복구 코드와 비밀번호 재설정 화면',()=>{
   })
   it('로그인 UI에서 기존 회원가입 버튼과 비밀번호 재설정 링크를 제공한다',async()=>{
     const {router}=setup('/login')
-    expect(await screen.findByRole('link',{name:'비밀번호 재설정'})).toHaveAttribute('href','/recover')
+    expect(await screen.findByRole('link',{name:'비밀번호 재설정'})).toHaveAttribute('href','/recover?returnTo=%2Faccount%2Fgroups')
     await userEvent.click(screen.getByRole('link',{name:'비밀번호 재설정'}))
     await waitFor(()=>expect(router.state.location.pathname).toBe('/recover'))
     expect(await screen.findByRole('heading',{name:'비밀번호 재설정'})).toBeInTheDocument()
+  })
+  it('초대 로그인에서 비밀번호 재설정 후 초대·닉네임 복귀 경로를 유지한다',async()=>{
+    const returnTo=invitationReturnTo('InvitationCode','닉 & 네임')
+    const {router}=setup('/login?returnTo='+encodeURIComponent(returnTo))
+    await userEvent.click(await screen.findByRole('link',{name:'비밀번호 재설정'}))
+    expect(router.state.location.pathname).toBe('/recover')
+    expect(accountReturnTo(new URLSearchParams(router.state.location.search).get('returnTo'))).toBe(returnTo)
+    await userEvent.click(await screen.findByRole('link',{name:'로그인으로 돌아가기'}))
+    expect(router.state.location.pathname).toBe('/login')
+    expect(accountReturnTo(new URLSearchParams(router.state.location.search).get('returnTo'))).toBe(returnTo)
+  })
+  it('복구 코드 앞뒤 공백을 제거해 서버에 유효 코드만 전송한다',async()=>{
+    const {fetch}=setup('/recover')
+    await userEvent.type(await screen.findByLabelText('로그인 ID'),'raidmaster')
+    await userEvent.type(screen.getByLabelText('미사용 복구 코드'),' ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234 ')
+    await userEvent.type(screen.getByLabelText('새 비밀번호',{exact:true}),'new-safe-password-123')
+    await userEvent.type(screen.getByLabelText('새 비밀번호 확인'),'new-safe-password-123')
+    await userEvent.click(screen.getByRole('button',{name:'비밀번호 재설정'}))
+    await screen.findByText(/모든 기기에서 다시 로그인해야 합니다/)
+    const call=fetch.mock.calls.find(([url])=>url.endsWith('/auth/recovery/reset'))!
+    expect(JSON.parse(call[1].body).code).toBe('ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234')
   })
   it('복구 코드를 사용한 재설정과 전체 세션 로그아웃 안내가 정상 동작한다',async()=>{
     const {fetch}=setup('/recover')
