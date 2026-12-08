@@ -56,6 +56,7 @@ export function RecoveryIssued() {
     return Array.isArray(state?.codes) && state!.codes.length === 8 ? [...state!.codes] : []
   })
   const [destination] = useState(() => (location.state as IssuedState)?.returnTo || '/account')
+  const [initial] = useState(() => (location.state as IssuedState)?.initial === true)
   const [confirmed,setConfirmed] = useState(false), [copied,setCopied] = useState(false)
   const [copyError,setCopyError] = useState(false)
   // Clears sensitive codes from browser history; local component state remains until leaving.
@@ -76,19 +77,27 @@ export function RecoveryIssued() {
   if (!codes.length) return <section className="page narrow"><h1>복구 코드 표시가 종료되었습니다</h1>
     <p className="muted">코드 원본은 다시 조회할 수 없습니다. 로그인 상태라면 복구 코드 관리에서 새로 발급할 수 있습니다.</p>
     <Link className="button primary" to="/account/recovery">복구 코드 관리</Link></section>
-  return <section className="page recovery-page"><div className="section-head"><div><h1><KeyRound size={27}/> 복구 코드 발급</h1>
-    <p className="muted">비밀번호를 잊었을 때 사용하는 일회용 복구 코드입니다.</p></div></div>
-    <div className="card recovery-panel">
-      <div className="recovery-notice"><AlertTriangle size={22}/><div><strong>이 화면에서만 원본 복구 코드를 확인할 수 있습니다.</strong>
-        <p>이메일·전화번호를 수집하지 않습니다. 복구 코드 8개를 안전한 곳에 보관해 주세요. 각각 한 번만 사용할 수 있습니다.</p></div></div>
-      <CodeRows codes={codes}/>
-      <p className="muted small-text">전체 재발급 시 기존 복구 코드 8개는 모두 무효화됩니다.</p>
-      <div className="recovery-actions"><button className="button" onClick={() => void copyCodes()}><ClipboardCopy size={17}/> {copied?'복사됨':'텍스트로 복사'}</button>
-        <button className="button" onClick={saveFile}><Download size={17}/> 파일로 저장</button></div>
-      {copyError && <p role="alert" className="feedback error">클립보드 권한이 없어 복사하지 못했습니다. 파일로 저장하거나 직접 기록해 주세요.</p>}
-      <label className="recovery-confirm"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/> 복구 코드를 안전한 곳에 저장했습니다.</label>
-      <button className="button primary recovery-next" disabled={!confirmed} onClick={()=>navigate(destination,{replace:true})}>확인했어요</button>
-    </div>
+  const content = <>
+    <div className="recovery-notice"><AlertTriangle size={22}/><div><strong>이 화면에서만 원본 복구 코드를 확인할 수 있습니다.</strong>
+      <p>이메일·전화번호를 수집하지 않습니다. 복구 코드 8개를 안전한 곳에 보관해 주세요. 각각 한 번만 사용할 수 있습니다.</p></div></div>
+    <CodeRows codes={codes}/>
+    <p className="muted small-text">전체 재발급 시 기존 복구 코드 8개는 모두 무효화됩니다.</p>
+    <div className="recovery-actions"><button className="button" onClick={() => void copyCodes()}><ClipboardCopy size={17}/>{copied ? '복사됨' : '텍스트로 복사'}</button>
+      <button className="button" onClick={saveFile}><Download size={17}/>파일로 저장</button></div>
+    {copyError && <p role="alert" className="feedback error">클립보드 권한이 없어 복사하지 못했습니다. 파일로 저장하거나 직접 기록해 주세요.</p>}
+    <label className="recovery-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>복구 코드를 안전한 곳에 저장했습니다.</label>
+    <button className="button primary recovery-next" disabled={!confirmed} onClick={() => navigate(destination, { replace:true })}>확인했어요</button>
+  </>
+  if (initial) return <div className="auth-scene"><AuthIntro/><section className="card auth-form-panel recovery-auth-panel">
+    <div className="eyebrow">계정 보안 설정</div>
+    <h1><KeyRound size={24}/>복구 코드 발급</h1>
+    <p className="muted small-text">회원가입 후 사용할 일회용 복구 코드를 안전하게 보관해 주세요.</p>
+    <div className="recovery-panel">{content}</div>
+  </section></div>
+  return <section className="page recovery-page">
+    <div className="section-head"><div><h1><KeyRound size={27}/>복구 코드 발급</h1>
+      <p className="muted">비밀번호를 잊었을 때 사용하는 일회용 복구 코드입니다.</p></div></div>
+    <div className="card recovery-panel">{content}</div>
   </section>
 }
 
