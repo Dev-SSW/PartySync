@@ -13,7 +13,7 @@
 .recovery-next {width:100%;max-width:350px;}
 .recovery-count {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
 .recovery-count>div {padding:16px;background:#2d2540;border:1px solid #65517d;border-radius:12px;}
-.recovery-count strong {color:#d9b1ff;font-size:20px;margin-left:12px;}
+.recovery-count strong {color:#d9b1ff;font-size:20px;margin-left:12px;white-space:nowrap;}
 .recovery-status-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 .recovery-status-code {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 15px;border-radius:10px;border:1px solid #5a4a72;background:#241f38;}
 .recovery-status-code strong {color:#91debd;font-size:13px;}
@@ -46,6 +46,7 @@
 @media(max-width:1020px) { .account-recovery-aside .recovery-status-grid,.account-recovery-aside .recovery-code-grid {grid-template-columns:1fr;} }
 @media(min-width:761px) and (max-width:1200px) { .account-security-grid {grid-template-columns:minmax(0,1fr) minmax(0,1fr);} }
 @media(max-width:760px) { .account-recovery-aside {order:2;} .account-recovery-aside .recovery-status-grid {grid-template-columns:1fr;} }
+@media(max-width:360px) { .account-recovery-aside .recovery-count {grid-template-columns:minmax(0,1fr);} .account-recovery-aside .recovery-count>div {display:flex;justify-content:space-between;align-items:center;gap:8px;} .account-recovery-aside .recovery-count strong {margin-left:0;white-space:nowrap;} }
 
 /* Registration-only issuance uses the existing approved two-column auth frame. */
 .recovery-auth-panel { min-width:0; }
