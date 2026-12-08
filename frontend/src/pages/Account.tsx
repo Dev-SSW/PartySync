@@ -96,7 +96,7 @@ export function AccountPage() {
       </button>
       <section className="account-security-row"><span className="account-security-row-icon" aria-hidden="true">⇥</span>
         <span className="account-security-row-copy"><strong>이 기기 로그아웃</strong></span>
-        <button type="button" className="button small" disabled={action.isPending} onClick={()=>action.mutate()}>{action.isPending?'로그아웃 중…':'로그아웃'}</button>
+        <button type="button" className="button small" aria-label="이 기기 로그아웃" disabled={action.isPending} onClick={()=>action.mutate()}>{action.isPending?'로그아웃 중…':'로그아웃'}</button>
         {action.error && <Feedback error={action.error}/>}
       </section>
       <section className="card account-delete"><h2>회원 탈퇴</h2>
