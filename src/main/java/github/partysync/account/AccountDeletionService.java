@@ -56,7 +56,11 @@ public class AccountDeletionService {
         jdbc.update("delete from push_subscription where user_session_id in (select id from user_session where user_id=?)", user.getId());
         jdbc.update("delete from member_session where user_session_id in (select id from user_session where user_id=?)", user.getId());
         jdbc.update("delete from user_session where user_id=?", user.getId());
-        users.delete(user);
-        users.flush();
+        // The current JPA persistence context still contains UserSession -> UserAccount
+        // references. JPA remove(user) would flag the account as transient before flushing
+        // those managed sessions, despite their rows already being deleted via JDBC.
+        // Delete the parent through the same JDBC transaction after all children.
+        if (jdbc.update("delete from user_account where id=?", user.getId()) != 1)
+            throw AccountService.unauthorized();
     }
 }
