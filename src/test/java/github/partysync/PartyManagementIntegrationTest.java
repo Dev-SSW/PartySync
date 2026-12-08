@@ -83,6 +83,46 @@ class PartyManagementIntegrationTest {
         jdbc.update("delete from groups where id=?",id);
     }
 
+    @Test void twoSimultaneousOwnerTransfersCannotCreateTwoActiveOwners() throws Exception {
+        var joined=groups.join(new GroupRequests.Join(invite,"Alternative"));
+        Long alternativeId=joined.member().memberId();
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->{start.await();return outcome(()->groups.transferOwner(owner.groupId,member.memberId,principal(owner)));});
+            var second=pool.submit(()->{start.await();return outcome(()->groups.transferOwner(owner.groupId,alternativeId,principal(owner)));});
+            start.countDown();
+            assertThat(List.of(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder("OK","FORBIDDEN");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active=true and role='OWNER'",
+            Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,owner.memberId)).isEqualTo("MEMBER");
+        assertThat(jdbc.queryForObject("select id from group_member where group_id=? and active=true and role='OWNER'",
+            Long.class,owner.groupId)).isIn(member.memberId,alternativeId);
+    }
+
+    @Test void transferRacingMemberLeaveNeverLosesTheOnlyOwner() throws Exception {
+        var start=new CountDownLatch(1);
+        String transferOutcome, leaveOutcome;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var transfer=pool.submit(()->{start.await();return outcome(()->groups.transferOwner(owner.groupId,member.memberId,principal(owner)));});
+            var leave=pool.submit(()->{start.await();return outcome(()->groups.leave(owner.groupId,principal(member)));});
+            start.countDown();
+            transferOutcome=transfer.get(15,TimeUnit.SECONDS);
+            leaveOutcome=leave.get(15,TimeUnit.SECONDS);
+        }
+        assertThat(transferOutcome).isIn("OK","OWNER_TARGET_INVALID");
+        assertThat(leaveOutcome).isIn("OK","OWNER_TRANSFER_REQUIRED");
+        assertThat(transferOutcome.equals("OK") && leaveOutcome.equals("OK")).isFalse();
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active=true and role='OWNER'",
+            Integer.class,owner.groupId)).isEqualTo(1);
+        if (transferOutcome.equals("OK")) {
+            assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,member.memberId)).isEqualTo("OWNER");
+        } else {
+            assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,owner.memberId)).isEqualTo("OWNER");
+        }
+    }
+
     @Test void accountWithdrawalRechecksOwnerAfterConcurrentTransfer() throws Exception {
         String login="race_"+UUID.randomUUID().toString().replace("-","").substring(0,16);
         String password="concurrency-test-password-2026";
