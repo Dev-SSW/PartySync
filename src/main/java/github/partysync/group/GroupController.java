@@ -43,6 +43,20 @@ public class GroupController {
         groups.delete(groupId, principal, request);
         return ResponseEntity.noContent().build();
     }
+    @org.springframework.web.bind.annotation.DeleteMapping("/{groupId}/members/me")
+    public ResponseEntity<Void> leave(@PathVariable @Positive Long groupId,
+            @AuthenticationPrincipal MemberPrincipal principal) {
+        groups.leave(groupId, principal);
+        return ResponseEntity.noContent().build();
+    }
+
+    @org.springframework.web.bind.annotation.PatchMapping("/{groupId}/owner")
+    public ResponseEntity<Void> transferOwner(@PathVariable @Positive Long groupId,
+            @AuthenticationPrincipal MemberPrincipal principal,
+            @Valid @RequestBody GroupRequests.TransferOwner request) {
+        groups.transferOwner(groupId, request.nextOwnerId(), principal);
+        return ResponseEntity.noContent().build();
+    }
     private final GroupService groups;
 
     /** 기존 참여 정보에 초대 해시가 없을 때 소속 그룹의 초대인지 확인한다. */

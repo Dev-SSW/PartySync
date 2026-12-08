@@ -37,6 +37,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     /** 계정에 연결된 그룹을 한 번에 조회한다. */
     @Query("select new github.partysync.account.AccountResponses$Group(m.group.id, m.group.name, m.id, m.nickname, m.role, m.joinedAt) from GroupMember m where m.user.id=:userId and m.active=true order by m.id")
     List<github.partysync.account.AccountResponses.Group> findAccountGroups(@Param("userId") Long userId);
+    @Query("select m from GroupMember m where m.user.id=:userId and m.active=true order by m.group.id,m.id")
+    List<GroupMember> findActiveForAccount(@Param("userId") Long userId);
+
     /** 같은 멤버의 반복 일정·예외 저장·삭제를 직렬화하는 공통 잠금 행을 조회 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from GroupMember m where m.id = :memberId")

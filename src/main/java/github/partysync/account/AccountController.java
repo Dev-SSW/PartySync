@@ -12,9 +12,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class AccountController {
     private final AccountService accounts;
+    private final AccountDeletionService deletion;
     private final AuthRateLimiter limiter;
     private final RememberLoginController remember;
-    public AccountController(AccountService accounts, AuthRateLimiter limiter, RememberLoginController remember) { this.accounts = accounts; this.limiter = limiter; this.remember=remember; }
+    public AccountController(AccountService accounts, AuthRateLimiter limiter, RememberLoginController remember, AccountDeletionService deletion) { this.accounts = accounts; this.limiter = limiter; this.remember=remember; this.deletion=deletion; }
 
     /** 계정을 등록하고 새 계정 세션을 발급한다. */
     @PostMapping("/api/auth/register")
@@ -51,6 +52,18 @@ public class AccountController {
     @PostMapping("/api/account/groups/join")
     public ResponseEntity<AccountResponses.Membership> join(@AuthenticationPrincipal AccountPrincipal principal, @Valid @RequestBody github.partysync.group.GroupRequests.Join request) {
         return ResponseEntity.status(201).body(accounts.join(principal, request));
+    }
+
+    @DeleteMapping("/api/account")
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal AccountPrincipal principal,
+            @Valid @RequestBody AccountRequests.Deletion request,
+            HttpServletRequest http, jakarta.servlet.http.HttpServletResponse response) {
+        RememberLoginController.protect(http);
+        if (principal == null) throw AccountService.unauthorized();
+        limiter.check(http.getRemoteAddr(), "delete-account:" + principal.userId());
+        deletion.delete(principal, request.password());
+        remember.cookie(response, "", false, null);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     /** 계정 공개 정보를 조회한다. */

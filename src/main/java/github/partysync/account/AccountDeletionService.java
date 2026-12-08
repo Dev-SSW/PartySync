@@ -1,0 +1,61 @@
+package github.partysync.account;
+
+import github.partysync.common.ApiException;
+import github.partysync.group.GroupService;
+import github.partysync.groupmember.GroupMember;
+import github.partysync.groupmember.GroupMemberRepository;
+import github.partysync.groupmember.GroupRole;
+import github.partysync.groupmember.auth.MemberPrincipal;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+
+/** Account and its active party memberships are deleted atomically, without deleting other parties. */
+@Service
+public class AccountDeletionService {
+    private final UserAccountRepository users;
+    private final UserSessionRepository sessions;
+    private final GroupMemberRepository members;
+    private final GroupService parties;
+    private final JdbcTemplate jdbc;
+    private final PasswordEncoder passwords;
+
+    public AccountDeletionService(UserAccountRepository users, UserSessionRepository sessions,
+                                  GroupMemberRepository members, GroupService parties,
+                                  JdbcTemplate jdbc, PasswordEncoder passwords) {
+        this.users = users; this.sessions = sessions; this.members = members;
+        this.parties = parties; this.jdbc = jdbc; this.passwords = passwords;
+    }
+
+    @Transactional
+    public void delete(AccountPrincipal principal, String password) {
+        if (principal == null) throw AccountService.unauthorized();
+        UserAccount user = users.findForAuthentication(principal.loginId())
+            .orElseThrow(AccountService::unauthorized);
+        if (!user.getId().equals(principal.userId()) ||
+            sessions.findById(principal.userSessionId())
+              .filter(s -> s.getUser().getId().equals(user.getId()) && s.active(Instant.now()))
+              .isEmpty()) throw AccountService.unauthorized();
+        if (!passwords.matches(password, user.getPasswordHash()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
+
+        var memberships = members.findActiveForAccount(user.getId());
+        if (memberships.stream().anyMatch(m -> m.getRole() == GroupRole.OWNER))
+            throw new ApiException(HttpStatus.CONFLICT, "OWNER_TRANSFER_REQUIRED",
+                "파티장을 맡은 파티가 있습니다. 먼저 권한을 위임하거나 파티를 삭제해 주세요.");
+        for (GroupMember membership : memberships) {
+            parties.leave(membership.getGroup().getId(),
+                new MemberPrincipal(membership.getId(), membership.getGroup().getId(),
+                    membership.getNickname(), membership.getRole()));
+        }
+        jdbc.update("delete from account_refresh_token where user_session_id in (select id from user_session where user_id=?)", user.getId());
+        jdbc.update("delete from push_subscription where user_session_id in (select id from user_session where user_id=?)", user.getId());
+        jdbc.update("delete from member_session where user_session_id in (select id from user_session where user_id=?)", user.getId());
+        jdbc.update("delete from user_session where user_id=?", user.getId());
+        users.deleteAndFlush(user);
+    }
+}
