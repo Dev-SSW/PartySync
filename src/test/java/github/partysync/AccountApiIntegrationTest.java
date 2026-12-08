@@ -337,6 +337,140 @@ class AccountApiIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
     }
 
+    @Test void recoveryCodesAreOneTimeHashedAndReissueInvalidatesOldCodes() throws Exception {
+        Login user=register();
+        mvc.perform(get("/api/account/recovery-codes")
+            .header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.issued").value(false));
+        JsonNode issue=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn());
+        assertThat(issue.get("codes")).hasSize(8);
+        String first=issue.at("/codes/0").asText(),second=issue.at("/codes/1").asText();
+        assertThat(first).matches("([0-9A-F]{4}-){7}[0-9A-F]{4}");
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=?",Long.class,user.userId)).isEqualTo(8);
+        assertThat(jdbc.queryForObject("select code_hash from account_recovery_code where user_id=? and slot=1",String.class,user.userId))
+          .hasSize(64).doesNotContain(first);
+        mvc.perform(get("/api/account/recovery-codes")
+            .header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(jsonPath("$.available").value(8));
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code","AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111","newPassword","New-password-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code","  "+first+"  ","newPassword","New-password-2026!"))
+            .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",Long.class,user.userId)).isEqualTo(1);
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(status().isUnauthorized());
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",first,"newPassword","Next-password-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+        String nextToken=node(send("/auth/login",null,Map.of("loginId",user.id,"password","New-password-2026!"))
+            .andExpect(status().isOk()).andReturn()).get("accountAccessToken").asText();
+        mvc.perform(get("/api/account/recovery-codes").header(HttpHeaders.AUTHORIZATION,bearer(nextToken)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(7))
+            .andExpect(jsonPath("$.codes[0].used").value(true));
+        send("/account/recovery-codes",nextToken,Map.of("password","incorrect"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_INVALID"));
+        JsonNode newCodes=node(send("/account/recovery-codes",nextToken,Map.of("password","New-password-2026!"))
+            .andExpect(status().isOk()).andReturn());
+        assertThat(newCodes.at("/codes/0").asText()).isNotEqualTo(first);
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",second,"newPassword","Again-password-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+    }
+
+    @Test void recoveryCodeMayResetPasswordTwiceWithTwoDifferentUnusedCodes() throws Exception {
+        Login user=register();
+        JsonNode issued=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn());
+        for(int i=0;i<2;i++) {
+            send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",issued.at("/codes/"+i).asText(),
+                "newPassword",i==0?"Another-password-123!":"Yet-another-password-123!")).andExpect(status().isNoContent());
+        }
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token))).andExpect(status().isUnauthorized());
+        send("/auth/login",null,Map.of("loginId",user.id,"password","Yet-another-password-123!")).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",Long.class,user.userId)).isEqualTo(2);
+    }
+
+
+    @Test void concurrentResetUsingSameRecoveryCodeHasOneWinner() throws Exception {
+        Login user=register();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->{start.await();return send("/auth/recovery/reset",null,
+                Map.of("loginId",user.id,"code",code,"newPassword","Concurrent-password-1!")).andReturn().getResponse().getStatus();});
+            var second=pool.submit(()->{start.await();return send("/auth/recovery/reset",null,
+                Map.of("loginId",user.id,"code",code,"newPassword","Concurrent-password-2!")).andReturn().getResponse().getStatus();});
+            start.countDown();
+            assertThat(List.of(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(204,400);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",
+            Integer.class,user.userId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=? and revoked_at is null",
+            Integer.class,user.userId)).isZero();
+    }
+
+    @Test void unchangedPasswordRejectsAndRollsBackRecoveryCodeConsumption() throws Exception {
+        Login user=register();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword",PASSWORD))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_UNCHANGED"));
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",
+            Integer.class,user.userId)).isZero();
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(status().isOk());
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword","Changed-password-2026!"))
+            .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",
+            Integer.class,user.userId)).isEqualTo(1);
+    }
+
+    @Test void concurrentReissueAndResetNeverAllowOldCodeToBeReused() throws Exception {
+        Login user=register();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        var start=new CountDownLatch(1);
+        int issueStatus,resetStatus;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var reissue=pool.submit(()->{start.await();return send("/account/recovery-codes",user.token,
+                Map.of("password",PASSWORD)).andReturn().getResponse().getStatus();});
+            var reset=pool.submit(()->{start.await();return send("/auth/recovery/reset",null,
+                Map.of("loginId",user.id,"code",code,"newPassword","Recovery-race-password-2026!"))
+                .andReturn().getResponse().getStatus();});
+            start.countDown();
+            issueStatus=reissue.get(15,TimeUnit.SECONDS);
+            resetStatus=reset.get(15,TimeUnit.SECONDS);
+        }
+        assertThat((issueStatus==200 && resetStatus==400) || (issueStatus==401 && resetStatus==204))
+            .as("reissue=%s reset=%s",issueStatus,resetStatus).isTrue();
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword","Recovery-race-final-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=?",
+            Integer.class,user.userId)).isEqualTo(8);
+    }
+
+    @Test void recoveryResetRevokesMultipleAccountMemberAndRememberSessions() throws Exception {
+        Login user=register();
+        var second=send("/auth/login",null,Map.of("loginId",user.id,"password",PASSWORD))
+            .andExpect(status().isOk()).andReturn();
+        String secondToken=node(second).get("accountAccessToken").asText();
+        var rememberCookie=cookieFrom(second);
+        var party=guest();
+        String memberToken=claim(user,party.memberAccessToken()).get("memberAccessToken").asText();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword","All-sessions-gone-2026!"))
+            .andExpect(status().isNoContent());
+        for(String token:List.of(user.token,secondToken))
+            mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(token)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(memberToken)))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(rememberCookie).header("X-PartySync-Client","web"))
+            .andExpect(status().isUnauthorized());
+    }
+
     private jakarta.servlet.http.Cookie cookieFrom(MvcResult result) {
         String pair=result.getResponse().getHeader("Set-Cookie").split(";",2)[0];
         return new jakarta.servlet.http.Cookie("partysync_remember",pair.substring(pair.indexOf('=')+1));

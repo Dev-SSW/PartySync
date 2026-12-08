@@ -13,15 +13,17 @@ export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: 
   const account = useAccount(), { sessions } = useAuth(), navigate = useNavigate()
   const [open, setOpen] = useState(false), trigger = useRef<HTMLButtonElement>(null)
   const location = useLocation()
-  const authScreen = /^\/(login|register|join)(\/|$)/.test(location.pathname) || location.pathname === '/groups/new'
+  const authScreen = /^\/(login|register|join|recover)(\/|$)/.test(location.pathname) || location.pathname === '/groups/new'
+    || location.pathname === '/account/recovery/welcome' || location.pathname === '/account/recovery/issued'
   const name = nickname || (account.ready ? account.account!.user.loginId : '비회원')
   const logout = useMutation({ mutationFn: () => account.logout(), onSuccess: () => { setOpen(false); navigate('/login') } })
-  // The approved account-deletion completion is a signed-out state with a minimal header.
+  // Account deletion completion is intentionally signed out and uses the approved minimal header.
   if (location.pathname === '/' && new URLSearchParams(location.search).get('accountDeleted') === '1') {
     return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a>
       <div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><img src="/icons/icon-192.png?v=approved-20261204" alt="" width={36} height={36}/></span>PartySync</Link>
         <Link className="button small" to="/login">로그인</Link></div></header>
   }
+
   if (authScreen) return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a><div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><img src="/icons/icon-192.png?v=approved-20261204" alt="" width={36} height={36} /></span>PartySync</Link><HeaderInstall /><Link className="icon-button" to="/" aria-label="홈으로 돌아가기"><Home size={22} /></Link></div></header>
   return <header className="app-header frame-header">
     <a className="skip-link" href="#main-content">본문 바로가기</a>
