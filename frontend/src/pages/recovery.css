@@ -46,3 +46,14 @@
 @media(max-width:1020px) { .account-recovery-aside .recovery-status-grid,.account-recovery-aside .recovery-code-grid {grid-template-columns:1fr;} }
 @media(min-width:761px) and (max-width:1200px) { .account-security-grid {grid-template-columns:minmax(0,1fr) minmax(0,1fr);} }
 @media(max-width:760px) { .account-recovery-aside {order:2;} .account-recovery-aside .recovery-status-grid {grid-template-columns:1fr;} }
+
+/* Registration-only issuance uses the existing approved two-column auth frame. */
+.recovery-auth-panel { min-width:0; }
+.recovery-auth-panel h1 {display:flex;align-items:center;gap:9px;}
+.recovery-auth-panel .recovery-panel {padding:0;margin-top:20px;gap:14px;}
+.recovery-auth-panel .recovery-code-grid {gap:7px;}
+.recovery-auth-panel .recovery-code-grid li {padding:8px;gap:5px;}
+.recovery-auth-panel .recovery-code-grid code {font-size:11px;letter-spacing:0;overflow-wrap:anywhere;}
+.recovery-auth-panel .recovery-code-grid li span {padding:4px 6px;}
+.recovery-auth-panel .recovery-next {max-width:none;}
+@media(max-width:760px){.recovery-auth-panel .recovery-code-grid {grid-template-columns:1fr;}}
