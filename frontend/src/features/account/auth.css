@@ -12,7 +12,8 @@
 .auth-form-panel { padding: 38px 42px; }
 .auth-form-panel h1 { margin: 12px 0 4px; }
 .auth-form-panel .form-card { padding: 0; background:none; border:0; margin:28px 0 0; box-shadow:none; }
-.auth-form-panel input, .join-scene input, .join-scene textarea { background:#27263f; border-color:#74678d; min-height:46px; }
+.auth-form-panel input:not([type="checkbox"]), .join-scene input:not([type="checkbox"]), .join-scene textarea { background:#27263f; border-color:#74678d; min-height:46px; }
+.auth-form-panel input[type="checkbox"] { width:18px; height:18px; min-height:0; flex:none; }
 .auth-scene .button.primary { background:linear-gradient(#bd69fc,#8132ed); border-color:transparent; color:white; min-height:50px; }
 .auth-scene .button { white-space:normal; text-align:center; }
 .auth-form-panel .primary { width:100%; }
