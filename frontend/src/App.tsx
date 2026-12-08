@@ -11,6 +11,7 @@ import { Weekly } from './pages/Weekly'
 import { PostList, PostDetail, PostEditor } from './pages/Posts'
 import { Categories } from './pages/Categories'
 import { AccountForm, AccountPage } from './pages/Account'
+import { RecoveryIssued, RecoveryManager, RecoveryReset } from './pages/Recovery'
 import { Launch } from './pages/Launch'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
@@ -33,6 +34,9 @@ export const routes: RouteObject[] = [
       { path: '/launch', element: <Launch /> },
       { path: '/login', element: <AccountForm key="login" /> },
       { path: '/register', element: <AccountForm key="register" registering /> },
+      { path: '/recover', element: <RecoveryReset /> },
+      { path: '/account/recovery', element: <RecoveryManager /> },
+      { path: '/account/recovery/issued', element: <RecoveryIssued /> },
       { path: '/account', element: <AccountPage /> },
       { path: '/account/groups', element: <MyParties /> },
       { path: '/notifications', element: <Notifications /> },
