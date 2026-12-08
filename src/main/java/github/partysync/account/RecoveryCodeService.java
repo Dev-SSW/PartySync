@@ -12,6 +12,8 @@ import java.security.SecureRandom;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -64,7 +66,7 @@ public class RecoveryCodeService {
                 grouped.append(code, part * 4, part * 4 + 4);
             }
             jdbc.update("insert into account_recovery_code(user_id,slot,code_hash,issued_at) values(?,?,?,?)",
-                user.getId(), i, sha256(code), clock.instant());
+                user.getId(), i, sha256(code), OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             raw.add(grouped.toString());
         }
         return new Issued(raw);
@@ -94,7 +96,7 @@ public class RecoveryCodeService {
         String code = rawCode.replace("-", "").toUpperCase(Locale.ROOT);
         int consumed = jdbc.update(
             "update account_recovery_code set used_at=? where user_id=? and code_hash=? and used_at is null",
-            clock.instant(), user.getId(), sha256(code));
+            OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), user.getId(), sha256(code));
         if (consumed != 1)
             throw new ApiException(HttpStatus.BAD_REQUEST, "RECOVERY_CODE_INVALID", invalid);
         if (passwords.matches(newPassword, user.getPasswordHash()))
