@@ -103,7 +103,7 @@ export function RecoveryIssued() {
 
 function StatusGrid({status}:{status: RecoveryStatus}) {
   return <div className="recovery-status-grid">{Array.from({length:8},(_,index)=>{
-    const code=status.codes.find(c=>c.number===index+1)
+    const code=Array.isArray(status.codes) ? status.codes.find(c=>c.number===index+1) : undefined
     const used=!!code?.used,notIssued=!status.issued
     return <div key={index} className={'recovery-status-code '+(used?'used':'')}>
       <span>코드 {String(index+1).padStart(2,'0')}</span><strong>{notIssued?'미발급':used?'사용 완료':'사용 가능'}</strong>
