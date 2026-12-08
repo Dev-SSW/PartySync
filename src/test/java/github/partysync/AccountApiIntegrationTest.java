@@ -355,7 +355,7 @@ class AccountApiIntegrationTest {
             .andExpect(jsonPath("$.available").value(8));
         send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code","AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111","newPassword","New-password-2026!"))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
-        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",first,"newPassword","New-password-2026!"))
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code","  "+first+"  ","newPassword","New-password-2026!"))
             .andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",Long.class,user.userId)).isEqualTo(1);
         mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
