@@ -429,6 +429,23 @@ describe('회원 탈퇴',()=>{
 })
 
 describe('복구 코드와 비밀번호 재설정 화면',()=>{
+  it('내 계정 오른쪽 복구 패널에서 재발급 확인 모달을 열고 새 코드 8개를 확인한다',async()=>{
+    seedAccount()
+    setup('/account')
+    const panel=await screen.findByRole('complementary',{name:'복구 코드 관리'})
+    expect(within(panel).getByText(/사용 가능/)).toHaveTextContent('8개')
+    await userEvent.click(within(panel).getByRole('button',{name:'새 복구 코드 발급'}))
+    const dialog=screen.getByRole('dialog',{name:'새 복구 코드 발급'})
+    expect(within(dialog).getByText(/기존 복구 코드 8개는 모두 무효화/)).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText('현재 비밀번호'),'safe-password-123')
+    await userEvent.click(within(dialog).getByRole('button',{name:'새 코드 발급'}))
+    expect(await within(panel).findByRole('list',{name:'이번에 발급한 복구 코드'})).toHaveTextContent('0000-0000')
+    expect(within(panel).getByRole('button',{name:'확인했어요'})).toBeDisabled()
+    await userEvent.click(within(panel).getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
+    await userEvent.click(within(panel).getByRole('button',{name:'확인했어요'}))
+    expect(await within(panel).findByRole('button',{name:'새 복구 코드 발급'})).toBeInTheDocument()
+  })
+
 
   it('회원가입 완료 경로를 직접 열어도 가입 성공으로 오인시키지 않는다',async()=>{
     setup('/account/recovery/welcome')
