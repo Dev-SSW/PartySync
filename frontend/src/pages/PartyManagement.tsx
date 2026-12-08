@@ -45,7 +45,7 @@ export function PartyMembers() {
     onSuccess: async () => { setTransferDoneName(nextOwner?.nickname || '새 파티장'); setNextOwner(null); await refresh() } })
   const normalized = nickname.trim().normalize('NFC')
   if (transfer.isSuccess) return <section className="page management-page"><h1><UsersRound size={28}/>멤버 관리</h1>
-    <div className="card approval-success-card" role="status"><span className="approval-success-icon"><Check size={27}/></span>
+    <div className="card approval-success-card approval-success-owner" role="status"><span className="approval-success-icon"><Check size={27}/></span>
       <h2>파티장 권한을 위임했습니다</h2>
       <p className="muted">새 파티장: {transferDoneName} · 내 역할: 일반 멤버</p>
       <div className="approval-success-actions"><Link className="button" to={'/groups/'+session!.groupId+'/settings'}>파티 설정으로 이동</Link>
