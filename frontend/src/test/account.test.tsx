@@ -25,6 +25,10 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.includes('/auth/')) url = url.split('?')[0]
     if (url.includes('/auth/') && init.method !== 'POST') throw new Error('Expected POST authentication request')
     if (url.endsWith('/auth/login') || url.endsWith('/auth/register')) return options.failLogin ? json({ code: 'UNAUTHORIZED' }, 401) : json({ user, accountAccessToken: accountToken, expiresAt: expiry }, url.endsWith('register') ? 201 : 200)
+    if (url.endsWith('/account/recovery-codes')) return init.method==='POST'
+      ? json({ codes:Array.from({length:8},(_,i)=>'0000-0000-0000-0000-0000-0000-0000-000'+i) })
+      : json({ issued:true,available:8,total:8,codes:Array.from({length:8},(_,i)=>({number:i+1,used:false})) })
+    if (url.endsWith('/auth/recovery/reset')) return new Response(null,{status:204})
     if (url.endsWith('/account/password')) return options.passwordFailure ? json({ code: 'CURRENT_PASSWORD_INVALID' }, 400) : new Response(null, { status: 204 })
     if (url.endsWith('/account') && init.method==='DELETE') {
       if(options.deleteFailure) return json({code:'OWNER_TRANSFER_REQUIRED'},409)
@@ -171,6 +175,9 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(screen.getByLabelText('비밀번호', { exact: true }), 'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'), 'safe-password-123')
     await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
+    await screen.findByRole('heading', { name: /복구 코드 발급/ })
+    await userEvent.click(screen.getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
+    await userEvent.click(screen.getByRole('button',{name:'확인했어요'}))
     await screen.findByRole('heading', { name: '내 파티' })
     expect(router.state.location.pathname).toBe('/account/groups')
     expect(await screen.findByRole('button', { name: '계정에 연결하기' })).toBeInTheDocument()
@@ -295,7 +302,7 @@ describe('비밀번호 변경과 초대 복원', () => {
     await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
-    await screen.findByRole('heading',{name:'내 파티'})
+    await screen.findByRole('heading',{name:/복구 코드 발급/})
     expect(fetch.mock.calls.find(c=>c[0].includes('/auth/register'))![0]).toContain('rememberMe=false')
   })
   it('로그인 화면에서만 로그인 유지 선택을 요청에 반영한다', async () => {
@@ -314,6 +321,9 @@ describe('비밀번호 변경과 초대 복원', () => {
     await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
+    await screen.findByRole('heading',{name:/복구 코드 발급/})
+    await userEvent.click(screen.getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
+    await userEvent.click(screen.getByRole('button',{name:'확인했어요'}))
     await waitFor(()=>expect(router.state.location.pathname).toBe('/join/invitation'))
     expect(await screen.findByLabelText(/내 닉네임/)).toHaveValue('기존닉네임')
     expect(screen.queryByLabelText('로그인 ID')).not.toBeInTheDocument()
@@ -408,5 +418,26 @@ describe('회원 탈퇴',()=>{
     await userEvent.click(within(dialog).getByRole('button',{name:'회원 탈퇴'}))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('파티장 권한')
     expect(readAccount()).not.toBeNull()
+  })
+})
+
+describe('복구 코드와 비밀번호 재설정 화면',()=>{
+  it('로그인 UI에서 기존 회원가입 버튼과 비밀번호 재설정 링크를 제공한다',async()=>{
+    const {router}=setup('/login')
+    expect(await screen.findByRole('link',{name:'비밀번호 재설정'})).toHaveAttribute('href','/recover')
+    await userEvent.click(screen.getByRole('link',{name:'비밀번호 재설정'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/recover'))
+    expect(await screen.findByRole('heading',{name:'비밀번호 재설정'})).toBeInTheDocument()
+  })
+  it('복구 코드를 사용한 재설정과 전체 세션 로그아웃 안내가 정상 동작한다',async()=>{
+    const {fetch}=setup('/recover')
+    await userEvent.type(await screen.findByLabelText('로그인 ID'),'raidmaster')
+    await userEvent.type(screen.getByLabelText('미사용 복구 코드'),'ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234')
+    await userEvent.type(screen.getByLabelText('새 비밀번호',{exact:true}),'new-safe-password-123')
+    await userEvent.type(screen.getByLabelText('새 비밀번호 확인'),'new-safe-password-123')
+    await userEvent.click(screen.getByRole('button',{name:'비밀번호 재설정'}))
+    expect(await screen.findByText('모든 기기에서 다시 로그인해야 합니다.')).toBeInTheDocument()
+    const request=fetch.mock.calls.find(([url])=>url.endsWith('/auth/recovery/reset'))!
+    expect(JSON.parse(request[1].body)).toEqual({loginId:'raidmaster',code:'ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234',newPassword:'new-safe-password-123'})
   })
 })

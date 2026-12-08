@@ -29,8 +29,9 @@ export function RecoveryIssued() {
   const [destination] = useState(() => (location.state as IssuedState)?.returnTo || '/account')
   const [confirmed,setConfirmed] = useState(false), [copied,setCopied] = useState(false)
   const [copyError,setCopyError] = useState(false)
-  useEffect(() => { navigate(location.pathname, { replace:true, state:null }) }, []) // One-time history clearance
+  // Clears sensitive codes from browser history; local component state remains until leaving.
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { navigate(location.pathname, { replace:true, state:null }) }, [])
   async function copyCodes() {
     try {
       await navigator.clipboard.writeText(codes.map((code,i) => String(i+1).padStart(2,'0')+'. '+code).join('\n'))
