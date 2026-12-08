@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Link2, Plus, UsersRound } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Link2, Plus, UsersRound } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { HomeParties } from '../features/party/HomeParties'
 import './home.css'
@@ -16,6 +16,14 @@ function CalendarIllustration() {
 }
 export function Home() {
   const location = useLocation()
+  if (new URLSearchParams(location.search).get('accountDeleted') === '1') return <section className="page approval-success-screen">
+    <div className="card approval-success-card" role="status">
+      <span className="approval-success-icon"><Check size={27}/></span>
+      <h1>회원 탈퇴가 완료되었습니다</h1>
+      <p className="muted">계정 인증 정보와 연결된 파티 참여가 정리되었습니다. 계정에 연결되지 않은 비회원 파티 정보는 유지됩니다.</p>
+      <Link className="button primary" to="/">PartySync 홈으로</Link>
+    </div>
+  </section>
   return <div className="home">
     {new URLSearchParams(location.search).get('accountDeleted') === '1' && <p role="status" className="feedback success">회원 탈퇴가 완료되었습니다. 계정 정보와 연결된 파티 세션이 정리되었습니다.</p>}
     <section className="home-hero">

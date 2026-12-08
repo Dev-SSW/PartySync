@@ -39,6 +39,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     List<github.partysync.account.AccountResponses.Group> findAccountGroups(@Param("userId") Long userId);
     @Query("select m from GroupMember m where m.user.id=:userId and m.active=true order by m.group.id,m.id")
     List<GroupMember> findActiveForAccount(@Param("userId") Long userId);
+    /** IDs only: do not cache role snapshots before the group-level transfer/leave lock is acquired. */
+    @Query("select m.id, m.group.id from GroupMember m where m.user.id=:userId and m.active=true order by m.group.id,m.id")
+    List<Object[]> findActiveMemberKeysForAccount(@Param("userId") Long userId);
 
     /** 같은 멤버의 반복 일정·예외 저장·삭제를 직렬화하는 공통 잠금 행을 조회 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

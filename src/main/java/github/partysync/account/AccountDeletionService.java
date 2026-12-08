@@ -43,14 +43,14 @@ public class AccountDeletionService {
         if (!passwords.matches(password, user.getPasswordHash()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
 
-        var memberships = members.findActiveForAccount(user.getId());
-        if (memberships.stream().anyMatch(m -> m.getRole() == GroupRole.OWNER))
-            throw new ApiException(HttpStatus.CONFLICT, "OWNER_TRANSFER_REQUIRED",
-                "파티장을 맡은 파티가 있습니다. 먼저 권한을 위임하거나 파티를 삭제해 주세요.");
-        for (GroupMember membership : memberships) {
-            parties.leave(membership.getGroup().getId(),
-                new MemberPrincipal(membership.getId(), membership.getGroup().getId(),
-                    membership.getNickname(), membership.getRole()));
+        // Read identifiers, not GroupMember entities: owner transfer can commit between this
+        // query and the per-party lock, so a preloaded role would be stale in the JPA context.
+        // GroupService.leave obtains the group lock then validates the current DB role.
+        var membershipKeys = members.findActiveMemberKeysForAccount(user.getId());
+        for (Object[] membershipKey : membershipKeys) {
+            Long memberId = (Long) membershipKey[0];
+            Long groupId = (Long) membershipKey[1];
+            parties.leave(groupId, new MemberPrincipal(memberId, groupId, "", GroupRole.MEMBER));
         }
         jdbc.update("delete from account_refresh_token where user_session_id in (select id from user_session where user_id=?)", user.getId());
         jdbc.update("delete from push_subscription where user_session_id in (select id from user_session where user_id=?)", user.getId());

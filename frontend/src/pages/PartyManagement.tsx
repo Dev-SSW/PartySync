@@ -3,7 +3,7 @@ import { InboxPage } from '../features/notifications/Inbox'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleHelp, Copy, Crown, LogOut, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
+import { Check, CircleHelp, Copy, Crown, LogOut, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { useAccount } from '../features/account/AccountAuth'
@@ -31,6 +31,7 @@ export function PartyManagement() {
 export function PartyMembers() {
   const { session, me, key } = useGroupSession(), client = useQueryClient()
   const [target, setTarget] = useState<Member | null>(null), [nextOwner, setNextOwner] = useState<Member | null>(null), [editing, setEditing] = useState(false), [nickname, setNickname] = useState('')
+  const [transferDoneName, setTransferDoneName] = useState('')
   const members = useQuery({ queryKey: [...key, 'members'], queryFn: () => api.members(session!) })
   const refresh = async () => {
     notifyPartyChange({ groupId: session!.groupId })
@@ -41,8 +42,15 @@ export function PartyMembers() {
   const remove = useMutation({ mutationFn: (id: number) => api.removeMember(session!, id),
     onSuccess: async () => { setTarget(null); await refresh() } })
   const transfer = useMutation({ mutationFn: (id: number) => api.transferOwner(session!, id),
-    onSuccess: async () => { setNextOwner(null); await refresh() } })
+    onSuccess: async () => { setTransferDoneName(nextOwner?.nickname || '새 파티장'); setNextOwner(null); await refresh() } })
   const normalized = nickname.trim().normalize('NFC')
+  if (transfer.isSuccess) return <section className="page management-page"><h1><UsersRound size={28}/>멤버 관리</h1>
+    <div className="card approval-success-card" role="status"><span className="approval-success-icon"><Check size={27}/></span>
+      <h2>파티장 권한을 위임했습니다</h2>
+      <p className="muted">새 파티장: {transferDoneName} · 내 역할: 일반 멤버</p>
+      <div className="approval-success-actions"><Link className="button" to={'/groups/'+session!.groupId+'/settings'}>파티 설정으로 이동</Link>
+        <button className="button primary" onClick={()=>{setTransferDoneName('');transfer.reset()}}>멤버 목록 확인</button></div>
+    </div></section>
   return <section className="page management-page"><h1><UsersRound size={28} />멤버 관리</h1><p className="muted">파티원과 역할을 확인하고, 내 닉네임을 변경하세요.</p>
     <div className="management-grid"><div className="card member-card"><h2>파티 멤버 <span className="badge">{members.data?.length ?? '—'}명</span></h2>
       {members.isPending ? <Loading /> : !members.data ? <Feedback error={members.error} retry={() => void members.refetch()} /> : <>
