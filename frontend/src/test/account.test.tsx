@@ -436,7 +436,7 @@ describe('복구 코드와 비밀번호 재설정 화면',()=>{
     await userEvent.type(screen.getByLabelText('새 비밀번호',{exact:true}),'new-safe-password-123')
     await userEvent.type(screen.getByLabelText('새 비밀번호 확인'),'new-safe-password-123')
     await userEvent.click(screen.getByRole('button',{name:'비밀번호 재설정'}))
-    expect(await screen.findByText('모든 기기에서 다시 로그인해야 합니다.')).toBeInTheDocument()
+    expect(await screen.findByText(/모든 기기에서 다시 로그인해야 합니다/)).toBeInTheDocument()
     const request=fetch.mock.calls.find(([url])=>url.endsWith('/auth/recovery/reset'))!
     expect(JSON.parse(request[1].body)).toEqual({loginId:'raidmaster',code:'ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234',newPassword:'new-safe-password-123'})
   })
