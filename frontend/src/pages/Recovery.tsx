@@ -28,9 +28,13 @@ export function SignupComplete() {
     return Array.isArray(state?.codes) && state.codes.length === 8 ? [...state.codes] : []
   })
   const [destination] = useState(() => (location.state as IssuedState)?.returnTo || '/account')
+  const [fromRegistration] = useState(() => (location.state as IssuedState)?.initial === true)
   // We intentionally clear history state only once; the codes remain in component memory.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { navigate(location.pathname, { replace: true, state: null }) }, [])
+  if (!fromRegistration) return <section className="page narrow"><h1>회원가입 완료 화면이 종료되었습니다</h1>
+    <p className="muted">이미 가입한 계정이라면 내 계정의 복구 코드 관리에서 상태를 확인할 수 있습니다.</p>
+    <Link className="button primary" to="/account">내 계정으로 이동</Link></section>
   return <div className="auth-scene"><AuthIntro/><section className="card auth-form-panel">
     <div className="eyebrow">계정 보호 설정하기</div>
     <h1>계정 보호 설정</h1>
@@ -111,6 +115,7 @@ export function RecoveryManager() {
         <div className="recovery-count"><div>사용 가능 <strong>{status.data.available}개</strong></div><div>사용 완료 <strong>{status.data.total-status.data.available}개</strong></div></div>
         <p className="muted small-text">코드 원본은 발급 시에만 보여주며 다시 조회할 수 없습니다.</p>
         <StatusGrid status={status.data}/>
+        {status.data.issued && status.data.available === 0 && <p role="alert" className="feedback error">남은 복구 코드가 없습니다. 로그인한 상태에서 새 복구 코드를 발급해 주세요.</p>}
         <div className="recovery-notice"><AlertTriangle size={20}/><p>코드를 분실했다면 새로 발급할 수 있습니다. 재발급 시 기존 미사용 코드도 모두 폐기됩니다.</p></div>
         {!reissue?<button className="button primary" onClick={()=>{issue.reset();setReissue(true)}}><RefreshCcw size={17}/>{status.data.issued?'새 복구 코드 발급':'복구 코드 최초 발급'}</button>:
           <form className="recovery-reissue" onSubmit={event=>{event.preventDefault();if(password&&!issue.isPending)issue.mutate()}}>
