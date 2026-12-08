@@ -65,6 +65,7 @@ export function PartyMembers() {
         <div className="actions"><button className="button primary" disabled={!normalized || normalized === me.data!.nickname || rename.isPending}>{rename.isPending ? '저장 중…' : '저장'}</button><button type="button" className="button" disabled={rename.isPending} onClick={() => setEditing(false)}>취소</button></div>
       </form> : <><strong className="current-nickname">{me.data!.nickname}</strong><button className="button" onClick={() => { setNickname(me.data!.nickname); rename.reset(); setEditing(true) }}>닉네임 수정</button></>}
       {rename.isSuccess && !editing && <p role="status">닉네임을 변경했습니다.</p>}
+      {transfer.isSuccess && <p role="status">파티장 권한을 위임했습니다. 이제 파티에서 나갈 수 있습니다.</p>}
     </aside></div>
     {nextOwner && <ConfirmationDialog title="파티장 권한 위임" busy={transfer.isPending} onClose={() => setNextOwner(null)}>
       <p><strong>{nextOwner.nickname}</strong>님을 새 파티장으로 지정할까요?</p>
@@ -149,18 +150,24 @@ export function PartySettings() {
       </div><div className="card party-leave">
         <h2><LogOut size={20}/>파티 나가기</h2>
         <p className="muted">이 파티에서만 탈퇴하며 다른 파티와 계정은 유지됩니다. 일정과 참여 기록은 정리되고 작성한 글은 익명화되어 남을 수 있습니다.</p>
-        {owner ? <><p className="muted small-text">현재 파티장이므로 먼저 다른 멤버에게 권한을 위임해야 합니다.</p>
-          <Link className="button" to={'/groups/' + session!.groupId + '/members'}>멤버 관리에서 권한 위임</Link></> :
-          <button className="button danger" disabled={editing} onClick={() => { leave.reset(); setLeaving(true) }}>파티 나가기</button>}
+        <button className={owner ? 'button' : 'button danger'} disabled={editing} onClick={() => { leave.reset(); setLeaving(true) }}>파티 나가기</button>
       </div>{owner && <div className="card party-danger"><h2>파티 삭제</h2><p className="muted">멤버와 모든 파티 데이터가 삭제됩니다.<br />삭제한 파티는 복구할 수 없습니다.</p><button className="button danger" disabled={editing} onClick={() => { setConfirmation(''); remove.reset(); setDeleting(true) }}>파티 삭제</button></div>}</div>
     </div>}
     {leaving && <ConfirmationDialog title="파티 나가기" busy={leave.isPending} onClose={() => setLeaving(false)}>
-      <p>정말 이 파티에서 탈퇴할까요?</p>
-      <p className="muted">해당 파티의 인증과 일정, 투표 참여, 알림 설정이 해제됩니다. 이미 작성한 게시글·댓글·채팅은 익명화된 작성자로 남을 수 있습니다.</p>
-      {leave.error && <Feedback error={leave.error}/>}
-      <div className="dialog-actions"><button className="button" disabled={leave.isPending} onClick={() => setLeaving(false)}>취소</button>
-        <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate()}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>
-    </ConfirmationDialog>}
+      {owner ? <>
+        <h3>지금은 파티를 나갈 수 없습니다.</h3>
+        <p className="muted">현재 파티장이므로 다른 멤버에게 파티장 권한을 위임한 후 나갈 수 있습니다.</p>
+        {members.data?.length === 1 && <p role="status" className="feedback">위임할 멤버가 없습니다. 혼자 남은 파티는 먼저 파티를 삭제한 뒤 나갈 수 있습니다.</p>}
+        <div className="dialog-actions"><button className="button" onClick={() => setLeaving(false)}>취소</button>
+          <Link className="button primary" to={'/groups/' + session!.groupId + (members.data?.length === 1 ? '/settings' : '/members')} onClick={() => setLeaving(false)}>{members.data?.length === 1 ? '파티 삭제하기' : '멤버 관리로 이동'}</Link></div>
+      </> : <>
+        <p>정말 이 파티에서 탈퇴할까요?</p>
+        <p className="muted">해당 파티의 인증과 일정, 투표 참여, 알림 설정이 해제됩니다. 이미 작성한 게시글·댓글·채팅은 익명화된 작성자로 남을 수 있습니다.</p>
+        {leave.error && <Feedback error={leave.error}/>}
+        <div className="dialog-actions"><button className="button" disabled={leave.isPending} onClick={() => setLeaving(false)}>취소</button>
+          <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate()}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>
+      </>}
+    </ConfirmationDialog>
     {deleting && group.data && <ConfirmationDialog title="파티 삭제" busy={remove.isPending} onClose={() => setDeleting(false)}>
       <p><strong>{group.data.name}</strong> 파티를 삭제할까요?</p><p className="muted">모든 멤버·일정·게시글·댓글·초대 코드·파티 세션·푸시 구독이 삭제되며 복구할 수 없습니다.</p><p className="muted small-text">회원 계정과 다른 파티의 데이터는 유지됩니다.</p>
       <form onSubmit={event => { event.preventDefault(); if (confirmation === group.data!.name && !remove.isPending) remove.mutate() }}>
