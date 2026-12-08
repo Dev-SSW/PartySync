@@ -226,6 +226,22 @@ class PartyManagementIntegrationTest {
         } finally { release.countDown(); }
         assertPartyGone();
     }
+    @Test void leavingMemberPreservesHistoricalBoardPollTotalButAnonymizesVoter() throws Exception {
+        jdbc.update("insert into board_poll(post_id,group_id,visibility,selection_mode,closes_at) values(?,?,'PUBLIC','SINGLE',now()+interval '7 days')",
+            postId, member.groupId);
+        Long optionId = jdbc.queryForObject(
+            "insert into board_poll_option(post_id,position,label) values(?,0,'Choice') returning id",
+            Long.class, postId);
+        jdbc.update("insert into board_poll_ballot(post_id,group_id,member_id) values(?,?,?)",
+            postId, member.groupId, member.memberId);
+        jdbc.update("insert into board_poll_selection(post_id,member_id,option_id) values(?,?,?)",
+            postId, member.memberId, optionId);
+        mvc.perform(auth(delete(base(owner)+"/members/me"),member)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from board_poll_ballot where member_id=?",Integer.class,member.memberId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from board_poll_selection where member_id=?",Integer.class,member.memberId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select nickname from group_member where id=?",String.class,member.memberId)).isEqualTo("탈퇴한 사용자");
+        assertThat(jdbc.queryForObject("select count(*) from board_poll where post_id=?",Integer.class,postId)).isEqualTo(1);
+    }
     @Test void memberCanLeaveAndKeepAuthoredPostHistory() throws Exception {
         mvc.perform(auth(delete(base(owner)+"/members/me"),member)).andExpect(status().isNoContent());
         mvc.perform(auth(get("/api/members/me"),member)).andExpect(status().isUnauthorized());
