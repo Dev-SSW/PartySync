@@ -1,5 +1,5 @@
 import { addDays, summarizeWeek } from '../utils/schedule'
-import { monthDates, monthRanges, monthStart, moveMonth, recommendedDates } from '../utils/month'
+import { monthDates, monthRanges, monthStart, moveMonth, recommendedDates, msUntilNextSeoulMidnight } from '../utils/month'
 import type { CommonAvailability } from '../types/api'
 
 describe('KST 날짜 전용 월간 계산', () => {
@@ -27,6 +27,13 @@ describe('KST 날짜 전용 월간 계산', () => {
       return dates
     })
     expect(combined).toEqual(monthDates('2026-03-01'))
+  })
+})
+describe('서울 자정 일정 갱신', () => {
+  it('한국시간 자정 직후 즉시 갱신하고 다음 날 재예약한다', () => {
+    expect(msUntilNextSeoulMidnight(new Date('2026-12-08T14:59:30.000Z'))).toBe(30_050)
+    expect(msUntilNextSeoulMidnight(new Date('2026-12-08T15:00:00.000Z'))).toBe(86_400_050)
+    expect(msUntilNextSeoulMidnight(new Date('2026-12-31T14:59:59.950Z'))).toBe(100)
   })
 })
 describe('시간 교집합·월간 히트맵·추천', () => {
