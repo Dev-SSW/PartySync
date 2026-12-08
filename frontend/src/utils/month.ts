@@ -1,4 +1,4 @@
-import { addDays, monday, summarizeWeek, type ScheduleDay } from './schedule'
+import { addDays, monday, seoulToday, summarizeWeek, type ScheduleDay } from './schedule'
 import type { CommonAvailability } from '../types/api'
 
 export const monthStart = (date: string) => date.slice(0, 7) + '-01'
@@ -25,8 +25,9 @@ export function monthSummary(common: CommonAvailability, month: string) {
   return summarizeWeek(common).filter(day => day.date.slice(0, 7) === month.slice(0, 7))
 }
 /** 기존 인원 우선·날짜/시간 순의 안정 정렬을 유지하고 날짜별 최고 시간 하나만 표시한다. */
-export function recommendedDates(days: ScheduleDay[]) {
-  return days.filter(day => day.peak > 0).map(day => ({
+export function recommendedDates(days: ScheduleDay[], today = seoulToday()) {
+  // ISO-only KST dates sort chronologically; past dates must be excluded before ranking.
+  return days.filter(day => day.date >= today && day.peak > 0).map(day => ({
     date: day.date, hour: day.hours.findIndex(hour => hour.count === day.peak),
     count: day.peak, total: day.totalMembers,
   })).sort((a, b) => b.count - a.count || a.date.localeCompare(b.date) || a.hour - b.hour).slice(0, 3)

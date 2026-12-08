@@ -54,13 +54,22 @@ describe('시간 교집합·월간 히트맵·추천', () => {
     const day = summarizeWeek(common([[], []], 0))[0]
     expect(day.peak).toBe(0)
     expect(day.hasAll).toBe(false)
-    expect(recommendedDates([day])).toEqual([])
+    expect(recommendedDates([day], '2026-12-01')).toEqual([])
   })
   it('추천은 날짜별 하나씩 최대 3개이며 서버 배열 순서와 무관하다', () => {
     const day = summarizeWeek(common([[1, 2], [1, 2]]))[0]
     const days = ['2026-12-10', '2026-12-07', '2026-12-08', '2026-12-09'].map(date => ({ ...day, date }))
-    const result = recommendedDates(days)
+    const result = recommendedDates(days, '2026-12-01')
     expect(result.map(item => item.date)).toEqual(['2026-12-07', '2026-12-08', '2026-12-09'])
     expect(result.every(item => item.hour === 18)).toBe(true)
+  })
+}
+  it('어제까지는 제외하고 오늘부터만 TOP 3에 포함한다', () => {
+    const day = summarizeWeek(common([[1,2],[1,2]]))[0]
+    const candidates = ['2026-12-06','2026-12-07','2026-12-08','2026-12-09','2026-12-10']
+      .map((date,index) => ({ ...day, date, peak:index<2?20:1 }))
+    expect(recommendedDates(candidates,'2026-12-08').map(item=>item.date))
+      .toEqual(['2026-12-08','2026-12-09','2026-12-10'])
+    expect(recommendedDates(candidates,'2026-12-11')).toEqual([])
   })
 })

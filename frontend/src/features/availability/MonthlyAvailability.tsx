@@ -22,7 +22,15 @@ export function MonthlyAvailability(props: MonthlyProps) {
 }
 function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProps & { initialDate: string | null }) {
   const { session, key } = useGroupSession(), client = useQueryClient()
+  const [today, setToday] = useState(seoulToday)
   const [month, setMonth] = useState(() => monthStart(initialDate || seoulToday()))
+  useEffect(() => {
+    const refreshToday = () => setToday(seoulToday())
+    const timer = window.setInterval(refreshToday, 60_000)
+    window.addEventListener('focus', refreshToday)
+    document.addEventListener('visibilitychange', refreshToday)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshToday); document.removeEventListener('visibilitychange', refreshToday) }
+  }, [])
   const [date, setDate] = useState<string | null>(initialDate)
   const [recruitmentDate, setRecruitmentDate] = useState<string | null>(null)
   const [hours, setHours] = useState<number[]>([])
@@ -52,7 +60,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
   useEffect(() => { onBusy(save.isPending); return () => onBusy(false) }, [onBusy, save.isPending])
   const days = useMemo(() => summarizeWeek(query.data?.common || { groupId: session!.groupId, days: [] }), [query.data?.common, session])
   const currentMonth = useMemo(() => monthSummary(query.data?.common || { groupId: session!.groupId, days: [] }, month), [query.data?.common, month, session])
-  const recommendations = recommendedDates(currentMonth)
+  const recommendations = recommendedDates(currentMonth, today)
   const selectedDay = days.find(day => day.date === date)
   const own = query.data?.availability.days.find(day => day.date === date)?.members.find(member => member.memberId === memberId)
   const names = new Map(members.map(member => [member.memberId, member.nickname]))
@@ -69,7 +77,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
     {recruitmentDate && <RecruitmentCreateModal selectedDate={recruitmentDate} onClose={() => setRecruitmentDate(null)} />}
     <div className="monthly-heading"><div><h2><CalendarDays size={27} />파티 캘린더</h2><p className="muted">멤버들의 가능한 시간을 한눈에 확인하고,<br className="mobile-break" /> 모이기 좋은 날짜를 찾아보세요.</p></div>
       <div className="month-recommendations" aria-label="이번 달 모이기 좋은 날짜 TOP 3"><strong><Sparkles size={18} />이번 달 모이기 좋은 날짜</strong>
-        {recommendations.length ? recommendations.map((item, index) => <button type="button" className="button small" key={item.date} disabled={save.isPending} onClick={() => select(item.date)} aria-label={`추천 날짜 ${item.date} ${item.count}/${item.total}명`}>{index === 0 && '♛ '}{Number(item.date.slice(5, 7))}월 {Number(item.date.slice(8))}일 ({item.count}/{item.total})</button>) : <span className="small-text muted">가능 시간을 등록하면 표시됩니다.</span>}
+        {recommendations.length ? recommendations.map((item, index) => <button type="button" className="button small" key={item.date} disabled={save.isPending} onClick={() => select(item.date)} aria-label={`추천 날짜 ${item.date} ${item.count}/${item.total}명`}>{index === 0 && '♛ '}{Number(item.date.slice(5, 7))}월 {Number(item.date.slice(8))}일 ({item.count}/{item.total})</button>) : <span className="small-text muted">이달에 남은 추천 날짜가 없습니다.</span>}
       </div>
     </div>
     {query.isPending && <Loading />}
