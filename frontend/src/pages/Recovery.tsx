@@ -20,6 +20,27 @@ function CodeRows({ codes }: { codes: string[] }) {
 }
 
 /** Codes never enter localStorage/sessionStorage and the route history state is cleared on entry. */
+/** Registration is complete; the already issued secret is only handed to its one-time display. */
+export function SignupComplete() {
+  const location = useLocation(), navigate = useNavigate()
+  const [issued] = useState(() => {
+    const state = location.state as IssuedState
+    return Array.isArray(state?.codes) && state.codes.length === 8 ? [...state.codes] : []
+  })
+  const [destination] = useState(() => (location.state as IssuedState)?.returnTo || '/account')
+  useEffect(() => { navigate(location.pathname, { replace: true, state: null }) }, [])
+  return <div className="auth-scene"><AuthIntro/><section className="card auth-form-panel">
+    <div className="eyebrow">계정 보호 설정하기</div>
+    <h1>계정 보호 설정</h1>
+    <div className="recovery-reset-done"><Check size={32}/><h2>회원가입이 완료되었습니다</h2>
+      <p>비밀번호를 잊었을 때 사용할 복구 코드를 확인하고 안전한 곳에 보관해 주세요.</p></div>
+    <div className="recovery-notice"><p>복구 코드는 발급 시 한 번만 확인할 수 있습니다. 코드를 분실하면 계정에 로그인한 상태에서 재발급할 수 있습니다.</p></div>
+    <button type="button" className="button primary recovery-next" onClick={() => navigate(issued.length ? '/account/recovery/issued' : '/account/recovery', { replace: true, state: issued.length ? { codes:issued, returnTo:destination, initial:true } : null })}>
+      {issued.length ? '복구 코드 확인하기' : '복구 코드 발급하기'}
+    </button>
+  </section></div>
+}
+
 export function RecoveryIssued() {
   const location = useLocation(), navigate = useNavigate()
   const [codes] = useState<string[]>(() => {
