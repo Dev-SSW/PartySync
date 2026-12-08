@@ -146,8 +146,8 @@ class PartyManagementIntegrationTest {
         mvc.perform(auth(get(base(owner)+"/invite"),owner)).andExpect(jsonPath("$.inviteCode").value(invite));
         mvc.perform(auth(delete(base(owner)+"/members/"+owner.memberId),owner)).andExpect(status().isForbidden());
         mvc.perform(auth(delete(base(owner)+"/members/"+member.memberId),member)).andExpect(status().isForbidden());
-        jdbc.update("update group_member set role='OWNER' where id=?",member.memberId);
-        mvc.perform(auth(delete(base(owner)+"/members/"+member.memberId),owner)).andExpect(status().isForbidden());
+        assertThatThrownBy(() -> jdbc.update("update group_member set role='OWNER' where id=?",member.memberId))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
     @Test void kickedAuthorReferencesArePreservedAndMayRejoin() throws Exception {
         mvc.perform(auth(delete(base(owner)+"/members/"+member.memberId),owner)).andExpect(status().isNoContent());
@@ -226,6 +226,33 @@ class PartyManagementIntegrationTest {
         } finally { release.countDown(); }
         assertPartyGone();
     }
+    @Test void memberCanLeaveAndKeepAuthoredPostHistory() throws Exception {
+        mvc.perform(auth(delete(base(owner)+"/members/me"),member)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/members/me"),member)).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select active from group_member where id=?",Boolean.class,member.memberId)).isFalse();
+        assertThat(jdbc.queryForObject("select nickname from group_member where id=?",String.class,member.memberId)).isEqualTo("탈퇴한 사용자");
+        assertThat(count("post","author_id",member.memberId)).isEqualTo(1);
+        assertThat(count("weekly_availability","group_member_id",member.memberId)).isZero();
+        assertThat(count("availability_override","group_member_id",member.memberId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(groups.join(new GroupRequests.Join(invite,"Member")).member().memberId()).isNotEqualTo(member.memberId);
+    }
+
+    @Test void ownerMustTransferBeforeLeavingAndTransferIsAtomic() throws Exception {
+        mvc.perform(auth(delete(base(owner)+"/members/me"),owner)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("OWNER_TRANSFER_REQUIRED"));
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),member),Map.of("nextOwnerId",owner.memberId))).andExpect(status().isForbidden());
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),owner),Map.of("nextOwnerId",other.memberId))).andExpect(status().isConflict());
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),owner),Map.of("nextOwnerId",member.memberId))).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,owner.memberId)).isEqualTo("MEMBER");
+        assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,member.memberId)).isEqualTo("OWNER");
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),owner),Map.of("nextOwnerId",owner.memberId))).andExpect(status().isForbidden());
+        mvc.perform(auth(delete(base(owner)+"/members/me"),owner)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,owner.groupId)).isEqualTo(1);
+        mvc.perform(body(auth(delete(base(owner)),member),Map.of("confirmationName","Party 3B"))).andExpect(status().isNoContent());
+    }
+
     String renameOutcome(Access who,String name) {return outcome(() -> groups.rename(principal(who),new GroupRequests.Nickname(name)));}
     String outcome(Runnable task) {try {task.run();return "OK";}catch(ApiException e){return e.getCode();}}
     Map<String,List<Map<String,Object>>> foreignSnapshot() {
