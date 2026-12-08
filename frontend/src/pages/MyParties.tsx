@@ -61,7 +61,8 @@ export function MyParties() {
   return <section className="page my-parties-page">
     <div className="section-head"><div><div className="eyebrow">MY PARTIES</div><h1><UsersRound size={28} />내 파티</h1><p className="muted">참여 중인 파티를 확인하고,<br className="mobile-break" /> 새로운 파티를 만나보세요.</p></div>
       <div className="actions wrap"><Link className="button primary" to="/groups/new"><Plus size={17} />새 파티 만들기</Link><Link className="button" to="/join"><Link2 size={17} />초대 링크로 참여</Link></div></div>
-    {location.search.includes('deleted=1') && <p role="status">파티가 삭제되었습니다. 다른 파티는 계속 이용할 수 있습니다.</p>}
+    {location.search.includes('deleted=1') && <p role="status" className="feedback success">파티가 삭제되었습니다. 다른 파티는 계속 이용할 수 있습니다.</p>}
+    {location.search.includes('left=1') && <p role="status" className="feedback success">파티에서 나왔습니다. 계정과 다른 파티는 그대로 유지됩니다.</p>}
     {location.search.includes('linkFailed') && <p role="alert" className="feedback error">파티는 생성·참여되었지만 계정 연결을 완료하지 못했어요. 비회원 참여 정보는 보관되어 있으니 아래에서 다시 연결하거나 기존 계정 파티로 입장하세요.</p>}
     {list.waiting && <Loading />}{list.error && <Feedback error={list.error} retry={list.retry} />}{action.error && <Feedback error={action.error} />}
     {storageError && <p className="feedback error" role="alert">기본 파티를 저장하지 못했습니다. 브라우저 저장 설정을 확인해 주세요.</p>}
