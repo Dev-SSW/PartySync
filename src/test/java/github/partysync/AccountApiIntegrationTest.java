@@ -32,6 +32,7 @@ class AccountApiIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
     @Autowired PasswordEncoder passwords;
+    @Autowired AccountDeletionService accountDeletion;
     @MockitoSpyBean MemberSessionRepository memberSessions;
     private final List<Long> userIds = new ArrayList<>(), groupIds = new ArrayList<>();
     private static final String PASSWORD = "Safe-password-123!";
@@ -321,6 +322,11 @@ class AccountApiIntegrationTest {
     }
 
     @Test void accountDeletionWithNoMembershipRemovesCredentials() throws Exception {
+        // Service-level assertion exposes the root exception rather than a generic HTTP 500.
+        Login direct=register();
+        Long directSession=jdbc.queryForObject("select id from user_session where user_id=?",Long.class,direct.userId);
+        accountDeletion.delete(new AccountPrincipal(direct.userId,directSession,direct.id),PASSWORD);
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,direct.userId)).isZero();
         Login user=register();
         var response=mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
                 .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
