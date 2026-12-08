@@ -1,0 +1,29 @@
+.recovery-page { max-width:1050px; }
+.recovery-page h1 { display:flex;gap:12px;align-items:center; }
+.recovery-panel { padding:24px;display:flex;flex-direction:column;gap:22px;min-width:0; }
+.recovery-notice {display:flex;gap:14px;padding:16px 18px;background:#40284c;border:1px solid #80538d;border-radius:12px;color:#f3ddf8;line-height:1.7;word-break:keep-all; }
+.recovery-notice svg {flex-shrink:0;}
+.recovery-notice p {margin:4px 0 0;font-size:13px;}
+.recovery-code-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:0;}
+.recovery-code-grid li {padding:13px;display:flex;align-items:center;gap:13px;background:#201d35;border:1px solid #625480;border-radius:12px;min-width:0;}
+.recovery-code-grid li span {background:#5d3592;padding:6px 10px;border-radius:9px;}
+.recovery-code-grid code {font-size:12px;letter-spacing:.5px;overflow-wrap:anywhere;}
+.recovery-actions {display:flex;gap:10px;flex-wrap:wrap;}
+.recovery-confirm {display:flex;align-items:center;gap:10px;}
+.recovery-next {width:100%;max-width:350px;}
+.recovery-count {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.recovery-count>div {padding:16px;background:#2d2540;border:1px solid #65517d;border-radius:12px;}
+.recovery-count strong {color:#d9b1ff;font-size:20px;margin-left:12px;}
+.recovery-status-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.recovery-status-code {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 15px;border-radius:10px;border:1px solid #5a4a72;background:#241f38;}
+.recovery-status-code strong {color:#91debd;font-size:13px;}
+.recovery-status-code.used strong {color:#a9a0b5;}
+.recovery-reissue {display:grid;gap:15px;}
+.recovery-reissue label,.recovery-reset-form label {display:grid;gap:7px;}
+.recovery-reset-form {display:grid;gap:17px;margin-top:26px;}
+.recovery-reset-form .button.primary {width:100%;}
+.recovery-help {border:0;background:none;cursor:pointer;color:#d7b5f9;text-align:center;}
+.recovery-reset-done {display:grid;gap:18px;margin-top:35px;}
+.recovery-reset-done .button {width:100%;}
+@media(max-width:760px){.recovery-code-grid,.recovery-status-grid {grid-template-columns:1fr;}
+ .recovery-panel {padding:18px;}.recovery-actions .button {flex:1;}.recovery-code-grid code {font-size:11px;}}
