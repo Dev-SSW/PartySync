@@ -16,7 +16,9 @@ export function Layout() {
   const me = useQuery({ queryKey: session && party ? ['group', groupId, session.revision, 'me'] : ['absent-header-session'],
     queryFn: () => api.me(session!), enabled: !!session && party, staleTime: 30000 })
   const nickname = me.data?.groupId === groupId ? me.data?.nickname : undefined
-  const supportArea = /^\\/(?:service-info|legal\\/(?:privacy|terms|community)|help|support(?:\\/.*)?)$/.test(location.pathname)
+  const supportArea = location.pathname === '/service-info' || location.pathname === '/help' ||
+    location.pathname.startsWith('/legal/') || location.pathname === '/support' ||
+    location.pathname.startsWith('/support/')
   const partyQuery = party && groupId !== undefined && Number.isSafeInteger(groupId) && groupId > 0
     ? `?groupId=${groupId}` : supportArea ? supportGroupQuery(location.search) : ''
   return (
