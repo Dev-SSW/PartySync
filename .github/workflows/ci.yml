@@ -80,5 +80,7 @@ jobs:
           bash -n deploy/install-maintenance.sh
           systemd-analyze calendar '*-*-* 04:30:00 Asia/Seoul'
           systemd-analyze calendar 'Sun *-*-* 05:30:00 Asia/Seoul'
+      - name: Fault-injection restore cleanup with delayed database creation
+        run: bash deploy/test-restore-cleanup.sh
       - name: Isolated production image, routing, persistence and restore checks
         run: node deploy/smoke.mjs

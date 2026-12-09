@@ -26,7 +26,7 @@ export function Layout() {
         <span>
           같이 플레이할 시간, 더 쉽게. <span className="timezone">Asia/Seoul · KST</span>
         </span>
-        <nav className="service-footer-links" aria-label="서비스 안내"><Link to="/service-info">서비스 정보</Link><Link to="/legal/terms">이용약관</Link><Link to="/legal/privacy">개인정보 처리방침</Link><Link to="/legal/community">운영정책</Link><Link to="/support">문의·신고</Link></nav>
+        <nav className="service-footer-links" aria-label="서비스 안내"><Link to="/service-info">서비스 정보</Link><Link to="/legal/terms">이용약관</Link><Link to="/legal/privacy">개인정보 처리방침</Link><Link to="/legal/community">운영정책</Link><Link to={party && Number.isSafeInteger(groupId) && groupId! > 0 ? `/support?groupId=${groupId}` : "/support"}>문의·신고</Link></nav>
       </footer>
     </>
   )
