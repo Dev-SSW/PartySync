@@ -132,7 +132,7 @@ it('설치하지 않은 환경은 홈 화면 앱에서 알림을 켜도록 안�
 
 it('처음 입장하면 수신 여부를 묻고 동의한 뒤에만 권한 요청과 구독을 수행한다', async () => {
   const { requestPermission, fetch } = setup({ firstVisit: true })
-  expect(await screen.findByRole('dialog', { name: 'Party의 일정 알림을 받을까요?' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Party의 파티 알림을 받을까요?' })).toBeInTheDocument()
   expect(requestPermission).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: '알림 받기' }))
   await screen.findByRole('button', { name: '이 파티 알림 끄기' })

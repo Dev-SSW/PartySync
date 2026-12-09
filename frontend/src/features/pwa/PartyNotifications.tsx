@@ -77,7 +77,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
         const subscription = await registration?.pushManager.getSubscription()
         if (subscription) await pushApi.unsubscribe(session!, subscription.endpoint)
         // 다른 파티도 같은 브라우저 구독을 사용하므로 브라우저 구독 자체는 유지한다.
-        setMessage('이 기기에서 이 파티의 일정 알림을 껐습니다.')
+        setMessage('이 기기에서 이 파티의 알림을 껐습니다.')
         return 'disabled' as const
       }
       const permission = await Notification.requestPermission()
@@ -90,7 +90,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       }
       subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey })
       await pushApi.subscribe(session!, subscription.toJSON())
-      setMessage('이 기기에서 파티원의 일정 알림을 받습니다.')
+      setMessage('이 기기에서 이 파티의 알림을 받습니다.')
       return 'enabled' as const
     },
     onSuccess: async result => {
@@ -110,10 +110,10 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     {message && <p className="feedback" role="status">{message}</p>}
     {action.error && <p className="feedback error" role="alert">알림을 설정하지 못했어요. 연결과 기기의 알림 권한을 확인한 뒤 다시 시도해 주세요.</p>}
   </>
-  return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 일정 알림">
+  return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 푸시 알림">
     <h2><Bell size={18} /> 파티 알림</h2>
     <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
-    <p className="muted small-text">파티원이 일정을 등록·변경하면 이 기기로 알려드려요. 내 변경은 제외하고, 연속 변경은 모아서 보냅니다.</p>
+    <p className="muted small-text">파티원의 일정 변경, 모임 모집·시작 안내, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
       : support === 'unsupported' ? <p className="muted small-text">이 환경에서는 푸시 알림을 지원하지 않습니다. 최신 브라우저에서 앱을 설치해 주세요.</p>
         : query.isPending ? <p className="muted small-text">알림 설정 확인 중…</p>
@@ -168,8 +168,8 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       {(changePreference.error||changeEvent.error||changeQuiet.error)&&<p className="feedback error">설정을 저장하지 못했어요.</p>}
     </div>
   </section>}
-    {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 일정 알림을 받을까요?`} onClose={dismiss}>
-      <p>다른 파티원이 일정을 등록하거나 변경하면 이 기기로 알려드려요. 내 일정 변경은 제외합니다.</p>
+    {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 파티 알림을 받을까요?`} onClose={dismiss}>
+      <p>모임 모집·시작, 다른 멤버의 일정 변경, 공지·댓글 등 파티 활동 알림을 받을 수 있습니다. 종류별 수신 여부는 알림 설정에서 변경할 수 있습니다.</p>
       {installGuide ? <>
         <p className="muted">앱을 설치하고 같은 계정으로 이 파티에 입장하면 알림 수신 여부를 다시 안내합니다. 설치만으로 알림이 켜지지는 않으며, 앱에서 권한을 허용해야 해요.</p>
         <InstallHint path={`/groups/${session!.groupId}`} />
