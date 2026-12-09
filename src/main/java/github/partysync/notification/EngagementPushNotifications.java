@@ -87,10 +87,10 @@ public class EngagementPushNotifications {
                     WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                       AND r.created_at<=now()-(?::int * interval '1 hour')
                       AND (?::int=1 OR EXISTS (
-                        SELECT 1 FROM in_app_notification prior
-                        WHERE prior.recipient_id=m.id
+                        SELECT 1 FROM engagement_push_delivery prior
+                        WHERE prior.subscription_id=s.id
                           AND prior.event_key='unanswered:' || r.id || ':1'
-                          AND prior.created_at<=now()-interval '48 hours'
+                          AND prior.delivered_at<=now()-interval '48 hours'
                       ))
                       AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
                           WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
@@ -123,25 +123,39 @@ public class EngagementPushNotifications {
         String deliveryKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)?"inbox:"+key:
             "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
         db.update("""
-            INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
-            SELECT s.id,n.recipient_id,n.group_id,?,n.target_id,?,
-              CASE WHEN ?::text IN ('COMMENT','NOTICE')
-                THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
-                ELSE now()+interval '1 minute' END
-            FROM in_app_notification n JOIN push_subscription s ON s.group_member_id=n.recipient_id
-            JOIN group_member m ON m.id=n.recipient_id AND m.active
-            LEFT JOIN user_session u ON u.id=s.user_session_id
-            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category=?
-            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key=?
-            WHERE n.group_id=? AND n.event_key=?
-              AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
-              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,?::boolean)
-            ON CONFLICT(subscription_id,event_key) DO UPDATE
-            SET event_count=engagement_push_delivery.event_count+1,
-                target_id=excluded.target_id
-            WHERE engagement_push_delivery.sent_at IS NULL
-            """,kind,deliveryKey,kind,category,preference,
-            groupId,key,!List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind));
+            WITH recipients AS (
+                SELECT s.id AS subscription_id,n.id AS notification_id,
+                       n.recipient_id,n.group_id,n.target_id
+                FROM in_app_notification n
+                JOIN push_subscription s ON s.group_member_id=n.recipient_id
+                JOIN group_member m ON m.id=n.recipient_id AND m.active
+                LEFT JOIN user_session u ON u.id=s.user_session_id
+                LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category=?
+                LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key=?
+                WHERE n.group_id=? AND n.event_key=?
+                  AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+                  AND coalesce(p.enabled,true) AND coalesce(ep.enabled,?::boolean)
+            ), queued AS (
+                INSERT INTO engagement_push_delivery(
+                  subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
+                SELECT subscription_id,recipient_id,group_id,?,target_id,?,
+                  CASE WHEN ?::text IN ('COMMENT','NOTICE')
+                    THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
+                    ELSE now()+interval '1 minute' END
+                FROM recipients
+                ON CONFLICT(subscription_id,event_key) DO UPDATE
+                  SET event_count=engagement_push_delivery.event_count+1,
+                      target_id=excluded.target_id
+                  WHERE engagement_push_delivery.sent_at IS NULL
+                RETURNING id,subscription_id
+            )
+            INSERT INTO engagement_push_inbox_item(delivery_id,notification_id)
+            SELECT queued.id,recipients.notification_id
+            FROM queued JOIN recipients ON recipients.subscription_id=queued.subscription_id
+            ON CONFLICT DO NOTHING
+            """,category,preference,groupId,key,
+            !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),
+            kind,deliveryKey,kind);
     }
 
     static String weeklyWhere() {
@@ -202,9 +216,11 @@ public class EngagementPushNotifications {
         for(var rows:grouped.values()) {
             var first=rows.getFirst();
             db.update("""
-                INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,event_key)
-                VALUES(?,?,?,'WEEKLY',?) ON CONFLICT(subscription_id,event_key) DO NOTHING
-                """,first.subscriptionId(),first.memberId(),first.groupId(),"weekly:"+week);
+                INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,event_key,dedup_key)
+                VALUES(?,?,?,'WEEKLY',?,?) ON CONFLICT DO NOTHING
+                """,first.subscriptionId(),first.memberId(),first.groupId(),"weekly:"+week,
+                "weekly:"+week+":"+(first.userId()!=null?"account:"+first.userId():"guest:"+first.memberId())
+                    +":endpoint:"+first.endpointHash());
         }
     }
 
@@ -259,11 +275,37 @@ public class EngagementPushNotifications {
             default -> throw new IllegalStateException("Unexpected push kind");
         };
         if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
+        // A delivered Web Push, rather than an in-app event, starts the 48-hour timer.
+        if(job.kind().equals("UNANSWERED_2") &&
+            !Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM engagement_push_delivery first
+                  WHERE first.subscription_id=? AND first.event_key=?
+                    AND first.delivered_at<=now()-interval '48 hours')
+                """,Boolean.class,job.subscriptionId(),"unanswered:"+job.targetId()+":1"))) {
+            complete(job);return;
+        }
         String title,body,url;
         if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
             String notificationKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())
                 ? job.key().substring("inbox:".length()) : null;
-            var inbox=db.queryForList("""
+            boolean digest=job.kind().equals("COMMENT")||job.kind().equals("NOTICE");
+            // Read only items recorded for this delivery (or its still-pending sibling
+            // digests). Old unread notifications are never a fallback for a new event.
+            var inbox=digest ? db.queryForList("""
+                SELECT DISTINCT n.id,n.body,n.target_id FROM engagement_push_inbox_item link
+                JOIN engagement_push_delivery d ON d.id=link.delivery_id
+                JOIN in_app_notification n ON n.id=link.notification_id
+                JOIN post item ON item.id=n.target_id AND item.group_id=n.group_id
+                LEFT JOIN post_comment c ON c.id=n.comment_id AND c.post_id=item.id
+                  AND c.group_id=n.group_id
+                WHERE d.subscription_id=? AND d.kind=? AND d.sent_at IS NULL
+                  AND (d.due_at<=now()+interval '60 seconds' OR d.id=?)
+                  AND n.recipient_id=? AND n.group_id=? AND n.type=? AND n.read_at IS NULL
+                  AND (?::text<>'NOTICE' OR item.pinned)
+                  AND (?::text<>'COMMENT' OR (n.comment_id IS NOT NULL AND c.id IS NOT NULL))
+                ORDER BY n.id DESC
+                """,job.subscriptionId(),job.kind(),job.id(),job.memberId(),job.groupId(),
+                job.kind(),job.kind(),job.kind()) : db.queryForList("""
                 SELECT n.title,n.body,n.target_id FROM in_app_notification n
                 LEFT JOIN post item ON item.id=n.target_id AND item.group_id=n.group_id
                 WHERE n.recipient_id=? AND n.group_id=?
@@ -280,12 +322,13 @@ public class EngagementPushNotifications {
             title=member.get("name")+" · "+(job.kind().equals("NOTICE")?"공지":
                 job.kind().equals("COMMENT")?"댓글":
                 job.kind().equals("RECRUITMENT_CLOSED")?"모임 모집":"게시판 투표");
-            body=job.count()>1
-                ? (job.kind().equals("COMMENT")?"새 댓글":"새 공지")+" "+job.count()+"건이 등록되었어요."
+            int currentCount=digest?inbox.size():job.count();
+            body=digest&&currentCount>1
+                ? (job.kind().equals("COMMENT")?"새 댓글":"새 공지")+" "+currentCount+"건이 등록되었어요."
                 : (String)inbox.getFirst().get("body");
             url=job.kind().equals("RECRUITMENT_CLOSED")
                 ? "/groups/"+job.groupId()+"/recruitments/"+inbox.getFirst().get("target_id")
-                : job.count()>1?"/groups/"+job.groupId()+"/posts"
+                : currentCount>1?"/groups/"+job.groupId()+"/posts"
                 : "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");
         } else if(job.kind().equals("WEEKLY")) {
             var groups=remainingWeeklyGroups(job,member);
@@ -325,15 +368,6 @@ public class EngagementPushNotifications {
                 "아직 응답하지 않은 모임이 있어요: "+r.get("title");
             url="/groups/"+job.groupId()+"/recruitments/"+job.targetId();
         }
-        if(List.of("COMMENT","NOTICE").contains(job.kind())) {
-            long pending=db.queryForObject("""
-                SELECT COALESCE(sum(event_count),0) FROM engagement_push_delivery
-                WHERE subscription_id=? AND kind=? AND sent_at IS NULL
-                  AND due_at<=now()+interval '60 seconds'
-                """,Long.class,job.subscriptionId(),job.kind());
-            if(pending>1) body=(job.kind().equals("COMMENT")?"새 댓글 ":"새 공지 ")+
-                pending+"건이 등록됐어요.";
-        }
         var quiet=rules.quietUntil(job.memberId(),Instant.now());
         if(quiet!=null) {
             db.update("UPDATE engagement_push_delivery SET due_at=? WHERE id=? AND due_at=?",
@@ -350,11 +384,11 @@ public class EngagementPushNotifications {
             } else if(status>=200&&status<300) {
                 if(List.of("COMMENT","NOTICE").contains(job.kind()))
                     db.update("""
-                        UPDATE engagement_push_delivery SET sent_at=now()
+                        UPDATE engagement_push_delivery SET sent_at=now(),delivered_at=now()
                         WHERE subscription_id=? AND kind=? AND sent_at IS NULL
                           AND due_at<=now()+interval '60 seconds'
                         """,job.subscriptionId(),job.kind());
-                else complete(job);
+                else delivered(job);
             }
             else if(status==429||status>=500) retry(job);
             else complete(job);
@@ -395,6 +429,10 @@ public class EngagementPushNotifications {
             """);
     }
 
+    private void delivered(Delivery job) {
+        db.update("UPDATE engagement_push_delivery SET sent_at=now(),delivered_at=now() WHERE id=? AND due_at=?",
+            job.id(),job.lease());
+    }
     private void complete(Delivery job) {
         // Preserve the event key after successful/skipped dispatch: the scheduler
         // must not create another push for the same reminder on its next scan.
