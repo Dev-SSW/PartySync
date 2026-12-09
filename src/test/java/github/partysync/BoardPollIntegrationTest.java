@@ -100,7 +100,9 @@ class BoardPollIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.content[0].messageType").value("BOARD_POLL"))
             .andExpect(jsonPath("$.content[0].targetPostId").value(id))
-            .andExpect(jsonPath("$.content[0].authorNickname").value("PartySync"));
+            .andExpect(jsonPath("$.content[0].authorNickname").value("PartySync"))
+            .andExpect(jsonPath("$.content[0].content")
+                .value(org.hamcrest.Matchers.containsString("작성자: Host")));
         mvc.perform(auth(get(base(owner)+"/chat/unread-count"),owner))
             .andExpect(jsonPath("$.count").value(0));
         mvc.perform(auth(get(base(first)+"/chat/unread-count"),first))
