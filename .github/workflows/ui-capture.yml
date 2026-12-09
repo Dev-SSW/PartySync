@@ -89,7 +89,7 @@ jobs:
             git switch -c ui-screenshots --track origin/ui-screenshots
           else
             git switch --orphan ui-screenshots
-            git rm -rf --cached . >/dev/null
+            # orphan 브랜치는 인덱스가 비어 있으므로 git rm은 실행하지 않습니다.
             git clean -fdx >/dev/null
           fi
           rm -rf desktop mobile manifest.json README.md
