@@ -106,7 +106,7 @@ async function capture(browser,viewport,scenario){
     localStorage.setItem('partysync.default-party.v1.account.1','1');
    }
   },seed(scenario.mode));
-  await tab.route('**/api/**',async route=>{
+  await tab.route(url => new URL(url).pathname.startsWith('/api/'),async route=>{
    const request=route.request();
    const url=new URL(request.url());
    const response=mockApi(url,request.method(),scenario.mode,scenario.empty);
@@ -124,11 +124,12 @@ async function capture(browser,viewport,scenario){
   if(scenario.action){
    try{await interact(tab,scenario);}catch(error){warnings.add('INTERACTION_NOT_COMPLETE: '+String(error.message||error).slice(0,100));}
   }
+  let visible = true;
   try{await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:8000});}
-  catch(error){warnings.add('READY_SELECTOR_NOT_FOUND: '+scenario.ready);}
+  catch(error){visible=false;warnings.add('READY_SELECTOR_NOT_FOUND: '+scenario.ready);}
   await tab.waitForTimeout(350);
   entry.warnings=[...warnings];
-  entry.status=warnings.size?'partial':'ok';
+  entry.status=!visible?'failed':warnings.size?'partial':'ok';
   entry.file=join(viewport.id,scenario.id+'.png');
   await mkdir(join(out,viewport.id),{recursive:true});
   await tab.screenshot({path:join(out,entry.file),fullPage:true,animations:'disabled'});
@@ -148,5 +149,5 @@ try{
  console.log('RESULT',counts);
  // 실패/누락 화면은 manifest에 공개하되, 성공 이미지가 있다면 아카이브는 갱신한다.
  // 실서비스 화면 검증 및 승인과는 별개의 자료 수집이다.
- if(counts.ok+counts.partial===0)process.exitCode=1;
+ if(counts.failed || counts.partial)process.exitCode=1;
 }
