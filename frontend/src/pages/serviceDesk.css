@@ -40,3 +40,14 @@
  .desk-list a,.desk-list button { align-items: flex-start; }
  .desk-detail-head { align-items: flex-start; }
 }
+
+/* Shared inquiry/report dialogs. Form remains scrollable on short mobile viewports. */
+.support-compose-modal {width:min(610px,100%);}
+.support-compose-modal > .muted {margin:0 0 16px;line-height:1.7;overflow-wrap:anywhere;}
+.support-compose-modal .desk-form {margin-top:12px;}
+.support-compose-modal .desk-actions {margin-top:4px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;}
+@media(max-width:760px) {
+ .support-compose-modal {max-height:calc(100dvh - 24px);}
+ .support-compose-modal .desk-actions .button {flex:1;min-width:90px;}
+ .support-compose-modal .desk-form textarea {min-height:110px;}
+}
