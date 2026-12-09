@@ -135,6 +135,15 @@ class RecruitmentIntegrationTest {
         engagement.enqueueDue();
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM in_app_notification WHERE recipient_id=? AND event_key=?
+            """,Integer.class,owner.memberId,"unanswered:"+id+":2")).isZero();
+        // Simulate the 48-hour interval elapsing after the actual first reminder.
+        jdbc.update("""
+            UPDATE in_app_notification SET created_at=now()-interval '49 hours'
+            WHERE recipient_id=? AND event_key=?
+            """,owner.memberId,"unanswered:"+id+":1");
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification WHERE recipient_id=? AND event_key=?
             """,Integer.class,owner.memberId,"unanswered:"+id+":2")).isEqualTo(1);
         jdbc.update("""
             UPDATE recruitment SET starts_at=now()+interval '50 minutes',
@@ -150,6 +159,20 @@ class RecruitmentIntegrationTest {
             SELECT count(*) FROM in_app_notification
             WHERE recipient_id IN (?,?) AND event_key LIKE 'start:%'
             """,Integer.class,owner.memberId,second.memberId)).isZero();
+    }
+
+    @Test void missedFirstReminderCannotCreateTwoSimultaneousNotifications() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Delayed reminder",3));
+        jdbc.update("UPDATE recruitment SET created_at=now()-interval '120 hours' WHERE id=?",id);
+        engagement.enqueueDue();
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification
+            WHERE recipient_id=? AND event_key LIKE 'unanswered:%'
+            """,Integer.class,owner.memberId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification WHERE recipient_id=? AND event_key=?
+            """,Integer.class,owner.memberId,"unanswered:"+id+":2")).isZero();
     }
 
     @Test void concurrentLastSeatProducesOneSuccessAndOneConflict() throws Exception {
