@@ -37,6 +37,37 @@ it('주간 일정 재조회 오류가 미저장 입력을 제거하지 않고 �
 })
 
 
+it('지난주 일정 가져오기는 저장 전에는 DB를 변경하지 않고 현재 주에만 반영한다',async()=>{
+ const mondayNow=monday(seoulToday()),lastMonday=addDays(mondayNow,-7)
+ const original=[{date:lastMonday,slots:[{startMinute:1140,endMinute:1200}]}]
+ const fetch=vi.fn(async(url:string,options:RequestInit={})=>{
+  if(url.includes('/weekly-availability'))return new Response(JSON.stringify({slots:[]}),{status:200})
+  if(url.includes('/availability-overrides')){
+   if(options.method==='PUT')return new Response(JSON.stringify({
+    date:url.split('/').at(-1),slots:JSON.parse(options.body as string).slots
+   }),{status:200})
+   const from=new URL(url,'https://test.invalid').searchParams.get('from')
+   return new Response(JSON.stringify(from===lastMonday?original:[]),{status:200})
+  }
+  throw Error('Unexpected '+url)
+ })
+ vi.stubGlobal('fetch',fetch)
+ const confirmation=vi.spyOn(window,'confirm').mockReturnValue(true)
+ const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+ const router=createMemoryRouter([{path:'/',element:<Weekly/>}])
+ render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
+ await userEvent.click(await screen.findByRole('button',{name:'주간 일정 설정'}))
+ const hour=await screen.findByRole('checkbox',{name:'월요일 19:00~20:00'})
+ expect(hour).toHaveAttribute('aria-checked','false')
+ await userEvent.click(screen.getByRole('button',{name:'지난주 일정 가져오기'}))
+ await waitFor(()=>expect(hour).toHaveAttribute('aria-checked','true'))
+ expect(confirmation).toHaveBeenCalledOnce()
+ expect(fetch.mock.calls.some(([,options])=>options?.method==='PUT')).toBe(false)
+ await userEvent.click(screen.getByRole('button',{name:'주간 일정 저장'}))
+ await waitFor(()=>expect(fetch.mock.calls.some(([,options])=>options?.method==='PUT')).toBe(true))
+ confirmation.mockRestore()
+})
+
 it('날짜별 부분 저장 실패 후 재시도와 재조회가 30분 자료와 반복 원본을 보존한다',async()=>{
  const start=monday(seoulToday()),wed=addDays(start,2)
  const repeating={slots:[{dayOfWeek:'TUESDAY',startMinute:1110,endMinute:1140}]}

@@ -32,7 +32,7 @@ export function DayAvailabilityPanel({ date, day, own, summary, names, memberId,
         const info = day?.hours[hour], ids = info?.ids || [], checked = selectedHours.includes(hour)
         const nicknames = ids.map(id => `${names.get(id) || '멤버 ' + id}${id === memberId ? ' (나)' : ''}`).join(', ') || '참여 가능 인원 없음'
         return <button type="button" role="checkbox" aria-checked={checked} key={hour} data-hour={hour}
-          className={`day-hour-row ${checked ? 'selected-hour' : ''}`} disabled={busy}
+          className={`day-hour-row ${ids.length ? 'has-members' : 'no-members'} ${checked ? 'selected-hour' : ''}`} disabled={busy}
           aria-label={`${time(hour * 60)}~${time((hour + 1) * 60)} ${ids.length}/${day?.totalMembers || 0}명, ${nicknames}`}
           onClick={() => onToggle(hour)}>
           <span className="hour-check" aria-hidden="true">{checked && <Check size={14} />}</span>

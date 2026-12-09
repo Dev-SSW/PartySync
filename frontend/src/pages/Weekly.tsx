@@ -171,6 +171,17 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
   const dirty=changedDays.length>0
   useUnsaved(dirty)
   useEffect(()=>onDirty(dirty),[dirty,onDirty])
+  const copyPreviousWeek=useMutation({
+    mutationFn:()=>api.overrides(session!,addDays(days[0],-7),addDays(days[6],-7)),
+    onSuccess: previous=>{
+      const copied=days.map((date,i)=>{
+        const old=previous.find(entry=>entry.date===addDays(date,-7))
+        return old?slotsToCells(old.slots):[...weeklyCells[i]]
+      })
+      setCells(copied)
+      setSuccess(false)
+    },
+  })
   const save=useMutation({
     mutationFn:async()=>{
       for(const date of changedDays) {
@@ -198,20 +209,25 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
     <div className="section-head">
       <div><strong>선택한 주의 가능 시간</strong>
         <p className="small-text muted">날짜별 시간 칸을 클릭하거나 드래그해 편집하세요.</p></div>
-      <button type="button" className="button small" disabled={save.isPending} onClick={()=>{
+      <button type="button" className="button small" disabled={save.isPending||copyPreviousWeek.isPending} onClick={()=>{
         setCells(weeklyCells.map(day=>[...day]));setSuccess(false)
       }}><RotateCcw size={15}/>반복 일정 불러오기</button>
+      <button type="button" className="button small" disabled={save.isPending||copyPreviousWeek.isPending}
+        onClick={()=>{
+          if(window.confirm('지난주 시간표를 가져오면 현재 화면의 미저장 편집 내용이 덮어써집니다. 가져온 결과는 저장 전까지 실제 일정에 반영되지 않습니다. 계속할까요?')) copyPreviousWeek.mutate()
+        }}>지난주 일정 가져오기</button>
     </div>
-    <WeeklySlotEditor cells={cells} disabled={save.isPending}
+    <WeeklySlotEditor cells={cells} disabled={save.isPending||copyPreviousWeek.isPending}
       headings={days.map((date,i)=>date.slice(8)+' '+DAY_LABELS[i])}
       onChange={next=>{setCells(next);setSuccess(false)}}/>
     <div className="editor-bottom"><span className="small-text muted">
         {dirty ? changedDays.length+'개 날짜에 저장하지 않은 변경사항이 있습니다.' : '저장된 주간 일정입니다.'}
       </span>
-      <button type="button" className="button primary" disabled={save.isPending||!dirty}
+      <button type="button" className="button primary" disabled={save.isPending||copyPreviousWeek.isPending||!dirty}
         onClick={()=>save.mutate()}><Save size={17}/>
         {save.isPending?'저장 중…':'주간 일정 저장'}</button>
     </div>
+    {copyPreviousWeek.error&&<Feedback error={copyPreviousWeek.error}/>}
     {save.error&&<p className="feedback error" role="alert">일부 날짜는 저장되었을 수 있습니다. 연결을 확인하고 다시 저장하세요.</p>}
     {success&&<p className="feedback success" role="status">선택한 주의 변경사항이 저장되었습니다.</p>}
   </div>

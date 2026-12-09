@@ -17,8 +17,8 @@ export function NotificationSettings({ groupId, memberId }: { groupId?: number; 
   const open = useMutation({ mutationFn: (party: Party) => enter(party), onSuccess: id => navigate('/groups/' + id + '/notification-settings') })
   return <section className="page notification-settings-page">
     <Link className="back-link" to={groupId ? '/groups/' + groupId + '/notifications' : '/notifications'}><ArrowLeft size={16} />알림함으로 돌아가기</Link>
-    <h1><Bell size={28} />알림 설정</h1><p className="muted settings-intro">이 기기에서 받을 파티 일정 알림을 관리하세요.</p>
-    <div className="notification-settings-grid"><section className="card settings-parties"><h2><Bell size={21} />파티별 일정 푸시 알림</h2><p className="muted small-text">다른 멤버의 일정 등록·변경을 이 기기로 알려드려요.<br />내가 변경한 일정은 알리지 않습니다.</p>
+    <h1><Bell size={28} />알림 설정</h1><p className="muted settings-intro">이 기기에서 받을 파티별 알림과 조용한 시간을 관리하세요.</p>
+    <div className="notification-settings-grid"><section className="card settings-parties"><h2><Bell size={21} />파티별 푸시 알림</h2><p className="muted small-text">모임 모집과 일정 변경, 게시판 활동을 이 기기로 알려드립니다.<br />알림 종류별 수신 여부와 조용한 시간을 설정할 수 있습니다.</p>
       {list.waiting && <Loading />}{list.error && <Feedback error={list.error} retry={list.retry} />}{open.error && <Feedback error={open.error} />}
       {!list.waiting && !list.error && !list.parties.length && <div className="inbox-empty"><p>참여한 파티가 없어요.</p><Link className="button" to="/account/groups">내 파티 확인</Link></div>}
       <ul className="settings-party-list">{list.parties.map(party => {

@@ -2,7 +2,7 @@ import type { Session } from '../member/storage'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
-import { pushApi, type PushCategory } from '../../api/push'
+import { pushApi, type PushCategory, type PushEvent, type QuietHours } from '../../api/push'
 import { useGroupSession } from '../member/Auth'
 import { applicationServerKey, pushSupport, readyServiceWorker } from './push'
 import { Modal } from '../../components/Modal'
@@ -22,6 +22,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const support = pushSupport()
   const client = useQueryClient()
   const [message, setMessage] = useState('')
+  const [quietDraft,setQuietDraft] = useState<{start:string;end:string}|null>(null)
   const [choice, setChoice] = useState(() => readNotificationChoice(memberId))
   const [installGuide, setInstallGuide] = useState(false)
   function choose(value: NotificationChoice) {
@@ -34,15 +35,46 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     retry: false,
   })
   const changePreference = useMutation({
-    mutationFn: ({ category, enabled }: { category: PushCategory; enabled: boolean }) =>
-      pushApi.setPreference(session!, category, enabled),
-    onSuccess: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
+    mutationFn: ({ categories, enabled }: { categories: PushCategory[]; enabled: boolean }) =>
+      Promise.all(categories.map(category=>pushApi.setPreference(session!, category, enabled))),
+    // A multi-category update may partially succeed; reload even if one call fails.
+    onSettled: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
   })
-  const pushAvailable = (category: PushCategory) => category === 'SCHEDULE' || category === 'RECRUITMENT'
-  const preferenceLabels: Record<PushCategory,string> = {
-    SCHEDULE: '일정 변경', RECRUITMENT: '모임 모집', BOARD_POLL: '게시판 투표',
-    CHAT: '공용 대화방', COMMENT: '새 댓글', NOTICE: '공지',
+  const eventNames: Record<PushEvent,string> = {
+    RECRUITMENT_CREATED:'새 모임 모집',RECRUITMENT_CHANGED:'참여 중인 모임 시간 변경',
+    RECRUITMENT_FULL:'모임 정원 충족',RECRUITMENT_CLOSED:'모임 모집 마감',
+    RECRUITMENT_START:'모임 시작 1시간 전',RECRUITMENT_UNANSWERED:'진행 중인 모임 투표 미응답',
+    SCHEDULE_CHANGED:'파티원 일정 변경',WEEKLY_CHECK:'월요일 이번 주 일정 확인',
+    NOTICE_NEW:'새 공지',COMMENT_NEW:'내 게시글의 새 댓글',BOARD_POLL_CLOSED:'게시판 투표 마감',
   }
+  const eventCategory: Record<PushEvent,PushCategory> = {
+    RECRUITMENT_CREATED:'RECRUITMENT',RECRUITMENT_CHANGED:'RECRUITMENT',
+    RECRUITMENT_FULL:'RECRUITMENT',RECRUITMENT_CLOSED:'RECRUITMENT',
+    RECRUITMENT_START:'RECRUITMENT',RECRUITMENT_UNANSWERED:'RECRUITMENT',
+    SCHEDULE_CHANGED:'SCHEDULE',WEEKLY_CHECK:'SCHEDULE',
+    NOTICE_NEW:'NOTICE',COMMENT_NEW:'COMMENT',BOARD_POLL_CLOSED:'BOARD_POLL',
+  }
+  const groups: {label:string;categories:PushCategory[];events:PushEvent[]}[] = [
+    {label:'모임',categories:['RECRUITMENT'],events:['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_START','RECRUITMENT_UNANSWERED','RECRUITMENT_FULL','RECRUITMENT_CLOSED']},
+    {label:'일정',categories:['SCHEDULE'],events:['SCHEDULE_CHANGED','WEEKLY_CHECK']},
+    {label:'게시판',categories:['NOTICE','COMMENT','BOARD_POLL'],events:['NOTICE_NEW','COMMENT_NEW','BOARD_POLL_CLOSED']},
+  ]
+  const eventSettings=useQuery({queryKey:[...key,'push-event-preferences'],enabled:support==='ready'&&!promptOnly,
+    queryFn:()=>pushApi.events(session!),retry:false})
+  const changeEvent=useMutation({mutationFn:({event,enabled}:{event:PushEvent;enabled:boolean})=>pushApi.setEvent(session!,event,enabled),
+    onSuccess:()=>client.invalidateQueries({queryKey:[...key,'push-event-preferences']})})
+  const quiet=useQuery({queryKey:[...key,'push-quiet-hours'],enabled:support==='ready'&&!promptOnly,
+    queryFn:()=>pushApi.quietHours(session!),retry:false})
+  const changeQuiet=useMutation({mutationFn:(next:QuietHours)=>pushApi.setQuietHours(session!,next),
+    onSuccess:async()=>{
+      await client.invalidateQueries({queryKey:[...key,'push-quiet-hours']})
+      setQuietDraft(null)
+    }})
+  const quietStart=quietDraft?.start??quiet.data?.start??'22:00'
+  const quietEnd=quietDraft?.end??quiet.data?.end??'08:00'
+  const quietDirty=!!quiet.data && (quietStart!==quiet.data.start||quietEnd!==quiet.data.end)
+  const quietValid=/^([01]\d|2[0-3]):[0-5]\d$/.test(quietStart)
+    && /^([01]\d|2[0-3]):[0-5]\d$/.test(quietEnd) && quietStart!==quietEnd
   const query = useQuery({
     queryKey: [...key, 'push'], enabled: support === 'ready', retry: false,
     queryFn: async () => {
@@ -62,7 +94,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
         const subscription = await registration?.pushManager.getSubscription()
         if (subscription) await pushApi.unsubscribe(session!, subscription.endpoint)
         // 다른 파티도 같은 브라우저 구독을 사용하므로 브라우저 구독 자체는 유지한다.
-        setMessage('이 기기에서 이 파티의 일정 알림을 껐습니다.')
+        setMessage('이 기기에서 이 파티의 알림을 껐습니다.')
         return 'disabled' as const
       }
       const permission = await Notification.requestPermission()
@@ -75,7 +107,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       }
       subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: serverKey })
       await pushApi.subscribe(session!, subscription.toJSON())
-      setMessage('이 기기에서 파티원의 일정 알림을 받습니다.')
+      setMessage('이 기기에서 이 파티의 알림을 받습니다.')
       return 'enabled' as const
     },
     onSuccess: async result => {
@@ -95,10 +127,10 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     {message && <p className="feedback" role="status">{message}</p>}
     {action.error && <p className="feedback error" role="alert">알림을 설정하지 못했어요. 연결과 기기의 알림 권한을 확인한 뒤 다시 시도해 주세요.</p>}
   </>
-  return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 일정 알림">
-    <h2><Bell size={18} /> 일정 알림</h2>
+  return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 푸시 알림">
+    <h2><Bell size={18} /> 파티 알림</h2>
     <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
-    <p className="muted small-text">파티원이 일정을 등록·변경하면 이 기기로 알려드려요. 내 변경은 제외하고, 연속 변경은 모아서 보냅니다.</p>
+    <p className="muted small-text">파티원의 일정 변경, 모임 모집·시작 안내, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
       : support === 'unsupported' ? <p className="muted small-text">이 환경에서는 푸시 알림을 지원하지 않습니다. 최신 브라우저에서 앱을 설치해 주세요.</p>
         : query.isPending ? <p className="muted small-text">알림 설정 확인 중…</p>
@@ -112,17 +144,55 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       {support === 'ready' && preferences.isPending && <p className="small-text muted">알림 설정 확인 중…</p>}
       {support === 'ready' && preferences.error && <p className="feedback error">알림 종류별 설정을 불러오지 못했어요.</p>}
       {support !== 'ready' && <p className="small-text muted">지원되는 기기·브라우저에서만 종류별 푸시를 설정할 수 있습니다.</p>}
-      {preferences.data?.map(item => <label key={item.category} className="push-category-option">
-        <input type="checkbox" checked={pushAvailable(item.category) && item.enabled}
-          disabled={changePreference.isPending || !pushAvailable(item.category)}
-          onChange={event => changePreference.mutate({ category: item.category, enabled: event.target.checked })} />
-        <span>{preferenceLabels[item.category]}{!pushAvailable(item.category) && ' (푸시 지원 예정)'}</span>
-      </label>)}
-      {changePreference.error && <p className="feedback error">설정을 저장하지 못했어요.</p>}
+      {groups.map(group=>{
+        const entries=preferences.data?.filter(p=>group.categories.includes(p.category)) || []
+        const categoryOn=entries.length>0 && entries.every(p=>p.enabled)
+        return <div key={group.label} className="push-category-group">
+          <label className="push-category-master">
+            <span>{group.label}</span>
+            <input type="checkbox" role="switch" checked={categoryOn}
+              disabled={changePreference.isPending||!preferences.data}
+              onChange={event=>changePreference.mutate({categories:group.categories,enabled:event.target.checked})}/>
+          </label>
+          <div className="push-category-events">
+            {group.events.map(event=>{
+              const current=eventSettings.data?.find(p=>p.event===event)
+              const categoryEnabled=entries.some(p=>p.category===eventCategory[event]&&p.enabled)
+              return <label key={event} className="push-category-option">
+                <span>{eventNames[event]}</span>
+                <input type="checkbox" role="switch" checked={current?.enabled??false}
+                  disabled={!categoryEnabled||changeEvent.isPending||!current}
+                  onChange={e=>changeEvent.mutate({event,enabled:e.target.checked})}/>
+              </label>
+            })}
+          </div>
+        </div>
+      })}
+      <p className="small-text muted">게시판 투표 생성은 대화방 시스템 메시지로, 일반 대화는 미읽음 숫자로 알려드립니다.</p>
+      <div className="push-category-group">
+        <h4>조용한 시간</h4>
+        {quiet.data && <>
+          <label className="push-category-option"><span>조용한 시간 사용</span>
+            <input type="checkbox" role="switch" checked={quiet.data.enabled} disabled={changeQuiet.isPending}
+              onChange={e=>changeQuiet.mutate({enabled:e.target.checked,start:quietStart,end:quietEnd})}/></label>
+          <div className="push-quiet-inputs">
+            <label>시작 <input type="time" value={quietStart} disabled={changeQuiet.isPending}
+              onChange={e=>setQuietDraft({start:e.target.value,end:quietEnd})}/></label>
+            <label>종료 <input type="time" value={quietEnd} disabled={changeQuiet.isPending}
+              onChange={e=>setQuietDraft({start:quietStart,end:e.target.value})}/></label>
+            <button type="button" className="button small"
+              disabled={changeQuiet.isPending||!quietDirty||!quietValid}
+              onClick={()=>changeQuiet.mutate({enabled:quiet.data!.enabled,start:quietStart,end:quietEnd})}>
+              시간 저장
+            </button>
+          </div>
+        </>}
+      </div>
+      {(changePreference.error||changeEvent.error||changeQuiet.error)&&<p className="feedback error">설정을 저장하지 못했어요.</p>}
     </div>
   </section>}
-    {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 일정 알림을 받을까요?`} onClose={dismiss}>
-      <p>다른 파티원이 일정을 등록하거나 변경하면 이 기기로 알려드려요. 내 일정 변경은 제외합니다.</p>
+    {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 파티 알림을 받을까요?`} onClose={dismiss}>
+      <p>모임 모집·시작, 다른 멤버의 일정 변경, 공지·댓글 등 파티 활동 알림을 받을 수 있습니다. 종류별 수신 여부는 알림 설정에서 변경할 수 있습니다.</p>
       {installGuide ? <>
         <p className="muted">앱을 설치하고 같은 계정으로 이 파티에 입장하면 알림 수신 여부를 다시 안내합니다. 설치만으로 알림이 켜지지는 않으며, 앱에서 권한을 허용해야 해요.</p>
         <InstallHint path={`/groups/${session!.groupId}`} />

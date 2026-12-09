@@ -1,6 +1,7 @@
 package github.partysync.recruitment;
 
 import github.partysync.notification.PushGateway;
+import github.partysync.notification.PushDeliveryRules;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,9 +22,10 @@ public class RecruitmentPushNotifications {
     private final JdbcTemplate db;
     private final PushGateway gateway;
     private final ObjectMapper json;
+    private final PushDeliveryRules rules;
 
-    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json) {
-        this.db=db; this.gateway=gateway; this.json=json;
+    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules) {
+        this.db=db; this.gateway=gateway; this.json=json; this.rules=rules;
     }
 
     @Transactional(propagation=Propagation.MANDATORY)
@@ -67,7 +69,7 @@ public class RecruitmentPushNotifications {
 
     private void deliver(Delivery job) {
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name
+            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name,m.id AS recipient_id
             FROM recruitment_push_delivery d
             JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
             JOIN groups g ON g.id=r.group_id
@@ -76,19 +78,45 @@ public class RecruitmentPushNotifications {
             LEFT JOIN user_session us ON us.id=s.user_session_id
             LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
             WHERE d.id=? AND m.active
+              AND r.status='OPEN' AND r.response_deadline>now()
+              AND (d.kind<>'FULL' OR (
+                  SELECT count(*) FROM recruitment_response rr
+                  JOIN group_member gm ON gm.id=rr.member_id AND gm.active
+                  WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'
+              )>=r.capacity)
               AND (s.user_session_id IS NULL OR us.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
+              AND (d.kind<>'UPDATED' OR EXISTS (
+                  SELECT 1 FROM recruitment_response rr
+                  WHERE rr.recruitment_id=r.id AND rr.member_id=m.id AND rr.response='PARTICIPATING'))
             """,job.id());
         if(rows.isEmpty()) { complete(job); return; }
         Map<String,Object> row=rows.getFirst();
+        long recipient=((Number)row.get("recipient_id")).longValue();
+        String event=switch(job.kind()) {
+            case "CREATED" -> "RECRUITMENT_CREATED";
+            case "FULL" -> "RECRUITMENT_FULL";
+            default -> "RECRUITMENT_CHANGED";
+        };
+        if(!rules.enabled(recipient,event)) { complete(job); return; }
+        var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
+        if(quietUntil!=null) {
+            db.update("UPDATE recruitment_push_delivery SET due_at=? WHERE id=? AND due_at=?",
+                Timestamp.from(quietUntil),job.id(),job.lease());
+            return;
+        }
         String body=switch(job.kind()) {
             case "CREATED" -> "새 모임이 등록됐어요: "+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");
-            default -> "참여 중인 모임의 시간이 변경됐어요: "+row.get("title");
+            default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
             String payload=json.writeValueAsString(Map.of(
-                "title",row.get("name")+" · 모임 모집",
+                "title",row.get("name")+" · "+switch(job.kind()) {
+                    case "CREATED" -> "새 모임 모집";
+                    case "FULL" -> "모임 정원 충족";
+                    default -> "모임 일정 변경";
+                },
                 "body",body,
                 "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
                 "tag","recruitment-"+job.recruitmentId()

@@ -32,9 +32,12 @@ public class RecruitmentService {
     private final InAppNotifications inbox;
     private final TransactionTemplate transactions;
     private final RecruitmentPushNotifications push;
+    private final github.partysync.notification.EngagementPushNotifications engagement;
 
     public RecruitmentService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
-                              PlatformTransactionManager transactionManager, RecruitmentPushNotifications push) {
+                              PlatformTransactionManager transactionManager, RecruitmentPushNotifications push,
+            github.partysync.notification.EngagementPushNotifications engagement) {
+        this.engagement=engagement;
         this.db = db;
         this.groups = groups;
         this.inbox = inbox;
@@ -351,6 +354,7 @@ public class RecruitmentService {
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,groupId,"모임 모집이 마감됐어요: "+title,id,id,groupId,id,id);
+        engagement.enqueueInbox(groupId,"recruitment-closed:"+id,"RECRUITMENT_CLOSED");
     }
 
     @Scheduled(fixedDelay=60000, initialDelay=60000)
