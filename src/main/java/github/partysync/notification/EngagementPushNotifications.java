@@ -65,10 +65,16 @@ public class EngagementPushNotifications {
                 FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
                 WHERE r.status='OPEN' AND r.response_deadline>now()
                   AND r.created_at<=now()-(?::int * interval '1 hour')
+                  AND (?::int=1 OR EXISTS (
+                    SELECT 1 FROM in_app_notification prior
+                    WHERE prior.recipient_id=m.id
+                      AND prior.event_key='unanswered:' || r.id || ':1'
+                      AND prior.created_at<=now()-interval '48 hours'
+                  ))
                   AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
                       WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
                 ON CONFLICT(recipient_id,event_key) DO NOTHING
-                """,suffix,Integer.valueOf(age));
+                """,suffix,Integer.valueOf(age),attempt);
             if(gateway.enabled()) {
                 db.update("""
                     INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
@@ -80,12 +86,18 @@ public class EngagementPushNotifications {
                     LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
                     WHERE r.status='OPEN' AND r.response_deadline>now()
                       AND r.created_at<=now()-(?::int * interval '1 hour')
+                      AND (?::int=1 OR EXISTS (
+                        SELECT 1 FROM in_app_notification prior
+                        WHERE prior.recipient_id=m.id
+                          AND prior.event_key='unanswered:' || r.id || ':1'
+                          AND prior.created_at<=now()-interval '48 hours'
+                      ))
                       AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
                           WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
                       AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                       AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
                     ON CONFLICT(subscription_id,event_key) DO NOTHING
-                    ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age));
+                    ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age),attempt);
             }
         }
         enqueueWeekly();
