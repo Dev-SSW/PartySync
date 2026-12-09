@@ -225,7 +225,7 @@ class BoardPollIntegrationTest {
             .andExpect(jsonPath("$.content[1].pollClosed").value(true));
     }
 
-    @Test void retentionRemovesOnlyPollsAfterThreeCalendarMonthsAndTheirRelations() throws Exception {
+    @Test void retentionRemovesOnlyPollsAfterSixCalendarMonthsAndTheirRelations() throws Exception {
         long expired=create(owner,poll("PUBLIC","SINGLE",List.of("Old A","Old B")));
         long retained=create(owner,poll("PUBLIC","SINGLE",List.of("Recent A","Recent B")));
         long active=create(owner,poll("PUBLIC","SINGLE",List.of("Live A","Live B")));
@@ -235,8 +235,8 @@ class BoardPollIntegrationTest {
             .andExpect(status().isCreated());
         mvc.perform(body(auth(patch(base(owner)+"/posts/"+expired+"/pin"),owner),Map.of("pinned",true)))
             .andExpect(status().isOk());
-        jdbc.update("update board_poll set closes_at=now()-interval '3 months'-interval '1 day' where post_id=?",expired);
-        jdbc.update("update board_poll set closes_at=now()-interval '3 months'+interval '1 day' where post_id=?",retained);
+        jdbc.update("update board_poll set closes_at=now()-interval '6 months'-interval '1 day' where post_id=?",expired);
+        jdbc.update("update board_poll set closes_at=now()-interval '6 months'+interval '1 day' where post_id=?",retained);
         jdbc.update("update post set created_at=now()-interval '1 year' where id in (?,?)",active,ordinary);
         assertThat(jdbc.queryForObject("select count(*) from in_app_notification where group_id=? and target_id=? and type in ('BOARD_POLL','COMMENT','NOTICE')",
             Integer.class,owner.groupId,expired)).isGreaterThan(0);
