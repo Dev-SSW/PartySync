@@ -143,6 +143,7 @@ public class EngagementPushNotifications {
                     THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
                     ELSE now()+interval '1 minute' END
                 FROM recipients
+                WHERE true
                 ON CONFLICT(subscription_id,event_key) DO UPDATE
                   SET event_count=engagement_push_delivery.event_count+1,
                       target_id=excluded.target_id
