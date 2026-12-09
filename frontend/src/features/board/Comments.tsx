@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { MessageSquare, Send, Trash2 } from 'lucide-react'
 import { boardApi } from '../../api/board'
@@ -21,6 +22,7 @@ export function Comments({ postId }: { postId: number }) {
     <div className="comment-scroll" tabIndex={0} aria-label="댓글 목록">
       {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void query.refetch()} /> : items.length ? items.map(item => <article className="comment" key={item.commentId}>
         <span className="comment-avatar" aria-hidden="true">{item.authorNickname.slice(0, 1)}</span><div className="comment-main"><div className="comment-meta"><strong>{item.authorNickname}</strong><time>{postDate(item.createdAt)}</time></div><TextWithLinks content={item.content} /></div>
+        <Link className="button small" aria-label={`${item.authorNickname} 댓글 신고`} to={`/groups/${session!.groupId}/report?targetType=COMMENT&targetId=${item.commentId}`}>신고</Link>
         {(item.authorId === me.data!.memberId || me.data!.role === 'OWNER') && <button type="button" className="button small danger" aria-label={`${item.authorNickname} 댓글 삭제`} disabled={remove.isPending} onClick={() => { if (window.confirm('이 댓글을 삭제할까요?')) remove.mutate(item.commentId) }}><Trash2 size={16} /><span className="sr-only">삭제</span></button>}
       </article>) : <p className="board-empty">아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.</p>}
       {query.hasNextPage && <button className="button small" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>댓글 더 보기</button>}

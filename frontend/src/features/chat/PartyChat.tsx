@@ -217,6 +217,7 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
           <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}</time>
         </div>
         <p>{message.content}</p>
+        <a className="party-chat-report" href={`/groups/${session!.groupId}/report?targetType=CHAT&targetId=${message.messageId}`}>신고</a>
       </article>)}
     </div>
     {delta.error && <p className="party-chat-warning" role="alert">새 메시지를 불러오지 못했어요.
