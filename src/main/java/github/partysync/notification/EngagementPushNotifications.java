@@ -156,7 +156,7 @@ public class EngagementPushNotifications {
         if(!gateway.enabled()) return;
         for(int i=0;i<20;i++) {
             List<Delivery> claims=db.query("""
-                WITH next AS (SELECT id FROM engagement_push_delivery WHERE due_at<=now()
+                WITH next AS (SELECT id FROM engagement_push_delivery WHERE due_at<=now() AND sent_at IS NULL
                   ORDER BY due_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
                 UPDATE engagement_push_delivery d SET due_at=now()+interval '60 seconds'
                 FROM next WHERE d.id=next.id
@@ -265,8 +265,20 @@ public class EngagementPushNotifications {
             LocalDate.parse(week),LocalDate.parse(week));
     }
 
+    public void cleanupSent() {
+        db.update("""
+            DELETE FROM engagement_push_delivery WHERE id IN (
+              SELECT id FROM engagement_push_delivery
+              WHERE sent_at<now()-interval '90 days'
+              ORDER BY sent_at,id LIMIT 500 FOR UPDATE SKIP LOCKED)
+            """);
+    }
+
     private void complete(Delivery job) {
-        db.update("DELETE FROM engagement_push_delivery WHERE id=? AND due_at=?",job.id(),job.lease());
+        // Preserve the event key after successful/skipped dispatch: the scheduler
+        // must not create another push for the same reminder on its next scan.
+        db.update("UPDATE engagement_push_delivery SET sent_at=now() WHERE id=? AND due_at=?",
+            job.id(),job.lease());
     }
     private void retry(Delivery job) {
         if(job.attempts()>=2) {complete(job);return;}

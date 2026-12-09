@@ -19,6 +19,8 @@ public class PushDispatchScheduler {
     }
     @Scheduled(fixedDelay=60000,initialDelay=60000)
     public void enqueueEngagement() { engagement.enqueueDue(); }
+    @Scheduled(fixedDelay=86400000,initialDelay=86400000)
+    public void cleanupEngagement() { engagement.cleanupSent(); }
     @Scheduled(fixedDelay=5000, initialDelay=5000)
     public void dispatch() { notifications.dispatch(); recruitments.dispatch(); engagement.dispatch(); }
 }
