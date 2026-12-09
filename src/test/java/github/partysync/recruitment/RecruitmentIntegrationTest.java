@@ -161,6 +161,19 @@ class RecruitmentIntegrationTest {
             """,Integer.class,owner.memberId,second.memberId)).isZero();
     }
 
+    @Test void unansweredRemindersAreSuppressedWithinTwelveHoursOfDeadline() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Late reminder",3));
+        jdbc.update("""
+            UPDATE recruitment SET created_at=now()-interval '30 hours',
+              response_deadline=now()+interval '11 hours' WHERE id=?
+            """,id);
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification
+            WHERE recipient_id=? AND event_key LIKE 'unanswered:%'
+            """,Integer.class,owner.memberId)).isZero();
+    }
+
     @Test void missedFirstReminderCannotCreateTwoSimultaneousNotifications() throws Exception {
         long id=create(owner,UUID.randomUUID().toString(),form("Delayed reminder",3));
         jdbc.update("UPDATE recruitment SET created_at=now()-interval '120 hours' WHERE id=?",id);

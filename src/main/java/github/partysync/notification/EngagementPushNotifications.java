@@ -63,7 +63,7 @@ public class EngagementPushNotifications {
                        '아직 응답하지 않은 모임이 있어요: ' || r.title,r.id,'unanswered:' || r.id || ':'
                     || ?
                 FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
-                WHERE r.status='OPEN' AND r.response_deadline>now()
+                WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                   AND r.created_at<=now()-(?::int * interval '1 hour')
                   AND (?::int=1 OR EXISTS (
                     SELECT 1 FROM in_app_notification prior
@@ -84,7 +84,7 @@ public class EngagementPushNotifications {
                     LEFT JOIN user_session u ON u.id=s.user_session_id
                     LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
                     LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
-                    WHERE r.status='OPEN' AND r.response_deadline>now()
+                    WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                       AND r.created_at<=now()-(?::int * interval '1 hour')
                       AND (?::int=1 OR EXISTS (
                         SELECT 1 FROM in_app_notification prior
@@ -317,7 +317,7 @@ public class EngagementPushNotifications {
                 && !start.isAfter(now.plus(Duration.ofHours(1)))
                 && job.key().equals("start:"+job.targetId()+":"+r.get("starts_epoch"));
             if(!qualifies || (starting ? !validStart
-                : !"OPEN".equals(r.get("status")) || !deadline.isAfter(now))) {
+                : !"OPEN".equals(r.get("status")) || deadline.isBefore(now.plus(Duration.ofHours(12))))) {
                 complete(job);return;
             }
             title=member.get("name")+(starting?" · 모임 시작 알림":" · 모임 투표 미응답");
