@@ -32,6 +32,7 @@ class RecruitmentIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired RecruitmentService service;
+    @Autowired github.partysync.notification.EngagementPushNotifications engagement;
     Access owner, first, second, outsider;
     record Access(long groupId,long memberId,String token) {}
     String base(Access member) { return "/api/groups/"+member.groupId+"/recruitments"; }
@@ -108,6 +109,42 @@ class RecruitmentIntegrationTest {
         assertThat(jdbc.queryForObject("""
             select count(*) from in_app_notification where type='RECRUITMENT'
             """,Integer.class)).isEqualTo(2);
+    }
+
+    @Test void scheduledRemindersOnlyReachCurrentParticipantsOrUnansweredMembers() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Reminder",3));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(200);
+        jdbc.update("UPDATE recruitment SET created_at=now()-interval '25 hours' WHERE id=?",id);
+        engagement.enqueueDue();
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification
+            WHERE recipient_id=? AND event_key=?
+            """,Integer.class,owner.memberId,"unanswered:"+id+":1")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification
+            WHERE recipient_id IN (?,?) AND event_key LIKE 'unanswered:%'
+            """,Integer.class,first.memberId,second.memberId)).isZero();
+        jdbc.update("UPDATE recruitment SET created_at=now()-interval '73 hours' WHERE id=?",id);
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification WHERE recipient_id=? AND event_key=?
+            """,Integer.class,owner.memberId,"unanswered:"+id+":2")).isEqualTo(1);
+        jdbc.update("""
+            UPDATE recruitment SET starts_at=now()+interval '50 minutes',
+              response_deadline=now()-interval '20 minutes' WHERE id=?
+            """,id);
+        engagement.enqueueDue();
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification
+            WHERE recipient_id=? AND event_key LIKE 'start:%'
+            """,Integer.class,first.memberId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification
+            WHERE recipient_id IN (?,?) AND event_key LIKE 'start:%'
+            """,Integer.class,owner.memberId,second.memberId)).isZero();
     }
 
     @Test void concurrentLastSeatProducesOneSuccessAndOneConflict() throws Exception {

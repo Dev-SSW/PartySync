@@ -33,6 +33,7 @@ class BoardPollIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired BoardPollService polls;
+    @Autowired github.partysync.chat.PartyChatService chats;
     @Autowired github.partysync.post.BoardPollRetentionCleanup retention;
 
     record Access(long groupId,long memberId,String token) {}
@@ -87,6 +88,30 @@ class BoardPollIntegrationTest {
     int vote(Access actor,long id,Long...choices) throws Exception {
         return mvc.perform(body(auth(put(path(actor,id)+"/my-vote"),actor),
                     Map.of("optionIds",List.of(choices)))).andReturn().getResponse().getStatus();
+    }
+
+    @Test void boardPollCreatesOneSystemChatMessageWithDirectDetailTarget() throws Exception {
+        long id=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM party_chat_message WHERE group_id=? AND
+              message_type='BOARD_POLL' AND target_post_id=?
+            """,Integer.class,owner.groupId,id)).isEqualTo(1);
+        mvc.perform(auth(get(base(first)+"/chat/messages"),first))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].messageType").value("BOARD_POLL"))
+            .andExpect(jsonPath("$.content[0].targetPostId").value(id))
+            .andExpect(jsonPath("$.content[0].authorNickname").value("PartySync"));
+        mvc.perform(auth(get(base(owner)+"/chat/unread-count"),owner))
+            .andExpect(jsonPath("$.count").value(0));
+        mvc.perform(auth(get(base(first)+"/chat/unread-count"),first))
+            .andExpect(jsonPath("$.count").value(1));
+        chats.announceBoardPoll(owner.groupId,id,
+            new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER),"Game night");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM party_chat_message WHERE target_post_id=?",
+            Integer.class,id)).isEqualTo(1);
+        mvc.perform(auth(delete(base(owner)+"/posts/"+id),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(base(first)+"/chat/messages"),first))
+            .andExpect(jsonPath("$.content[0].targetPostId").isEmpty());
     }
 
     @Test void publicSingleVoteShowsNamesAndSameAnswerIsIdempotent() throws Exception {
