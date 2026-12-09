@@ -134,6 +134,58 @@ class PushApiIntegrationTest {
         verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
     }
 
+    @Test void digestNeverFallsBackToOldUnreadOrDeletedComments() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long post=notificationTestPost();
+        long oldComment=notificationTestComment(post,"Old comment");
+        notificationTestInbox(post,oldComment,"old-comment-key","Old unread comment");
+
+        long currentComment=notificationTestComment(post,"Read before push");
+        long newId=notificationTestInbox(post,currentComment,"new-comment-key","Read before push");
+        engagement.enqueueInbox(owner.group().groupId(),"new-comment-key","COMMENT");
+
+        long deletedComment=notificationTestComment(post,"Deleted before push");
+        notificationTestInbox(post,deletedComment,"deleted-comment-key","Deleted before push");
+        engagement.enqueueInbox(owner.group().groupId(),"deleted-comment-key","COMMENT");
+
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_inbox_item
+            """,Long.class)).isEqualTo(2);
+        jdbc.update("UPDATE in_app_notification SET read_at=now() WHERE id=?",newId);
+        jdbc.update("DELETE FROM post_comment WHERE id=?",deletedComment);
+        jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE kind='COMMENT'");
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND sent_at IS NOT NULL
+            """,Long.class)).isEqualTo(1);
+    }
+
+    @Test void digestCountsOnlyCurrentlyValidLinkedInboxItems() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long post=notificationTestPost();
+        long readComment=notificationTestComment(post,"Read");
+        long readId=notificationTestInbox(post,readComment,"read-comment-key","Should not appear");
+        engagement.enqueueInbox(owner.group().groupId(),"read-comment-key","COMMENT");
+
+        long validComment=notificationTestComment(post,"Still unread");
+        notificationTestInbox(post,validComment,"valid-comment-key","Only valid comment");
+        engagement.enqueueInbox(owner.group().groupId(),"valid-comment-key","COMMENT");
+
+        jdbc.update("UPDATE in_app_notification SET read_at=now() WHERE id=?",readId);
+        jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE kind='COMMENT'");
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getValue()).get("body").asText())
+            .isEqualTo("Only valid comment");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(1);
+    }
+
     @Test void subscriptionsAreAuthenticatedIdempotentAndScopedToTheCaller() throws Exception {
         mvc.perform(get("/api/members/me/push/configuration")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/members/me/push/configuration").header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken())))
@@ -295,6 +347,30 @@ class PushApiIntegrationTest {
         due(); notifications.dispatch(); saveWeekly(120);
         assertThat(count("push_delivery")).isZero();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    private long notificationTestPost() {
+        long group=owner.group().groupId();
+        long category=jdbc.queryForObject("""
+            SELECT id FROM game_category WHERE group_id=? ORDER BY id LIMIT 1
+            """,Long.class,group);
+        return jdbc.queryForObject("""
+            INSERT INTO post(group_id,game_category_id,author_id,title,content,created_at,updated_at)
+            VALUES(?,?,?,'Notification test','Body',localtimestamp,localtimestamp) RETURNING id
+            """,Long.class,group,category,owner.member().memberId());
+    }
+    private long notificationTestComment(long post,String content) {
+        return jdbc.queryForObject("""
+            INSERT INTO post_comment(group_id,post_id,author_id,content,created_at,updated_at)
+            VALUES(?,?,?,?,localtimestamp,localtimestamp) RETURNING id
+            """,Long.class,owner.group().groupId(),post,owner.member().memberId(),content);
+    }
+    private long notificationTestInbox(long post,long comment,String event,String body) {
+        return jdbc.queryForObject("""
+            INSERT INTO in_app_notification(
+              recipient_id,group_id,type,title,body,target_id,comment_id,event_key)
+            VALUES(?,?,'COMMENT','New comment',?,?,?,?) RETURNING id
+            """,Long.class,member.member().memberId(),owner.group().groupId(),body,post,comment,event);
     }
 
     private void subscribe(String token,String endpoint) throws Exception {
