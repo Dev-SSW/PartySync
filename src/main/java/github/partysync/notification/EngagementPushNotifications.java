@@ -151,7 +151,18 @@ public class EngagementPushNotifications {
         if(now.getDayOfWeek()!=DayOfWeek.MONDAY || now.getHour()!=9) return;
         LocalDate week=now.toLocalDate();
         String missing=weeklyWhere();
-        var raw=db.query("""
+        // The in-app reminder is independent of browser Web Push subscriptions.
+        db.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_date,event_key)
+            SELECT m.id,m.group_id,'SCHEDULE','이번 주 일정 확인',
+              '이번 주 가능한 시간을 확인해 주세요.',?::date,
+              'weekly:' || ?::text || ':' || m.group_id
+            FROM group_member m
+            WHERE m.active AND """+missing+"""
+            ON CONFLICT(recipient_id,event_key) DO NOTHING
+            """,week,week.toString(),week,week);
+        if(!gateway.enabled()) return;
+        var raw=db.query(""";
             SELECT m.id,m.group_id,m.user_id,s.endpoint_hash,s.id
             FROM group_member m JOIN push_subscription s ON s.group_member_id=m.id
             LEFT JOIN user_session u ON u.id=s.user_session_id
@@ -170,13 +181,7 @@ public class EngagementPushNotifications {
             String account=row.userId()!=null?"account:"+row.userId():"guest:"+row.memberId();
             grouped.computeIfAbsent(account+":"+row.endpointHash(),unused->new ArrayList<>()).add(row);
         }
-        // Inbox is per party; only external push is aggregated by account/device.
-        for(var row:raw) db.update("""
-            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_date,event_key)
-            VALUES(?,?,'SCHEDULE','이번 주 일정 확인','이번 주 가능한 시간을 확인해 주세요.',?::date,?)
-            ON CONFLICT(recipient_id,event_key) DO NOTHING
-            """,row.memberId(),row.groupId(),week,"weekly:"+week+":"+row.groupId());
-        if(!gateway.enabled()) return;
+        // Only external pushes are aggregated across a user's account parties.
         for(var rows:grouped.values()) {
             var first=rows.getFirst();
             db.update("""
