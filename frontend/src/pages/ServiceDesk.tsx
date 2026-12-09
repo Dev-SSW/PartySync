@@ -106,7 +106,7 @@ export function ReportPage(){
  const valid=['POST','COMMENT','CHAT','MEMBER'].includes(targetType||'') && Number.isSafeInteger(targetId)&&targetId>0
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth:session!,method:'POST',body:{kind:'REPORT',category:'ABUSE',title:title.trim(),content:content.trim(),groupId:Number(groupId),targetType,targetId}}),
   onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});nav('/support/'+t.id+'?groupId='+session!.groupId)}})
- return <section className="page service-desk-page"><h1>콘텐츠 신고</h1><p className="muted">신고 내용은 운영자만 확인하며, 신고 사실만으로 자동 제재하지 않습니다.</p>
+ return <section className="page service-desk-page"><h1>대상 신고</h1><p className="muted">게시글·댓글·채팅 메시지 또는 파티원을 신고할 수 있습니다. 신고만으로 자동 제재하지 않습니다.</p>
  {!valid?<div className="card"><p>유효한 신고 대상을 선택해 주세요.</p><Link to={'/groups/'+groupId} className="button">파티로 돌아가기</Link></div>:
  <form className="card desk-form" onSubmit={e=>{e.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
  <p>신고 대상: {reportedTargets[targetType||'']||'대상'} #{targetId}</p><label>신고 제목<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}/></label>

@@ -20,12 +20,20 @@ function setup(path:string, loggedIn=false){
   {groupId:2,name:'파티 B',token:memberB,revision:'B'},
  ])
  if(loggedIn)storeAccount({token:accountToken,user:{userId:1,loginId:'registered',createdAt:'2026-11-01T00:00:00Z'},expiresAt:'2030-01-01T00:00:00Z',revision:'one'})
- const fetchMock=vi.fn().mockImplementation(async(url:string)=>{
+ const fetchMock=vi.fn().mockImplementation(async(url:string,init?:RequestInit)=>{
   if(url.endsWith('/auth/refresh'))return json({},401)
   if(url.endsWith('/account/me'))return json({userId:1,loginId:'registered',createdAt:'2026-11-01T00:00:00Z'})
   if(url.endsWith('/groups/2/members/me'))return json({memberId:22,groupId:2,nickname:'B 파티원',role:'MEMBER'})
   if(url.endsWith('/groups/2'))return json({groupId:2,name:'파티 B',description:'',memberCount:1,createdAt:'2026-12-01T00:00:00Z'})
+  if(url.endsWith('/groups/2/members'))return json([
+    {memberId:22,nickname:'B 파티원',role:'MEMBER',joinedAt:'2026-11-01T00:00:00Z'},
+    {memberId:23,nickname:'신고 대상',role:'OWNER',joinedAt:'2026-11-02T00:00:00Z'},
+  ])
   if(url.endsWith('/service/notices'))return json([])
+  if(url.endsWith('/service/tickets') && init?.method==='POST') {
+    const body=JSON.parse(String(init.body)) as {kind:'INQUIRY'|'REPORT'|'PRIVACY';category:string;title:string;content:string;groupId?:number}
+    return json({...fixture,id:45,...body,targetType:null,targetId:null},201)
+  }
   if(url.endsWith('/service/tickets'))return json([fixture])
   if(url.endsWith('/service/tickets/44'))return json(fixture)
   return json({},404)
@@ -71,5 +79,63 @@ describe('고객지원 파티 인증 문맥',()=>{
   for(const [url,init] of fetchMock.mock.calls){
    if(String(url).endsWith('/service/tickets'))expect(init.headers.Authorization).toBe('Bearer '+memberB)
   }
+ })
+ it('문의와 신고 진입을 분리하고 이메일 주소 복사를 제공한다',async()=>{
+  setup('/support?groupId=2')
+  expect(screen.getByRole('link',{name:'문의하기'})).toHaveAttribute('href','/support/new?groupId=2')
+  expect(screen.getByRole('link',{name:'신고하기'})).toHaveAttribute('href','/support/report?groupId=2')
+  expect(screen.getByRole('textbox',{name:'문의 이메일 주소'})).toHaveValue('partysync2@gmail.com')
+  expect(screen.getByRole('button',{name:'주소 복사'})).toBeInTheDocument()
+ })
+ it('로그인 계정이 있어도 파티 B에서 일반 신고 시 B 토큰과 파티 ID를 전송한다',async()=>{
+  const user=userEvent.setup()
+  const {fetchMock,router}=setup('/support?groupId=2',true)
+  await user.click(screen.getByRole('link',{name:'신고하기'}))
+  await screen.findByRole('heading',{name:'신고 작성'})
+  await user.type(screen.getByRole('textbox',{name:'신고 제목'}),'파티 운영정책 위반 신고')
+  await user.type(screen.getByRole('textbox',{name:'신고 사유 및 설명'}),'파티 B에서 발생한 문제입니다.')
+  await user.click(screen.getByRole('button',{name:'신고 제출'}))
+  await waitFor(()=>expect(fetchMock.mock.calls.some(([url,init])=>String(url).endsWith('/service/tickets')&&init?.method==='POST')).toBe(true))
+  const post=fetchMock.mock.calls.find(([url,init])=>String(url).endsWith('/service/tickets')&&init?.method==='POST')!
+  expect(post[1].headers.Authorization).toBe('Bearer '+memberB)
+  expect(JSON.parse(String(post[1].body))).toMatchObject({kind:'REPORT',category:'ABUSE',groupId:2})
+  expect(JSON.parse(String(post[1].body))).not.toHaveProperty('targetId')
+  await waitFor(()=>expect(router.state.location.pathname+router.state.location.search).toBe('/support/45?groupId=2'))
+ })
+ it('계정 로그인 후 전체 서비스 신고는 파티 정보 없이 계정 토큰으로 전송한다',async()=>{
+  const user=userEvent.setup()
+  const {fetchMock}=setup('/support/report',true)
+  await screen.findByRole('heading',{name:'신고 작성'})
+  await waitFor(()=>expect(fetchMock.mock.calls.some(([url])=>String(url).endsWith('/account/me'))).toBe(true))
+  await user.type(screen.getByRole('textbox',{name:'신고 제목'}),'서비스 전체 신고')
+  await user.type(screen.getByRole('textbox',{name:'신고 사유 및 설명'}),'계정으로 접수하는 신고입니다.')
+  await user.click(screen.getByRole('button',{name:'신고 제출'}))
+  await waitFor(()=>expect(fetchMock.mock.calls.some(([url,init])=>String(url).endsWith('/service/tickets')&&init?.method==='POST')).toBe(true))
+  const post=fetchMock.mock.calls.find(([url,init])=>String(url).endsWith('/service/tickets')&&init?.method==='POST')!
+  expect(post[1].headers.Authorization).toBe('Bearer '+accountToken)
+  expect(JSON.parse(String(post[1].body))).not.toHaveProperty('groupId')
+ })
+ it('파티 B 서비스 정보·이용약관 경유 시 파티 문맥이 유지된다',async()=>{
+  const user=userEvent.setup()
+  const {router}=setup('/groups/2/help')
+  await user.click(within(await screen.findByRole('navigation',{name:'서비스 안내'})).getByRole('link',{name:'서비스 정보'}))
+  expect(router.state.location.pathname+router.state.location.search).toBe('/service-info?groupId=2')
+  await user.click(within(screen.getByRole('main')).getByRole('link',{name:/서비스 이용약관/}))
+  expect(router.state.location.pathname+router.state.location.search).toBe('/legal/terms?groupId=2')
+  await user.click(screen.getByRole('link',{name:'서비스 정보'}))
+  expect(router.state.location.pathname+router.state.location.search).toBe('/service-info?groupId=2')
+  await user.click(within(screen.getByRole('main')).getByRole('link',{name:'문의·신고'}))
+  expect(router.state.location.pathname+router.state.location.search).toBe('/support?groupId=2')
+ })
+ it('파티원 목록에서 다른 멤버를 직접 신고할 수 있고 자신은 신고 버튼이 없다',async()=>{
+  const user=userEvent.setup()
+  const {router}=setup('/groups/2/members')
+  const link=await screen.findByRole('link',{name:'신고 대상 파티원 신고'})
+  expect(screen.queryByRole('link',{name:'B 파티원 파티원 신고'})).not.toBeInTheDocument()
+  expect(link).toHaveAttribute('href','/groups/2/report?targetType=MEMBER&targetId=23')
+  await user.click(link)
+  await screen.findByRole('heading',{name:'대상 신고'})
+  expect(router.state.location.search).toBe('?targetType=MEMBER&targetId=23')
+  expect(screen.getByText('신고 대상: 파티원 #23')).toBeInTheDocument()
  })
 })
