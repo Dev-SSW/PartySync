@@ -33,6 +33,7 @@ class PushApiIntegrationTest {
     @MockitoBean PushGateway gateway;
     @Autowired SchedulePushNotifications notifications;
     @Autowired PushDeliveryRules deliveryRules;
+    @Autowired EngagementPushNotifications engagement;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     GroupResponses.Created owner;
     GroupResponses.Joined member;
@@ -92,6 +93,45 @@ class PushApiIntegrationTest {
                 .content("{\"slots\":[{\"startMinute\":600,\"endMinute\":660}]}"))
             .andExpect(status().isOk());
         assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isFalse();
+    }
+
+    @Test void weeklyPushUsesAccountDeviceWeekIdentityWhenRepresentativePartyChanges() throws Exception {
+        var second=groups.create(new GroupRequests.Create("Other weekly party",null,"Second"));
+        long account=jdbc.queryForObject("""
+            INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+            VALUES('weekly_unique','test-hash',localtimestamp,localtimestamp)
+            RETURNING id
+            """,Long.class);
+        long firstMember=owner.member().memberId();
+        long secondMember=second.member().memberId();
+        jdbc.update("""
+            UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id IN (?,?)
+            """,account,firstMember,secondMember);
+        for(long memberId:List.of(firstMember,secondMember)) {
+            jdbc.update("""
+                INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
+                VALUES(?,'same-device-key',?,?,?)
+                """,memberId,ENDPOINT,KEY,AUTH);
+        }
+        var week=java.time.LocalDate.of(2026,12,7);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getValue()).get("url").asText()).isEqualTo("/");
+        jdbc.update("""
+            INSERT INTO weekly_availability(group_member_id,day_of_week,start_minute,end_minute)
+            VALUES(?,'MONDAY',1080,1140)
+            """,firstMember);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
     }
 
     @Test void subscriptionsAreAuthenticatedIdempotentAndScopedToTheCaller() throws Exception {
