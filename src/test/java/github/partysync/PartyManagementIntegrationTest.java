@@ -286,7 +286,7 @@ class PartyManagementIntegrationTest {
         mvc.perform(auth(get("/api/members/me"),linked)).andExpect(status().isUnauthorized());
         mvc.perform(auth(get("/api/members/me"),member)).andExpect(status().isUnauthorized());
         mvc.perform(auth(get("/api/members/me"),new Access(other.groupId,other.memberId,"m_"+"B".repeat(43),GroupRole.OWNER))).andExpect(status().isOk());
-        mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("inviteCode",invite,"nickname","Deleted")))).andExpect(status().isNotFound());
+        mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("inviteCode",invite,"nickname","Deleted","ageConfirmed",true,"termsAgreed",true)))).andExpect(status().isNotFound());
         mvc.perform(body(auth(delete(base(owner)),linked),Map.of("confirmationName","Party 3B"))).andExpect(status().isUnauthorized());
     }
     @Test void failureAfterAllDeletesRollsBackEveryTable() throws Exception {

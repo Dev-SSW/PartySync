@@ -14,6 +14,10 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '2026-11-15T10:00:00
 const expiry = '2030-11-15T10:00:00Z'
 const membership = { group: { groupId: 1, name: '원래 파티', description: '', memberCount: 1, createdAt: '' }, member: { memberId: 10, nickname: '원래 닉네임', role: 'OWNER', joinedAt: '' }, memberAccessToken: memberToken, expiresAt: expiry }
 const guest = { groupId: 1, name: '원래 파티', token: guestToken, revision: 'guest' }
+async function acceptNecessaryPolicy() {
+  await userEvent.click(screen.getByRole('checkbox', { name: /만 14세 이상/ }))
+  await userEvent.click(screen.getByRole('checkbox', { name: /서비스 이용약관/ }))
+}
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 function seedAccount() { storeAccount({ token: accountToken, user, revision: 'account-one', expiresAt: expiry }) }
 function setup(path: string, options: { restore?: boolean; restoreFailure?: number; resume?: boolean; failLogin?: boolean; expireAccount?: boolean; failClaim?: boolean; failLogout?: boolean; failEntry?: boolean; groupsEmpty?: boolean; passwordFailure?: boolean; deleteFailure?: boolean; joinConflictOnce?: boolean; recoveryExhausted?: boolean } = {}) {
@@ -45,7 +49,8 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.endsWith('/account/groups/1/session')) return options.failEntry ? json({ code: 'UNAUTHORIZED' }, 401) : json(membership)
     if (url.endsWith('/auth/logout')) { if (options.failLogout) return json({}, 500); signedOut = true; return new Response(null, { status: 204 }) }
     if (url.endsWith('/members/me/session/logout')) return new Response(null, { status: 204 })
-    if (url.endsWith('/groups') || url.endsWith('/groups/join')) return json({ ...membership, memberAccessToken: guestToken, inviteCode: 'I'.repeat(43) }, 201)
+    if (url.endsWith('/groups')) return json({ ...membership, inviteCode: 'I'.repeat(43) }, 201)
+    if (url.endsWith('/groups/join')) return json({ ...membership, memberAccessToken: guestToken, inviteCode: 'I'.repeat(43) }, 201)
     if (url.endsWith('/members/me')) return json({ memberId: 10, groupId: 1, nickname: '원래 닉네임', role: 'OWNER' })
     if (url.includes('/notifications/unread-count')) return json({ count: 0 })
     if (url.includes('/notifications?')) return json({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0, hasNext: false })
@@ -165,6 +170,7 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호', { exact: true }), '가'.repeat(25))
     await userEvent.type(screen.getByLabelText('비밀번호 확인'), 'different-password')
+    await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
     expect(screen.getByRole('alert')).toHaveTextContent('72바이트')
     expect(fetch.mock.calls.some(c => c[0].includes('/auth/register'))).toBe(false)
@@ -174,6 +180,7 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호', { exact: true }), 'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'), 'safe-password-123')
+    await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
     await screen.findByRole('heading', { name: '회원가입이 완료되었습니다' })
     await userEvent.click(screen.getByRole('button', { name: '복구 코드 발급하기' }))
@@ -274,23 +281,25 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     await act(async () => { window.dispatchEvent(new CustomEvent(ACCOUNT_INVALID, { detail: { token: 'u_' + 'Z'.repeat(43) } })) })
     expect(readAccount()?.token).toBe(accountToken)
   })
-  it('로그인 상태에서 새 파티 생성 시 공개 API 후 계정 연결까지 수행한다', async () => {
+  it('로그인 상태의 새 파티는 계정 인증으로 생성하고 추가 연결을 요구하지 않는다', async () => {
     seedAccount(); const { fetch } = setup('/groups/new')
     await waitFor(() => expect(fetch.mock.calls.some(c => c[0].endsWith('/account/me'))).toBe(true))
-    await userEvent.type(screen.getByLabelText(/그룹 이름/), '새 파티')
+    await userEvent.type(await screen.findByLabelText(/그룹 이름/), '새 파티')
     await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
     await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
     await screen.findByRole('heading', { name: '원래 파티' })
     expect(readSessions()[0].accountUserId).toBe(1)
-    expect(fetch.mock.calls.find(c => c[0].endsWith('/groups'))![1].headers.Authorization).toBeUndefined()
-    expect(fetch.mock.calls.some(c => c[0].endsWith('/memberships/claim'))).toBe(true)
+    expect(fetch.mock.calls.find(c => c[0].endsWith('/groups'))![1].headers.Authorization).toBe('Bearer '+accountToken)
+    expect(fetch.mock.calls.some(c => c[0].endsWith('/memberships/claim'))).toBe(false)
   })
-  it('생성 후 자동 계정 연결이 실패해도 생성한 비회원 토큰은 남는다', async () => {
-    seedAccount(); setup('/groups/new', { failClaim: true })
-    await userEvent.type(screen.getByLabelText(/그룹 이름/), '새 파티'); await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
+  it('회원 파티 생성은 과거의 비회원 자동 연결 실패 조건에 영향받지 않는다', async () => {
+    seedAccount(); const {fetch}=setup('/groups/new', { failClaim: true })
+    await userEvent.type(await screen.findByLabelText(/그룹 이름/), '새 파티')
+    await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
     await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
-    await screen.findByText(/파티는 생성·참여되었지만/)
-    expect(readSessions()[0].token).toBe(guestToken)
+    await screen.findByRole('heading', { name: '원래 파티' })
+    expect(readSessions()[0].accountUserId).toBe(1)
+    expect(fetch.mock.calls.some(c => c[0].endsWith('/memberships/claim'))).toBe(false)
   })
 })
 
@@ -303,6 +312,7 @@ describe('비밀번호 변경과 초대 복원', () => {
     await userEvent.type(screen.getByLabelText('로그인 ID'),'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
+    await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
     await screen.findByRole('heading',{name:'회원가입이 완료되었습니다'})
     await userEvent.click(screen.getByRole('button',{name:'복구 코드 발급하기'}))
@@ -324,6 +334,7 @@ describe('비밀번호 변경과 초대 복원', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'),'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
+    await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
     await screen.findByRole('heading',{name:'회원가입이 완료되었습니다'})
     await userEvent.click(screen.getByRole('button',{name:'복구 코드 발급하기'}))

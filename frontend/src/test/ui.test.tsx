@@ -132,11 +132,15 @@ describe('그룹 참여와 인증 복원', () => {
       'https://party.example/join/Only_Code',
     )
     await userEvent.type(await screen.findByLabelText(/내 닉네임/), '가입자')
+    await userEvent.click(screen.getByRole('checkbox', { name: /만 14세 이상/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /서비스 이용약관/ }))
     await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
     await screen.findByText(/이미 사용 중/)
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
       inviteCode: 'Only_Code',
       nickname: '가입자',
+      ageConfirmed: true,
+      termsAgreed: true,
     })
   })
   it('링크를 붙여넣어도 저장된 그룹을 인식하고 재가입 요청은 하지 않는다', async () => {
@@ -171,34 +175,14 @@ describe('그룹 참여와 인증 복원', () => {
     localStorage.setItem(STORAGE_KEY, '{broken')
     expect(readSessions()).toEqual([])
   })
-  it('공백뿐인 필수 입력은 API를 호출하지 않는다', async () => {
+  it('로그인하지 않은 이용자는 파티 생성 폼 대신 회원 로그인 안내를 본다', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     app('/groups/new')
-    await userEvent.type(screen.getByLabelText(/그룹 이름/), '   ')
-    await userEvent.type(await screen.findByLabelText(/내 닉네임/), '   ')
-    await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('필수 항목')
-    expect(fetch).not.toHaveBeenCalled()
-  })
-  it('생성 성공 토큰을 저장하고 실제 그룹 화면으로 이동한다', async () => {
-    const fetch = dashboardFetch('OWNER')
-    fetch.mockImplementationOnce(async () =>
-      json({
-        group,
-        member: { ...me, role: 'OWNER' },
-        memberAccessToken: session.token,
-        inviteCode: 'new-invite',
-      }),
-    )
-    vi.stubGlobal('fetch', fetch)
-    app('/groups/new')
-    await userEvent.type(screen.getByLabelText(/그룹 이름/), '레이드')
-    await userEvent.type(await screen.findByLabelText(/내 닉네임/), '테스터')
-    await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
-    await screen.findByRole('heading', { name: '레이드' })
-    expect(readSessions()[0].token).toBe(session.token)
-    expect(fetch.mock.calls[0][0]).toBe('/api/groups')
+    expect(await screen.findByRole('link', { name: '로그인하고 파티 만들기' }))
+      .toHaveAttribute('href', '/login?returnTo=%2Fgroups%2Fnew')
+    expect(screen.queryByLabelText(/그룹 이름/)).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(c=>c[0].endsWith('/groups'))).toBe(false)
   })
   it('초대 가입 중 닉네임 충돌 시 입력을 유지한다', async () => {
     const fetch = vi.fn().mockResolvedValue(json({ code: 'NICKNAME_CONFLICT' }, 409))
@@ -206,12 +190,16 @@ describe('그룹 참여와 인증 복원', () => {
     app('/join/special-code')
     await userEvent.click(await screen.findByRole('button', { name: '비회원' }))
     await userEvent.type(await screen.findByLabelText(/내 닉네임/), '중복닉네임')
+    await userEvent.click(screen.getByRole('checkbox', { name: /만 14세 이상/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /서비스 이용약관/ }))
     await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
     await screen.findByText(/이미 사용 중/)
     expect(await screen.findByLabelText(/내 닉네임/)).toHaveValue('중복닉네임')
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
       inviteCode: 'special-code',
       nickname: '중복닉네임',
+      ageConfirmed: true,
+      termsAgreed: true,
     })
   })
   it('저장된 토큰은 /me로 검증하고 MEMBER는 초대 조회 API를 호출하지 않는다', async () => {

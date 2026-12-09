@@ -14,12 +14,13 @@ describe('공통 API 클라이언트', () => {
     )
     expect(fetch.mock.calls[0][0]).not.toContain(auth.token)
   })
-  it('공개 생성·참여 요청은 Authorization을 보내지 않는다', async () => {
+  it('회원 생성 요청에 계정 토큰을 보내고 비회원 참여에는 토큰을 보내지 않는다', async () => {
     const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response('{}')))
     vi.stubGlobal('fetch', fetch)
-    await api.create({ name: '파티', ownerNickname: '오너' })
-    await api.join({ inviteCode: 'code', nickname: '새멤버' })
-    for (const call of fetch.mock.calls) expect(call[1].headers).not.toHaveProperty('Authorization')
+    await api.create({ name: '파티', ownerNickname: '오너' },{account:true,token:'account-token'})
+    await api.join({ inviteCode: 'code', nickname: '새멤버',ageConfirmed:true,termsAgreed:true })
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer account-token')
+    expect(fetch.mock.calls[1][1].headers).not.toHaveProperty('Authorization')
   })
   it('204 DELETE를 JSON 파싱하지 않는다', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))

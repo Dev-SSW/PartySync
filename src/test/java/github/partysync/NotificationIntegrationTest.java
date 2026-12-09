@@ -156,7 +156,7 @@ class NotificationIntegrationTest {
     @Test void accountLinkNewDeviceAndPasswordRevocationPreserveInbox()throws Exception {
         comment(other,"Before linking");
         String loginId="notif_"+UUID.randomUUID().toString().replace("-", "").substring(0,18),password="Disposable-pass-123",next="Disposable-next-456";
-        var account=node(mvc.perform(body(post("/api/auth/register").header("X-PartySync-Client","web"),Map.of("loginId",loginId,"password",password))).andExpect(status().isCreated()).andReturn());
+        var account=node(mvc.perform(body(post("/api/auth/register").header("X-PartySync-Client","web"),Map.of("loginId",loginId,"password",password,"ageConfirmed",true,"termsAgreed",true))).andExpect(status().isCreated()).andReturn());
         String accountToken=account.get("accountAccessToken").asText();
         mvc.perform(get(inboxPath).header("Authorization","Bearer "+accountToken)).andExpect(status().isForbidden());
         var linked=node(mvc.perform(body(post("/api/account/memberships/claim").header("Authorization","Bearer "+accountToken),Map.of("memberAccessToken",author.token))).andExpect(status().isOk()).andReturn());

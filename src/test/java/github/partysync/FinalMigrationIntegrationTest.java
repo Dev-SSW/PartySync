@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllTwentyVersions() { verifyUpgrade(null); }
+    @Test void emptyDatabaseAppliesAndValidatesAllTwentyTwoVersions() { verifyUpgrade(null); }
     @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
     @Test void v8CommentsAndPinsSurviveLaterMigrations() { verifyUpgrade("8"); }
 
@@ -45,8 +45,8 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("20");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(20);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("22");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(22);
             if (source != null) {
                 assertThat(jdbc.queryForObject("select count(*) from " + schema + ".game_category where group_id=100 and name='공통'", Integer.class)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("select login_id from " + schema + ".user_account where id=100", String.class)).isEqualTo("legacy");
