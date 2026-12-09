@@ -12,10 +12,10 @@ cat > "$work/bin/docker" <<'MOCK'
 set -euo pipefail
 action=''
 for arg in "$@"; do
+  if [[ "$arg" == *' psql -X '* ]]; then action=query; fi
+  if [[ "$arg" == *' pg_restore -h '* ]]; then action=restore; fi
   if [[ "$arg" == *'CREATE DATABASE '* ]]; then action=create; fi
   if [[ "$arg" == *'DROP DATABASE '* ]]; then action=drop; fi
-  if [[ "$arg" == *' pg_restore -h '* ]]; then action=restore; fi
-  if [[ "$arg" == *' psql -X '* ]]; then action=query; fi
 done
 db=${@: -1}
 case "$action" in
