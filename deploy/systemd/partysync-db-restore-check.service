@@ -14,3 +14,5 @@ Nice=15
 IOSchedulingClass=idle
 TimeoutStartSec=30min
 ExecStart=/usr/bin/bash /opt/partysync/shared/bin/periodic-maintenance.sh verify
+TimeoutStopSec=3min
+ExecStopPost=/usr/bin/bash /opt/partysync/shared/bin/periodic-maintenance.sh verify-cleanup

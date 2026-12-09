@@ -23,6 +23,8 @@ function setup(path:string, loggedIn=false){
  const fetchMock=vi.fn().mockImplementation(async(url:string)=>{
   if(url.endsWith('/auth/refresh'))return json({},401)
   if(url.endsWith('/account/me'))return json({userId:1,loginId:'registered',createdAt:'2026-11-01T00:00:00Z'})
+  if(url.endsWith('/groups/2/members/me'))return json({memberId:22,groupId:2,nickname:'B 파티원',role:'MEMBER'})
+  if(url.endsWith('/groups/2'))return json({groupId:2,name:'파티 B',description:'',memberCount:1,createdAt:'2026-12-01T00:00:00Z'})
   if(url.endsWith('/service/notices'))return json([])
   if(url.endsWith('/service/tickets'))return json([fixture])
   if(url.endsWith('/service/tickets/44'))return json(fixture)
@@ -57,5 +59,17 @@ describe('고객지원 파티 인증 문맥',()=>{
   await waitFor(()=>expect(fetchMock.mock.calls.some((call)=>String(call[0]).endsWith('/service/tickets/44'))).toBe(true))
   const detail=fetchMock.mock.calls.find((call)=>String(call[0]).endsWith('/service/tickets/44'))
   expect(detail?.[1]?.headers?.Authorization).toBe('Bearer '+memberB)
+ })
+ it('파티 B의 공통 footer에서 고객지원에 진입해도 B 토큰을 유지한다',async()=>{
+  const {fetchMock,router}=setup('/groups/2/help')
+  const link=within(await screen.findByRole('navigation',{name:'서비스 안내'})).getByRole('link',{name:'문의·신고'})
+  expect(link).toHaveAttribute('href','/support?groupId=2')
+  await userEvent.click(link)
+  await screen.findByRole('heading',{name:'문의·신고'})
+  expect(router.state.location.pathname+router.state.location.search).toBe('/support?groupId=2')
+  await waitFor(()=>expect(fetchMock.mock.calls.some(([url])=>String(url).endsWith('/service/tickets'))).toBe(true))
+  for(const [url,init] of fetchMock.mock.calls){
+   if(String(url).endsWith('/service/tickets'))expect(init.headers.Authorization).toBe('Bearer '+memberB)
+  }
  })
 })

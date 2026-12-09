@@ -6,8 +6,8 @@ export LC_ALL=C
 
 mode=${1:-}
 case "$mode" in
-  backup|verify) ;;
-  *) echo "Usage: periodic-maintenance.sh backup|verify" >&2; exit 2 ;;
+  backup|verify|verify-cleanup) ;;
+  *) echo "Usage: periodic-maintenance.sh backup|verify|verify-cleanup" >&2; exit 2 ;;
 esac
 
 root=/opt/partysync
@@ -23,7 +23,7 @@ env_file="$root/shared/.env.prod"
 mkdir -p -- "$backup_dir"
 # Share the exact lock used by deploy.sh. Select the release AFTER obtaining it.
 exec 9>"$state_dir/deploy.lock"
-flock -w 300 9 || {
+flock -w "$([[ "$mode" == verify-cleanup ]] && echo 30 || echo 300)" 9 || {
   echo "Another deployment or maintenance task holds the lock." >&2
   exit 1
 }
@@ -38,6 +38,11 @@ export PARTYSYNC_ENV_FILE="$env_file"
 export BACKUP_DIR="$backup_dir"
 export STATE_DIR="$state_dir"
 export IMAGE_TAG="$sha"
+
+if [[ "$mode" == verify-cleanup ]]; then
+  bash "$release/deploy/restore-check.sh" --cleanup-only
+  exit 0
+fi
 
 free_kb() {
   df -Pk -- "$1" | awk 'END {print $4}'
@@ -83,4 +88,4 @@ size=$(stat -c %s -- "$archive")
   echo "Backup exceeds automatic restore size limit (32 MiB); manual review required." >&2
   exit 1
 }
-bash "$release/deploy/restore-check.sh" "$archive"
+exec bash "$release/deploy/restore-check.sh" "$archive"
