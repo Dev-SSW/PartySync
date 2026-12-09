@@ -112,7 +112,7 @@ it('전역 알림함에서 설정 목록으로 이동하고 파티 설정은 구
  const { router, fetch } = setup({ path: '/notifications' })
  await screen.findByRole('heading', { name: '알림함', level: 1 })
  await userEvent.click(screen.getByRole('link', { name: '알림 설정' }))
- await screen.findByRole('heading', { name: '파티별 일정 푸시 알림' })
+ await screen.findByRole('heading', { name: '파티별 푸시 알림' })
  expect(router.state.location.pathname).toBe('/notification-settings')
  await userEvent.click(await screen.findByRole('button', { name: '테스트 파티 알림 설정' }))
  await waitFor(() => expect(router.state.location.pathname).toBe('/groups/1/notification-settings'))
