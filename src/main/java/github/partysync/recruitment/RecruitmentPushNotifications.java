@@ -78,6 +78,12 @@ public class RecruitmentPushNotifications {
             LEFT JOIN user_session us ON us.id=s.user_session_id
             LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
             WHERE d.id=? AND m.active
+              AND r.status='OPEN' AND r.response_deadline>now()
+              AND (d.kind<>'FULL' OR (
+                  SELECT count(*) FROM recruitment_response rr
+                  JOIN group_member gm ON gm.id=rr.member_id AND gm.active
+                  WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'
+              )>=r.capacity)
               AND (s.user_session_id IS NULL OR us.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
               AND (d.kind<>'UPDATED' OR EXISTS (

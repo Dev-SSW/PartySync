@@ -89,6 +89,16 @@ class RecruitmentPushIntegrationTest {
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
         assertThat(db.queryForObject("select kind from recruitment_push_delivery",String.class)).isEqualTo("FULL");
     }
+    @Test void closedRecruitmentCancelsQueuedCreationPush() {
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        long id=create(UUID.randomUUID().toString(),2);
+        recruitments.close(owner.group().groupId(),id,ownerPrincipal);
+        db.update("UPDATE recruitment_push_delivery SET due_at=now()-interval '1 second'");
+        push.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+        assertThat(db.queryForObject("SELECT count(*) FROM recruitment_push_delivery",Long.class)).isZero();
+    }
+
     @Test void removingSubscriptionOrDeletingPartyClearsPendingPushRows() {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
         create(UUID.randomUUID().toString(),2);
