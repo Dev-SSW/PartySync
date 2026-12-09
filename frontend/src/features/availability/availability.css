@@ -201,3 +201,9 @@
  .weekly-page .editor-heading>.badge { display:none; }
  .weekly-page .schedule-section-intro p { font-size:12px; }
 }
+
+/* Distinguish availability without changing the monthly calendar heat-map. */
+.monthly-dashboard .day-hour-row.has-members:not(.selected-hour), .day-panel .day-hour-row.has-members:not(.selected-hour) { background: #173b31; border: 1px solid #287159; color: #e3fff1; }
+.monthly-dashboard .day-hour-row.no-members:not(.selected-hour), .day-panel .day-hour-row.no-members:not(.selected-hour) { background: #252737; border: 1px solid #404458; color: #b8b9c8; }
+.monthly-dashboard .day-hour-row.selected-hour, .day-panel .day-hour-row.selected-hour { background: #543168; border: 1px solid #c68bf3; color: #f7e9ff; }
+.day-hour-scroll::after, .monthly-dashboard .day-hour-scroll::after { display: none !important; content: none !important; }

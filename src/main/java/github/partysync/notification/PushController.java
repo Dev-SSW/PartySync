@@ -39,6 +39,27 @@ public class PushController {
     }
 
 
+    @GetMapping("/events")
+    public java.util.List<PushSubscriptions.EventPreference> events(@AuthenticationPrincipal MemberPrincipal member) {
+        return subscriptions.eventPreferences(member);
+    }
+    @PutMapping("/events/{event}")
+    public ResponseEntity<Void> updateEvent(@AuthenticationPrincipal MemberPrincipal member,
+            @PathVariable String event,@Valid @RequestBody PreferenceUpdate request) {
+        subscriptions.setEventPreference(member,event,request.enabled());
+        return ResponseEntity.noContent().build();
+    }
+    @GetMapping("/quiet-hours")
+    public PushSubscriptions.QuietHours quietHours(@AuthenticationPrincipal MemberPrincipal member) {
+        return subscriptions.quietHours(member);
+    }
+    @PutMapping("/quiet-hours")
+    public ResponseEntity<Void> setQuietHours(@AuthenticationPrincipal MemberPrincipal member,
+            @Valid @RequestBody PushSubscriptions.QuietHours request) {
+        subscriptions.setQuietHours(member,request);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/configuration")
     public PushSubscriptions.Configuration configuration() { return subscriptions.configuration(); }
     @PostMapping("/status")

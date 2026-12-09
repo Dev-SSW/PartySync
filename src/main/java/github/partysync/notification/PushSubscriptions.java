@@ -25,6 +25,21 @@ public class PushSubscriptions {
     public record CategoryPreference(String category, boolean enabled) { }
     private static final java.util.List<String> CATEGORIES =
         java.util.List.of("SCHEDULE","RECRUITMENT","BOARD_POLL","CHAT","COMMENT","NOTICE");
+    public record EventPreference(String event,boolean enabled) {}
+    public record QuietHours(boolean enabled,String start,String end) {}
+    private static final java.util.Map<String,Boolean> EVENT_DEFAULTS = java.util.Map.ofEntries(
+        java.util.Map.entry("RECRUITMENT_CREATED",true),
+        java.util.Map.entry("RECRUITMENT_CHANGED",true),
+        java.util.Map.entry("RECRUITMENT_FULL",true),
+        java.util.Map.entry("RECRUITMENT_CLOSED",false),
+        java.util.Map.entry("RECRUITMENT_START",true),
+        java.util.Map.entry("RECRUITMENT_UNANSWERED",true),
+        java.util.Map.entry("SCHEDULE_CHANGED",true),
+        java.util.Map.entry("WEEKLY_CHECK",true),
+        java.util.Map.entry("NOTICE_NEW",true),
+        java.util.Map.entry("COMMENT_NEW",true),
+        java.util.Map.entry("BOARD_POLL_CLOSED",false)
+    );
 
     /**
      * Defaults apply without creating database rows. Explicit choices remain
@@ -40,7 +55,7 @@ public class PushSubscriptions {
         java.util.Map<String,Boolean> overrides = new java.util.HashMap<>();
         for (var row : rows) overrides.put((String)row.get("category"), (Boolean)row.get("enabled"));
         return CATEGORIES.stream().map(category -> new CategoryPreference(
-            category, overrides.getOrDefault(category, category.equals("SCHEDULE") || category.equals("RECRUITMENT"))
+            category, overrides.getOrDefault(category, !category.equals("CHAT"))
         )).toList();
     }
 
@@ -61,6 +76,50 @@ public class PushSubscriptions {
                 (select id from push_subscription where group_member_id=?)
                 """,principal.groupMemberId());
         }
+    }
+
+    @Transactional(readOnly=true)
+    public java.util.List<EventPreference> eventPreferences(MemberPrincipal p) {
+        requireActive(p);
+        var saved=jdbc.queryForList("SELECT event_key,enabled FROM notification_event_preference WHERE member_id=?",p.groupMemberId());
+        var overrides=new java.util.HashMap<String,Boolean>();
+        saved.forEach(row->overrides.put((String)row.get("event_key"),(Boolean)row.get("enabled")));
+        return EVENT_DEFAULTS.entrySet().stream().sorted(java.util.Map.Entry.comparingByKey())
+            .map(row->new EventPreference(row.getKey(),overrides.getOrDefault(row.getKey(),row.getValue()))).toList();
+    }
+    @Transactional
+    public void setEventPreference(MemberPrincipal p,String event,boolean enabled) {
+        requireActive(p);
+        if(!EVENT_DEFAULTS.containsKey(event)) throw new ApiException(HttpStatus.BAD_REQUEST,
+            "INVALID_REQUEST","지원하지 않는 알림 유형입니다.");
+        jdbc.update("""
+            INSERT INTO notification_event_preference(member_id,group_id,event_key,enabled)
+            VALUES(?,?,?,?) ON CONFLICT(member_id,event_key)
+            DO UPDATE SET enabled=excluded.enabled
+            """,p.groupMemberId(),p.groupId(),event,enabled);
+    }
+    @Transactional(readOnly=true)
+    public QuietHours quietHours(MemberPrincipal p) {
+        requireActive(p);
+        var rows=jdbc.queryForList("SELECT enabled,start_time,end_time FROM notification_quiet_hours WHERE member_id=?",p.groupMemberId());
+        if(rows.isEmpty()) return new QuietHours(false,"22:00","08:00");
+        var row=rows.getFirst();
+        return new QuietHours((Boolean)row.get("enabled"),row.get("start_time").toString().substring(0,5),
+            row.get("end_time").toString().substring(0,5));
+    }
+    @Transactional
+    public void setQuietHours(MemberPrincipal p,QuietHours setting) {
+        requireActive(p);
+        if(setting==null || setting.start()==null || setting.end()==null ||
+            !setting.start().matches("([01]\\d|2[0-3]):[0-5]\\d") ||
+            !setting.end().matches("([01]\\d|2[0-3]):[0-5]\\d") ||
+            setting.start().equals(setting.end()))
+            throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","알림 제한 시간을 확인해 주세요.");
+        jdbc.update("""
+            INSERT INTO notification_quiet_hours(member_id,group_id,enabled,start_time,end_time)
+            VALUES(?,?,?,?,?) ON CONFLICT(member_id)
+            DO UPDATE SET enabled=excluded.enabled,start_time=excluded.start_time,end_time=excluded.end_time
+            """,p.groupMemberId(),p.groupId(),setting.enabled(),java.time.LocalTime.parse(setting.start()),java.time.LocalTime.parse(setting.end()));
     }
 
     private void requireActive(MemberPrincipal p) {
