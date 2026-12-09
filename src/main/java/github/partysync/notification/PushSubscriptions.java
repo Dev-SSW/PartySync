@@ -102,7 +102,7 @@ public class PushSubscriptions {
     public QuietHours quietHours(MemberPrincipal p) {
         requireActive(p);
         var rows=jdbc.queryForList("SELECT enabled,start_time,end_time FROM notification_quiet_hours WHERE member_id=?",p.groupMemberId());
-        if(rows.isEmpty()) return new QuietHours(true,"22:00","08:00");
+        if(rows.isEmpty()) return new QuietHours(false,"22:00","08:00");
         var row=rows.getFirst();
         return new QuietHours((Boolean)row.get("enabled"),row.get("start_time").toString().substring(0,5),
             row.get("end_time").toString().substring(0,5));

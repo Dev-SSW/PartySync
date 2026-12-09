@@ -32,7 +32,7 @@ public class PushDeliveryRules {
         var rows=db.queryForList("""
             SELECT enabled,start_time,end_time FROM notification_quiet_hours WHERE member_id=?
             """,memberId);
-        boolean enabled=rows.isEmpty() || Boolean.TRUE.equals(rows.getFirst().get("enabled"));
+        boolean enabled=!rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst().get("enabled"));
         if(!enabled) return null;
         LocalTime start=rows.isEmpty()?LocalTime.of(22,0):toLocalTime(rows.getFirst().get("start_time"));
         LocalTime end=rows.isEmpty()?LocalTime.of(8,0):toLocalTime(rows.getFirst().get("end_time"));
