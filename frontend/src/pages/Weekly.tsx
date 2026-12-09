@@ -171,6 +171,17 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
   const dirty=changedDays.length>0
   useUnsaved(dirty)
   useEffect(()=>onDirty(dirty),[dirty,onDirty])
+  const copyPreviousWeek=useMutation({
+    mutationFn:()=>api.overrides(session!,addDays(days[0],-7),addDays(days[6],-7)),
+    onSuccess: previous=>{
+      const copied=days.map((date,i)=>{
+        const old=previous.find(entry=>entry.date===addDays(date,-7))
+        return old?slotsToCells(old.slots):[...weeklyCells[i]]
+      })
+      setCells(copied)
+      setSuccess(false)
+    },
+  })
   const save=useMutation({
     mutationFn:async()=>{
       for(const date of changedDays) {
@@ -201,6 +212,10 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
       <button type="button" className="button small" disabled={save.isPending} onClick={()=>{
         setCells(weeklyCells.map(day=>[...day]));setSuccess(false)
       }}><RotateCcw size={15}/>반복 일정 불러오기</button>
+      <button type="button" className="button small" disabled={save.isPending||copyPreviousWeek.isPending}
+        onClick={()=>{
+          if(window.confirm('지난주에 적용됐던 가능 시간을 현재 주로 가져올까요? 저장 전까지 실제 일정은 변경되지 않습니다.')) copyPreviousWeek.mutate()
+        }}>지난주 일정 가져오기</button>
     </div>
     <WeeklySlotEditor cells={cells} disabled={save.isPending}
       headings={days.map((date,i)=>date.slice(8)+' '+DAY_LABELS[i])}
@@ -212,6 +227,7 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
         onClick={()=>save.mutate()}><Save size={17}/>
         {save.isPending?'저장 중…':'주간 일정 저장'}</button>
     </div>
+    {copyPreviousWeek.error&&<Feedback error={copyPreviousWeek.error}/>}
     {save.error&&<p className="feedback error" role="alert">일부 날짜는 저장되었을 수 있습니다. 연결을 확인하고 다시 저장하세요.</p>}
     {success&&<p className="feedback success" role="status">선택한 주의 변경사항이 저장되었습니다.</p>}
   </div>
