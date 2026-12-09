@@ -117,7 +117,7 @@ async function capture(browser,viewport,scenario){
   });
   // 외부 동영상·추적 리소스는 차단해 온라인 서비스 의존성을 제거한다.
   await tab.route('**/*',route=>{
-   if(new URL(route.request().url).origin!==new URL(base).origin)return route.abort();
+   if(new URL(route.request().url()).origin!==new URL(base).origin)return route.abort();
    return route.fallback();
   });
   await tab.goto(base+scenario.url,{waitUntil:'domcontentloaded',timeout:25000});
