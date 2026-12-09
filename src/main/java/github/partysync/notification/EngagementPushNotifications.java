@@ -162,7 +162,7 @@ public class EngagementPushNotifications {
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,week,week.toString(),week,week);
         if(!gateway.enabled()) return;
-        var raw=db.query(""";
+        var raw=db.query("""
             SELECT m.id,m.group_id,m.user_id,s.endpoint_hash,s.id
             FROM group_member m JOIN push_subscription s ON s.group_member_id=m.id
             LEFT JOIN user_session u ON u.id=s.user_session_id
