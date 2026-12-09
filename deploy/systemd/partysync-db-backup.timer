@@ -1,0 +1,12 @@
+[Unit]
+Description=PartySync daily backup timer (04:30 KST)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Asia/Seoul
+Persistent=true
+RandomizedDelaySec=10min
+AccuracySec=1min
+Unit=partysync-db-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -74,5 +74,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - name: Check scheduled backup shell syntax and calendar expressions
+        run: |
+          bash -n deploy/periodic-maintenance.sh
+          bash -n deploy/install-maintenance.sh
+          systemd-analyze calendar '*-*-* 04:30:00 Asia/Seoul'
+          systemd-analyze calendar 'Sun *-*-* 05:30:00 Asia/Seoul'
       - name: Isolated production image, routing, persistence and restore checks
         run: node deploy/smoke.mjs

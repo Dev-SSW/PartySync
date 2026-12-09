@@ -1,0 +1,16 @@
+[Unit]
+Description=PartySync weekly backup restore validation in disposable DB
+Requires=docker.service
+After=docker.service
+ConditionPathExists=/opt/partysync/shared/state/current
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+SupplementaryGroups=docker
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+ExecStart=/usr/bin/bash /opt/partysync/shared/bin/periodic-maintenance.sh verify

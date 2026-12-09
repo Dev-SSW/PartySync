@@ -136,3 +136,49 @@ node deploy/smoke.mjs
 Windows에서는 Git Bash 경로를 PARTYSYNC_BASH에 지정할 수 있다. 이미 빌드한 `partysync-backend:phase7-local`, `partysync-web:phase7-local`을 재사용할 때만 PARTYSYNC_SKIP_BUILD=1을 지정한다.
 
 참고: [Caddy 프록시 헤더](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets), [Spring Boot health](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html).
+
+## OCI Always Free 1GB 인스턴스 — 정기 백업과 복원 검증
+
+`deploy/install-maintenance.sh`, `deploy/periodic-maintenance.sh` 및 4개의 `deploy/systemd/` 유닛은 운영자가 **정식 main 릴리스를 배포한 후** 수동 설치한다. Draft PR에 코드를 올리는 것으로 운영 서버의 타이머가 활성화되지는 않는다. **설치 시에는 일일 백업 타이머만 활성화한다. 주간 복원 검증 타이머는 먼저 수동 검증에 성공한 후 활성화한다.**
+
+- 매일 04:30 KST (최대 10분 무작위 지연): 기존 `backup.sh`를 이용해 PostgreSQL 논리 백업을 만들고 SHA-256을 기록한다. 로컬 보관 기본값 14일, 기존 스크립트 정책을 유지한다.
+- 매주 일요일 05:30 KST (최대 5분 무작위 지연): 최신 **48시간 이내** 백업의 체크섬을 검사하고 기존 `restore-check.sh`로 임시 DB에 복원·간단한 테이블 조회 후 삭제한다. **운영 DB에는 복원하지 않는다.**
+- 기존 `shared/state/deploy.lock`을 함께 사용하여 배포·자동 백업·복원 검사 간 동시 실행을 방지한다. `shared/state/current`의 성공한 배포 SHA를 잠금 후 읽어 해당 릴리스의 스크립트만 실행한다.
+- 파일시스템 여유 최소 512MiB, 복원 시 Docker 데이터 위치에 최소 1GiB, MemAvailable 128MiB, 자동 복원 대상 덤프 최대 32MiB. 초과/부족 시 조용히 강행하지 않고 실패 로그를 남긴다. 1GB RAM 장비에서 실시간 부하를 완전히 없애지는 못한다.
+- systemd 작업은 `ubuntu` 계정으로 동작하며 `Nice=15`, `IOSchedulingClass=idle`을 적용한다. Docker 엔진/DB 컨테이너 내부 자원 사용은 별도이므로 작업 후 `docker stats`, 로그, OOM 여부를 확인한다.
+- 정기 백업과 복원 검증은 별도 유료 OCI 리소스를 생성하지 않는다. 그러나 동일 OCI 서버의 로컬 덤프는 서버/볼륨 손실에서 보호하지 못한다. 암호화된 외부 백업은 별도 승인 후 구성한다.
+
+**배포 완료 후 설치 (Ubuntu, 실제 운영서버)**
+
+```bash
+sha=$(cat /opt/partysync/shared/state/current)
+[[ "$sha" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid SHA"; exit 1; }
+sudo bash "/opt/partysync/releases/$sha/deploy/install-maintenance.sh"
+```
+
+**설정·작동 검증(비밀값 출력 없이)**
+
+```bash
+systemctl list-timers --all --no-pager partysync-db-backup.timer partysync-db-restore-check.timer
+sudo systemctl start partysync-db-backup.service
+sudo systemctl status partysync-db-backup.service --no-pager
+# 운영 트래픽이 적은 시간에 처음 한 번만 수동 복원 검증
+sudo systemctl start partysync-db-restore-check.service
+sudo systemctl show partysync-db-restore-check.service -p Result -p ExecMainStatus
+
+# 성공한 경우에만 매주 일요일 복원 검증 예약 활성화
+sudo systemctl enable --now partysync-db-restore-check.timer
+systemctl list-timers --all --no-pager partysync-db-backup.timer partysync-db-restore-check.timer
+
+sudo journalctl -u partysync-db-backup.service -u partysync-db-restore-check.service --since today --no-pager
+```
+
+실제 복원 검증은 운영 중인 PostgreSQL 컨테이너에 **임시 테스트 데이터베이스**를 생성하므로 한가한 시간에 최초 수동 테스트를 실시한다. 최신 백업 체크섬과 `pg_restore --exit-on-error`가 모두 통과해야 한다. 실패 또는 작업 시간 초과로 임시 DB가 남았는지는 담당자가 점검해야 하며 운영 DB에 자동 복원·삭제를 실행하지 않는다. `partysync_restore_*_test` 이름의 잔여 검증 DB를 임의로 삭제하지 말고 작업 로그와 실제 사용 중 여부를 먼저 확인한다. 설치된 systemd 유닛은 서버 로컬에 존재하므로 새 버전의 타이머 정책이 바뀌면 재설치한다.
+
+**운영 종료/보류**
+
+```bash
+sudo systemctl disable --now partysync-db-backup.timer partysync-db-restore-check.timer
+```
+
+작업 자체는 이미 실행 중일 수 있으므로 타이머 비활성화 후 서비스 상태를 별도 확인한다. 새 정기 백업은 배포 전 백업 로직을 대체하지 않고 추가한다.

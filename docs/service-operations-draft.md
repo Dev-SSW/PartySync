@@ -72,3 +72,9 @@
 - **운영 서버에서 사용자 조회로 확인:** OCI `ap-chuncheon-1`(대한민국 춘천). `/opt/partysync/shared/backups`의 `partysync-*.dump` 백업 3개(서버에 표시된 생성 시각 2026-12-04 10:48, 12-07 12:26, 12-09 02:57). 백엔드 컨테이너의 로그 `json-file`, `max-size=10m`, `max-file=3`. `.env.prod` 파일에 `BACKUP_RETENTION_DAYS`, `BACKUP_EXPORT_HOOK` 설정 없음(스크립트 기본값 14일 적용 가능, 스크립트 프로세스 환경 변수 여부는 별도). `systemctl list-timers`에는 `dpkg-db-backup.timer`만 검색되었으며 이는 PostgreSQL 백업 타이머가 아님. 사용자/root cron 관련 항목 각각 0개, `/etc/systemd/system`과 `/etc/cron*` 관련 파일 검색 0개였으므로 표준 위치의 매일 정기 백업은 확인되지 않음. **별도 스케줄러나 외부 백업까지 없다고 확정할 수는 없음.**
 - **추가로 확인할 사항:** 백업 암호화·서버 외 복제 여부, 실제 백업 정리와 복원 검증, 외부 푸시 제공자 및 처리 관계(국외 이전 포함), 개인정보처리자·보호책임자 표시 방법, 정식 시행일.
 - 위 미확인 항목은 정식 정책에 임의의 국가·기간·연락처로 작성하지 않는다. 현재 `draft-v1` 유지.
+
+## 다음 단계 — OCI 무료 인스턴스 정기 백업·복원 검증 (Draft 구현)
+- 추가 예정 릴리스 파일: `deploy/periodic-maintenance.sh`, `deploy/install-maintenance.sh`, `deploy/systemd/partysync-db-*.service/.timer`. 기존 로컬 백업·복원 스크립트를 재사용하며 배포·작업 잠금을 공유한다.
+- 계획: 매일 04:30 KST 백업, 매주 일요일 05:30 KST 최신 백업을 임시 DB로 복원·검증, 기존 로컬 14일 보관 유지. RAM/디스크/덤프 크기 임계치로 안전장치를 둔다.
+- **미설치:** 운영 서버에 systemd 타이머가 설정된 것은 아니다. 정식 main 배포 후 별도로 설치·실행·복원 검사 확인이 필요하다. 사용자의 수동 OCI 서버 변경 승인 없이 원격 실행하지 않는다.
+- 외부 저장소 백업/암호화는 아직 구현·설정하지 않았다. 서버 자체 손실 시 로컬 백업은 함께 손실될 수 있다.
