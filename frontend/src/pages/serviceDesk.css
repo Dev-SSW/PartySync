@@ -1,0 +1,53 @@
+/* Service desk matches approved PartySync common dark cards and input controls. */
+.service-desk-page { max-width: 1200px; margin: 0 auto; padding: 28px 0 50px; color: #f5f0ff; }
+.service-desk-page > h1 { margin: 8px 0; }
+.service-desk-page > p { margin-bottom: 16px; }
+.service-desk-page .card { border: 1px solid #625078; background: linear-gradient(130deg,#20203c,#15182f); border-radius: 18px; padding: 24px; margin: 16px 0; }
+.service-desk-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0; }
+.service-desk-tabs a { border: 1px solid #625078; border-radius: 9px; background: #211d36; color: #e9ddf7; padding: 11px 16px; }
+.service-desk-tabs a:hover,.service-desk-tabs a:focus-visible { border-color:#b880f2; }
+.desk-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
+.service-desk-page .desk-actions .button { min-width:110px; text-align:center; }
+.desk-list { list-style: none; padding: 0; margin-top: 15px; }
+.desk-list > li { border-bottom: 1px solid #514364; }
+.desk-list > li:last-child { border-bottom: 0; }
+.desk-list a,.desk-list button { display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 16px; width: 100%; padding: 15px 8px; border: 0; background: none; color: #f5f0ff; }
+.desk-list a:hover,.desk-list button:hover { background: #3b2c55; border-radius: 8px; }
+.desk-list p { margin-top: 4px; font-size: 12px; }
+.desk-status { flex-shrink: 0; white-space: nowrap; font-size: 12px; background: #55318c; padding: 7px 10px; border-radius: 8px; color: #fff; }
+.desk-form { display: flex; flex-direction: column; gap: 15px; }
+.desk-form label:not(.desk-check) { display: flex; flex-direction: column; gap: 9px; color: #e2d9f1; font-weight: 600; }
+.desk-form input:not([type=checkbox]),.desk-form select,.desk-form textarea { width: 100%; padding: 12px 14px; background: #27263f; border: 1px solid #74678d; border-radius: 9px; color: #f5f0ff; resize: vertical; font-weight: 400; }
+.desk-form input:focus-visible,.desk-form select:focus-visible,.desk-form textarea:focus-visible { outline: 2px solid #b98df5; outline-offset: 2px; }
+.desk-form .desk-actions { margin-bottom: 0; }
+.desk-detail { border-top: 1px solid #625078; padding: 14px 0; }
+.desk-detail summary { cursor: pointer; }
+.desk-detail p,.desk-content { padding: 18px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; }
+.desk-detail-view h3 { padding-top: 18px; border-top: 1px solid #514364; }
+.desk-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.desk-edit-panel { border-color: #ac7bda !important; }
+.desk-check { display: flex; gap: 10px; align-items: center; }
+.desk-dashboard-shortcuts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.desk-dashboard-shortcuts a { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px; border: 1px solid #625078; border-radius: 12px; background: #231f3c; color: #f5f0ff; }
+.desk-dashboard-shortcuts svg { color: #c897ff; }
+.desk-dashboard-shortcuts a:hover { border-color: #b982f5; }
+.desk-audit { list-style: none; color: #d6cce2; line-height: 2; overflow-wrap: anywhere; }
+@media(max-width:760px){
+ .service-desk-page { padding: 24px 0 50px; }
+ .service-desk-page .card { padding: 18px; }
+ .service-desk-tabs a { padding: 9px 12px; font-size: 12px; }
+ .desk-dashboard-shortcuts { grid-template-columns: 1fr; }
+ .desk-list a,.desk-list button { align-items: flex-start; }
+ .desk-detail-head { align-items: flex-start; }
+}
+
+/* Shared inquiry/report dialogs. Form remains scrollable on short mobile viewports. */
+.support-compose-modal {width:min(610px,100%);}
+.support-compose-modal > .muted {margin:0 0 16px;line-height:1.7;overflow-wrap:anywhere;}
+.support-compose-modal .desk-form {margin-top:12px;}
+.support-compose-modal .desk-actions {margin-top:4px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;}
+@media(max-width:760px) {
+ .support-compose-modal {max-height:calc(100dvh - 24px);}
+ .support-compose-modal .desk-actions .button {flex:1;min-width:90px;}
+ .support-compose-modal .desk-form textarea {min-height:110px;}
+}

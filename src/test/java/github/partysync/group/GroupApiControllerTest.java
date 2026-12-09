@@ -53,9 +53,14 @@ class GroupApiControllerTest {
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 11, 11, 18, 0);
     private static final MemberPrincipal OWNER = new MemberPrincipal(10L, 1L, "Owner", GroupRole.OWNER);
     private static final MemberPrincipal MEMBER = new MemberPrincipal(11L, 1L, "Member", GroupRole.MEMBER);
+    private static final github.partysync.account.AccountPrincipal ACCOUNT =
+        new github.partysync.account.AccountPrincipal(31L,5L,"accountuser");
 
     @Autowired MockMvc mvc;
     @MockitoBean GroupService groups;
+    @MockitoBean AccountGroupCreation accountCreation;
+    @MockitoBean github.partysync.groupmember.GuestActivityTracker activity;
+    @MockitoBean github.partysync.support.AccountModeration moderation;
     @MockitoBean MemberAuthenticationService memberAuthentication;
     @MockitoBean github.partysync.account.AccountService accountAuthentication;
     @MockitoBean github.partysync.config.PublicApiRateLimiter publicLimits;
@@ -66,13 +71,13 @@ class GroupApiControllerTest {
     }
 
     @Test
-    @DisplayName("인증 없이 그룹을 생성하면 201·Location·캐시 금지와 생성 응답을 반환한다")
+    @DisplayName("계정 인증 후 그룹을 생성하면 201·Location·캐시 금지와 생성 응답을 반환한다")
     void creationReturnsCreatedResourceAndCredentialsWithoutRequiringAuthentication() throws Exception {
         var response = new GroupResponses.Created(details(1), "invite",
                 new MemberResponse(10L, "Owner", GroupRole.OWNER, CREATED_AT), "A".repeat(43));
-        given(groups.create(any())).willReturn(response);
+        given(accountCreation.create(any(),any())).willReturn(response);
 
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/groups").with(asAccount()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Group\",\"ownerNickname\":\"Owner\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, "/api/groups/1"))
@@ -82,25 +87,25 @@ class GroupApiControllerTest {
                 .andExpect(jsonPath("$.member.role").value("OWNER"))
                 .andExpect(jsonPath("$.memberAccessToken").value("A".repeat(43)))
                 .andExpect(jsonPath("$.member.accessTokenHash").doesNotExist());
-        verify(groups).create(new GroupRequests.Create("Group", null, "Owner"));
+        verify(accountCreation).create(ACCOUNT,new GroupRequests.Create("Group", null, "Owner"));
         verifyNoInteractions(memberAuthentication);
     }
 
     @Test
     @DisplayName("초대 참여는 인증 없이 가능하고 새 멤버의 인증 정보만 응답한다")
     void joiningReturnsMemberCredentialsAndDoesNotExposeInviteInResponse() throws Exception {
-        given(groups.join(any())).willReturn(new GroupResponses.Joined(details(2),
+        given(groups.joinGuest(any())).willReturn(new GroupResponses.Joined(details(2),
                 new MemberResponse(11L, "Member", GroupRole.MEMBER, CREATED_AT), "B".repeat(43)));
 
         mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"inviteCode\":\"invite\",\"nickname\":\"Member\"}"))
+                        .content("{\"inviteCode\":\"invite\",\"nickname\":\"Member\",\"ageConfirmed\":true,\"termsAgreed\":true}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.member.memberId").value(11))
                 .andExpect(jsonPath("$.member.role").value("MEMBER"))
                 .andExpect(jsonPath("$.memberAccessToken").value("B".repeat(43)))
                 .andExpect(jsonPath("$.inviteCode").doesNotExist());
-        verify(groups).join(new GroupRequests.Join("invite", "Member"));
+        verify(groups).joinGuest(new GroupRequests.GuestJoin("invite", "Member",true,true));
     }
 
     @Test
@@ -158,12 +163,19 @@ class GroupApiControllerTest {
         verifyNoInteractions(groups);
     }
 
+    @Test void unauthenticatedGroupCreationIsDenied() throws Exception {
+        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+          .content("{\"name\":\"Denied\",\"ownerNickname\":\"Someone\"}"))
+          .andExpect(status().isUnauthorized());
+        verifyNoInteractions(accountCreation);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"name\":\" \",\"ownerNickname\":\"Owner\"}",
             "{\"name\":\"Group\",\"ownerNickname\":\" \"}"})
     @DisplayName("필수 입력이 잘못되면 Service를 호출하지 않고 400을 반환한다")
     void invalidRequestsNeverReachBusinessService(String body) throws Exception {
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc.perform(post("/api/groups").with(asAccount()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         verifyNoInteractions(groups);
@@ -172,10 +184,10 @@ class GroupApiControllerTest {
     @Test
     @DisplayName("비즈니스 닉네임 충돌은 공통 오류 형식의 409로 변환한다")
     void businessConflictIsMappedTo409() throws Exception {
-        given(groups.join(any())).willThrow(new ApiException(
+        given(groups.joinGuest(any())).willThrow(new ApiException(
                 HttpStatus.CONFLICT, "NICKNAME_CONFLICT", "이미 사용 중인 닉네임입니다."));
         mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"inviteCode\":\"invite\",\"nickname\":\"Member\"}"))
+                        .content("{\"inviteCode\":\"invite\",\"nickname\":\"Member\",\"ageConfirmed\":true,\"termsAgreed\":true}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.code").value("NICKNAME_CONFLICT"));
@@ -184,8 +196,8 @@ class GroupApiControllerTest {
     @Test
     @DisplayName("예상하지 못한 서버 오류는 내부 예외 내용을 응답에 노출하지 않는다")
     void unexpectedFailureDoesNotExposeInternalDetails() throws Exception {
-        given(groups.create(any())).willThrow(new IllegalStateException("internal-db-credential-details"));
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        given(accountCreation.create(any(),any())).willThrow(new IllegalStateException("internal-db-credential-details"));
+        mvc.perform(post("/api/groups").with(asAccount()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Group\",\"ownerNickname\":\"Owner\"}"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
@@ -196,6 +208,10 @@ class GroupApiControllerTest {
         return new GroupResponses.Details(1L, "Group", "Description", count, CREATED_AT);
     }
 
+    private RequestPostProcessor asAccount(){
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(ACCOUNT,null,
+            List.of(new SimpleGrantedAuthority("ROLE_ACCOUNT"))));
+    }
     private RequestPostProcessor as(MemberPrincipal principal) {
         return authentication(UsernamePasswordAuthenticationToken.authenticated(principal, null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + principal.role().name()))));

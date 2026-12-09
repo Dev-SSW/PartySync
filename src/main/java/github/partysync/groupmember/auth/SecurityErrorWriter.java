@@ -31,6 +31,16 @@ public class SecurityErrorWriter {
         response.flush();
     }
 
+    /** Restricted users retain narrowly scoped access to appeal and its outcome. */
+    public void restricted(HttpServletResponse response) throws IOException {
+        response.setStatus(403);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
+        mapper.writeValue(response.getOutputStream(),
+            new ApiError(403,"ACCOUNT_RESTRICTED","서비스 이용이 제한되었습니다. 이의제기 안내를 확인하세요."));
+    }
+
     /**
      * 401에는 Bearer 인증 안내 헤더를 추가하고 내부 인증 실패 원인은 숨김
      */

@@ -19,7 +19,7 @@ public class AccountController {
 
     /** 계정을 등록하고 새 계정 세션을 발급한다. */
     @PostMapping("/api/auth/register")
-    public ResponseEntity<AccountResponses.SignedIn> register(@Valid @RequestBody AccountRequests.Credentials request, HttpServletRequest http, jakarta.servlet.http.HttpServletResponse response, @RequestParam(defaultValue="false") boolean rememberMe) {
+    public ResponseEntity<AccountResponses.SignedIn> register(@Valid @RequestBody AccountRequests.Signup request, HttpServletRequest http, jakarta.servlet.http.HttpServletResponse response, @RequestParam(defaultValue="false") boolean rememberMe) {
         RememberLoginController.protect(http);
         limiter.check(http.getRemoteAddr(), request.loginId());
         var login=accounts.register(request); remember.signedIn(login,false,http,response);

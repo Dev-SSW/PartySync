@@ -1,0 +1,26 @@
+.desk-management-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:16px;align-items:start}
+.desk-search{display:flex;gap:10px;margin:18px 0}
+.desk-search input{min-width:0;flex:1;border-radius:9px;border:1px solid #74678d;background:#27263f;padding:12px;color:#fff}
+.desk-status-filters{display:flex;gap:9px;margin-bottom:13px;flex-wrap:wrap}
+.desk-status-filters button{padding:8px 13px;border:1px solid #625078;background:#27243c;border-radius:20px;color:#ddd4eb}
+.desk-status-filters button[aria-pressed=true]{background:#7440b5;color:white;border-color:#bf88fa}
+.desk-members-list{list-style:none;padding:0;margin:0}
+.desk-members-list li{border-bottom:1px solid #504362}
+.desk-members-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:14px 10px;background:transparent;border:none;border-radius:7px;color:#eee7f6;text-align:left}
+.desk-members-list button[aria-current=true],.desk-members-list button:hover{background:#43325f}
+.desk-members-list small{display:block;color:#bcb0d1;margin-top:6px}
+.desk-member-status{background:#2a594a;color:#b9ffe4;border-radius:12px;padding:6px 10px;font-size:12px;white-space:nowrap}
+.desk-member-status.limited{background:#603340;color:#ffc2cc}
+.desk-history{list-style:none;margin:14px 0;padding:0;max-height:250px;overflow:auto}
+.desk-history li{border-top:1px solid #504362;padding:12px 0;line-height:1.6}
+.desk-history p,.desk-history small{color:#cfc3e1}
+.desk-modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.desk-moderation-modal{width:min(100%,470px);max-height:95vh;overflow:auto;border:1px solid #aa7ad7!important;box-shadow:0 12px 45px #0009}
+.desk-moderation-modal .desk-form{margin-top:16px}
+.desk-confirm{padding:16px;margin:16px 0;border:1px solid #945f76;background:#452737;color:#ffe2e6;border-radius:10px}
+.desk-appeal-content{margin:16px 0;padding:16px;border:1px solid #625078;border-radius:10px;background:#2a2440;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.desk-restriction-alert{display:flex;gap:15px;border-color:#945f76!important}
+.desk-restriction-alert>svg{color:#ff9ca6;flex-shrink:0}
+.desk-restriction-alert p{margin:8px 0}
+.service-desk-page .button.danger{background:#703646;border:1px solid #b86780;color:#fff}
+@media(max-width:820px){.desk-management-grid{grid-template-columns:minmax(0,1fr)}.desk-management-grid>.card{min-width:0}.desk-moderation-modal{max-height:90dvh}}

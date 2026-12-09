@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * Expired board polls are kept for three calendar months after their voting deadline.
+ * Expired board polls are kept for six calendar months after their voting deadline.
  * The parent post, its comments and associated notification links are removed together.
  * Ordinary posts and announcements are never selected by this retention job.
  */
@@ -25,7 +25,7 @@ public class BoardPollRetentionCleanup {
     public void purgeExpiredBoardPolls() {
         List<Long> expired = db.query("""
             SELECT post_id FROM board_poll
-            WHERE closes_at < now() - INTERVAL '3 months'
+            WHERE closes_at < now() - INTERVAL '6 months'
             ORDER BY closes_at, post_id
             LIMIT 200
             """, (rs, row) -> rs.getLong(1));
@@ -46,7 +46,7 @@ public class BoardPollRetentionCleanup {
                 USING board_poll bp
                 WHERE bp.post_id = p.id
                   AND p.id = ?
-                  AND bp.closes_at < now() - INTERVAL '3 months'
+                  AND bp.closes_at < now() - INTERVAL '6 months'
                 """, postId);
         }
     }

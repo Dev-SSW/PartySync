@@ -39,7 +39,7 @@ class PasswordChangeIntegrationTest {
     private Login register() throws Exception {
         String id="pc_"+UUID.randomUUID().toString().replace("-", "").substring(0,20);
         var r=mvc.perform(post("/api/auth/register").header("X-PartySync-Client","web").contentType("application/json")
-            .content(json.writeValueAsString(Map.of("loginId",id,"password",OLD)))).andExpect(status().isCreated()).andReturn();
+            .content(json.writeValueAsString(Map.of("loginId",id,"password",OLD,"ageConfirmed",true,"termsAgreed",true)))).andExpect(status().isCreated()).andReturn();
         assertThat(r.getResponse().getHeader("Set-Cookie").contains("Max-Age")).isFalse();
         return loginResult(id,r);
     }

@@ -1,0 +1,57 @@
+package github.partysync.support;
+
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Retention tasks run in small batches to avoid long table locks on OCI E2.1.Micro.
+ * They only remove expired content and deliberately preserve ordinary posts/comments.
+ */
+@Service
+public class ServiceDataRetention {
+    private final JdbcTemplate db;
+    public ServiceDataRetention(JdbcTemplate db) { this.db=db; }
+
+    @Scheduled(cron="0 30 3 * * *",zone="Asia/Seoul")
+    @Transactional
+    public void purgeExpired() {
+        db.update("""
+            DELETE FROM in_app_notification WHERE id IN (
+              SELECT id FROM in_app_notification
+              WHERE created_at < now() - interval '30 days'
+              ORDER BY created_at,id LIMIT 200 FOR UPDATE SKIP LOCKED
+            )
+            """);
+
+        List<Long> overrides=db.query("""
+            SELECT id FROM availability_override
+            WHERE target_date < (now() AT TIME ZONE 'Asia/Seoul')::date - INTERVAL '6 months'
+            ORDER BY target_date,id LIMIT 200 FOR UPDATE SKIP LOCKED
+            """,(r,i)->r.getLong(1));
+        for(Long id:overrides) {
+            db.update("DELETE FROM availability_override_slot WHERE availability_override_id=?",id);
+            db.update("DELETE FROM availability_override WHERE id=? AND target_date < (now() AT TIME ZONE 'Asia/Seoul')::date - INTERVAL '6 months'",id);
+        }
+
+        // Ended recruitment polls only. Active and ordinary board content is unaffected.
+        db.update("""
+            DELETE FROM recruitment WHERE id IN (
+              SELECT id FROM recruitment
+              WHERE status='CLOSED' AND response_deadline < now() - interval '6 months'
+              ORDER BY response_deadline,id LIMIT 200 FOR UPDATE SKIP LOCKED
+            )
+            """);
+
+        // Closed support tickets are kept for 90 days for re-review and then removed.
+        db.update("""
+            DELETE FROM service_ticket WHERE id IN (
+              SELECT id FROM service_ticket
+              WHERE resolved_at < now() - interval '90 days'
+              ORDER BY resolved_at,id LIMIT 200 FOR UPDATE SKIP LOCKED
+            )
+            """);
+    }
+}

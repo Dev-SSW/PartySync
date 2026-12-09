@@ -6,6 +6,7 @@ import { chatApi, type ChatMessage } from './api'
 import { useGroupSession } from '../member/Auth'
 import { AdaptivePanel } from '../../components/AdaptivePanel'
 import { Feedback, Loading } from '../../components/Feedback'
+import { TargetReportDialog, type ReportTargetType } from '../support/TargetReportDialog'
 import './chat.css'
 
 function useVisibility() {
@@ -59,6 +60,8 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [hasOlder, setHasOlder] = useState(false)
   const [draft, setDraft] = useState('')
+  const [activeReportMenu,setActiveReportMenu] = useState<number|null>(null)
+  const [reportTarget,setReportTarget] = useState<{targetType:ReportTargetType;targetId:number;targetLabel:string}|null>(null)
   const [clientMessageId, setClientMessageId] = useState(() => crypto.randomUUID())
   const [olderError, setOlderError] = useState<unknown>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -214,7 +217,11 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
       {messages.map(message => <article key={message.messageId}
         className={'party-chat-message ' + (message.messageType === 'BOARD_POLL' ? 'system' : message.authorMemberId === me.data?.memberId ? 'own' : '')}>
         <div className="party-chat-byline">
-          <strong>{message.authorNickname}</strong>
+          {message.messageType !== 'BOARD_POLL' && message.authorMemberId !== me.data?.memberId
+            ? <button type="button" className="party-chat-author" aria-label={`${message.authorNickname} 신고 메뉴`}
+                aria-expanded={activeReportMenu===message.messageId}
+                onClick={()=>setActiveReportMenu(prev=>prev===message.messageId?null:message.messageId)}>{message.authorNickname}</button>
+            : <strong>{message.authorNickname}</strong>}
           <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}</time>
         </div>
         <p>{message.messageType === 'BOARD_POLL' && <Vote size={16} aria-hidden="true" />} {message.content}</p>
@@ -224,6 +231,11 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
                 to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
             : <span className="muted small-text">삭제된 투표입니다.</span>
           : null}
+        {message.messageType !== 'BOARD_POLL' && activeReportMenu===message.messageId&&message.authorMemberId!==me.data?.memberId&&
+          <div className="party-chat-report-options" role="group" aria-label={`${message.authorNickname} 신고 항목`}>
+            <button type="button" className="button small" onClick={()=>{setActiveReportMenu(null);setReportTarget({targetType:'MEMBER',targetId:message.authorMemberId,targetLabel:`파티원: ${message.authorNickname}`})}}>이 사용자 신고</button>
+            <button type="button" className="button small" onClick={()=>{setActiveReportMenu(null);setReportTarget({targetType:'CHAT',targetId:message.messageId,targetLabel:`${message.authorNickname}님의 채팅 메시지`})}}>이 메시지 신고</button>
+          </div>}
       </article>)}
     </div>
     {delta.error && <p className="party-chat-warning" role="alert">새 메시지를 불러오지 못했어요.
@@ -246,5 +258,7 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
       </div>
       {send.error && <Feedback error={send.error}/>}
     </form>
+    {reportTarget&&<TargetReportDialog key={reportTarget.targetType+reportTarget.targetId}
+      {...reportTarget} onClose={()=>setReportTarget(null)}/>}
   </div>
 }

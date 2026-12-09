@@ -38,6 +38,12 @@ public final class GroupRequests {
         }
     }
 
+    public record GuestJoin(@NotBlank @Size(max=128) String inviteCode,
+            @NotBlank @Size(max=50) String nickname,
+            @jakarta.validation.constraints.NotNull Boolean ageConfirmed,
+            @jakarta.validation.constraints.NotNull Boolean termsAgreed) {
+        public GuestJoin {inviteCode=inviteCode==null?null:inviteCode.strip();nickname=TextInput.normalize(nickname);}
+    }
     /**
      * 초대 코드는 대소문자를 유지하고 닉네임에는 공통 문자열 정규화를 적용
      */

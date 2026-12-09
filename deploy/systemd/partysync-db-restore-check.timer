@@ -1,0 +1,12 @@
+[Unit]
+Description=PartySync weekly restore check timer (Sunday 05:30 KST)
+
+[Timer]
+OnCalendar=Sun *-*-* 05:30:00 Asia/Seoul
+Persistent=false
+RandomizedDelaySec=5min
+AccuracySec=1min
+Unit=partysync-db-restore-check.service
+
+[Install]
+WantedBy=timers.target

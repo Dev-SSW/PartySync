@@ -14,6 +14,7 @@ import { accountApi } from '../api/account'
 import { AuthIntro } from '../features/account/AuthIntro'
 import { invitationReturnTo } from '../utils/accountNavigation'
 import '../features/account/auth.css'
+import './servicePages.css'
 
 export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
   const creating = mode === 'create'
@@ -25,6 +26,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
   const [code, setCode] = useState(inviteCode || ''),
     [validation, setValidation] = useState('')
   const [guestMode, setGuestMode] = useState(false)
+  const [ageConfirmed,setAgeConfirmed]=useState(false),[termsAgreed,setTermsAgreed]=useState(false)
   const [loginId, setLoginId] = useState(''), [password, setPassword] = useState('')
   const [unsaved, setUnsaved] = useState<{ data: Membership; code?: string; accountUserId?: number } | null>(null)
   const [storageError, setStorageError] = useState(false)
@@ -110,10 +112,10 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
             name: name.trim(),
             description: description.trim(),
             ownerNickname: nickname.trim(),
-          })
-        : api.join({ inviteCode: normalizeInvite(code), nickname: nickname.trim() }))
+          },account.credentials!)
+        : api.join({ inviteCode: normalizeInvite(code), nickname: nickname.trim(),ageConfirmed,termsAgreed }))
       // 발급 응답은 인증 모듈에 전달하고 Mutation 캐시에 토큰 원문을 남기지 않습니다.
-      await finish(data, creating ? data.inviteCode : normalizeInvite(code))
+      await finish(data, creating ? data.inviteCode : normalizeInvite(code),creating ? account.account!.user.userId : undefined)
     },
   })
   // 기존 참여 정보를 먼저 복원하고, 가입 처리 도중에는 복원 요청을 겹치지 않는다.
@@ -149,6 +151,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
         return
       }
     }
+    if(!creating && guestMode && (!ageConfirmed||!termsAgreed)){setValidation('만 14세 이상 확인과 이용약관 동의가 필요합니다.');return}
     if (resume.data) {
       navigate(`/groups/${resume.data}`)
       return
@@ -160,6 +163,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
     setValidation('')
     if (!mutation.isPending) mutation.mutate()
   }
+  if(creating && !account.restoring && !account.ready) return <section className="page narrow"><h1>파티 만들기</h1><p className="muted">새 파티는 로그인한 회원만 생성할 수 있습니다.</p><Link className="button primary" to="/login?returnTo=%2Fgroups%2Fnew">로그인하고 파티 만들기</Link></section>
   return (
     <div className={`auth-scene join-scene${creating ? ' create-scene' : ''}`}><AuthIntro joining={!creating} /><section className="card narrow page">
       <Link to="/" className="back-link">
@@ -232,6 +236,11 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
           <label>비밀번호<input type="password" required minLength={12} maxLength={72} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} disabled={mutation.isPending} /></label>
           <p className="muted small-text">비밀번호는 12자 이상, UTF-8 72바이트 이하입니다. 비밀번호 찾기는 제공하지 않으니 안전하게 보관해 주세요.</p>
         </>}
+        {!creating && guestMode && <div className="policy-acceptance">
+          <label><input type="checkbox" checked={ageConfirmed} onChange={e=>setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다. (필수)</label>
+          <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
+          <p>비회원 정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>을 확인해 주세요.</p>
+        </div>}
         {!creating && guestMode && <p className="feedback error" role="note">비회원은 로그인된 계정이 없는 일회용 사용자입니다. 참여 정보를 잃거나 다른 브라우저·설치한 앱에서 열면 다시 파티에 들어오지 못할 수 있습니다. 계속 이용하려면 계정을 만들거나 로그인한 뒤 파티를 연결해 주세요.</p>}
         {validation && (
           <p className="feedback error" role="alert">
@@ -274,6 +283,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
       </form>}
       {!creating && !account.ready && <p className="muted"><Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()} onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>계정이 없으신가요? 회원가입하기</Link></p>}
       {!creating && !account.ready && <p className="muted"><Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>계정에 연결한 기존 파티로 로그인</Link></p>}
+      {!creating && <nav className="policy-links-auth" aria-label="파티 참여 전 정책 확인"><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link><Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link></nav>}
       <p className="security-note">
         <ShieldCheck size={16} /> 이 브라우저에 참여 정보가 저장됩니다. 공용 기기 사용에 주의해
         주세요. 다른 브라우저에서 복구하려면 계정 연결이 필요할 수 있어요.

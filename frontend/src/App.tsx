@@ -13,6 +13,9 @@ import { Categories } from './pages/Categories'
 import { AccountForm, AccountPage } from './pages/Account'
 import { RecoveryIssued, RecoveryManager, RecoveryReset, SignupComplete } from './pages/Recovery'
 import { Launch } from './pages/Launch'
+import { ServiceInfo, PolicyDocument, Faq } from './pages/ServicePages'
+import { SupportCenter, SupportForm, SupportReportForm, SupportDetail, ReportPage, AdminEntry } from './pages/ServiceDesk'
+import { AdminMembers, AdminAppeals, AccountRestrictionView } from './pages/AdminModeration'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
 import { PartyPushSettings, Notifications, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartyNotificationPage, PartySettings } from './pages/PartyManagement'
@@ -32,6 +35,22 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <Home /> },
       { path: '/launch', element: <Launch /> },
+      { path: '/service-info', element: <ServiceInfo /> },
+      { path: '/legal/privacy', element: <PolicyDocument kind="privacy" /> },
+      { path: '/legal/terms', element: <PolicyDocument kind="terms" /> },
+      { path: '/legal/community', element: <PolicyDocument kind="community" /> },
+      { path: '/help', element: <Faq /> },
+      { path: '/support', element: <SupportCenter /> },
+      { path: '/support/new', element: <SupportForm /> },
+      { path: '/support/report', element: <SupportReportForm /> },
+      { path: '/support/:id', element: <SupportDetail /> },
+      { path: '/admin', element: <AdminEntry /> },
+      { path: '/admin/tickets', element: <AdminEntry tab="tickets" /> },
+      { path: '/admin/notices', element: <AdminEntry tab="notices" /> },
+      { path: '/admin/audit', element: <AdminEntry tab="audit" /> },
+      { path: '/admin/members', element: <AdminMembers /> },
+      { path: '/admin/appeals', element: <AdminAppeals /> },
+      { path: '/restricted', element: <AccountRestrictionView /> },
       { path: '/login', element: <AccountForm key="login" /> },
       { path: '/register', element: <AccountForm key="register" registering /> },
       { path: '/recover', element: <RecoveryReset /> },
@@ -69,6 +88,7 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/invite', element: <PartyInvite /> },
               { path: '/groups/:groupId/settings', element: <PartySettings /> },
               { path: '/groups/:groupId/help', element: <PartyHelp /> },
+              { path: '/groups/:groupId/report', element: <ReportPage /> },
               { path: '/groups/:groupId/notifications', element: <PartyNotificationPage /> },
               { path: '/groups/:groupId/notification-settings', element: <PartyPushSettings /> },
             ],

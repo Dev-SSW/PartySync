@@ -11,6 +11,7 @@ import github.partysync.groupmember.GroupMemberRepository;
 import github.partysync.groupmember.auth.MemberTokenService;
 import github.partysync.groupmember.auth.SecureCodeGenerator;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 실제 PostgreSQL과 보안 필터로 API·권한·경쟁 상태·롤백을 검증한다. 각 테스트 후 전용 DB를 정리한다.
  */
-@SpringBootTest(properties = "app.security.allowed-origins=http://localhost:5173")
+@SpringBootTest(properties = {"app.security.allowed-origins=http://localhost:5173","app.auth.rate-limit.ip-attempts=10000"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = TestDatabaseInitializer.class)
@@ -55,10 +56,23 @@ class GroupApiIntegrationTest {
     @MockitoSpyBean SecureCodeGenerator codes;
     @MockitoSpyBean GroupMemberRepository members;
 
+    private String accountToken;
+    @BeforeEach void registerCreator() throws Exception {
+        String id="creator"+java.util.UUID.randomUUID().toString().replace("-","").substring(0,14);
+        MvcResult response=mvc.perform(post("/api/auth/register").header("X-PartySync-Client","web")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(mapper.writeValueAsString(java.util.Map.of("loginId",id,"password","Strong-password-2026",
+            "ageConfirmed",true,"termsAgreed",true))))
+          .andExpect(status().isCreated()).andReturn();
+        accountToken=mapper.readTree(response.getResponse().getContentAsString()).get("accountAccessToken").asText();
+    }
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder authenticatedCreate(){
+        return post("/api/groups").header(HttpHeaders.AUTHORIZATION,bearer(accountToken));
+    }
     @AfterEach
     void cleanDatabase() {
         // API는 실제로 커밋하므로 TEST_DB_URL로 지정한 전용 테스트 DB의 데이터만 정리한다.
-        jdbc.execute("TRUNCATE TABLE groups RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE TABLE groups, user_account RESTART IDENTITY CASCADE");
     }
 
     @Test
@@ -67,15 +81,36 @@ class GroupApiIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from groups", Long.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select role from group_member where id = ?", String.class, owner.memberId()))
                 .isEqualTo("OWNER");
-        assertThat(jdbc.queryForObject("select access_token_hash from group_member where id = ?",
+        assertThat(jdbc.queryForObject("select token_hash from member_session where group_member_id = ?",
                 String.class, owner.memberId())).isEqualTo(tokens.hash(owner.token()));
-        assertThat(owner.token()).hasSize(43).isNotEqualTo(owner.invite());
+        assertThat(owner.token()).startsWith("m_").hasSize(45).isNotEqualTo(owner.invite());
+        assertThat(jdbc.queryForObject(
+                "select count(*) from group_member where id=? and user_id is not null and access_token_hash is null",
+                Long.class, owner.memberId())).isEqualTo(1L);
+        assertThat(jdbc.queryForObject(
+                "select count(*) from member_session where group_member_id=?",
+                Long.class, owner.memberId())).isEqualTo(1L);
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, bearer(owner.token())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.memberId").value(owner.memberId()))
                 .andExpect(jsonPath("$.groupId").value(owner.groupId()))
                 .andExpect(jsonPath("$.role").value("OWNER"))
                 .andExpect(jsonPath("$.accessTokenHash").doesNotExist())
                 .andExpect(jsonPath("$.memberAccessToken").doesNotExist());
+    }
+
+    @Test
+    void guestRegistrationRequiresAgeAndTermsServerSide() throws Exception {
+        Access owner = create("Policy", "Owner");
+        for (String json : List.of(
+             "{\"inviteCode\":\""+owner.invite()+"\",\"nickname\":\"NoChecks\"}",
+             "{\"inviteCode\":\""+owner.invite()+"\",\"nickname\":\"Underage\",\"ageConfirmed\":false,\"termsAgreed\":true}",
+             "{\"inviteCode\":\""+owner.invite()+"\",\"nickname\":\"NoTerms\",\"ageConfirmed\":true,\"termsAgreed\":false}"
+        )) {
+            mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON).content(json))
+              .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=?",Long.class,
+            owner.groupId())).isEqualTo(1L);
     }
 
     @Test
@@ -166,14 +201,14 @@ class GroupApiIntegrationTest {
             "{\"name\":\"Group\",\"ownerNickname\":\" \"}", "{\"name\":null,\"ownerNickname\":\"Owner\"}",
             "{", "null"})
     void invalidCreationInputIs400AndWritesNothing(String json) throws Exception {
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON).content(json))
+        mvc.perform(authenticatedCreate().contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         assertThat(jdbc.queryForObject("select count(*) from groups", Long.class)).isZero();
     }
 
     @Test
     void rejectsOverlongNameAndNickname() throws Exception {
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(authenticatedCreate().contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(java.util.Map.of("name", "a".repeat(101), "ownerNickname", "Owner"))))
                 .andExpect(status().isBadRequest());
         Access owner = create("Group", "Owner");
@@ -185,7 +220,7 @@ class GroupApiIntegrationTest {
     @Test
     void invalidInviteIs404AndBlankNicknameIs400() throws Exception {
         mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"inviteCode\":\"missing\",\"nickname\":\"Member\"}"))
+                        .content("{\"inviteCode\":\"missing\",\"nickname\":\"Member\",\"ageConfirmed\":true,\"termsAgreed\":true}"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INVITE_NOT_FOUND"));
         mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"inviteCode\":\"missing\",\"nickname\":\" \"}"))
@@ -226,7 +261,7 @@ class GroupApiIntegrationTest {
     @Test
     void ownerFailureRollsBackGroupAndReturnsSanitized500() throws Exception {
         doThrow(new IllegalStateException("forced internal failure")).when(members).saveAndFlush(any(GroupMember.class));
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(authenticatedCreate().contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Group\",\"ownerNickname\":\"Owner\"}"))
                 .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("forced"))));
@@ -249,7 +284,7 @@ class GroupApiIntegrationTest {
     void persistentInviteCollisionFailsAfterBoundedRetriesWithoutPartialWrites() throws Exception {
         Access existing = create("First", "Owner");
         doReturn(existing.invite()).when(codes).generate();
-        mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(authenticatedCreate().contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Second\",\"ownerNickname\":\"Owner\"}"))
                 .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("GENERATION_FAILED"));
         assertThat(jdbc.queryForObject("select count(*) from groups", Long.class)).isEqualTo(1);
@@ -259,7 +294,7 @@ class GroupApiIntegrationTest {
     @Test
     void tokenHashCollisionAlsoRollsBackAndRetriesWholeCreation() throws Exception {
         Access existing = create("First", "Owner");
-        doReturn("D".repeat(43), existing.token(), "E".repeat(43), "F".repeat(43)).when(codes).generate();
+        doReturn("D".repeat(43), existing.token().substring(2), "E".repeat(43), "F".repeat(43)).when(codes).generate();
         Access created = create("Second", "Owner");
         assertThat(created.invite()).isEqualTo("E".repeat(43));
         assertThat(jdbc.queryForObject("select count(*) from groups", Long.class)).isEqualTo(2);
@@ -270,10 +305,11 @@ class GroupApiIntegrationTest {
     @Test
     void joiningWithTokenHashCollisionRetriesWithoutLeavingDuplicateMembers() throws Exception {
         Access owner = create("Group", "Owner");
-        doReturn(owner.token(), "G".repeat(43)).when(codes).generate();
+        Access firstGuest = join(owner,"First");
+        doReturn(firstGuest.token(), "G".repeat(43)).when(codes).generate();
         Access member = join(owner, "Member");
         assertThat(member.token()).isEqualTo("G".repeat(43));
-        assertThat(jdbc.queryForObject("select count(*) from group_member", Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from group_member", Long.class)).isEqualTo(3);
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, bearer(member.token())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.memberId").value(member.memberId()));
     }
@@ -307,7 +343,7 @@ class GroupApiIntegrationTest {
     void normalizedNamesArePersistedAndCanonicalDuplicateNicknamesAreRejected() throws Exception {
         String decomposed = "Cafe\u0301";
         String canonical = "Caf\u00e9";
-        MvcResult result = mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        MvcResult result = mvc.perform(authenticatedCreate().contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(java.util.Map.of(
                                 "name", "  Group  ", "description", "  Weekly  ",
                                 "ownerNickname", "  " + decomposed + "  "))))
@@ -335,6 +371,7 @@ class GroupApiIntegrationTest {
         MvcResult result = mvc.perform(post("/api/groups/join").contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(java.util.Map.of(
                                 "inviteCode", owner.invite(), "nickname", "Guest",
+                                 "ageConfirmed",true,"termsAgreed",true,
                                 "role", "OWNER", "memberId", owner.memberId(),
                                 "groupId", other.groupId(), "accessTokenHash", "attacker-supplied-hash"))))
                 .andExpect(status().isCreated())
@@ -375,7 +412,7 @@ class GroupApiIntegrationTest {
     }
 
     private Access create(String name, String ownerNickname) throws Exception {
-        MvcResult result = mvc.perform(post("/api/groups").contentType(MediaType.APPLICATION_JSON)
+        MvcResult result = mvc.perform(authenticatedCreate().contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(java.util.Map.of("name", name, "ownerNickname", ownerNickname))))
                 .andExpect(status().isCreated()).andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.member.role").value("OWNER"))
@@ -397,7 +434,8 @@ class GroupApiIntegrationTest {
     }
 
     private String joinJson(String invite, String nickname) {
-        return mapper.writeValueAsString(java.util.Map.of("inviteCode", invite, "nickname", nickname));
+        return mapper.writeValueAsString(java.util.Map.of("inviteCode",invite,"nickname",nickname,
+            "ageConfirmed",true,"termsAgreed",true));
     }
 
     private String bearer(String token) { return "Bearer " + token; }

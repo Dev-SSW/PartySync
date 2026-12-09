@@ -1,0 +1,60 @@
+package github.partysync.support;
+
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import java.util.List;
+import java.util.Map;
+
+/** Authenticated support routes; administrative privileges are checked in the service on every call. */
+@RestController
+@RequestMapping("/api/service")
+public class ServiceDeskController {
+    private final ServiceDesk desk;
+    public ServiceDeskController(ServiceDesk desk) { this.desk=desk; }
+
+    @GetMapping("/admin/me")
+    public Map<String,Boolean> adminMe(@AuthenticationPrincipal Object principal) {
+        return Map.of("isAdmin", desk.admin(principal));
+    }
+    @PostMapping("/tickets")
+    public ResponseEntity<ServiceDesk.Ticket> create(@AuthenticationPrincipal Object principal,
+        @Valid @RequestBody ServiceDesk.Submit request) {
+        return ResponseEntity.status(201).body(desk.submit(principal,request));
+    }
+    @GetMapping("/tickets")
+    public List<ServiceDesk.Ticket> mine(@AuthenticationPrincipal Object principal) {
+        return desk.myTickets(principal);
+    }
+    @GetMapping("/tickets/{id}")
+    public ServiceDesk.Ticket one(@AuthenticationPrincipal Object principal,@PathVariable long id) {
+        return desk.findOwned(principal,id);
+    }
+    @GetMapping("/notices")
+    public List<ServiceDesk.Notice> notices() {
+        return desk.notices(false,null);
+    }
+    @GetMapping("/admin/tickets")
+    public List<ServiceDesk.Ticket> adminTickets(@AuthenticationPrincipal Object principal) {
+        return desk.adminTickets(principal);
+    }
+    @PatchMapping("/admin/tickets/{id}")
+    public ServiceDesk.Ticket respond(@AuthenticationPrincipal Object principal,@PathVariable long id,
+        @Valid @RequestBody ServiceDesk.Reply request) {
+        return desk.reply(principal,id,request);
+    }
+    @GetMapping("/admin/notices")
+    public List<ServiceDesk.Notice> allNotices(@AuthenticationPrincipal Object principal) {
+        return desk.notices(true,principal);
+    }
+    @PostMapping("/admin/notices")
+    public ResponseEntity<ServiceDesk.Notice> notice(@AuthenticationPrincipal Object principal,
+        @Valid @RequestBody ServiceDesk.NoticeInput request) {
+        return ResponseEntity.status(201).body(desk.saveNotice(principal,request));
+    }
+    @GetMapping("/admin/audit")
+    public List<ServiceDesk.Audit> audit(@AuthenticationPrincipal Object principal) {
+        return desk.audit(principal);
+    }
+}

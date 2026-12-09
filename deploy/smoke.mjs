@@ -103,18 +103,40 @@ try {
   assert.equal((await request('/actuator/env')).status, 404)
   pass('SPA deep links; API JSON stays separate from index.html; security headers; HSTS disabled before real HTTPS approval')
 
-  const owner = await ok('/api/groups', { method: 'POST', body: { name: 'Container smoke party', ownerNickname: 'Owner' } }, 201)
-  const groupId = owner.group.groupId, ownerId = owner.member.memberId, guestToken = owner.memberAccessToken
-  const member = await ok('/api/groups/join', { method: 'POST', body: { inviteCode: owner.inviteCode, nickname: 'Member' } }, 201)
+  // New policy: account registration needs age/terms consent; group creation requires an account.
   const userId = 'smoke_' + Date.now(), password = randomBytes(18).toString('base64url')
-  const registered = await ok('/api/auth/register', { method: 'POST', body: { loginId: userId, password } }, 201)
+  const registered = await ok('/api/auth/register', {
+    method: 'POST', body: { loginId: userId, password, ageConfirmed: true, termsAgreed: true }
+  }, 201)
   const accountToken = registered.accountAccessToken
-  const linked = await ok('/api/account/memberships/claim', { method: 'POST', token: accountToken, body: { memberAccessToken: guestToken } })
-  assert.equal(linked.member.memberId, ownerId)
-  await ok('/api/members/me', { token: guestToken }, 401)
+  await ok('/api/groups', { method: 'POST', body: { name: 'Denied anonymous', ownerNickname: 'Owner' } }, 401)
+  const owner = await ok('/api/groups', {
+    method: 'POST', token: accountToken, body: { name: 'Container smoke party', ownerNickname: 'Owner' }
+  }, 201)
+  const groupId = owner.group.groupId, ownerId = owner.member.memberId
+  let ownerToken = owner.memberAccessToken
+  assert.ok(ownerToken.startsWith('m_'))
+  assert.ok(owner.expiresAt)
+  const guestBody = { inviteCode: owner.inviteCode, ageConfirmed: true, termsAgreed: true }
+  const member = await ok('/api/groups/join', { method: 'POST', body: { ...guestBody, nickname: 'Member' } }, 201)
+  await ok('/api/groups/join', {
+    method: 'POST', body: { ...guestBody, nickname: 'NotOldEnough', ageConfirmed: false }
+  }, 400)
+  const guestToLink = await ok('/api/groups/join', {
+    method: 'POST', body: { ...guestBody, nickname: 'Claimed Member' }
+  }, 201)
+  const linkedUserId = 'linked_' + Date.now()
+  const linkedUser = await ok('/api/auth/register', {
+    method: 'POST', body: { loginId: linkedUserId, password, ageConfirmed: true, termsAgreed: true }
+  }, 201)
+  const linked = await ok('/api/account/memberships/claim', {
+    method: 'POST', token: linkedUser.accountAccessToken,
+    body: { memberAccessToken: guestToLink.memberAccessToken }
+  })
+  assert.equal(linked.member.memberId, guestToLink.member.memberId)
+  await ok('/api/members/me', { token: guestToLink.memberAccessToken }, 401)
   await ok('/api/account/me', { token: member.memberAccessToken }, 403)
   await ok('/api/members/me', { token: accountToken }, 403)
-  let ownerToken = linked.memberAccessToken
   await ok('/api/members/me/weekly-availability', { method: 'PUT', token: ownerToken, body: { slots: [{ dayOfWeek: 'MONDAY', startMinute: 1140, endMinute: 1260 }] } })
   await ok('/api/members/me/availability-overrides/2026-11-16', { method: 'PUT', token: ownerToken, body: { slots: [] } })
   const availability = await ok(`/api/groups/${groupId}/availability?from=2026-11-16&to=2026-11-16`, { token: ownerToken })
@@ -124,9 +146,9 @@ try {
   const post = await ok(`/api/groups/${groupId}/posts`, { method: 'POST', token: member.memberAccessToken, body: { categoryId: category.categoryId, title: 'Guide', content: 'https://example.com' } }, 201)
   await ok(`/api/groups/${groupId}/posts/${post.postId}`, { method: 'PUT', token: ownerToken, body: { categoryId: category.categoryId, title: 'Forbidden edit', content: 'Body' } }, 403)
   await ok(`/api/groups/${groupId}/posts/9999999`, { token: ownerToken }, 404)
-  const foreign = await ok('/api/groups', { method: 'POST', body: { name: 'Foreign party', ownerNickname: 'Foreign' } }, 201)
+  const foreign = await ok('/api/groups', { method: 'POST', token: accountToken, body: { name: 'Foreign party', ownerNickname: 'Foreign' } }, 201)
   await ok(`/api/groups/${foreign.group.groupId}/posts`, { token: ownerToken }, 403)
-  pass('real group/join/account claim, old token revoked, principal separation, schedules/empty override, board ownership and cross-group 403/404')
+  pass('authenticated account group creation, guest consent and claim, old token revoked, principal separation, schedules and board ownership')
 
   const otherDevice = await ok('/api/auth/login', { method: 'POST', body: { loginId: userId, password } })
   const otherMember = await ok(`/api/account/groups/${groupId}/session`, { method: 'POST', token: otherDevice.accountAccessToken })
@@ -146,10 +168,10 @@ try {
   for (let i = 0; i < 12; i++) {
     const result = await request('/api/groups', { method: 'POST', body: {}, headers: { 'X-Forwarded-For': `192.0.2.${i + 1}`, Forwarded: `for=198.51.100.${i + 1}` } })
     if (result.status === 429) { limited = true; assert.equal(result.data.code, 'PUBLIC_API_RATE_LIMITED'); break }
-    assert.equal(result.status, 400)
+    assert.equal(result.status, 401)
   }
   assert.ok(limited)
-  pass('public group rate limit cannot be bypassed with spoofed forwarding headers through Caddy')
+  pass('group creation rate limit cannot be bypassed with spoofed forwarding headers through Caddy')
 
   run(bash, ['deploy/backup.sh'], backupEnv)
   const archive = join(backupEnv.BACKUP_DIR, readdirSync(backupEnv.BACKUP_DIR).find(file => file.endsWith('.dump')))

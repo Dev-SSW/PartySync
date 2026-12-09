@@ -60,7 +60,7 @@ class AccountApiIntegrationTest {
         String hash = jdbc.queryForObject("select password_hash from user_account where id=?", String.class, login.userId);
         assertThat(hash).isNotEqualTo(PASSWORD);
         assertThat(passwords.matches(PASSWORD, hash)).isTrue();
-        send("/auth/register", null, Map.of("loginId", " " + login.id.toUpperCase(Locale.ROOT) + " ", "password", PASSWORD)).andExpect(status().isConflict());
+        send("/auth/register", null, Map.of("loginId", " " + login.id.toUpperCase(Locale.ROOT) + " ", "password", PASSWORD,"ageConfirmed",true,"termsAgreed",true)).andExpect(status().isConflict());
         mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION, bearer(login.token)))
                 .andExpect(status().isOk()).andExpect(jsonPath("loginId").value(login.id)).andExpect(jsonPath("passwordHash").doesNotExist())
                 .andExpect(jsonPath("accountAccessToken").doesNotExist()).andExpect(header().string("Cache-Control", "no-store"));
@@ -285,8 +285,8 @@ class AccountApiIntegrationTest {
         var guest=groups.join(new GroupRequests.Join(party.inviteCode(),"Guest"));
         mvc.perform(delete(path+guest.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isNoContent());
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(guest.memberAccessToken()))).andExpect(status().isUnauthorized());
-        send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","Guest")).andExpect(status().isCreated());
-        send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","NewGuest")).andExpect(status().isCreated());
+        send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","Guest","ageConfirmed",true,"termsAgreed",true)).andExpect(status().isCreated());
+        send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","NewGuest","ageConfirmed",true,"termsAgreed",true)).andExpect(status().isCreated());
     }
 
     @Test void accountDeletionRequiresPasswordAndOwnerHandoffAndRevokesAllSessions() throws Exception {
@@ -478,7 +478,7 @@ class AccountApiIntegrationTest {
 
     private Login register() throws Exception {
         String id = newId();
-        JsonNode response = node(send("/auth/register", null, Map.of("loginId", id, "password", PASSWORD)).andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store")).andReturn());
+        JsonNode response = node(send("/auth/register", null, Map.of("loginId", id, "password", PASSWORD,"ageConfirmed",true,"termsAgreed",true)).andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store")).andReturn());
         Long userId = response.at("/user/userId").asLong(); userIds.add(userId);
         return new Login(userId, id, response.get("accountAccessToken").asText());
     }

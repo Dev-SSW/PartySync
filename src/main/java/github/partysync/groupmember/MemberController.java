@@ -14,7 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/members")
 public class MemberController {
     private final github.partysync.group.GroupService groups;
-    public MemberController(github.partysync.group.GroupService groups) { this.groups = groups; }
+    private final GuestActivityTracker activity;
+    public MemberController(github.partysync.group.GroupService groups,GuestActivityTracker activity) {
+        this.groups=groups;this.activity=activity;
+    }
 
     @org.springframework.web.bind.annotation.PatchMapping("/me/nickname")
     public MemberResponse.Me rename(@AuthenticationPrincipal MemberPrincipal principal,
@@ -27,6 +30,7 @@ public class MemberController {
      */
     @GetMapping("/me")
     public MemberResponse.Me me(@AuthenticationPrincipal MemberPrincipal principal) {
+        activity.mark(principal);
         return MemberResponse.Me.from(principal);
     }
 }

@@ -11,7 +11,7 @@ export const accountApi = {
   recoveryStatus: (auth: AccountCredentials) => request<RecoveryStatus>('/account/recovery-codes', { auth }),
   issueRecovery: (auth: AccountCredentials, password: string) => request<IssuedRecoveryCodes>('/account/recovery-codes', { auth, method:'POST', body:{ password } }),
   resetRecovery: (loginId: string, code: string, newPassword: string) => request<void>('/auth/recovery/reset', { method:'POST', body:{ loginId, code, newPassword } }),
-  register: (loginId: string, password: string, remember = false) => request<AccountLogin>(`/auth/register?rememberMe=${remember}`, { method: 'POST', body: { loginId, password } }),
+  register: (loginId: string, password: string, ageConfirmed: boolean, termsAgreed: boolean, remember = false) => request<AccountLogin>(`/auth/register?rememberMe=${remember}`, { method: 'POST', body: { loginId, password, ageConfirmed, termsAgreed } }),
   login: (loginId: string, password: string, remember = true) => request<AccountLogin>(`/auth/login?rememberMe=${remember}`, { method: 'POST', body: { loginId, password } }),
   resumeInvite: (auth: AccountCredentials, inviteCode: string) => request<Membership>('/account/invite/session', { auth, method: 'POST', body: { inviteCode } }),
   join: (auth: AccountCredentials, inviteCode: string, nickname: string) => request<Membership>('/account/groups/join', { auth, method: 'POST', body: { inviteCode, nickname } }),

@@ -68,6 +68,15 @@ public class GroupMember {
         accessTokenHash = null;
     }
 
+    @Column(name="terms_accepted_version",length=40)
+    private String termsAcceptedVersion;
+    @Column(name="age_declared_at")
+    private java.time.Instant ageDeclaredAt;
+    public void confirmPolicy(String version,java.time.Instant now){termsAcceptedVersion=version;ageDeclaredAt=now;}
+    @Column(name="last_user_activity_at")
+    private java.time.Instant lastUserActivityAt;
+    public void touchActivity(java.time.Instant when){lastUserActivityAt=when;}
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -77,6 +86,9 @@ public class GroupMember {
         nickname = "탈퇴한 사용자";
         user = null;
         accessTokenHash = null;
+        termsAcceptedVersion = null;
+        ageDeclaredAt = null;
+        lastUserActivityAt = null;
     }
 
     @CreatedDate

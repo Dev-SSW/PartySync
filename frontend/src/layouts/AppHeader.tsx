@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { Home, ChevronDown, LogOut, UserRound, UsersRound } from 'lucide-react'
+import { Home, ChevronDown, LogOut, UserRound, UsersRound, Settings } from 'lucide-react'
+import { useServiceAdminMenu } from '../pages/ServiceDesk'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { useAccount } from '../features/account/AccountAuth'
@@ -12,6 +13,7 @@ import { Feedback } from '../components/Feedback'
 export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: number }) {
   const account = useAccount(), { sessions } = useAuth(), navigate = useNavigate()
   const [open, setOpen] = useState(false), trigger = useRef<HTMLButtonElement>(null)
+  const adminMenu = useServiceAdminMenu()
   const location = useLocation()
   const authScreen = /^\/(login|register|join|recover)(\/|$)/.test(location.pathname) || location.pathname === '/groups/new'
     || location.pathname === '/account/recovery/welcome' || location.pathname === '/account/recovery/issued'
@@ -43,6 +45,7 @@ export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: 
         <Link to="/account/groups" onClick={() => setOpen(false)}><UsersRound size={19} />내 파티</Link>
         <Link to="/account" onClick={() => setOpen(false)}><UserRound size={19} />내 계정</Link>
         <button type="button" disabled={!account.ready || logout.isPending} onClick={() => logout.mutate()}><LogOut size={19} />{logout.isPending ? '로그아웃 중…' : '로그아웃'}</button>
+        {adminMenu.data?.isAdmin === true && <Link to="/admin" onClick={() => setOpen(false)}><Settings size={19} />관리자 설정</Link>}
       </nav>
       {!account.ready && <p className="small-text muted panel-note">계정 로그인 상태가 아닙니다. 비회원 참여 정보는 유지됩니다.</p>}
       {logout.error && <Feedback error={logout.error} />}

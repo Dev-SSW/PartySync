@@ -10,6 +10,7 @@ import { useAccount } from '../features/account/AccountAuth'
 import { useDefaultParty } from '../features/party/defaultPartyStorage'
 import { Feedback, Loading } from '../components/Feedback'
 import { ConfirmationDialog } from '../components/ConfirmationDialog'
+import { TargetReportDialog } from '../features/support/TargetReportDialog'
 import { notifyPartyChange } from '../features/party/partyChanges'
 import type { Member } from '../types/api'
 import '../features/party/management.css'
@@ -31,6 +32,7 @@ export function PartyManagement() {
 export function PartyMembers() {
   const { session, me, key } = useGroupSession(), client = useQueryClient()
   const [target, setTarget] = useState<Member | null>(null), [nextOwner, setNextOwner] = useState<Member | null>(null), [editing, setEditing] = useState(false), [nickname, setNickname] = useState('')
+  const [reportMember,setReportMember] = useState<Member|null>(null)
   const [transferDoneName, setTransferDoneName] = useState('')
   const members = useQuery({ queryKey: [...key, 'members'], queryFn: () => api.members(session!) })
   const refresh = async () => {
@@ -59,10 +61,15 @@ export function PartyMembers() {
           <span className="profile-avatar" aria-hidden="true">{member.nickname.slice(0, 1)}</span>
           <div><strong>{member.nickname}</strong>{member.memberId === me.data!.memberId && <span className="badge self-badge">나</span>}
             <p className="muted small-text"><span className={member.role === 'OWNER' ? 'owner-role' : ''}>{member.role === 'OWNER' ? '파티장' : '멤버'}</span> · 가입 {dateLabel(member.joinedAt)}</p></div>
-          {me.data!.role === 'OWNER' && member.role !== 'OWNER' && member.memberId !== me.data!.memberId &&
-            <div className="member-admin-actions"><button className="button small" disabled={remove.isPending || transfer.isPending}
-              onClick={() => { transfer.reset(); setNextOwner(member) }}><Crown size={15}/>권한 위임</button>
-              <button className="button small danger" disabled={remove.isPending || transfer.isPending} onClick={() => { remove.reset(); setTarget(member) }}>강퇴</button></div>}
+          {member.memberId !== me.data!.memberId &&
+            <div className="member-admin-actions">
+              <button type="button" className="button small" aria-label={`${member.nickname} 파티원 신고`} onClick={()=>setReportMember(member)}>신고</button>
+              {me.data!.role === 'OWNER' && member.role !== 'OWNER' && <>
+                <button className="button small" disabled={remove.isPending || transfer.isPending}
+                  onClick={() => { transfer.reset(); setNextOwner(member) }}><Crown size={15}/>권한 위임</button>
+                <button className="button small danger" disabled={remove.isPending || transfer.isPending} onClick={() => { remove.reset(); setTarget(member) }}>강퇴</button>
+              </>}
+            </div>}
         </li>)}</ul>
       </>}{remove.isSuccess && <p role="status">파티원을 강퇴했습니다.</p>}
     </div><aside className="card nickname-card"><h2>내 파티 닉네임</h2><p className="muted small-text">이 파티에서 사용하는 나의 이름입니다.<br />다른 파티의 닉네임은 바뀌지 않습니다.</p>
@@ -87,6 +94,7 @@ export function PartyMembers() {
       {remove.error && <Feedback error={remove.error} />}
       <div className="dialog-actions"><button className="button" disabled={remove.isPending} onClick={() => setTarget(null)}>취소</button><button className="button danger" disabled={remove.isPending} onClick={() => remove.mutate(target.memberId)}>{remove.isPending ? '강퇴 중…' : '강퇴하기'}</button></div>
     </ConfirmationDialog>}
+    {reportMember&&<TargetReportDialog targetType="MEMBER" targetId={reportMember.memberId} targetLabel={`파티원: ${reportMember.nickname}`} onClose={()=>setReportMember(null)}/>}
   </section>
 }
 export function PartyInvite() {
