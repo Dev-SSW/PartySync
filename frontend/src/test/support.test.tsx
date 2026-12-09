@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -43,7 +43,7 @@ describe('고객지원 파티 인증 문맥',()=>{
   await userEvent.click(ticket)
   await screen.findByRole('heading',{name:'문의·신고 상세'})
   expect(router.state.location.pathname+router.state.location.search).toBe('/support/44?groupId=2')
-  expect(screen.getByRole('link',{name:'문의·신고'})).toHaveAttribute('href','/support?groupId=2')
+  expect(within(screen.getByRole('navigation',{name:'고객지원 메뉴'})).getByRole('link',{name:'문의·신고'})).toHaveAttribute('href','/support?groupId=2')
   await waitFor(()=>expect(fetchMock.mock.calls.filter((call)=>String(call[0]).endsWith('/service/tickets')||String(call[0]).endsWith('/service/tickets/44')).length).toBeGreaterThanOrEqual(2))
   for(const [url,init] of fetchMock.mock.calls){
    if(url.endsWith('/service/tickets')||url.endsWith('/service/tickets/44'))
