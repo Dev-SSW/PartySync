@@ -55,7 +55,7 @@ public class PushSubscriptions {
         java.util.Map<String,Boolean> overrides = new java.util.HashMap<>();
         for (var row : rows) overrides.put((String)row.get("category"), (Boolean)row.get("enabled"));
         return CATEGORIES.stream().map(category -> new CategoryPreference(
-            category, overrides.getOrDefault(category, category.equals("SCHEDULE") || category.equals("RECRUITMENT"))
+            category, overrides.getOrDefault(category, !category.equals("CHAT"))
         )).toList();
     }
 

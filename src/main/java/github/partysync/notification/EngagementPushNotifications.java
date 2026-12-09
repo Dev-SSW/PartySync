@@ -91,6 +91,33 @@ public class EngagementPushNotifications {
         enqueueWeekly();
     }
 
+    /** Queue one ten-minute category digest for comments/notices, or one poll-close event. */
+    @Transactional
+    public void enqueueInbox(long groupId,String key,String kind) {
+        if(!gateway.enabled()) return;
+        if(!List.of("COMMENT","NOTICE","POLL_CLOSED").contains(kind)) return;
+        String category=kind.equals("COMMENT")?"COMMENT":kind.equals("NOTICE")?"NOTICE":"BOARD_POLL";
+        String preference=kind.equals("COMMENT")?"COMMENT_NEW":kind.equals("NOTICE")?"NOTICE_NEW":"BOARD_POLL_CLOSED";
+        String deliveryKey=kind.equals("POLL_CLOSED")?"inbox:"+key:
+            "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
+        db.update("""
+            INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
+            SELECT s.id,n.recipient_id,n.group_id,?,n.target_id,?,now()+interval '1 minute'
+            FROM in_app_notification n JOIN push_subscription s ON s.group_member_id=n.recipient_id
+            JOIN group_member m ON m.id=n.recipient_id AND m.active
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category=?
+            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key=?
+            WHERE n.group_id=? AND n.event_key=?
+              AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+            ON CONFLICT(subscription_id,event_key) DO UPDATE
+            SET event_count=engagement_push_delivery.event_count+1,
+                target_id=excluded.target_id
+            WHERE engagement_push_delivery.sent_at IS NULL
+            """,kind,deliveryKey,category,preference,groupId,key);
+    }
+
     private static String weeklyWhere() {
         return """
               NOT EXISTS (
@@ -150,7 +177,7 @@ public class EngagementPushNotifications {
     }
 
     private record Delivery(long id,long subscriptionId,long memberId,long groupId,
-                            String kind,Long targetId,String key,int attempts,Timestamp lease) {}
+                            String kind,Long targetId,String key,int attempts,int count,Timestamp lease) {}
 
     public void dispatch() {
         if(!gateway.enabled()) return;
@@ -161,10 +188,10 @@ public class EngagementPushNotifications {
                 UPDATE engagement_push_delivery d SET due_at=now()+interval '60 seconds'
                 FROM next WHERE d.id=next.id
                 RETURNING d.id,d.subscription_id,d.member_id,d.group_id,d.kind,d.target_id,
-                          d.event_key,d.attempts,d.due_at
+                          d.event_key,d.attempts,d.event_count,d.due_at
                 """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
                     rs.getLong(4),rs.getString(5),(Long)rs.getObject(6),rs.getString(7),
-                    rs.getInt(8),rs.getTimestamp(9)));
+                    rs.getInt(8),rs.getInt(9),rs.getTimestamp(10)));
             if(claims.isEmpty())return;
             deliver(claims.getFirst());
         }
@@ -184,11 +211,36 @@ public class EngagementPushNotifications {
             """,job.id());
         if(rows.isEmpty()) { complete(job); return; }
         var member=rows.getFirst();
-        String event=job.kind().equals("START")?"RECRUITMENT_START":
-            job.kind().equals("WEEKLY")?"WEEKLY_CHECK":"RECRUITMENT_UNANSWERED";
+        String event=switch(job.kind()) {
+            case "START" -> "RECRUITMENT_START";
+            case "WEEKLY" -> "WEEKLY_CHECK";
+            case "UNANSWERED_1","UNANSWERED_2" -> "RECRUITMENT_UNANSWERED";
+            case "COMMENT" -> "COMMENT_NEW";
+            case "NOTICE" -> "NOTICE_NEW";
+            case "POLL_CLOSED" -> "BOARD_POLL_CLOSED";
+            default -> throw new IllegalStateException("Unexpected push kind");
+        };
         if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
         String title,body,url;
-        if(job.kind().equals("WEEKLY")) {
+        if(List.of("COMMENT","NOTICE","POLL_CLOSED").contains(job.kind())) {
+            String notificationKey=job.kind().equals("POLL_CLOSED")
+                ? job.key().substring("inbox:".length()) : null;
+            var inbox=db.queryForList("""
+                SELECT n.title,n.body,n.target_id FROM in_app_notification n
+                WHERE n.recipient_id=? AND n.group_id=?
+                  AND n.type=? AND (?::text IS NULL OR n.event_key=?)
+                ORDER BY n.id DESC LIMIT 1
+                """,job.memberId(),job.groupId(),
+                job.kind().equals("POLL_CLOSED")?"BOARD_POLL":job.kind(),notificationKey,notificationKey);
+            if(inbox.isEmpty()) {complete(job);return;}
+            title=member.get("name")+" · "+(job.kind().equals("NOTICE")?"공지":
+                job.kind().equals("COMMENT")?"댓글":"게시판 투표");
+            body=job.count()>1
+                ? (job.kind().equals("COMMENT")?"새 댓글":"새 공지")+" "+job.count()+"건이 등록되었어요."
+                : (String)inbox.getFirst().get("body");
+            url=job.count()>1?"/groups/"+job.groupId()+"/posts":
+                "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");
+        } else if(job.kind().equals("WEEKLY")) {
             var groups=remainingWeeklyGroups(job,member);
             if(groups.isEmpty()) {complete(job);return;}
             title="PartySync · 이번 주 일정 확인";

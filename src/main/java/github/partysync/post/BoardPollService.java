@@ -4,6 +4,7 @@ import github.partysync.common.ApiException;
 import github.partysync.group.GroupService;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import github.partysync.notification.InAppNotifications;
+import github.partysync.notification.EngagementPushNotifications;
 import github.partysync.chat.PartyChatService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,12 +26,14 @@ public class BoardPollService {
     private final JdbcTemplate db;
     private final GroupService groups;
     private final InAppNotifications inbox;
+    private final EngagementPushNotifications engagement;
     private final PartyChatService chats;
     private final TransactionTemplate writes;
 
     public BoardPollService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
-                            PartyChatService chats, PlatformTransactionManager manager) {
-        this.db=db; this.groups=groups; this.inbox=inbox; this.chats=chats;
+                            PartyChatService chats,EngagementPushNotifications engagement,
+                            PlatformTransactionManager manager) {
+        this.db=db; this.groups=groups; this.inbox=inbox; this.chats=chats;this.engagement=engagement;
         this.writes=new TransactionTemplate(manager);
     }
 
@@ -199,6 +202,7 @@ public class BoardPollService {
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,groupId,postId,postId,groupId,postId,postId);
+        engagement.enqueueInbox(groupId,"board-poll-closed:"+postId,"POLL_CLOSED");
     }
 
     @Scheduled(fixedDelay=60000,initialDelay=60000)
