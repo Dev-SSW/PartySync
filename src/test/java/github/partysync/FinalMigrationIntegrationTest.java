@@ -18,7 +18,8 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllTwentyFourVersions() { verifyUpgrade(null); }
+    @Test void emptyDatabaseAppliesAndValidatesAllTwentyFiveVersions() { verifyUpgrade(null); }
+    @Test void v24ExistingReportSurvivesNewTargetConstraint() { verifyUpgrade("24"); }
     @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
     @Test void v8CommentsAndPinsSurviveLaterMigrations() { verifyUpgrade("8"); }
 
@@ -28,6 +29,11 @@ class FinalMigrationIntegrationTest {
         try {
             if (source != null) {
                 Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target(source).load().migrate();
+                if ("24".equals(source)) {
+                    // A targeted ticket created before V25 must survive the upgrade.
+                    jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type,target_id) " +
+                        "values('REPORT','ABUSE','Legacy report','Reported before V25','POST',101)");
+                } else {
                 // Use explicit schema names: pooled connections must never depend on search_path.
                 jdbc.update("insert into " + schema + ".user_account(id,login_id,password_hash,created_at,updated_at) values(100,'legacy','hash',localtimestamp,localtimestamp)");
                 jdbc.update("insert into " + schema + ".groups(id,name,invite_code,created_at,updated_at) values(100,'Legacy','legacy',localtimestamp,localtimestamp)");
@@ -41,13 +47,33 @@ class FinalMigrationIntegrationTest {
                     jdbc.update("update " + schema + ".post set pinned=true where id=100");
                     jdbc.update("insert into " + schema + ".post_comment(group_id,post_id,author_id,content,created_at,updated_at) values(100,100,100,'Preserve comment',localtimestamp,localtimestamp)");
                 }
+                }
             }
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("24");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(24);
-            if (source != null) {
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("25");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(25);
+            jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content) " +
+                "values('REPORT','ABUSE','General report','No specific target')");
+            jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type,target_id) " +
+                "values('REPORT','CONTENT','Targeted report','Targeted legacy behavior','POST',901)");
+            jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content) " +
+                "values('INQUIRY','OTHER','Question','Ordinary inquiry')");
+            assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type) " +
+                "values('REPORT','ABUSE','Invalid','Missing ID','POST')"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_id) " +
+                "values('REPORT','ABUSE','Invalid','Missing type',901)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type,target_id) " +
+                "values('INQUIRY','OTHER','Invalid','Inquiry cannot target','POST',901)"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            if ("24".equals(source)) {
+                assertThat(jdbc.queryForObject("select count(*) from " + schema + ".service_ticket " +
+                    "where title='Legacy report' and target_type='POST' and target_id=101",Integer.class)).isEqualTo(1);
+            }
+            if (source != null && !"24".equals(source)) {
                 assertThat(jdbc.queryForObject("select count(*) from " + schema + ".game_category where group_id=100 and name='공통'", Integer.class)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("select login_id from " + schema + ".user_account where id=100", String.class)).isEqualTo("legacy");
                 assertThat(jdbc.queryForObject("select user_id from " + schema + ".group_member where id=100", Long.class)).isEqualTo(100);

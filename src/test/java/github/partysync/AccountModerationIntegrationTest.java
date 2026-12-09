@@ -110,6 +110,60 @@ class AccountModerationIntegrationTest {
         read(post("/api/service/restrictions/appeal"),userToken,
             Map.of("content","A second appeal after historical ticket retention."),409);
     }
+    @Test void generalAndTargetedReportsPersistThroughApiAndAllowAdminReply() throws Exception {
+        JsonNode registered=register("support_"+UUID.randomUUID().toString().replace("-","").substring(0,10));
+        String accountToken=registered.get("accountAccessToken").asText();
+        long userId=registered.get("user").get("userId").asLong();
+        JsonNode accountReport=read(post("/api/service/tickets"),accountToken,
+            Map.of("kind","REPORT","category","ABUSE","title","Service report",
+                "content","An issue affecting the service."),201);
+        long accountTicketId=accountReport.get("id").asLong();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM service_ticket
+            WHERE id=? AND requester_user_id=? AND kind='REPORT'
+              AND group_id IS NULL AND target_type IS NULL AND target_id IS NULL
+            """,Integer.class,accountTicketId,userId)).isEqualTo(1);
+
+        JsonNode group=read(post("/api/groups"),accountToken,
+            Map.of("name","Support test party","ownerNickname","Owner"),201);
+        String memberToken=group.get("memberAccessToken").asText();
+        long groupId=group.get("group").get("groupId").asLong();
+        long memberId=group.get("member").get("memberId").asLong();
+        JsonNode partyReport=read(post("/api/service/tickets"),memberToken,
+            Map.of("kind","REPORT","category","ABUSE","title","Party report",
+                "content","A party issue without a specific target.","groupId",groupId),201);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM service_ticket
+            WHERE id=? AND group_id=? AND target_type IS NULL AND target_id IS NULL
+            """,Integer.class,partyReport.get("id").asLong(),groupId)).isEqualTo(1);
+
+        JsonNode targeted=read(post("/api/service/tickets"),memberToken,
+            Map.of("kind","REPORT","category","ABUSE","title","Member report",
+                "content","Specific member behavior.","groupId",groupId,
+                "targetType","MEMBER","targetId",memberId),201);
+        assertThat(targeted.get("targetType").asText()).isEqualTo("MEMBER");
+        read(post("/api/service/tickets"),memberToken,
+            Map.of("kind","REPORT","category","ABUSE","title","Bad partial report",
+                "content","Missing target ID.","groupId",groupId,"targetType","MEMBER"),400);
+        read(post("/api/service/tickets"),memberToken,
+            Map.of("kind","REPORT","category","ABUSE","title","Wrong party",
+                "content","Wrong context.","groupId",groupId+1),403);
+        read(post("/api/service/tickets"),accountToken,
+            Map.of("kind","REPORT","category","ABUSE","title","Spoofed party",
+                "content","Must not claim a party.","groupId",groupId),400);
+        read(post("/api/service/tickets"),accountToken,
+            Map.of("kind","INQUIRY","category","OTHER","title","Ordinary inquiry",
+                "content","A normal support question."),201);
+
+        JsonNode adminList=read(get("/api/service/admin/tickets"),adminToken,null,200);
+        assertThat(adminList.toString()).contains("Service report","Party report","Member report");
+        read(patch("/api/service/admin/tickets/"+accountTicketId),adminToken,
+            Map.of("status","RESOLVED","response","The support team reviewed the report."),200);
+        JsonNode accountDetail=read(get("/api/service/tickets/"+accountTicketId),accountToken,null,200);
+        assertThat(accountDetail.get("status").asText()).isEqualTo("RESOLVED");
+        assertThat(accountDetail.get("response").asText()).contains("reviewed");
+    }
+
     @Test void administratorCannotRestrictSelfOrOtherAdminsAndNonAdminsCannotChangeRestrictions() throws Exception {
         JsonNode user=register("reporter_"+UUID.randomUUID().toString().replace("-","").substring(0,10));
         String userToken=user.get("accountAccessToken").asText();
