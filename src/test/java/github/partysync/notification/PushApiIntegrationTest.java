@@ -34,6 +34,8 @@ class PushApiIntegrationTest {
     @Autowired SchedulePushNotifications notifications;
     @Autowired PushDeliveryRules deliveryRules;
     @Autowired EngagementPushNotifications engagement;
+    @Autowired PushSubscriptions pushSubscriptions;
+    @Autowired github.partysync.groupmember.auth.MemberTokenService tokens;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     GroupResponses.Created owner;
     GroupResponses.Joined member;
@@ -107,11 +109,12 @@ class PushApiIntegrationTest {
         jdbc.update("""
             UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id IN (?,?)
             """,account,firstMember,secondMember);
+        String endpointHash=tokens.hash(ENDPOINT);
         for(long memberId:List.of(firstMember,secondMember)) {
             jdbc.update("""
                 INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
-                VALUES(?,'same-device-key',?,?,?)
-                """,memberId,ENDPOINT,KEY,AUTH);
+                VALUES(?,?,?,?,?)
+                """,memberId,endpointHash,ENDPOINT,KEY,AUTH);
         }
         var week=java.time.LocalDate.of(2026,12,7);
         engagement.enqueueWeeklyForWeek(week);
@@ -129,8 +132,13 @@ class PushApiIntegrationTest {
             """,Long.class);
         long remaining=representative==firstMember?secondMember:firstMember;
 
-        // This is the database cascade caused by PushSubscriptions.unsubscribe.
-        jdbc.update("DELETE FROM push_subscription WHERE group_member_id=?",representative);
+        // Use the actual unsubscribe path, rather than deleting the FK row in the test.
+        long representativeGroup=jdbc.queryForObject("""
+            SELECT group_id FROM group_member WHERE id=?
+            """,Long.class,representative);
+        pushSubscriptions.unsubscribe(new github.partysync.groupmember.auth.MemberPrincipal(
+            representative,representativeGroup,"Member",
+            github.partysync.groupmember.GroupRole.MEMBER), ENDPOINT);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
             .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM weekly_push_receipt",Long.class))
