@@ -18,10 +18,34 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllTwentyFiveVersions() { verifyUpgrade(null); }
-    @Test void v24ExistingReportSurvivesNewTargetConstraint() { verifyUpgrade("24"); }
+    @Test void emptyDatabaseAppliesAndValidatesAllThirtyFourVersions() { verifyUpgrade(null); }
+    @Test void v24LegacyReportSurvivesTargetMigration() { verifyUpgrade("24"); }
+    @Test void v33LegacyReportSurvivesTargetMigration() { verifyUpgrade("33"); }
     @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
     @Test void v8CommentsAndPinsSurviveLaterMigrations() { verifyUpgrade("8"); }
+
+    @Test void existingSubscribersKeepLegacyPushScopeAfterUpgrade() {
+        String schema = "final_review_" + UUID.randomUUID().toString().replace("-", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema)
+                .target("30").load().migrate();
+            jdbc.update("INSERT INTO "+schema+".groups(id,name,invite_code,created_at,updated_at) VALUES(700,'Existing','legacy-test',localtimestamp,localtimestamp)");
+            jdbc.update("INSERT INTO "+schema+".group_member(id,group_id,nickname,role,access_token_hash,joined_at) VALUES(700,700,'Owner','OWNER',repeat('a',64),localtimestamp)");
+            jdbc.update("""
+                INSERT INTO %s.push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
+                VALUES(700,'legacy-hash','https://fcm.googleapis.com/fcm/send/legacy','key','auth')
+                """.formatted(schema));
+            // An explicit setting must not be overwritten by migration defaults.
+            jdbc.update("INSERT INTO "+schema+".notification_push_preference(member_id,group_id,category,enabled) VALUES(700,700,'COMMENT',true)");
+            Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load().migrate();
+            assertThat(jdbc.queryForObject("SELECT enabled FROM "+schema+".notification_push_preference WHERE member_id=700 AND category='NOTICE'",Boolean.class)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT enabled FROM "+schema+".notification_push_preference WHERE member_id=700 AND category='BOARD_POLL'",Boolean.class)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT enabled FROM "+schema+".notification_push_preference WHERE member_id=700 AND category='COMMENT'",Boolean.class)).isTrue();
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");
+        }
+    }
 
     private void verifyUpgrade(String source) {
         String schema = "final_review_" + UUID.randomUUID().toString().replace("-", "");
@@ -29,10 +53,9 @@ class FinalMigrationIntegrationTest {
         try {
             if (source != null) {
                 Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target(source).load().migrate();
-                if ("24".equals(source)) {
-                    // A targeted ticket created before V25 must survive the upgrade.
+                if ("24".equals(source) || "33".equals(source)) {
                     jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type,target_id) " +
-                        "values('REPORT','ABUSE','Legacy report','Reported before V25','POST',101)");
+                        "values('REPORT','ABUSE','Legacy report','Specific report before upgrade','POST',101)");
                 } else {
                 // Use explicit schema names: pooled connections must never depend on search_path.
                 jdbc.update("insert into " + schema + ".user_account(id,login_id,password_hash,created_at,updated_at) values(100,'legacy','hash',localtimestamp,localtimestamp)");
@@ -52,12 +75,12 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("25");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(25);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("34");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(34);
             jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content) " +
                 "values('REPORT','ABUSE','General report','No specific target')");
             jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type,target_id) " +
-                "values('REPORT','CONTENT','Targeted report','Targeted legacy behavior','POST',901)");
+                "values('REPORT','CONTENT','Targeted report','Specific target','POST',901)");
             jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content) " +
                 "values('INQUIRY','OTHER','Question','Ordinary inquiry')");
             assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type) " +
@@ -69,11 +92,11 @@ class FinalMigrationIntegrationTest {
             assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content,target_type,target_id) " +
                 "values('INQUIRY','OTHER','Invalid','Inquiry cannot target','POST',901)"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-            if ("24".equals(source)) {
+            if ("24".equals(source) || "33".equals(source)) {
                 assertThat(jdbc.queryForObject("select count(*) from " + schema + ".service_ticket " +
                     "where title='Legacy report' and target_type='POST' and target_id=101",Integer.class)).isEqualTo(1);
             }
-            if (source != null && !"24".equals(source)) {
+            if (source != null && !"24".equals(source) && !"33".equals(source)) {
                 assertThat(jdbc.queryForObject("select count(*) from " + schema + ".game_category where group_id=100 and name='공통'", Integer.class)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("select login_id from " + schema + ".user_account where id=100", String.class)).isEqualTo("legacy");
                 assertThat(jdbc.queryForObject("select user_id from " + schema + ".group_member where id=100", Long.class)).isEqualTo(100);

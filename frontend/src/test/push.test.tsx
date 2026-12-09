@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyNotificationControl, PartyNotifications } from '../features/pwa/PartyNotifications'
@@ -16,8 +16,8 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   let current: ReturnType<typeof makeSubscription> | null = subscribed ? makeSubscription() : null
   let active = subscribed
   const categories = new Map<string, boolean>([
-    ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',false],
-    ['CHAT',false],['COMMENT',false],['NOTICE',false],
+    ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',true],
+    ['CHAT',false],['COMMENT',true],['NOTICE',true],
   ])
   const subscribe = vi.fn().mockImplementation(async () => { current = makeSubscription(); return current })
   const registration = { active: {}, pushManager: { getSubscription: vi.fn(async () => current), subscribe } }
@@ -32,6 +32,19 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   const requestPermission = vi.fn(async () => granted ? 'granted' : 'denied')
   vi.stubGlobal('Notification', { permission: 'default', requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith('/events')) return json([
+      {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+      {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
+      {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
+      {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
+      {event:'NOTICE_NEW',enabled:true},{event:'COMMENT_NEW',enabled:true},
+      {event:'BOARD_POLL_CLOSED',enabled:false},
+    ])
+    if (url.endsWith('/quiet-hours')) return json({enabled:true,start:'22:00',end:'08:00'})
+    if (url.includes('/events/') && options.method === 'PUT')
+      return new Response(null, {status:204})
+    if (url.endsWith('/quiet-hours') && options.method === 'PUT')
+      return new Response(null, {status:204})
     if (url.endsWith('/preferences')) return json(Array.from(categories, ([category, enabled]) => ({ category, enabled })))
     if (url.includes('/preferences/') && options.method === 'PUT') {
       categories.set(url.split('/').at(-1)!, (JSON.parse(options.body as string) as { enabled: boolean }).enabled)
@@ -52,20 +65,34 @@ function makeSubscription() {
   return { endpoint: 'https://fcm.googleapis.com/fcm/send/device', options: {}, unsubscribe: vi.fn(), toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: { p256dh: 'public-key', auth: 'auth-key' } }) }
 }
 
-it('알림 유형별 푸시 설정은 서버에 저장하고 브라우저 권한을 자동 요청하지 않는다', async () => {
+it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
-  const option = await screen.findByLabelText('모임 모집')
-  expect(option).toBeChecked()
-  expect(await screen.findByLabelText('게시판 투표 (푸시 지원 예정)')).toBeDisabled()
-  expect(await screen.findByLabelText('공용 대화방 (푸시 지원 예정)')).toBeDisabled()
-  expect(await screen.findByLabelText('새 댓글 (푸시 지원 예정)')).toBeDisabled()
-  expect(await screen.findByLabelText('공지 (푸시 지원 예정)')).toBeDisabled()
-  await userEvent.click(option)
-  await waitFor(() => expect(option).not.toBeChecked())
-  const saved = fetch.mock.calls.find(([url, options]) => url.endsWith('/preferences/RECRUITMENT') && options.method === 'PUT')
+  const category=await screen.findByRole('switch',{name:'모임'})
+  const event=await screen.findByRole('switch',{name:'새 모임 모집'})
+  expect(category).toBeChecked()
+  expect(event).toBeChecked()
+  expect(screen.queryByRole('switch',{name:'대화방'})).not.toBeInTheDocument()
+  await userEvent.click(category)
+  await waitFor(()=>expect(category).not.toBeChecked())
+  const saved=fetch.mock.calls.find(([url, options])=>
+    url.endsWith('/preferences/RECRUITMENT') && options.method==='PUT')
   expect(saved).toBeDefined()
-  expect(JSON.parse(saved![1].body as string)).toEqual({ enabled: false })
+  expect(JSON.parse(saved![1].body as string)).toEqual({enabled:false})
   expect(requestPermission).not.toHaveBeenCalled()
+})
+
+it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르면 한 번에 반영한다', async () => {
+  const { fetch } = setup()
+  const start=await screen.findByLabelText('시작') as HTMLInputElement
+  const save=screen.getByRole('button',{name:'시간 저장'})
+  expect(save).toBeDisabled()
+  fireEvent.change(start,{target:{value:'21:30'}})
+  expect(start).toHaveValue('21:30')
+  expect(save).toBeEnabled()
+  expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/quiet-hours')&&opts.method==='PUT')).toBe(false)
+  await userEvent.click(save)
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>
+    url.endsWith('/quiet-hours')&&opts.method==='PUT'&&JSON.parse(opts.body as string).start==='21:30')).toBe(true))
 })
 
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {
@@ -119,7 +146,7 @@ it('설치하지 않은 환경은 홈 화면 앱에서 알림을 켜도록 안�
 
 it('처음 입장하면 수신 여부를 묻고 동의한 뒤에만 권한 요청과 구독을 수행한다', async () => {
   const { requestPermission, fetch } = setup({ firstVisit: true })
-  expect(await screen.findByRole('dialog', { name: 'Party의 일정 알림을 받을까요?' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Party의 파티 알림을 받을까요?' })).toBeInTheDocument()
   expect(requestPermission).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: '알림 받기' }))
   await screen.findByRole('button', { name: '이 파티 알림 끄기' })

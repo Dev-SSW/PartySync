@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageCircle, Send, RefreshCw } from 'lucide-react'
+import { MessageCircle, Send, RefreshCw, Vote } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { chatApi, type ChatMessage } from './api'
 import { useGroupSession } from '../member/Auth'
 import { AdaptivePanel } from '../../components/AdaptivePanel'
@@ -53,7 +54,7 @@ export function PartyChat() {
   </>
 }
 
-function ChatConversation({ visible }: { visible: boolean; onClose: () => void }) {
+function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () => void }) {
   const { session, me, key } = useGroupSession()
   const client = useQueryClient()
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -214,17 +215,23 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
       {!initial.isPending && !initial.error && messages.length===0 &&
         <p className="party-chat-empty">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>}
       {messages.map(message => <article key={message.messageId}
-        className={'party-chat-message ' + (message.authorMemberId === me.data?.memberId ? 'own' : '')}>
+        className={'party-chat-message ' + (message.messageType === 'BOARD_POLL' ? 'system' : message.authorMemberId === me.data?.memberId ? 'own' : '')}>
         <div className="party-chat-byline">
-          {message.authorMemberId !== me.data?.memberId
+          {message.messageType !== 'BOARD_POLL' && message.authorMemberId !== me.data?.memberId
             ? <button type="button" className="party-chat-author" aria-label={`${message.authorNickname} 신고 메뉴`}
                 aria-expanded={activeReportMenu===message.messageId}
                 onClick={()=>setActiveReportMenu(prev=>prev===message.messageId?null:message.messageId)}>{message.authorNickname}</button>
             : <strong>{message.authorNickname}</strong>}
           <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}</time>
         </div>
-        <p>{message.content}</p>
-        {activeReportMenu===message.messageId&&message.authorMemberId!==me.data?.memberId&&
+        <p>{message.messageType === 'BOARD_POLL' && <Vote size={16} aria-hidden="true" />} {message.content}</p>
+        {message.messageType === 'BOARD_POLL'
+          ? message.targetPostId
+            ? <Link onClick={onClose} className="button small chat-system-poll-link"
+                to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
+            : <span className="muted small-text">삭제된 투표입니다.</span>
+          : null}
+        {message.messageType !== 'BOARD_POLL' && activeReportMenu===message.messageId&&message.authorMemberId!==me.data?.memberId&&
           <div className="party-chat-report-options" role="group" aria-label={`${message.authorNickname} 신고 항목`}>
             <button type="button" className="button small" onClick={()=>{setActiveReportMenu(null);setReportTarget({targetType:'MEMBER',targetId:message.authorMemberId,targetLabel:`파티원: ${message.authorNickname}`})}}>이 사용자 신고</button>
             <button type="button" className="button small" onClick={()=>{setActiveReportMenu(null);setReportTarget({targetType:'CHAT',targetId:message.messageId,targetLabel:`${message.authorNickname}님의 채팅 메시지`})}}>이 메시지 신고</button>

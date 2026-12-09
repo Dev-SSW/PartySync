@@ -29,6 +29,12 @@
   .party-chat-actions span{max-width:160px;line-height:1.4}
   .party-chat-message{max-width:95%}}
 
+.party-chat-message.system{max-width:100%;width:100%;align-self:center;border:1px solid #78549c;background:#211b34;border-radius:12px;padding:10px 12px}
+.party-chat-message.system .party-chat-byline strong{color:#dab5ff}
+.party-chat-message.system p{display:flex;align-items:center;gap:7px;background:transparent;border:none;padding:4px 0 9px;margin:0}
+.party-chat-message.system p svg{flex-shrink:0;color:#bf91fa}
+.chat-system-poll-link{display:inline-flex;align-items:center;justify-content:center;border:1px solid #9b6bd5;background:#513373;color:#fff;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:650}
+
 /* Report controls live behind the author's name; mobile options wrap instead of overflowing the drawer. */
 .party-chat-author{font:inherit;font-weight:700;color:#d9b6ff;background:transparent;border:0;border-bottom:1px dotted #ad7dea;padding:1px 0;cursor:pointer;text-align:left;overflow-wrap:anywhere}
 .party-chat-author:hover,.party-chat-author:focus-visible{color:#fff;border-color:#fff}

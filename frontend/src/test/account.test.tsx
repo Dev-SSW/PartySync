@@ -90,7 +90,7 @@ describe('계정 등록과 로그인', () => {
     const { fetch, router } = setup('/join/invitation')
     await fillInvitation()
     await userEvent.click(screen.getByRole('button', { name: '로그인하고 파티 참여하기' }))
-    await screen.findByRole('dialog', { name: '원래 파티의 일정 알림을 받을까요?' })
+    await screen.findByRole('dialog', { name: '원래 파티의 파티 알림을 받을까요?' })
     expect(router.state.location.pathname).toBe('/groups/1')
     expect(requestPermission).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: '알림 받기' }))

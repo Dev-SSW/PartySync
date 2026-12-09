@@ -32,6 +32,10 @@ class PushApiIntegrationTest {
     @Autowired GroupService groups;
     @MockitoBean PushGateway gateway;
     @Autowired SchedulePushNotifications notifications;
+    @Autowired PushDeliveryRules deliveryRules;
+    @Autowired EngagementPushNotifications engagement;
+    @Autowired PushSubscriptions pushSubscriptions;
+    @Autowired github.partysync.groupmember.auth.MemberTokenService tokens;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     GroupResponses.Created owner;
     GroupResponses.Joined member;
@@ -48,8 +52,205 @@ class PushApiIntegrationTest {
         member=groups.join(new GroupRequests.Join(owner.inviteCode(),"Member"));
     }
     @AfterEach void cleanup() {
+        // Durable weekly receipts intentionally do not cascade with subscription
+        // deletion. Reset the independent ledger between isolated test fixtures.
+        jdbc.execute("truncate weekly_push_receipt");
         jdbc.execute("truncate groups restart identity cascade");
         jdbc.execute("truncate user_account restart identity cascade");
+    }
+
+    @Test void disabledByDefaultEventsAndQuietWindowRespectUserChoices() throws Exception {
+        long memberId=member.member().memberId();
+        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isFalse();
+        assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_CLOSED")).isFalse();
+        assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_START")).isTrue();
+        mvc.perform(put("/api/members/me/push/events/BOARD_POLL_CLOSED")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":true}"))
+            .andExpect(status().isNoContent());
+        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isTrue();
+        mvc.perform(put("/api/members/me/push/quiet-hours")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json")
+                .content("{\"enabled\":true,\"start\":\"22:00\",\"end\":\"08:00\"}"))
+            .andExpect(status().isNoContent());
+        assertThat(deliveryRules.quietUntil(memberId,java.time.Instant.parse("2026-12-09T15:00:00Z")))
+            .isEqualTo(java.time.Instant.parse("2026-12-09T23:00:00Z"));
+        assertThat(deliveryRules.quietUntil(memberId,java.time.Instant.parse("2026-12-09T10:00:00Z")))
+            .isNull();
+    }
+
+    @Test void weeklyReminderTreatsExplicitlyEmptyOverridesAsUnregistered() throws Exception {
+        String query="SELECT "+EngagementPushNotifications.weeklyWhere()+
+            " FROM group_member m WHERE m.id=?";
+        long id=member.member().memberId();
+        java.time.LocalDate monday=java.time.LocalDate.of(2026,12,7);
+        assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isTrue();
+
+        String path="/api/members/me/availability-overrides/2026-12-10";
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"slots\":[]}"))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isTrue();
+
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json")
+                .content("{\"slots\":[{\"startMinute\":600,\"endMinute\":660}]}"))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isFalse();
+    }
+
+    @Test void weeklyPushReceiptSurvivesRepresentativeSubscriptionDeletion() throws Exception {
+        var second=groups.create(new GroupRequests.Create("Other weekly party",null,"Second"));
+        long account=jdbc.queryForObject("""
+            INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+            VALUES('weekly_unique','test-hash',localtimestamp,localtimestamp)
+            RETURNING id
+            """,Long.class);
+        long firstMember=owner.member().memberId();
+        long secondMember=second.member().memberId();
+        jdbc.update("""
+            UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id IN (?,?)
+            """,account,firstMember,secondMember);
+        String endpointHash=tokens.hash(ENDPOINT);
+        for(long memberId:List.of(firstMember,secondMember)) {
+            jdbc.update("""
+                INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
+                VALUES(?,?,?,?,?)
+                """,memberId,endpointHash,ENDPOINT,KEY,AUTH);
+        }
+        var week=java.time.LocalDate.of(2026,12,7);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getValue()).get("url").asText()).isEqualTo("/");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM weekly_push_receipt",Long.class))
+            .isEqualTo(1);
+        long representative=jdbc.queryForObject("""
+            SELECT member_id FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class);
+        long remaining=representative==firstMember?secondMember:firstMember;
+
+        // Use the actual unsubscribe path, rather than deleting the FK row in the test.
+        long representativeGroup=jdbc.queryForObject("""
+            SELECT group_id FROM group_member WHERE id=?
+            """,Long.class,representative);
+        pushSubscriptions.unsubscribe(new github.partysync.groupmember.auth.MemberPrincipal(
+            representative,representativeGroup,"Member",
+            github.partysync.groupmember.GroupRole.MEMBER), ENDPOINT);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
+            .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM weekly_push_receipt",Long.class))
+            .isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM push_subscription WHERE group_member_id=?
+            """,Long.class,remaining)).isEqualTo(1);
+
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
+            .isZero();
+        engagement.dispatch();
+        verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
+
+        // Week-specific identity: the same device remains eligible in a new week.
+        engagement.enqueueWeeklyForWeek(week.plusWeeks(1));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
+            .isEqualTo(1);
+    }
+
+    @Test void weeklyPushUsesAccountDeviceWeekIdentityWhenRepresentativePartyChanges() throws Exception {
+        var second=groups.create(new GroupRequests.Create("Other weekly party",null,"Second"));
+        long account=jdbc.queryForObject("""
+            INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+            VALUES('weekly_change','test-hash',localtimestamp,localtimestamp)
+            RETURNING id
+            """,Long.class);
+        long firstMember=owner.member().memberId();
+        long secondMember=second.member().memberId();
+        jdbc.update("""
+            UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id IN (?,?)
+            """,account,firstMember,secondMember);
+        for(long memberId:List.of(firstMember,secondMember)) {
+            jdbc.update("""
+                INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
+                VALUES(?,'same-device-key',?,?,?)
+                """,memberId,ENDPOINT,KEY,AUTH);
+        }
+        var week=java.time.LocalDate.of(2026,12,7);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getValue()).get("url").asText()).isEqualTo("/");
+        jdbc.update("""
+            INSERT INTO weekly_availability(group_member_id,day_of_week,start_minute,end_minute)
+            VALUES(?,'MONDAY',1080,1140)
+            """,firstMember);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    @Test void digestNeverFallsBackToOldUnreadOrDeletedComments() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long post=notificationTestPost();
+        long oldComment=notificationTestComment(post,"Old comment");
+        notificationTestInbox(post,oldComment,"old-comment-key","Old unread comment");
+
+        long currentComment=notificationTestComment(post,"Read before push");
+        long newId=notificationTestInbox(post,currentComment,"new-comment-key","Read before push");
+        engagement.enqueueInbox(owner.group().groupId(),"new-comment-key","COMMENT");
+
+        long deletedComment=notificationTestComment(post,"Deleted before push");
+        notificationTestInbox(post,deletedComment,"deleted-comment-key","Deleted before push");
+        engagement.enqueueInbox(owner.group().groupId(),"deleted-comment-key","COMMENT");
+
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_inbox_item
+            """,Long.class)).isEqualTo(2);
+        jdbc.update("UPDATE in_app_notification SET read_at=now() WHERE id=?",newId);
+        jdbc.update("DELETE FROM post_comment WHERE id=?",deletedComment);
+        jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE kind='COMMENT'");
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND sent_at IS NOT NULL
+            """,Long.class)).isEqualTo(1);
+    }
+
+    @Test void digestCountsOnlyCurrentlyValidLinkedInboxItems() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long post=notificationTestPost();
+        long readComment=notificationTestComment(post,"Read");
+        long readId=notificationTestInbox(post,readComment,"read-comment-key","Should not appear");
+        engagement.enqueueInbox(owner.group().groupId(),"read-comment-key","COMMENT");
+
+        long validComment=notificationTestComment(post,"Still unread");
+        notificationTestInbox(post,validComment,"valid-comment-key","Only valid comment");
+        engagement.enqueueInbox(owner.group().groupId(),"valid-comment-key","COMMENT");
+
+        jdbc.update("UPDATE in_app_notification SET read_at=now() WHERE id=?",readId);
+        jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE kind='COMMENT'");
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getValue()).get("body").asText())
+            .isEqualTo("Only valid comment");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(1);
     }
 
     @Test void subscriptionsAreAuthenticatedIdempotentAndScopedToTheCaller() throws Exception {
@@ -213,6 +414,30 @@ class PushApiIntegrationTest {
         due(); notifications.dispatch(); saveWeekly(120);
         assertThat(count("push_delivery")).isZero();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    private long notificationTestPost() {
+        long group=owner.group().groupId();
+        long category=jdbc.queryForObject("""
+            SELECT id FROM game_category WHERE group_id=? ORDER BY id LIMIT 1
+            """,Long.class,group);
+        return jdbc.queryForObject("""
+            INSERT INTO post(group_id,game_category_id,author_id,title,content,created_at,updated_at)
+            VALUES(?,?,?,'Notification test','Body',localtimestamp,localtimestamp) RETURNING id
+            """,Long.class,group,category,owner.member().memberId());
+    }
+    private long notificationTestComment(long post,String content) {
+        return jdbc.queryForObject("""
+            INSERT INTO post_comment(group_id,post_id,author_id,content,created_at,updated_at)
+            VALUES(?,?,?,?,localtimestamp,localtimestamp) RETURNING id
+            """,Long.class,owner.group().groupId(),post,owner.member().memberId(),content);
+    }
+    private long notificationTestInbox(long post,long comment,String event,String body) {
+        return jdbc.queryForObject("""
+            INSERT INTO in_app_notification(
+              recipient_id,group_id,type,title,body,target_id,comment_id,event_key)
+            VALUES(?,?,'COMMENT','New comment',?,?,?,?) RETURNING id
+            """,Long.class,member.member().memberId(),owner.group().groupId(),body,post,comment,event);
     }
 
     private void subscribe(String token,String endpoint) throws Exception {

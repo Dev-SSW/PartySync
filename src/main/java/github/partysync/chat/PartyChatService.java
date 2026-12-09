@@ -23,7 +23,7 @@ public class PartyChatService {
     }
 
     public record Message(long messageId,long groupId,long authorMemberId,String authorNickname,
-                          String content,Instant createdAt) {}
+                          String content,Instant createdAt,String messageType,Long targetPostId) {}
     public record Page(List<Message> content,boolean hasMore,Long nextCursor) {}
     public record Send(String content,UUID clientMessageId) {}
     public record Read(Long messageId) {}
@@ -43,7 +43,8 @@ public class PartyChatService {
     private static Message from(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Message(rs.getLong("id"),rs.getLong("group_id"),
             rs.getLong("sender_member_id"),rs.getString("author_nickname"),
-            rs.getString("content"),rs.getTimestamp("created_at").toInstant());
+            rs.getString("content"),rs.getTimestamp("created_at").toInstant(),
+            rs.getString("message_type"),(Long)rs.getObject("target_post_id"));
     }
     /**
      * Latest and older pages are fetched newest-first, then sent oldest-first
@@ -57,9 +58,12 @@ public class PartyChatService {
         boolean delta=after!=null;
         String sql = """
             SELECT msg.id,msg.group_id,msg.sender_member_id,msg.content,msg.created_at,
-              CASE WHEN author.active THEN author.nickname ELSE '탈퇴한 사용자' END AS author_nickname
+              msg.message_type,
+              CASE WHEN poll.id IS NULL THEN NULL ELSE msg.target_post_id END AS target_post_id,
+              CASE WHEN msg.message_type='BOARD_POLL' THEN 'PartySync' WHEN author.active THEN author.nickname ELSE '탈퇴한 사용자' END AS author_nickname
             FROM party_chat_message msg
             JOIN group_member author ON author.id=msg.sender_member_id AND author.group_id=msg.group_id
+            LEFT JOIN post poll ON poll.id=msg.target_post_id AND poll.group_id=msg.group_id
             WHERE msg.group_id=? AND msg.created_at >= now() - interval '6 months'
             """+(before!=null?" AND msg.id<?":"")+(delta?" AND msg.id>?":"")+
             (delta?" ORDER BY msg.id ASC LIMIT ?":" ORDER BY msg.id DESC LIMIT ?");
@@ -96,6 +100,7 @@ public class PartyChatService {
             """,(rs,i)->rs.getLong(1),groupId,actor.groupMemberId(),content,request.clientMessageId());
         List<Message> stored=db.query("""
             SELECT msg.id,msg.group_id,msg.sender_member_id,msg.content,msg.created_at,
+                   msg.message_type,msg.target_post_id,
                    author.nickname AS author_nickname
             FROM party_chat_message msg
             JOIN group_member author ON author.id=msg.sender_member_id
@@ -107,6 +112,22 @@ public class PartyChatService {
             throw new ApiException(HttpStatus.CONFLICT,"CHAT_IDEMPOTENCY_CONFLICT",
                 "같은 요청 ID에 다른 메시지 내용을 사용할 수 없습니다.");
         return row;
+    }
+
+    /** One system message per board poll, committed atomically with the post and poll. */
+    @Transactional
+    public void announceBoardPoll(long groupId,long postId,MemberPrincipal creator,String title) {
+        require(groupId,creator);
+        String content="새 게시판 투표: "+title+" · 작성자: "+creator.nickname();
+        // A system message is not an ordinary client-generated message.
+        // The creator is retained as sender for referential integrity, but the
+        // UI identifies the message as PartySync and never offers a report action.
+        db.update("""
+            INSERT INTO party_chat_message(group_id,sender_member_id,content,client_message_id,message_type,target_post_id)
+            VALUES(?,?,?,?,'BOARD_POLL',?)
+            ON CONFLICT DO NOTHING
+            """,groupId,creator.groupMemberId(),content.length()>500?content.substring(0,500):content,
+            UUID.nameUUIDFromBytes(("board-poll:"+groupId+":"+postId).getBytes(java.nio.charset.StandardCharsets.UTF_8)),postId);
     }
 
     /** Acknowledge only an existing message in the caller's party; cursor is monotonic. */
