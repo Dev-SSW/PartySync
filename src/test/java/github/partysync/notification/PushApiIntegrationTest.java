@@ -401,7 +401,7 @@ class PushApiIntegrationTest {
         // 비회원 때 켠 알림도 계정 연결 후 로그아웃하면 중단된다.
         subscribe(member.memberAccessToken(),ENDPOINT);
         var registered=mvc.perform(post("/api/auth/register").header("X-PartySync-Client","web").contentType("application/json")
-                .content("{\"loginId\":\"pushuser\",\"password\":\"Safe-password-123!\",\}")).andExpect(status().isCreated()).andReturn();
+                .content("{\"loginId\":\"pushuser\",\"password\":\"Safe-password-123!\"}")).andExpect(status().isCreated()).andReturn();
         String account=json.readTree(registered.getResponse().getContentAsByteArray()).get("accountAccessToken").asText();
         var claimed=mvc.perform(post("/api/account/memberships/claim").header(HttpHeaders.AUTHORIZATION,bearer(account)).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("memberAccessToken",member.memberAccessToken())))).andExpect(status().isOk()).andReturn();
