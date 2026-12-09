@@ -60,6 +60,7 @@ class GroupApiControllerTest {
     @MockitoBean GroupService groups;
     @MockitoBean AccountGroupCreation accountCreation;
     @MockitoBean github.partysync.groupmember.GuestActivityTracker activity;
+    @MockitoBean github.partysync.support.AccountModeration moderation;
     @MockitoBean MemberAuthenticationService memberAuthentication;
     @MockitoBean github.partysync.account.AccountService accountAuthentication;
     @MockitoBean github.partysync.config.PublicApiRateLimiter publicLimits;
