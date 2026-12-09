@@ -67,7 +67,19 @@ public class ServiceDesk {
     private Long user(Object actor) { return actor instanceof AccountPrincipal a ? a.userId():null; }
     private Long member(Object actor) { return actor instanceof MemberPrincipal m ? m.groupMemberId():null; }
 
-    private void validateReport(Object principal, Submit req) {
+    void validateReport(Object principal, Submit req) {
+        // General service reports have no target. An account can report service-wide
+        // issues, while a guest/member report is scoped to the authenticated party.
+        if (req.targetType()==null && req.targetId()==null) {
+            if (principal instanceof AccountPrincipal) {
+                if (req.groupId()!=null) throw invalid();
+            } else if (principal instanceof MemberPrincipal member) {
+                if (!Objects.equals(req.groupId(), member.groupId())) throw forbidden();
+            } else throw forbidden();
+            return;
+        }
+        // A specific post, comment, message or member must always belong to
+        // the caller's authenticated party. Partial target IDs are rejected.
         if (!(principal instanceof MemberPrincipal member)) throw forbidden();
         if (!Objects.equals(req.groupId(), member.groupId()) || req.targetId()==null || req.targetId()<=0
              || req.targetType()==null || !List.of("POST","COMMENT","CHAT","MEMBER").contains(req.targetType())) throw invalid();

@@ -36,6 +36,24 @@ class ServiceDeskTest {
             new ServiceDesk.Submit("REPORT","ABUSE","test","description",8L,"POST",-1L)));
         verifyNoInteractions(jdbc);
     }
+    @Test void serviceWideAndPartyReportsWithoutTargetUseTheirOwnAuthenticationScope() {
+        ServiceDesk desk=new ServiceDesk(jdbc,"");
+        AccountPrincipal account=new AccountPrincipal(77L,2L,"someone");
+        MemberPrincipal member=new MemberPrincipal(11L,8L,"guest",GroupRole.MEMBER);
+        assertDoesNotThrow(()->desk.validateReport(account,
+            new ServiceDesk.Submit("REPORT","ABUSE","test","description",null,null,null)));
+        assertDoesNotThrow(()->desk.validateReport(member,
+            new ServiceDesk.Submit("REPORT","ABUSE","test","description",8L,null,null)));
+        assertThrows(ApiException.class,()->desk.validateReport(member,
+            new ServiceDesk.Submit("REPORT","ABUSE","test","description",9L,null,null)));
+        assertThrows(ApiException.class,()->desk.validateReport(member,
+            new ServiceDesk.Submit("REPORT","ABUSE","test","description",null,null,null)));
+        assertThrows(ApiException.class,()->desk.validateReport(account,
+            new ServiceDesk.Submit("REPORT","ABUSE","test","description",8L,null,null)));
+        assertThrows(ApiException.class,()->desk.validateReport(account,
+            new ServiceDesk.Submit("REPORT","ABUSE","test","description",null,"POST",12L)));
+        verifyNoInteractions(jdbc);
+    }
     @Test void accountCannotImpersonatePartyReporter() {
         ServiceDesk desk=new ServiceDesk(jdbc,"");
         AccountPrincipal account=new AccountPrincipal(77L,2L,"someone");
