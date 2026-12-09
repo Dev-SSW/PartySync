@@ -46,6 +46,8 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/groups/1/jukebox/playlists/1')return json({playlist,tracks:[track]});
  if(p==='/groups/1/chat/messages')return json({content:empty?[]:[{messageId:1,groupId:1,authorMemberId:2,authorNickname:'테스트 멤버',content:'오늘도 좋은 하루!',createdAt:'2026-12-01T10:00:00+09:00'}],hasMore:false,nextCursor:null});
  if(p==='/groups/1/chat/unread-count')return json({count:empty?0:1});
+ // 채팅 패널 열림 시 자동 전송되는 읽음 ACK는 캡처 전용 상태로만 처리.
+ if(p==='/groups/1/chat/read'&&method==='PUT')return json({});
  if(method!=='GET')return json({code:'CAPTURE_READ_ONLY'},405);
  return json({code:'CAPTURE_MOCK_NOT_IMPLEMENTED'},404);
 }

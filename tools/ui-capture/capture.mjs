@@ -76,7 +76,7 @@ async function interact(page,scenario){
   case 'date':
   case 'recruitment':
    await page.locator('.month-date:not(.outside-month)').first().click();
-   if(scenario.action==='recruitment')await page.getByRole('button',{name:'모임 투표'}).click();
+   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
    break;
   case 'week':
    await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
