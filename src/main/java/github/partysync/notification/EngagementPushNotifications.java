@@ -95,10 +95,20 @@ public class EngagementPushNotifications {
     @Transactional
     public void enqueueInbox(long groupId,String key,String kind) {
         if(!gateway.enabled()) return;
-        if(!List.of("COMMENT","NOTICE","POLL_CLOSED").contains(kind)) return;
-        String category=kind.equals("COMMENT")?"COMMENT":kind.equals("NOTICE")?"NOTICE":"BOARD_POLL";
-        String preference=kind.equals("COMMENT")?"COMMENT_NEW":kind.equals("NOTICE")?"NOTICE_NEW":"BOARD_POLL_CLOSED";
-        String deliveryKey=kind.equals("POLL_CLOSED")?"inbox:"+key:
+        if(!List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)) return;
+        String category=switch(kind) {
+            case "COMMENT" -> "COMMENT";
+            case "NOTICE" -> "NOTICE";
+            case "RECRUITMENT_CLOSED" -> "RECRUITMENT";
+            default -> "BOARD_POLL";
+        };
+        String preference=switch(kind) {
+            case "COMMENT" -> "COMMENT_NEW";
+            case "NOTICE" -> "NOTICE_NEW";
+            case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
+            default -> "BOARD_POLL_CLOSED";
+        };
+        String deliveryKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)?"inbox:"+key:
             "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
         db.update("""
             INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
@@ -218,12 +228,13 @@ public class EngagementPushNotifications {
             case "COMMENT" -> "COMMENT_NEW";
             case "NOTICE" -> "NOTICE_NEW";
             case "POLL_CLOSED" -> "BOARD_POLL_CLOSED";
+            case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
             default -> throw new IllegalStateException("Unexpected push kind");
         };
         if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
         String title,body,url;
-        if(List.of("COMMENT","NOTICE","POLL_CLOSED").contains(job.kind())) {
-            String notificationKey=job.kind().equals("POLL_CLOSED")
+        if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
+            String notificationKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())
                 ? job.key().substring("inbox:".length()) : null;
             var inbox=db.queryForList("""
                 SELECT n.title,n.body,n.target_id FROM in_app_notification n
@@ -231,15 +242,20 @@ public class EngagementPushNotifications {
                   AND n.type=? AND (?::text IS NULL OR n.event_key=?)
                 ORDER BY n.id DESC LIMIT 1
                 """,job.memberId(),job.groupId(),
-                job.kind().equals("POLL_CLOSED")?"BOARD_POLL":job.kind(),notificationKey,notificationKey);
+                job.kind().equals("POLL_CLOSED")?"BOARD_POLL":
+                    job.kind().equals("RECRUITMENT_CLOSED")?"RECRUITMENT":job.kind(),
+                notificationKey,notificationKey);
             if(inbox.isEmpty()) {complete(job);return;}
             title=member.get("name")+" · "+(job.kind().equals("NOTICE")?"공지":
-                job.kind().equals("COMMENT")?"댓글":"게시판 투표");
+                job.kind().equals("COMMENT")?"댓글":
+                job.kind().equals("RECRUITMENT_CLOSED")?"모임 모집":"게시판 투표");
             body=job.count()>1
                 ? (job.kind().equals("COMMENT")?"새 댓글":"새 공지")+" "+job.count()+"건이 등록되었어요."
                 : (String)inbox.getFirst().get("body");
-            url=job.count()>1?"/groups/"+job.groupId()+"/posts":
-                "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");
+            url=job.kind().equals("RECRUITMENT_CLOSED")
+                ? "/groups/"+job.groupId()+"/recruitments/"+inbox.getFirst().get("target_id")
+                : job.count()>1?"/groups/"+job.groupId()+"/posts"
+                : "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");
         } else if(job.kind().equals("WEEKLY")) {
             var groups=remainingWeeklyGroups(job,member);
             if(groups.isEmpty()) {complete(job);return;}
@@ -273,6 +289,15 @@ public class EngagementPushNotifications {
                 "아직 응답하지 않은 모임이 있어요: "+r.get("title");
             url="/groups/"+job.groupId()+"/recruitments/"+job.targetId();
         }
+        if(List.of("COMMENT","NOTICE").contains(job.kind())) {
+            long pending=db.queryForObject("""
+                SELECT COALESCE(sum(event_count),0) FROM engagement_push_delivery
+                WHERE subscription_id=? AND kind=? AND sent_at IS NULL
+                  AND due_at<=now()+interval '60 seconds'
+                """,Long.class,job.subscriptionId(),job.kind());
+            if(pending>1) body=(job.kind().equals("COMMENT")?"새 댓글 ":"새 공지 ")+
+                pending+"건이 등록됐어요.";
+        }
         var quiet=rules.quietUntil(job.memberId(),Instant.now());
         if(quiet!=null) {
             db.update("UPDATE engagement_push_delivery SET due_at=? WHERE id=? AND due_at=?",
@@ -286,7 +311,15 @@ public class EngagementPushNotifications {
                 (String)member.get("auth"),payload);
             if(status==404||status==410) {
                 db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
-            } else if(status>=200&&status<300) complete(job);
+            } else if(status>=200&&status<300) {
+                if(List.of("COMMENT","NOTICE").contains(job.kind()))
+                    db.update("""
+                        UPDATE engagement_push_delivery SET sent_at=now()
+                        WHERE subscription_id=? AND kind=? AND sent_at IS NULL
+                          AND due_at<=now()+interval '60 seconds'
+                        """,job.subscriptionId(),job.kind());
+                else complete(job);
+            }
             else if(status==429||status>=500) retry(job);
             else complete(job);
         }catch(InterruptedException e) {
