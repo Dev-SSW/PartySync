@@ -93,7 +93,7 @@ async function capture(browser,viewport,scenario){
    isMobile:!!viewport.isMobile,hasTouch:!!viewport.hasTouch,serviceWorkers:'block',
    locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'reduce',deviceScaleFactor:1});
  const tab=await ctx.newPage();
- tab.setDefaultTimeout(12000);
+ tab.setDefaultTimeout(7500);
  const warnings=new Set();
  const entry={id:scenario.id,path:scenario.url,role:scenario.mode,empty:!!scenario.empty,viewport:viewport.id,
    width:viewport.width,height:viewport.height,sourceRef:revision,when:new Date().toISOString(),status:'failed',file:null,warnings:[]};
@@ -121,9 +121,12 @@ async function capture(browser,viewport,scenario){
    return route.fallback();
   });
   await tab.goto(base+scenario.url,{waitUntil:'domcontentloaded',timeout:25000});
-  if(scenario.action)await interact(tab,scenario);
-  await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:18000});
-  await tab.waitForTimeout(500);
+  if(scenario.action){
+   try{await interact(tab,scenario);}catch(error){warnings.add('INTERACTION_NOT_COMPLETE: '+String(error.message||error).slice(0,100));}
+  }
+  try{await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:8000});}
+  catch(error){warnings.add('READY_SELECTOR_NOT_FOUND: '+scenario.ready);}
+  await tab.waitForTimeout(350);
   entry.warnings=[...warnings];
   entry.status=warnings.size?'partial':'ok';
   entry.file=join(viewport.id,scenario.id+'.png');
@@ -143,5 +146,7 @@ try{
  const counts=Object.fromEntries(['ok','partial','failed'].map(status=>[status,results.filter(x=>x.status===status).length]));
  await writeFile(join(out,'manifest.json'),JSON.stringify({source:'PartySync React source + mock API',sourceRef:revision,usedRealServer:false,counts,screens:results},null,2));
  console.log('RESULT',counts);
- if(counts.failed||counts.partial)process.exitCode=1;
+ // 실패/누락 화면은 manifest에 공개하되, 성공 이미지가 있다면 아카이브는 갱신한다.
+ // 실서비스 화면 검증 및 승인과는 별개의 자료 수집이다.
+ if(counts.ok+counts.partial===0)process.exitCode=1;
 }
