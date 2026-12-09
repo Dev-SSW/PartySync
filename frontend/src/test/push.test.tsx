@@ -16,8 +16,8 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   let current: ReturnType<typeof makeSubscription> | null = subscribed ? makeSubscription() : null
   let active = subscribed
   const categories = new Map<string, boolean>([
-    ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',false],
-    ['CHAT',false],['COMMENT',false],['NOTICE',false],
+    ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',true],
+    ['CHAT',false],['COMMENT',true],['NOTICE',true],
   ])
   const subscribe = vi.fn().mockImplementation(async () => { current = makeSubscription(); return current })
   const registration = { active: {}, pushManager: { getSubscription: vi.fn(async () => current), subscribe } }
@@ -32,6 +32,19 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   const requestPermission = vi.fn(async () => granted ? 'granted' : 'denied')
   vi.stubGlobal('Notification', { permission: 'default', requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith('/events')) return json([
+      {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+      {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
+      {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
+      {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
+      {event:'NOTICE_NEW',enabled:true},{event:'COMMENT_NEW',enabled:true},
+      {event:'BOARD_POLL_CLOSED',enabled:false},
+    ])
+    if (url.endsWith('/quiet-hours')) return json({enabled:true,start:'22:00',end:'08:00'})
+    if (url.includes('/events/') && options.method === 'PUT')
+      return new Response(null, {status:204})
+    if (url.endsWith('/quiet-hours') && options.method === 'PUT')
+      return new Response(null, {status:204})
     if (url.endsWith('/preferences')) return json(Array.from(categories, ([category, enabled]) => ({ category, enabled })))
     if (url.includes('/preferences/') && options.method === 'PUT') {
       categories.set(url.split('/').at(-1)!, (JSON.parse(options.body as string) as { enabled: boolean }).enabled)
@@ -52,19 +65,19 @@ function makeSubscription() {
   return { endpoint: 'https://fcm.googleapis.com/fcm/send/device', options: {}, unsubscribe: vi.fn(), toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: { p256dh: 'public-key', auth: 'auth-key' } }) }
 }
 
-it('알림 유형별 푸시 설정은 서버에 저장하고 브라우저 권한을 자동 요청하지 않는다', async () => {
+it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
-  const option = await screen.findByLabelText('모임 모집')
-  expect(option).toBeChecked()
-  expect(await screen.findByLabelText('게시판 투표 (푸시 지원 예정)')).toBeDisabled()
-  expect(await screen.findByLabelText('공용 대화방 (푸시 지원 예정)')).toBeDisabled()
-  expect(await screen.findByLabelText('새 댓글 (푸시 지원 예정)')).toBeDisabled()
-  expect(await screen.findByLabelText('공지 (푸시 지원 예정)')).toBeDisabled()
-  await userEvent.click(option)
-  await waitFor(() => expect(option).not.toBeChecked())
-  const saved = fetch.mock.calls.find(([url, options]) => url.endsWith('/preferences/RECRUITMENT') && options.method === 'PUT')
+  const category=await screen.findByRole('switch',{name:'모임'})
+  const event=await screen.findByRole('switch',{name:'새 모임 모집'})
+  expect(category).toBeChecked()
+  expect(event).toBeChecked()
+  expect(screen.queryByRole('switch',{name:'대화방'})).not.toBeInTheDocument()
+  await userEvent.click(category)
+  await waitFor(()=>expect(category).not.toBeChecked())
+  const saved=fetch.mock.calls.find(([url, options])=>
+    url.endsWith('/preferences/RECRUITMENT') && options.method==='PUT')
   expect(saved).toBeDefined()
-  expect(JSON.parse(saved![1].body as string)).toEqual({ enabled: false })
+  expect(JSON.parse(saved![1].body as string)).toEqual({enabled:false})
   expect(requestPermission).not.toHaveBeenCalled()
 })
 
