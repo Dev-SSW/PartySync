@@ -7,6 +7,7 @@
 .service-desk-tabs a { border: 1px solid #625078; border-radius: 9px; background: #211d36; color: #e9ddf7; padding: 11px 16px; }
 .service-desk-tabs a:hover,.service-desk-tabs a:focus-visible { border-color:#b880f2; }
 .desk-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
+.service-desk-page .desk-actions .button { min-width:110px; text-align:center; }
 .desk-list { list-style: none; padding: 0; margin-top: 15px; }
 .desk-list > li { border-bottom: 1px solid #514364; }
 .desk-list > li:last-child { border-bottom: 0; }

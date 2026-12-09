@@ -1,0 +1,6 @@
+.support-email-contact { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.support-email-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.support-email-row input { min-width:0; flex:1 1 220px; max-width:360px; background:#27263f; border:1px solid #74678d; border-radius:9px; padding:11px 13px; color:#f5f0ff; font-size:14px; }
+.support-email-row input:focus-visible { outline:2px solid #b98df5; outline-offset:2px; }
+.support-email-row .button { white-space:nowrap; }
+.support-email-contact p { margin:0; }

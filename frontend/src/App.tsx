@@ -14,7 +14,7 @@ import { AccountForm, AccountPage } from './pages/Account'
 import { RecoveryIssued, RecoveryManager, RecoveryReset, SignupComplete } from './pages/Recovery'
 import { Launch } from './pages/Launch'
 import { ServiceInfo, PolicyDocument, Faq } from './pages/ServicePages'
-import { SupportCenter, SupportForm, SupportDetail, ReportPage, AdminEntry } from './pages/ServiceDesk'
+import { SupportCenter, SupportForm, SupportReportForm, SupportDetail, ReportPage, AdminEntry } from './pages/ServiceDesk'
 import { AdminMembers, AdminAppeals, AccountRestrictionView } from './pages/AdminModeration'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
@@ -42,6 +42,7 @@ export const routes: RouteObject[] = [
       { path: '/help', element: <Faq /> },
       { path: '/support', element: <SupportCenter /> },
       { path: '/support/new', element: <SupportForm /> },
+      { path: '/support/report', element: <SupportReportForm /> },
       { path: '/support/:id', element: <SupportDetail /> },
       { path: '/admin', element: <AdminEntry /> },
       { path: '/admin/tickets', element: <AdminEntry tab="tickets" /> },

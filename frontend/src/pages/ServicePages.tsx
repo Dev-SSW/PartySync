@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { supportGroupQuery } from '../features/support/supportContext'
+import { SupportEmail } from '../components/SupportEmail'
 import { ShieldCheck, FileText, ScrollText, HelpCircle, ChevronRight } from 'lucide-react'
 import './servicePages.css'
 
@@ -55,37 +57,40 @@ const cards: { key: DocumentKind; icon: typeof ShieldCheck }[] = [
   { key: 'privacy', icon: ShieldCheck }, { key: 'terms', icon: FileText }, { key: 'community', icon: ScrollText }
 ]
 export function ServiceInfo() {
+  const groupQuery=supportGroupQuery(useLocation().search)
   return <section className="page policy-page">
     <div className="eyebrow">SERVICE INFORMATION</div>
     <h1>서비스 정보</h1>
     <p className="muted">PartySync 이용 정책과 문의 안내를 확인할 수 있습니다.</p>
     <div className="policy-note" role="note">이 페이지의 정책 전문은 운영자 표시 정보·실제 데이터 보관기간을 확인해야 하는 검토본입니다. 공식 시행일은 아직 확정되지 않았습니다.</div>
     <div className="policy-card-list">
-      {cards.map(({ key, icon: Icon }) => <Link key={key} className="policy-card" to={'/legal/' + key}>
+      {cards.map(({ key, icon: Icon }) => <Link key={key} className="policy-card" to={'/legal/' + key + groupQuery}>
         <Icon size={27}/><strong>{documents[key].title}</strong><span className="muted">{documents[key].description}</span><ChevronRight size={19}/></Link>)}
     </div>
-    <div className="policy-contact"><p>서비스 및 개인정보 관련 문의: <a href="mailto:partysync2@gmail.com">partysync2@gmail.com</a></p><p className="muted">서비스 내 문의·신고 기능도 이용할 수 있습니다.</p></div>
-    <Link className="button" to="/support">문의·신고</Link>
+    <div className="policy-contact"><p>서비스 및 개인정보 관련 문의</p><SupportEmail/><p className="muted">서비스 내 문의·신고 기능도 이용할 수 있습니다.</p></div>
+    <Link className="button" to={'/support'+groupQuery}>문의·신고</Link>
   </section>
 }
 export function PolicyDocument({ kind }: { kind: DocumentKind }) {
+  const groupQuery=supportGroupQuery(useLocation().search)
   const doc = documents[kind]
   return <article className="page policy-page">
-    <nav className="policy-breadcrumb"><Link to="/service-info">서비스 정보</Link><ChevronRight size={15}/><span>{doc.title}</span></nav>
+    <nav className="policy-breadcrumb"><Link to={'/service-info'+groupQuery}>서비스 정보</Link><ChevronRight size={15}/><span>{doc.title}</span></nav>
     <h1>{doc.title}</h1>
     <p className="muted">{doc.description}</p>
     <div className="policy-note" role="note">시행 전 검토본 · 버전 1.0 (초안) · 시행일·운영자 표시 정보 확정 필요</div>
     <nav className="policy-pills" aria-label="정책 종류">
-      {cards.map(({key})=><Link key={key} to={'/legal/'+key} aria-current={key===kind?'page':undefined}>{documents[key].title}</Link>)}
+      {cards.map(({key})=><Link key={key} to={'/legal/'+key+groupQuery} aria-current={key===kind?'page':undefined}>{documents[key].title}</Link>)}
     </nav>
     <div className="policy-document-layout">
       <nav className="policy-toc card" aria-label="목차"><h2>목차</h2>{doc.sections.map((s,i)=><a key={i} href={'#policy-'+i}>{i+1}. {s.heading}</a>)}</nav>
       <div className="policy-body card">{doc.sections.map((s,i)=><section key={i} id={'policy-'+i}><h2><span>{i+1}</span>{s.heading}</h2><p>{s.body}</p></section>)}</div>
     </div>
-    <div className="policy-bottom"><Link className="button" to="/service-info">서비스 정보로 돌아가기</Link></div>
+    <div className="policy-bottom"><Link className="button" to={'/service-info'+groupQuery}>서비스 정보로 돌아가기</Link></div>
   </article>
 }
 export function Faq() {
+ const groupQuery=supportGroupQuery(useLocation().search)
  const items = [['계정을 잊어버렸다면?', '로그인 화면의 비밀번호 재설정을 통해, 저장해 둔 일회용 복구 코드로 비밀번호를 재설정할 수 있습니다.'], ['파티에 다시 접속하고 싶어요.', '회원은 내 파티에서 계정에 연결된 파티로 재입장할 수 있습니다. 비회원은 브라우저 참여정보를 잃으면 복구하기 어려울 수 있습니다.'], ['파티장인데 나갈 수 없어요.', '다른 적격 회원에게 권한을 위임하거나 파티를 삭제한 뒤 탈퇴할 수 있습니다.'], ['채팅 내역은 언제까지 보이나요?', '채팅 메시지는 작성 후 6개월간 조회할 수 있으며 이후 정리됩니다.']]
- return <section className="page policy-page"><div className="eyebrow">HELP</div><h1>도움말</h1><p className="muted">자주 묻는 질문을 확인하세요.</p><div className="faq-list">{items.map(([q,a])=><details key={q} className="card"><summary>{q}</summary><p>{a}</p></details>)}</div><Link className="button" to="/service-info"><HelpCircle size={17}/>서비스 정보</Link></section>
+ return <section className="page policy-page"><div className="eyebrow">HELP</div><h1>도움말</h1><p className="muted">자주 묻는 질문을 확인하세요.</p><div className="faq-list">{items.map(([q,a])=><details key={q} className="card"><summary>{q}</summary><p>{a}</p></details>)}</div><Link className="button" to={'/service-info'+groupQuery}><HelpCircle size={17}/>서비스 정보</Link></section>
 }

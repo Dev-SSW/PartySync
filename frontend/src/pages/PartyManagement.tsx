@@ -59,10 +59,15 @@ export function PartyMembers() {
           <span className="profile-avatar" aria-hidden="true">{member.nickname.slice(0, 1)}</span>
           <div><strong>{member.nickname}</strong>{member.memberId === me.data!.memberId && <span className="badge self-badge">나</span>}
             <p className="muted small-text"><span className={member.role === 'OWNER' ? 'owner-role' : ''}>{member.role === 'OWNER' ? '파티장' : '멤버'}</span> · 가입 {dateLabel(member.joinedAt)}</p></div>
-          {me.data!.role === 'OWNER' && member.role !== 'OWNER' && member.memberId !== me.data!.memberId &&
-            <div className="member-admin-actions"><button className="button small" disabled={remove.isPending || transfer.isPending}
-              onClick={() => { transfer.reset(); setNextOwner(member) }}><Crown size={15}/>권한 위임</button>
-              <button className="button small danger" disabled={remove.isPending || transfer.isPending} onClick={() => { remove.reset(); setTarget(member) }}>강퇴</button></div>}
+          {member.memberId !== me.data!.memberId &&
+            <div className="member-admin-actions">
+              <Link className="button small" aria-label={`${member.nickname} 파티원 신고`} to={`/groups/${session!.groupId}/report?targetType=MEMBER&targetId=${member.memberId}`}>신고</Link>
+              {me.data!.role === 'OWNER' && member.role !== 'OWNER' && <>
+                <button className="button small" disabled={remove.isPending || transfer.isPending}
+                  onClick={() => { transfer.reset(); setNextOwner(member) }}><Crown size={15}/>권한 위임</button>
+                <button className="button small danger" disabled={remove.isPending || transfer.isPending} onClick={() => { remove.reset(); setTarget(member) }}>강퇴</button>
+              </>}
+            </div>}
         </li>)}</ul>
       </>}{remove.isSuccess && <p role="status">파티원을 강퇴했습니다.</p>}
     </div><aside className="card nickname-card"><h2>내 파티 닉네임</h2><p className="muted small-text">이 파티에서 사용하는 나의 이름입니다.<br />다른 파티의 닉네임은 바뀌지 않습니다.</p>
