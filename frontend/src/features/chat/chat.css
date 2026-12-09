@@ -28,3 +28,9 @@
 @media(max-width:760px){.party-chat-trigger{min-width:38px;min-height:38px}
   .party-chat-actions span{max-width:160px;line-height:1.4}
   .party-chat-message{max-width:95%}}
+
+/* Report controls live behind the author's name; mobile options wrap instead of overflowing the drawer. */
+.party-chat-author{font:inherit;font-weight:700;color:#d9b6ff;background:transparent;border:0;border-bottom:1px dotted #ad7dea;padding:1px 0;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.party-chat-author:hover,.party-chat-author:focus-visible{color:#fff;border-color:#fff}
+.party-chat-report-options{display:flex;flex-wrap:wrap;gap:6px;padding:5px 0 8px}
+.party-chat-report-options .button{font-size:11px;min-height:30px;padding:6px 8px}
