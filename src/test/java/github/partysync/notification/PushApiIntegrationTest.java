@@ -32,6 +32,7 @@ class PushApiIntegrationTest {
     @Autowired GroupService groups;
     @MockitoBean PushGateway gateway;
     @Autowired SchedulePushNotifications notifications;
+    @Autowired PushDeliveryRules deliveryRules;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     GroupResponses.Created owner;
     GroupResponses.Joined member;
@@ -50,6 +51,27 @@ class PushApiIntegrationTest {
     @AfterEach void cleanup() {
         jdbc.execute("truncate groups restart identity cascade");
         jdbc.execute("truncate user_account restart identity cascade");
+    }
+
+    @Test void disabledByDefaultEventsAndQuietWindowRespectUserChoices() throws Exception {
+        long memberId=member.member().memberId();
+        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isFalse();
+        assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_CLOSED")).isFalse();
+        assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_START")).isTrue();
+        mvc.perform(put("/api/members/me/push/events/BOARD_POLL_CLOSED")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":true}"))
+            .andExpect(status().isNoContent());
+        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isTrue();
+        mvc.perform(put("/api/members/me/push/quiet-hours")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json")
+                .content("{\"enabled\":true,\"start\":\"22:00\",\"end\":\"08:00\"}"))
+            .andExpect(status().isNoContent());
+        assertThat(deliveryRules.quietUntil(memberId,java.time.Instant.parse("2026-12-09T15:00:00Z")))
+            .isEqualTo(java.time.Instant.parse("2026-12-09T23:00:00Z"));
+        assertThat(deliveryRules.quietUntil(memberId,java.time.Instant.parse("2026-12-09T10:00:00Z")))
+            .isNull();
     }
 
     @Test void subscriptionsAreAuthenticatedIdempotentAndScopedToTheCaller() throws Exception {

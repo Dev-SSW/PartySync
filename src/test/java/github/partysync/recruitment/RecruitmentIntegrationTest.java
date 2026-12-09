@@ -115,7 +115,12 @@ class RecruitmentIntegrationTest {
         long id=create(owner,UUID.randomUUID().toString(),form("Reminder",3));
         assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
         assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(200);
-        jdbc.update("UPDATE recruitment SET created_at=now()-interval '25 hours' WHERE id=?",id);
+        jdbc.update("UPDATE recruitment SET created_at=now()-interval '47 hours' WHERE id=?",id);
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification WHERE event_key LIKE 'unanswered:%'
+            """,Integer.class)).isZero();
+        jdbc.update("UPDATE recruitment SET created_at=now()-interval '49 hours' WHERE id=?",id);
         engagement.enqueueDue();
         engagement.enqueueDue();
         assertThat(jdbc.queryForObject("""
@@ -126,7 +131,7 @@ class RecruitmentIntegrationTest {
             SELECT count(*) FROM in_app_notification
             WHERE recipient_id IN (?,?) AND event_key LIKE 'unanswered:%'
             """,Integer.class,first.memberId,second.memberId)).isZero();
-        jdbc.update("UPDATE recruitment SET created_at=now()-interval '73 hours' WHERE id=?",id);
+        jdbc.update("UPDATE recruitment SET created_at=now()-interval '97 hours' WHERE id=?",id);
         engagement.enqueueDue();
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM in_app_notification WHERE recipient_id=? AND event_key=?

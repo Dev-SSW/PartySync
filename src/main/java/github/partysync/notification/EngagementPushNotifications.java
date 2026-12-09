@@ -55,7 +55,7 @@ public class EngagementPushNotifications {
                 """);
         }
         for(int attempt=1;attempt<=2;attempt++) {
-            String age=attempt==1?"24":"72",suffix=String.valueOf(attempt);
+            String age=attempt==1?"48":"96",suffix=String.valueOf(attempt);
             // Only unanswered and still-open votes qualify; 'UNDECIDED' is a response.
             db.update("""
                 INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
@@ -134,8 +134,7 @@ public class EngagementPushNotifications {
                 SELECT 1 FROM generate_series(?::date, (?::date+interval '6 days')::date,
                                                interval '1 day') AS wd(day)
                 LEFT JOIN availability_override o ON o.group_member_id=m.id AND o.target_date=wd.day::date
-                WHERE (o.id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM availability_override_slot os WHERE os.availability_override_id=o.id))
+                WHERE o.id IS NOT NULL
                    OR (o.id IS NULL AND EXISTS (
                     SELECT 1 FROM weekly_availability w
                     WHERE w.group_member_id=m.id AND w.day_of_week=upper(trim(to_char(wd.day,'FMDay')))))
@@ -220,7 +219,12 @@ public class EngagementPushNotifications {
             JOIN groups g ON g.id=m.group_id
             LEFT JOIN user_session u ON u.id=s.user_session_id
             LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category=
-              CASE WHEN d.kind='WEEKLY' THEN 'SCHEDULE' ELSE 'RECRUITMENT' END
+              CASE d.kind
+                WHEN 'WEEKLY' THEN 'SCHEDULE'
+                WHEN 'COMMENT' THEN 'COMMENT'
+                WHEN 'NOTICE' THEN 'NOTICE'
+                WHEN 'POLL_CLOSED' THEN 'BOARD_POLL'
+                ELSE 'RECRUITMENT' END
             WHERE d.id=? AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
             """,job.id());
@@ -270,7 +274,8 @@ public class EngagementPushNotifications {
             url=groups.size()==1?"/groups/"+groups.getFirst().get("id"):"/";
         } else {
             var recruit=db.queryForList("""
-                SELECT r.title,r.starts_at,r.response_deadline,r.status
+                SELECT r.title,r.starts_at,r.response_deadline,r.status,
+                  extract(epoch from r.starts_at)::bigint AS starts_epoch
                 FROM recruitment r WHERE r.id=? AND r.group_id=?
                 """,job.targetId(),job.groupId());
             if(recruit.isEmpty()) {complete(job);return;}
@@ -285,8 +290,12 @@ public class EngagementPushNotifications {
                 """,Boolean.class,job.targetId(),job.memberId()));
             Instant start=((Timestamp)r.get("starts_at")).toInstant();
             Instant deadline=((Timestamp)r.get("response_deadline")).toInstant();
-            if(!qualifies || (starting ? !start.isAfter(Instant.now())
-                : !"OPEN".equals(r.get("status")) || !deadline.isAfter(Instant.now()))) {
+            Instant now=Instant.now();
+            boolean validStart= start.isAfter(now)
+                && !start.isAfter(now.plus(Duration.ofHours(1)))
+                && job.key().equals("start:"+job.targetId()+":"+r.get("starts_epoch"));
+            if(!qualifies || (starting ? !validStart
+                : !"OPEN".equals(r.get("status")) || !deadline.isAfter(now))) {
                 complete(job);return;
             }
             title=member.get("name")+" · 모임 모집";
