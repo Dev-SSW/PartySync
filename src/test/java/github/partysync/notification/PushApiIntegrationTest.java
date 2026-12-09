@@ -95,11 +95,67 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isFalse();
     }
 
-    @Test void weeklyPushUsesAccountDeviceWeekIdentityWhenRepresentativePartyChanges() throws Exception {
+    @Test void weeklyPushReceiptSurvivesRepresentativeSubscriptionDeletion() throws Exception {
         var second=groups.create(new GroupRequests.Create("Other weekly party",null,"Second"));
         long account=jdbc.queryForObject("""
             INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
             VALUES('weekly_unique','test-hash',localtimestamp,localtimestamp)
+            RETURNING id
+            """,Long.class);
+        long firstMember=owner.member().memberId();
+        long secondMember=second.member().memberId();
+        jdbc.update("""
+            UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id IN (?,?)
+            """,account,firstMember,secondMember);
+        for(long memberId:List.of(firstMember,secondMember)) {
+            jdbc.update("""
+                INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
+                VALUES(?,'same-device-key',?,?,?)
+                """,memberId,ENDPOINT,KEY,AUTH);
+        }
+        var week=java.time.LocalDate.of(2026,12,7);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getValue()).get("url").asText()).isEqualTo("/");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM weekly_push_receipt",Long.class))
+            .isEqualTo(1);
+        long representative=jdbc.queryForObject("""
+            SELECT member_id FROM engagement_push_delivery WHERE kind='WEEKLY'
+            """,Long.class);
+        long remaining=representative==firstMember?secondMember:firstMember;
+
+        // This is the database cascade caused by PushSubscriptions.unsubscribe.
+        jdbc.update("DELETE FROM push_subscription WHERE group_member_id=?",representative);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
+            .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM weekly_push_receipt",Long.class))
+            .isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM push_subscription WHERE group_member_id=?
+            """,Long.class,remaining)).isEqualTo(1);
+
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
+            .isZero();
+        engagement.dispatch();
+        verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
+
+        // Week-specific identity: the same device remains eligible in a new week.
+        engagement.enqueueWeeklyForWeek(week.plusWeeks(1));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='WEEKLY'",Long.class))
+            .isEqualTo(1);
+    }
+
+    @Test void weeklyPushUsesAccountDeviceWeekIdentityWhenRepresentativePartyChanges() throws Exception {
+        var second=groups.create(new GroupRequests.Create("Other weekly party",null,"Second"));
+        long account=jdbc.queryForObject("""
+            INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+            VALUES('weekly_change','test-hash',localtimestamp,localtimestamp)
             RETURNING id
             """,Long.class);
         long firstMember=owner.member().memberId();

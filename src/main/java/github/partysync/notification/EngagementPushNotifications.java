@@ -221,17 +221,24 @@ public class EngagementPushNotifications {
         // Only external pushes are aggregated across a user's account parties.
         for(var rows:grouped.values()) {
             var first=rows.getFirst();
+            String receiptKey="weekly:"+week+":"+
+                (first.userId()!=null?"account:"+first.userId():"guest:"+first.memberId())+
+                ":endpoint:"+first.endpointHash();
+            // Queue only if no successful push was previously accepted for this
+            // account/device/week. This receipt survives subscription deletion.
             db.update("""
                 INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,event_key,dedup_key)
-                VALUES(?,?,?,'WEEKLY',?,?) ON CONFLICT DO NOTHING
-                """,first.subscriptionId(),first.memberId(),first.groupId(),"weekly:"+week,
-                "weekly:"+week+":"+(first.userId()!=null?"account:"+first.userId():"guest:"+first.memberId())
-                    +":endpoint:"+first.endpointHash());
+                SELECT ?,?,?,'WEEKLY',?,?
+                WHERE NOT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)
+                ON CONFLICT DO NOTHING
+                """,first.subscriptionId(),first.memberId(),first.groupId(),
+                "weekly:"+week,receiptKey,receiptKey);
         }
     }
 
     private record Delivery(long id,long subscriptionId,long memberId,long groupId,
-                            String kind,Long targetId,String key,int attempts,int count,Timestamp lease) {}
+                            String kind,Long targetId,String key,int attempts,int count,
+                            String dedupKey,Timestamp lease) {}
 
     public void dispatch() {
         if(!gateway.enabled()) return;
@@ -242,10 +249,10 @@ public class EngagementPushNotifications {
                 UPDATE engagement_push_delivery d SET due_at=now()+interval '60 seconds'
                 FROM next WHERE d.id=next.id
                 RETURNING d.id,d.subscription_id,d.member_id,d.group_id,d.kind,d.target_id,
-                          d.event_key,d.attempts,d.event_count,d.due_at
+                          d.event_key,d.attempts,d.event_count,d.dedup_key,d.due_at
                 """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
                     rs.getLong(4),rs.getString(5),(Long)rs.getObject(6),rs.getString(7),
-                    rs.getInt(8),rs.getInt(9),rs.getTimestamp(10)));
+                    rs.getInt(8),rs.getInt(9),rs.getString(10),rs.getTimestamp(11)));
             if(claims.isEmpty())return;
             deliver(claims.getFirst());
         }
@@ -281,6 +288,12 @@ public class EngagementPushNotifications {
             default -> throw new IllegalStateException("Unexpected push kind");
         };
         if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
+        if(job.kind().equals("WEEKLY") &&
+            Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)
+                """,Boolean.class,job.dedupKey()))) {
+            complete(job);return;
+        }
         // A delivered Web Push, rather than an in-app event, starts the 48-hour timer.
         if(job.kind().equals("UNANSWERED_2") &&
             !Boolean.TRUE.equals(db.queryForObject("""
@@ -433,9 +446,25 @@ public class EngagementPushNotifications {
               WHERE sent_at<now()-interval '400 days'
               ORDER BY sent_at,id LIMIT 500 FOR UPDATE SKIP LOCKED)
             """);
+        // Keep weekly receipts over a full year so the week-specific key is
+        // durable without creating an unbounded table.
+        db.update("""
+            DELETE FROM weekly_push_receipt WHERE receipt_key IN (
+              SELECT receipt_key FROM weekly_push_receipt
+              WHERE delivered_at<now()-interval '400 days'
+              ORDER BY delivered_at,receipt_key LIMIT 500 FOR UPDATE SKIP LOCKED)
+            """);
     }
 
     private void delivered(Delivery job) {
+        if(job.kind().equals("WEEKLY")) {
+            // The receipt has no foreign key to push_subscription or group_member.
+            // An unsubscribe may cascade-delete the delivery, never this receipt.
+            db.update("""
+                INSERT INTO weekly_push_receipt(receipt_key,delivered_at)
+                VALUES(?,now()) ON CONFLICT(receipt_key) DO NOTHING
+                """,job.dedupKey());
+        }
         db.update("UPDATE engagement_push_delivery SET sent_at=now(),delivered_at=now() WHERE id=? AND due_at=?",
             job.id(),job.lease());
     }
