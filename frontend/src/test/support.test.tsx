@@ -23,6 +23,7 @@ function setup(path:string, loggedIn=false){
  const fetchMock=vi.fn().mockImplementation(async(url:string,init?:RequestInit)=>{
   if(url.endsWith('/auth/refresh'))return json({},401)
   if(url.endsWith('/account/me'))return json({userId:1,loginId:'registered',createdAt:'2026-11-01T00:00:00Z'})
+  if(url.endsWith('/members/me'))return json({memberId:22,groupId:2,nickname:'B 파티원',role:'MEMBER'})
   if(url.endsWith('/groups/2/members/me'))return json({memberId:22,groupId:2,nickname:'B 파티원',role:'MEMBER'})
   if(url.endsWith('/groups/2'))return json({groupId:2,name:'파티 B',description:'',memberCount:1,createdAt:'2026-12-01T00:00:00Z'})
   if(url.endsWith('/groups/2/members'))return json([
@@ -122,7 +123,7 @@ describe('고객지원 파티 인증 문맥',()=>{
   expect(router.state.location.pathname+router.state.location.search).toBe('/service-info?groupId=2')
   await user.click(within(screen.getByRole('main')).getByRole('link',{name:/서비스 이용약관/}))
   expect(router.state.location.pathname+router.state.location.search).toBe('/legal/terms?groupId=2')
-  await user.click(screen.getByRole('link',{name:'서비스 정보'}))
+  await user.click(within(screen.getByRole('main')).getByRole('link',{name:'서비스 정보'}))
   expect(router.state.location.pathname+router.state.location.search).toBe('/service-info?groupId=2')
   await user.click(within(screen.getByRole('main')).getByRole('link',{name:'문의·신고'}))
   expect(router.state.location.pathname+router.state.location.search).toBe('/support?groupId=2')
