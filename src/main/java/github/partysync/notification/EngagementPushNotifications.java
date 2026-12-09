@@ -55,7 +55,7 @@ public class EngagementPushNotifications {
                 """);
         }
         for(int attempt=1;attempt<=2;attempt++) {
-            String age=attempt==1?"48":"96",suffix=String.valueOf(attempt);
+            String age=attempt==1?"24":"72",suffix=String.valueOf(attempt);
             // Only unanswered and still-open votes qualify; 'UNDECIDED' is a response.
             db.update("""
                 INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
