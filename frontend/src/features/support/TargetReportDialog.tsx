@@ -32,6 +32,7 @@ export function TargetReportDialog({ targetType, targetId, targetLabel, onClose 
     }),
     onSuccess: ticket => {
       void client.invalidateQueries({queryKey:['support','mine']})
+      onClose()
       navigate('/support/'+ticket.id+'?groupId='+groupId)
     }
   })
