@@ -118,7 +118,7 @@ public class PartyChatService {
     @Transactional
     public void announceBoardPoll(long groupId,long postId,MemberPrincipal creator,String title) {
         require(groupId,creator);
-        String content="새 게시판 투표: "+title;
+        String content="새 게시판 투표: "+title+" · 작성자: "+creator.nickname();
         // A system message is not an ordinary client-generated message.
         // The creator is retained as sender for referential integrity, but the
         // UI identifies the message as PartySync and never offers a report action.
