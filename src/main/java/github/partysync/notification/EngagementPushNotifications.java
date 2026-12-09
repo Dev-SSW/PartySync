@@ -1,0 +1,276 @@
+package github.partysync.notification;
+
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+/** One-hour start reminders, limited unanswered reminders, and weekly digests. */
+@Service
+public class EngagementPushNotifications {
+    private static final Logger log=LoggerFactory.getLogger(EngagementPushNotifications.class);
+    private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
+    private final JdbcTemplate db;
+    private final PushGateway gateway;
+    private final PushDeliveryRules rules;
+    private final ObjectMapper json;
+
+    public EngagementPushNotifications(JdbcTemplate db,PushGateway gateway,PushDeliveryRules rules,ObjectMapper json) {
+        this.db=db;this.gateway=gateway;this.rules=rules;this.json=json;
+    }
+
+    @Transactional
+    public void enqueueDue() {
+        // Idempotent inbox rows are independent of Web Push consent.
+        db.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+            SELECT m.id,r.group_id,'RECRUITMENT','모임 시작 알림',
+                   '참여 중인 모임이 1시간 이내에 시작해요: ' || r.title,r.id,'start:' || r.id
+            FROM recruitment r JOIN recruitment_response rr ON rr.recruitment_id=r.id
+            JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
+            WHERE m.active AND rr.response='PARTICIPATING'
+              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+            ON CONFLICT(recipient_id,event_key) DO NOTHING
+            """);
+        if(gateway.enabled()) {
+            db.update("""
+                INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
+                SELECT s.id,m.id,r.group_id,'START',r.id,'start:' || r.id
+                FROM recruitment r JOIN recruitment_response rr ON rr.recruitment_id=r.id
+                JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
+                JOIN push_subscription s ON s.group_member_id=m.id
+                LEFT JOIN user_session u ON u.id=s.user_session_id
+                LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
+                LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_START'
+                WHERE m.active AND rr.response='PARTICIPATING'
+                  AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+                  AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+                  AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                ON CONFLICT(subscription_id,event_key) DO NOTHING
+                """);
+        }
+        for(int attempt=1;attempt<=2;attempt++) {
+            String age=attempt==1?"24":"72",suffix=String.valueOf(attempt);
+            // Only unanswered and still-open votes qualify; 'UNDECIDED' is a response.
+            db.update("""
+                INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+                SELECT m.id,r.group_id,'RECRUITMENT','모임 투표 미응답',
+                       '아직 응답하지 않은 모임이 있어요: ' || r.title,r.id,'unanswered:' || r.id || ':'
+                    || ?
+                FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
+                WHERE r.status='OPEN' AND r.response_deadline>now()
+                  AND r.created_at<=now()-(?::int * interval '1 hour')
+                  AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
+                      WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
+                ON CONFLICT(recipient_id,event_key) DO NOTHING
+                """,suffix,Integer.valueOf(age));
+            if(gateway.enabled()) {
+                db.update("""
+                    INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
+                    SELECT s.id,m.id,r.group_id,?,r.id,'unanswered:' || r.id || ':' || ?
+                    FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
+                    JOIN push_subscription s ON s.group_member_id=m.id
+                    LEFT JOIN user_session u ON u.id=s.user_session_id
+                    LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
+                    LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
+                    WHERE r.status='OPEN' AND r.response_deadline>now()
+                      AND r.created_at<=now()-(?::int * interval '1 hour')
+                      AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
+                          WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
+                      AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+                      AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                    ON CONFLICT(subscription_id,event_key) DO NOTHING
+                    ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age));
+            }
+        }
+        enqueueWeekly();
+    }
+
+    private static String weeklyWhere() {
+        return """
+              NOT EXISTS (
+                SELECT 1 FROM generate_series(?::date, (?::date+interval '6 days')::date,
+                                               interval '1 day') AS wd(day)
+                LEFT JOIN availability_override o ON o.group_member_id=m.id AND o.target_date=wd.day::date
+                WHERE (o.id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM availability_override_slot os WHERE os.availability_override_id=o.id))
+                   OR (o.id IS NULL AND EXISTS (
+                    SELECT 1 FROM weekly_availability w
+                    WHERE w.group_member_id=m.id AND w.day_of_week=upper(trim(to_char(wd.day,'FMDay')))))
+              )
+            """;
+    }
+
+    private record WeeklyCandidate(long memberId,long groupId,Long userId,String endpointHash,long subscriptionId) { }
+
+    private void enqueueWeekly() {
+        ZonedDateTime now=ZonedDateTime.now(SEOUL);
+        // Catch a short scheduler restart after 09:00, without sending all day.
+        if(now.getDayOfWeek()!=DayOfWeek.MONDAY || now.getHour()!=9) return;
+        LocalDate week=now.toLocalDate();
+        String missing=weeklyWhere();
+        var raw=db.query("""
+            SELECT m.id,m.group_id,m.user_id,s.endpoint_hash,s.id
+            FROM group_member m JOIN push_subscription s ON s.group_member_id=m.id
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='SCHEDULE'
+            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='WEEKLY_CHECK'
+            WHERE m.active AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+              AND """+missing+"""
+            ORDER BY m.id,s.id
+            """,(rs,i)->new WeeklyCandidate(rs.getLong(1),rs.getLong(2),
+                (Long)rs.getObject(3),rs.getString(4),rs.getLong(5)),
+            week,week);
+        // One notification per account and device. Guest memberships remain independent.
+        var grouped=new LinkedHashMap<String,List<WeeklyCandidate>>();
+        for(var row:raw) {
+            String account=row.userId()!=null?"account:"+row.userId():"guest:"+row.memberId();
+            grouped.computeIfAbsent(account+":"+row.endpointHash(),unused->new ArrayList<>()).add(row);
+        }
+        // Inbox is per party; only external push is aggregated by account/device.
+        for(var row:raw) db.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_date,event_key)
+            VALUES(?,?,'SCHEDULE','이번 주 일정 확인','이번 주 가능한 시간을 확인해 주세요.',?::date,?)
+            ON CONFLICT(recipient_id,event_key) DO NOTHING
+            """,row.memberId(),row.groupId(),week,"weekly:"+week+":"+row.groupId());
+        if(!gateway.enabled()) return;
+        for(var rows:grouped.values()) {
+            var first=rows.getFirst();
+            db.update("""
+                INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,event_key)
+                VALUES(?,?,?,'WEEKLY',?) ON CONFLICT(subscription_id,event_key) DO NOTHING
+                """,first.subscriptionId(),first.memberId(),first.groupId(),"weekly:"+week);
+        }
+    }
+
+    private record Delivery(long id,long subscriptionId,long memberId,long groupId,
+                            String kind,Long targetId,String key,int attempts,Timestamp lease) {}
+
+    public void dispatch() {
+        if(!gateway.enabled()) return;
+        for(int i=0;i<20;i++) {
+            List<Delivery> claims=db.query("""
+                WITH next AS (SELECT id FROM engagement_push_delivery WHERE due_at<=now()
+                  ORDER BY due_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
+                UPDATE engagement_push_delivery d SET due_at=now()+interval '60 seconds'
+                FROM next WHERE d.id=next.id
+                RETURNING d.id,d.subscription_id,d.member_id,d.group_id,d.kind,d.target_id,
+                          d.event_key,d.attempts,d.due_at
+                """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
+                    rs.getLong(4),rs.getString(5),(Long)rs.getObject(6),rs.getString(7),
+                    rs.getInt(8),rs.getTimestamp(9)));
+            if(claims.isEmpty())return;
+            deliver(claims.getFirst());
+        }
+    }
+
+    private void deliver(Delivery job) {
+        var rows=db.queryForList("""
+            SELECT s.endpoint,s.p256dh,s.auth,m.id AS member_id,m.user_id,s.endpoint_hash,g.name
+            FROM engagement_push_delivery d JOIN push_subscription s ON s.id=d.subscription_id
+            JOIN group_member m ON m.id=s.group_member_id AND m.id=d.member_id AND m.active
+            JOIN groups g ON g.id=m.group_id
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category=
+              CASE WHEN d.kind='WEEKLY' THEN 'SCHEDULE' ELSE 'RECRUITMENT' END
+            WHERE d.id=? AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true)
+            """,job.id());
+        if(rows.isEmpty()) { complete(job); return; }
+        var member=rows.getFirst();
+        String event=job.kind().equals("START")?"RECRUITMENT_START":
+            job.kind().equals("WEEKLY")?"WEEKLY_CHECK":"RECRUITMENT_UNANSWERED";
+        if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
+        String title,body,url;
+        if(job.kind().equals("WEEKLY")) {
+            var groups=remainingWeeklyGroups(job,member);
+            if(groups.isEmpty()) {complete(job);return;}
+            title="PartySync · 이번 주 일정 확인";
+            body=groups.size()==1 ? groups.getFirst().get("name")+"의 이번 주 가능한 시간을 확인해 주세요."
+                : groups.size()+"개 파티의 이번 주 가능한 시간을 확인해 주세요.";
+            url=groups.size()==1?"/groups/"+groups.getFirst().get("id"):"/";
+        } else {
+            var recruit=db.queryForList("""
+                SELECT r.title,r.starts_at,r.response_deadline,r.status
+                FROM recruitment r WHERE r.id=? AND r.group_id=?
+                """,job.targetId(),job.groupId());
+            if(recruit.isEmpty()) {complete(job);return;}
+            var r=recruit.getFirst();
+            boolean starting=job.kind().equals("START");
+            boolean qualifies=Boolean.TRUE.equals(db.queryForObject(starting?"""
+                SELECT EXISTS(SELECT 1 FROM recruitment_response
+                    WHERE recruitment_id=? AND member_id=? AND response='PARTICIPATING')
+                """:"""
+                SELECT NOT EXISTS(SELECT 1 FROM recruitment_response
+                    WHERE recruitment_id=? AND member_id=?)
+                """,Boolean.class,job.targetId(),job.memberId()));
+            Instant start=((Timestamp)r.get("starts_at")).toInstant();
+            Instant deadline=((Timestamp)r.get("response_deadline")).toInstant();
+            if(!qualifies || (starting ? !start.isAfter(Instant.now())
+                : !"OPEN".equals(r.get("status")) || !deadline.isAfter(Instant.now()))) {
+                complete(job);return;
+            }
+            title=member.get("name")+" · 모임 모집";
+            body=starting?"참여 중인 모임이 곧 시작해요: "+r.get("title"):
+                "아직 응답하지 않은 모임이 있어요: "+r.get("title");
+            url="/groups/"+job.groupId()+"/recruitments/"+job.targetId();
+        }
+        var quiet=rules.quietUntil(job.memberId(),Instant.now());
+        if(quiet!=null) {
+            db.update("UPDATE engagement_push_delivery SET due_at=? WHERE id=? AND due_at=?",
+                Timestamp.from(quiet),job.id(),job.lease());
+            return;
+        }
+        try {
+            String payload=json.writeValueAsString(Map.of("title",title,"body",body,
+                "url",url,"tag",job.kind()+":"+job.key()));
+            int status=gateway.send((String)member.get("endpoint"),(String)member.get("p256dh"),
+                (String)member.get("auth"),payload);
+            if(status==404||status==410) {
+                db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
+            } else if(status>=200&&status<300) complete(job);
+            else if(status==429||status>=500) retry(job);
+            else complete(job);
+        }catch(InterruptedException e) {
+            Thread.currentThread().interrupt();retry(job);
+        }catch(Exception e) {
+            log.warn("Engagement Web Push failed for delivery {}",job.id());retry(job);
+        }
+    }
+
+    private List<Map<String,Object>> remainingWeeklyGroups(Delivery job,Map<String,Object> subscriber) {
+        String week=job.key().substring("weekly:".length());
+        Long account=(Long)subscriber.get("user_id");
+        return db.queryForList("""
+            SELECT DISTINCT m.group_id AS id,g.name
+            FROM push_subscription s JOIN group_member m ON m.id=s.group_member_id AND m.active
+            JOIN groups g ON g.id=m.group_id
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='SCHEDULE'
+            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='WEEKLY_CHECK'
+            WHERE s.endpoint_hash=?
+              AND ((?::bigint IS NOT NULL AND m.user_id=?::bigint)
+                   OR (?::bigint IS NULL AND m.id=?))
+              AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+              AND """+weeklyWhere()+"""
+            ORDER BY m.group_id
+            """,subscriber.get("endpoint_hash"),account,account,account,job.memberId(),
+            LocalDate.parse(week),LocalDate.parse(week));
+    }
+
+    private void complete(Delivery job) {
+        db.update("DELETE FROM engagement_push_delivery WHERE id=? AND due_at=?",job.id(),job.lease());
+    }
+    private void retry(Delivery job) {
+        if(job.attempts()>=2) {complete(job);return;}
+        db.update("UPDATE engagement_push_delivery SET attempts=attempts+1,due_at=now()+interval '1 minute' WHERE id=? AND due_at=?",
+            job.id(),job.lease());
+    }
+}
