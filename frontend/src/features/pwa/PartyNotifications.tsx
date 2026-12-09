@@ -34,8 +34,8 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     retry: false,
   })
   const changePreference = useMutation({
-    mutationFn: ({ category, enabled }: { category: PushCategory; enabled: boolean }) =>
-      pushApi.setPreference(session!, category, enabled),
+    mutationFn: ({ categories, enabled }: { categories: PushCategory[]; enabled: boolean }) =>
+      Promise.all(categories.map(category=>pushApi.setPreference(session!, category, enabled))),
     onSuccess: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
   })
   const eventNames: Record<PushEvent,string> = {
@@ -111,7 +111,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     {action.error && <p className="feedback error" role="alert">알림을 설정하지 못했어요. 연결과 기기의 알림 권한을 확인한 뒤 다시 시도해 주세요.</p>}
   </>
   return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 일정 알림">
-    <h2><Bell size={18} /> 일정 알림</h2>
+    <h2><Bell size={18} /> 파티 알림</h2>
     <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
     <p className="muted small-text">파티원이 일정을 등록·변경하면 이 기기로 알려드려요. 내 변경은 제외하고, 연속 변경은 모아서 보냅니다.</p>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
@@ -135,11 +135,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
             <span>{group.label}</span>
             <input type="checkbox" role="switch" checked={categoryOn}
               disabled={changePreference.isPending||!preferences.data}
-              onChange={async event=>{
-                const enabled=event.target.checked
-                for(const category of group.categories) await pushApi.setPreference(session!,category,enabled)
-                await client.invalidateQueries({queryKey:[...key,'push-preferences']})
-              }}/>
+              onChange={event=>changePreference.mutate({categories:group.categories,enabled:event.target.checked})}/>
           </label>
           <div className="push-category-events">
             {group.events.map(event=>{

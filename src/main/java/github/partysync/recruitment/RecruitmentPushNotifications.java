@@ -80,6 +80,9 @@ public class RecruitmentPushNotifications {
             WHERE d.id=? AND m.active
               AND (s.user_session_id IS NULL OR us.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
+              AND (d.kind<>'UPDATED' OR EXISTS (
+                  SELECT 1 FROM recruitment_response rr
+                  WHERE rr.recruitment_id=r.id AND rr.member_id=m.id AND rr.response='PARTICIPATING'))
             """,job.id());
         if(rows.isEmpty()) { complete(job); return; }
         Map<String,Object> row=rows.getFirst();
@@ -99,7 +102,7 @@ public class RecruitmentPushNotifications {
         String body=switch(job.kind()) {
             case "CREATED" -> "새 모임이 등록됐어요: "+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");
-            default -> "참여 중인 모임의 시간이 변경됐어요: "+row.get("title");
+            default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
             String payload=json.writeValueAsString(Map.of(

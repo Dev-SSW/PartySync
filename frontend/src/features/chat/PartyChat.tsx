@@ -53,7 +53,7 @@ export function PartyChat() {
   </>
 }
 
-function ChatConversation({ visible }: { visible: boolean; onClose: () => void }) {
+function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () => void }) {
   const { session, me, key } = useGroupSession()
   const client = useQueryClient()
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -218,8 +218,11 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
           <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}</time>
         </div>
         <p>{message.messageType === 'BOARD_POLL' && <Vote size={16} aria-hidden="true" />} {message.content}</p>
-        {message.messageType === 'BOARD_POLL' && message.targetPostId
-          ? <Link className="button small chat-system-poll-link" to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
+        {message.messageType === 'BOARD_POLL'
+          ? message.targetPostId
+            ? <Link onClick={onClose} className="button small chat-system-poll-link"
+                to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
+            : <span className="muted small-text">삭제된 투표입니다.</span>
           : <a className="party-chat-report" href={`/groups/${session!.groupId}/report?targetType=CHAT&targetId=${message.messageId}`}>신고</a>}
       </article>)}
     </div>

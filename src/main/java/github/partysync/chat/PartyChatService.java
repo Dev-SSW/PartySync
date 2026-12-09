@@ -58,10 +58,12 @@ public class PartyChatService {
         boolean delta=after!=null;
         String sql = """
             SELECT msg.id,msg.group_id,msg.sender_member_id,msg.content,msg.created_at,
-              msg.message_type,msg.target_post_id,
+              msg.message_type,
+              CASE WHEN poll.id IS NULL THEN NULL ELSE msg.target_post_id END AS target_post_id,
               CASE WHEN msg.message_type='BOARD_POLL' THEN 'PartySync' WHEN author.active THEN author.nickname ELSE '탈퇴한 사용자' END AS author_nickname
             FROM party_chat_message msg
             JOIN group_member author ON author.id=msg.sender_member_id AND author.group_id=msg.group_id
+            LEFT JOIN post poll ON poll.id=msg.target_post_id AND poll.group_id=msg.group_id
             WHERE msg.group_id=? AND msg.created_at >= now() - interval '6 months'
             """+(before!=null?" AND msg.id<?":"")+(delta?" AND msg.id>?":"")+
             (delta?" ORDER BY msg.id ASC LIMIT ?":" ORDER BY msg.id DESC LIMIT ?");

@@ -30,7 +30,7 @@ public class EngagementPushNotifications {
         db.update("""
             INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
             SELECT m.id,r.group_id,'RECRUITMENT','모임 시작 알림',
-                   '참여 중인 모임이 1시간 이내에 시작해요: ' || r.title,r.id,'start:' || r.id
+                   '참여 중인 모임이 1시간 이내에 시작해요: ' || r.title,r.id,'start:' || r.id || ':' || extract(epoch from r.starts_at)::bigint || ':' || extract(epoch from r.starts_at)::bigint || ':' || extract(epoch from r.starts_at)::bigint
             FROM recruitment r JOIN recruitment_response rr ON rr.recruitment_id=r.id
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             WHERE m.active AND rr.response='PARTICIPATING'
@@ -321,7 +321,7 @@ public class EngagementPushNotifications {
         db.update("""
             DELETE FROM engagement_push_delivery WHERE id IN (
               SELECT id FROM engagement_push_delivery
-              WHERE sent_at<now()-interval '90 days'
+              WHERE sent_at<now()-interval '400 days'
               ORDER BY sent_at,id LIMIT 500 FOR UPDATE SKIP LOCKED)
             """);
     }
