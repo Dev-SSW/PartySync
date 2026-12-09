@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyNotificationControl, PartyNotifications } from '../features/pwa/PartyNotifications'
@@ -84,17 +84,15 @@ it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자
 it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르면 한 번에 반영한다', async () => {
   const { fetch } = setup()
   const start=await screen.findByLabelText('시작') as HTMLInputElement
-  const timeSave=screen.getByRole('button',{name:'시간 저장'})
-  expect(timeSave).toBeDisabled()
-  await userEvent.clear(start)
-  await userEvent.type(start,'21:30')
+  const save=screen.getByRole('button',{name:'시간 저장'})
+  expect(save).toBeDisabled()
+  fireEvent.change(start,{target:{value:'21:30'}})
+  expect(start).toHaveValue('21:30')
+  expect(save).toBeEnabled()
   expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/quiet-hours')&&opts.method==='PUT')).toBe(false)
-  // Time controls vary in jsdom; the explicit save path must remain accessible.
-  if(start.value==='21:30') {
-    await userEvent.click(timeSave)
-    await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>
-      url.endsWith('/quiet-hours')&&opts.method==='PUT')).toBe(true))
-  }
+  await userEvent.click(save)
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>
+    url.endsWith('/quiet-hours')&&opts.method==='PUT'&&JSON.parse(opts.body as string).start==='21:30')).toBe(true))
 })
 
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {

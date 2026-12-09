@@ -74,6 +74,26 @@ class PushApiIntegrationTest {
             .isNull();
     }
 
+    @Test void weeklyReminderTreatsExplicitlyEmptyOverridesAsUnregistered() throws Exception {
+        String query="SELECT "+EngagementPushNotifications.weeklyWhere()+
+            " FROM group_member m WHERE m.id=?";
+        long id=member.member().memberId();
+        java.time.LocalDate monday=java.time.LocalDate.of(2026,12,7);
+        assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isTrue();
+
+        String path="/api/members/me/availability-overrides/2026-12-10";
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"slots\":[]}"))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isTrue();
+
+        mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json")
+                .content("{\"slots\":[{\"startMinute\":600,\"endMinute\":660}]}"))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isFalse();
+    }
+
     @Test void subscriptionsAreAuthenticatedIdempotentAndScopedToTheCaller() throws Exception {
         mvc.perform(get("/api/members/me/push/configuration")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/members/me/push/configuration").header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken())))

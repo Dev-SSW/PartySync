@@ -144,7 +144,7 @@ public class EngagementPushNotifications {
             !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),groupId,key);
     }
 
-    private static String weeklyWhere() {
+    static String weeklyWhere() {
         return """
               NOT EXISTS (
                 SELECT 1 FROM generate_series(?::date, (?::date+interval '6 days')::date,
@@ -265,13 +265,17 @@ public class EngagementPushNotifications {
                 ? job.key().substring("inbox:".length()) : null;
             var inbox=db.queryForList("""
                 SELECT n.title,n.body,n.target_id FROM in_app_notification n
+                LEFT JOIN post item ON item.id=n.target_id AND item.group_id=n.group_id
                 WHERE n.recipient_id=? AND n.group_id=?
                   AND n.type=? AND (?::text IS NULL OR n.event_key=?)
+                  AND n.read_at IS NULL
+                  AND (?::text='RECRUITMENT_CLOSED' OR item.id IS NOT NULL)
+                  AND (?::text<>'NOTICE' OR item.pinned)
                 ORDER BY n.id DESC LIMIT 1
                 """,job.memberId(),job.groupId(),
                 job.kind().equals("POLL_CLOSED")?"BOARD_POLL":
                     job.kind().equals("RECRUITMENT_CLOSED")?"RECRUITMENT":job.kind(),
-                notificationKey,notificationKey);
+                notificationKey,notificationKey,job.kind(),job.kind());
             if(inbox.isEmpty()) {complete(job);return;}
             title=member.get("name")+" · "+(job.kind().equals("NOTICE")?"공지":
                 job.kind().equals("COMMENT")?"댓글":
