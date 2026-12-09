@@ -36,7 +36,8 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const changePreference = useMutation({
     mutationFn: ({ categories, enabled }: { categories: PushCategory[]; enabled: boolean }) =>
       Promise.all(categories.map(category=>pushApi.setPreference(session!, category, enabled))),
-    onSuccess: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
+    // A multi-category update may partially succeed; reload even if one call fails.
+    onSettled: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
   })
   const eventNames: Record<PushEvent,string> = {
     RECRUITMENT_CREATED:'새 모임 모집',RECRUITMENT_CHANGED:'참여 중인 모임 시간 변경',

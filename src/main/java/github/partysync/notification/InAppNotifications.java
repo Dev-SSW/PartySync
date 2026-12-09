@@ -30,7 +30,7 @@ public class InAppNotifications {
     @Transactional(propagation = Propagation.MANDATORY)
     public void emit(MemberPrincipal actor, String type, String title, String body,
                      Long target, Long comment, LocalDate date, Long recipient, String event) {
-        jdbc.update("""
+        int inserted=jdbc.update("""
             insert into in_app_notification(recipient_id,group_id,type,title,body,target_id,comment_id,target_date,event_key)
             select m.id,m.group_id,?,?,?,?,?,?,? from group_member m
             join group_member a on a.id=? and a.group_id=m.group_id and a.active
@@ -38,7 +38,7 @@ public class InAppNotifications {
             on conflict(recipient_id,event_key) do nothing
             """, type, title, body, target, comment, date, event,
             actor.groupMemberId(), actor.groupId(), actor.groupMemberId(), recipient, recipient);
-        if(type.equals("COMMENT") || type.equals("NOTICE"))
+        if(inserted>0 && (type.equals("COMMENT") || type.equals("NOTICE")))
             engagement.enqueueInbox(actor.groupId(),event,type);
     }
 
