@@ -5,7 +5,7 @@ CREATE TABLE service_ticket (
  requester_member_id BIGINT REFERENCES group_member(id) ON DELETE SET NULL,
  group_id BIGINT REFERENCES groups(id) ON DELETE SET NULL,
  kind VARCHAR(12) NOT NULL CHECK (kind IN ('INQUIRY','REPORT','PRIVACY')),
- category VARCHAR(24) NOT NULL CHECK (category IN ('ACCOUNT','PARTY','CONTENT','ABUSE','PRIVACY','OTHER')),
+ category VARCHAR(24) NOT NULL CHECK (category IN ('ACCOUNT','PARTY','CONTENT','ABUSE','PRIVACY','OTHER','APPEAL')),
  title VARCHAR(120) NOT NULL CHECK (length(btrim(title)) > 0),
  content VARCHAR(4000) NOT NULL CHECK (length(btrim(content)) > 0),
  target_type VARCHAR(16) CHECK (target_type IN ('POST','COMMENT','CHAT','MEMBER')),

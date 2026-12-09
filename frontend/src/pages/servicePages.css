@@ -44,3 +44,9 @@
 .party-service-footer { margin-left: 218px; width: calc(100% - 218px); max-width: none; padding-inline: 25px; background: #0d1021; }
 @media(min-width:761px) and (max-width:1000px){ .party-service-footer { margin-left: 188px; width: calc(100% - 188px); } }
 @media(max-width:760px){ .party-service-footer { margin-left: 0; width: 100%; padding: 20px 14px calc(110px + env(safe-area-inset-bottom,0px)); } }
+
+.policy-acceptance{display:flex;flex-direction:column;gap:12px;margin:14px 0;padding:15px;border:1px solid #625078;border-radius:10px;background:#24203a;color:#f5efff}
+.policy-acceptance label{display:flex;align-items:center;gap:10px;cursor:pointer}
+.policy-acceptance input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:#a65de6}
+.policy-acceptance a{color:#d9b4f9;text-decoration:underline}
+.policy-acceptance p{font-size:12px;color:#d8cfe7;line-height:1.65}

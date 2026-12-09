@@ -27,7 +27,7 @@ public class ServiceDesk {
     }
     public record Submit(
         @NotBlank @Pattern(regexp="INQUIRY|REPORT|PRIVACY") String kind,
-        @NotBlank @Pattern(regexp="ACCOUNT|PARTY|CONTENT|ABUSE|PRIVACY|OTHER") String category,
+        @NotBlank @Pattern(regexp="ACCOUNT|PARTY|CONTENT|ABUSE|PRIVACY|OTHER|APPEAL") String category,
         @NotBlank @Size(max=120) String title,
         @NotBlank @Size(max=4000) String content,
         Long groupId, String targetType, Long targetId

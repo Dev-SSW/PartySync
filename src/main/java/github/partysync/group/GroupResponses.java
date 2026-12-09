@@ -24,7 +24,11 @@ public final class GroupResponses {
     /**
      * OWNER에게 초대 코드와 최초 인증 토큰을 전달하는 생성 응답
      */
-    public record Created(Details group, String inviteCode, MemberResponse member, String memberAccessToken) {
+    public record Created(Details group, String inviteCode, MemberResponse member,
+                          String memberAccessToken, java.time.Instant expiresAt) {
+        public Created(Details group,String inviteCode,MemberResponse member,String memberAccessToken){
+            this(group,inviteCode,member,memberAccessToken,null);
+        }
         @Override public String toString() { return "Created[groupId=" + group.groupId() + ", credentials=REDACTED]"; }
     }
 

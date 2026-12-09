@@ -13,7 +13,7 @@ type Notice = { id:number; title:string; content:string; published:boolean; crea
 type Audit = {id:number;action:string;ticketId:number|null;detail:string;createdAt:string}
 type RoleAuth=AccountCredentials|Credentials
 const statuses:Record<string,string>={RECEIVED:'접수',REVIEWING:'검토 중',RESOLVED:'처리 완료',REJECTED:'반려'}
-const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'],['ABUSE','신고'],['PRIVACY','개인정보'],['OTHER','기타']]
+const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'],['ABUSE','신고'],['PRIVACY','개인정보'],['OTHER','기타'],['APPEAL','이용 제한 이의제기']]
 const kinds=[['INQUIRY','일반 문의'],['PRIVACY','개인정보 요청']]
 const date=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})
 

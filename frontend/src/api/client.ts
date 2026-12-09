@@ -133,9 +133,9 @@ export const api = {
   leaveGroup: (auth: Credentials) => request<void>(`/groups/${auth.groupId}/members/me`, { auth, method: 'DELETE' }),
   transferOwner: (auth: Credentials, nextOwnerId: number) => request<void>(`/groups/${auth.groupId}/owner`, { auth, method: 'PATCH', body: { nextOwnerId } }),
   removeMember: (auth: Credentials, memberId: number) => request<void>(`/groups/${auth.groupId}/members/${memberId}`, { auth, method: 'DELETE' }),
-  create: (body: { name: string; description?: string; ownerNickname: string }) =>
-    request<Membership>('/groups', { method: 'POST', body }),
-  join: (body: { inviteCode: string; nickname: string }) =>
+  create: (body: { name: string; description?: string; ownerNickname: string },auth: AccountCredentials) =>
+    request<Membership>('/groups', { method: 'POST', body,auth }),
+  join: (body: { inviteCode: string; nickname: string; ageConfirmed:boolean; termsAgreed:boolean }) =>
     request<Membership>('/groups/join', { method: 'POST', body }),
   me: (auth: Credentials) => request<Me>('/members/me', { auth }),
   group: (auth: Credentials) => request<Group>(`/groups/${auth.groupId}`, { auth }),

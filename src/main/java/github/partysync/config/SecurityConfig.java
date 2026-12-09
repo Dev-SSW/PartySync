@@ -64,9 +64,10 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, exception) -> errors.write(response, 403)))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/groups", "/api/groups/join", "/api/groups/invite/preview", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/forget", "/api/auth/recovery/reset").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/groups/join", "/api/groups/invite/preview", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/forget", "/api/auth/recovery/reset").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/actuator/health", "/api/service/notices").permitAll()
                         .requestMatchers("/actuator/**").denyAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,"/api/groups").hasRole("ACCOUNT")
                         .requestMatchers("/api/account", "/api/account/**", "/api/auth/logout").hasRole("ACCOUNT")
                         .requestMatchers("/api/groups/**", "/api/members/**").hasAnyRole("OWNER", "MEMBER")
                         .anyRequest().authenticated())

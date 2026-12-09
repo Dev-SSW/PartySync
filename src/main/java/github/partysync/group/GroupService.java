@@ -105,7 +105,12 @@ public class GroupService {
      * 초대 코드로 MEMBER를 등록
      * 사전 닉네임 검사 이후의 경쟁 상태는 DB UNIQUE로 방어
      */
-    public GroupResponses.Joined join(GroupRequests.Join request) {
+    public GroupResponses.Joined joinGuest(GroupRequests.GuestJoin request) {
+        github.partysync.support.ServicePolicyRules.requireAcceptance(request.ageConfirmed(),request.termsAgreed());
+        return join(new GroupRequests.Join(request.inviteCode(),request.nickname()),true);
+    }
+    public GroupResponses.Joined join(GroupRequests.Join request) { return join(request,false); }
+    private GroupResponses.Joined join(GroupRequests.Join request,boolean guestAccepted) {
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             try {
                 return writes.execute(status -> {
@@ -117,8 +122,13 @@ public class GroupService {
                         throw nicknameConflict();
                     }
                     var token = tokens.issue();
-                    GroupMember member = members.saveAndFlush(
-                            new GroupMember(group, request.nickname(), GroupRole.MEMBER, token.hash()));
+                    GroupMember member = new GroupMember(group, request.nickname(), GroupRole.MEMBER, token.hash());
+                    if(guestAccepted) {
+                        java.time.Instant joinedAt=java.time.Instant.now();
+                        member.confirmPolicy(github.partysync.support.ServicePolicyRules.VERSION,joinedAt);
+                        member.touchActivity(joinedAt);
+                    }
+                    members.saveAndFlush(member);
                     return new GroupResponses.Joined(
                             GroupResponses.Details.from(group, members.countByGroupId(group.getId())),
                             MemberResponse.from(member), token.raw());
@@ -245,6 +255,19 @@ public class GroupService {
         memberSessions.deleteForMember(id);
         weekly.deleteForMember(id);
         overrides.deleteForMember(id);
+    }
+
+    /** Expire a guest only after locking the group and rechecking the inactivity boundary. */
+    @Transactional
+    public boolean purgeInactiveGuest(Long groupId,Long memberId,java.time.Instant cutoff) {
+        if(groups.findForUpdate(groupId).isEmpty())return false;
+        GroupMember member=members.findForAvailabilityUpdate(memberId).orElse(null);
+        if(member==null||!member.isActive()||member.getRole()!=GroupRole.MEMBER
+           ||member.getUser()!=null||!groupId.equals(member.getGroup().getId())
+           ||member.getLastUserActivityAt()==null
+           ||!member.getLastUserActivityAt().isBefore(cutoff))return false;
+        deactivateMember(member);
+        return true;
     }
 
     /** 인증된 멤버의 그룹과 초대 코드가 일치하는지 확인한다. */

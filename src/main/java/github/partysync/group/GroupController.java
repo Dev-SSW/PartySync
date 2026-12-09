@@ -58,6 +58,7 @@ public class GroupController {
         return ResponseEntity.noContent().build();
     }
     private final GroupService groups;
+    private final AccountGroupCreation accountCreation;
 
     /** 기존 참여 정보에 초대 해시가 없을 때 소속 그룹의 초대인지 확인한다. */
     @PostMapping("/{groupId}/invite/check")
@@ -71,15 +72,15 @@ public class GroupController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(java.util.Map.of("name", groups.previewInvite(request.inviteCode())));
     }
 
-    public GroupController(GroupService groups) { this.groups = groups; }
+    public GroupController(GroupService groups,AccountGroupCreation accountCreation) { this.groups=groups; this.accountCreation=accountCreation; }
 
     /**
      * 공개 생성 API
      * 생성된 그룹 주소와 인증 정보의 캐시 금지 헤더를 반환
      */
     @PostMapping
-    public ResponseEntity<GroupResponses.Created> create(@Valid @RequestBody GroupRequests.Create request) {
-        var response = groups.create(request);
+    public ResponseEntity<GroupResponses.Created> create(@AuthenticationPrincipal github.partysync.account.AccountPrincipal principal,@Valid @RequestBody GroupRequests.Create request) {
+        var response = accountCreation.create(principal,request);
         return ResponseEntity.created(URI.create("/api/groups/" + response.group().groupId()))
                 .cacheControl(CacheControl.noStore()).body(response);
     }
@@ -89,8 +90,8 @@ public class GroupController {
      * 인증 토큰을 포함하므로 응답 캐시를 금지
      */
     @PostMapping("/join")
-    public ResponseEntity<GroupResponses.Joined> join(@Valid @RequestBody GroupRequests.Join request) {
-        var response = groups.join(request);
+    public ResponseEntity<GroupResponses.Joined> join(@Valid @RequestBody GroupRequests.GuestJoin request) {
+        var response = groups.joinGuest(request);
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(response);
     }
 

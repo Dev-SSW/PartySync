@@ -39,11 +39,26 @@ public class AccountService {
 
     /** 계정을 생성하고 별도 그룹 가입 없이 새 계정 세션을 발급한다. */
     @Transactional
-    public AccountResponses.SignedIn register(AccountRequests.Credentials request) {
+    public AccountResponses.SignedIn register(AccountRequests.Signup request) {
+        github.partysync.support.ServicePolicyRules.requireAcceptance(request.ageConfirmed(),request.termsAgreed());
         AccountInput.validatePassword(request.password());
         if (users.findByLoginId(request.loginId()).isPresent()) throw new ApiException(HttpStatus.CONFLICT, "LOGIN_ID_CONFLICT", "이미 사용 중인 로그인 ID입니다.");
-        UserAccount user = users.saveAndFlush(new UserAccount(request.loginId(), passwords.encode(request.password())));
+        UserAccount user = new UserAccount(request.loginId(), passwords.encode(request.password()));
+        user.confirmPolicy(github.partysync.support.ServicePolicyRules.VERSION,clock.instant());
+        users.saveAndFlush(user);
         return signIn(user);
+    }
+
+    /** Lock the account session before creating group rows to prevent concurrent account deletion. */
+    public UserAccount accountForNewGroup(AccountPrincipal principal) {
+        return lockActive(principal).getUser();
+    }
+
+    /** Create a child member session for a freshly saved account-linked owner. */
+    public AccountResponses.Membership issueNewOwner(AccountPrincipal principal, GroupMember owner) {
+        if(principal==null || owner.getUser()==null || !principal.userId().equals(owner.getUser().getId()))
+            throw unauthorized();
+        return issueMember(owner,lockActive(principal));
     }
 
     /** 계정 존재 여부와 무관하게 BCrypt 검증을 수행하고 기기별 세션을 추가한다. */

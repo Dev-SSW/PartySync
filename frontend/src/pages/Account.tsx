@@ -17,13 +17,14 @@ import { ConfirmationDialog } from '../components/ConfirmationDialog'
 
 export function AccountForm({ registering = false }: { registering?: boolean }) {
   const [rememberLogin, setRememberLogin] = useState(true)
+  const [ageConfirmed,setAgeConfirmed]=useState(false),[termsAgreed,setTermsAgreed]=useState(false)
   const location = useLocation()
   const candidate = new URLSearchParams(location.search).get('returnTo')
   const returnTo = accountReturnTo(candidate)
   const [loginId, setLoginId] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState(''), [validation, setValidation] = useState('')
   const { accept, account, ready, restoring, error, retry } = useAccount(), { sessions } = useAuth(), navigate = useNavigate()
   const mutation = useMutation({ mutationFn: async () => {
-    const response = await (registering ? accountApi.register(loginId, password, false) : accountApi.login(loginId, password, rememberLogin))
+    const response = await (registering ? accountApi.register(loginId, password, ageConfirmed, termsAgreed, false) : accountApi.login(loginId, password, rememberLogin))
     accept(response)
     if (registering) {
       try {
@@ -50,6 +51,7 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
       setValidation('비밀번호는 12자 이상, UTF-8 72바이트 이하로 입력해 주세요. 제어문자는 사용할 수 없습니다.'); return
     }
     if (registering && password !== confirm) { setValidation('비밀번호 확인 값이 일치하지 않습니다.'); return }
+    if(registering && (!ageConfirmed||!termsAgreed)){setValidation('만 14세 이상 확인과 이용약관 동의가 필요합니다.');return}
     if (!mutation.isPending) { setValidation(''); mutation.mutate() }
   }
   if (restoring || (account && !ready && !error)) return <Loading />
@@ -63,7 +65,11 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
     {validation && <p role="alert" className="feedback error">{validation}</p>}{mutation.error instanceof ApiError && mutation.error.status === 401 ? <p role="alert" className="feedback error">아이디 또는 비밀번호를 확인해 주세요.</p> : mutation.error && <Feedback error={mutation.error} />}<button className="button primary" disabled={mutation.isPending}>{mutation.isPending ? '처리 중…' : registering ? '회원가입' : '로그인'}</button>
     {!registering && <div className="auth-login-extras"><label className="remember-login"><input type="checkbox" checked={rememberLogin} onChange={e => setRememberLogin(e.target.checked)} />로그인 유지</label>
       <Link className="board-text-link" to={'/recover?returnTo=' + encodeURIComponent(returnTo)}>비밀번호 재설정</Link></div>}
-    {registering && <nav className="policy-links-auth" aria-label="가입 전 정책 확인"><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link><Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link></nav>}
+    {registering && <div className="policy-acceptance">
+      <label><input type="checkbox" checked={ageConfirmed} onChange={e=>setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다. (필수)</label>
+      <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
+      <p>개인정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>에서 확인할 수 있습니다.</p>
+    </div>}
     <Link className="auth-switch" to={`${registering ? '/login' : '/register'}${location.search}`}>{registering ? '이미 계정이 있나요? 로그인' : '계정이 없으신가요? 회원가입'}</Link><p className="auth-footnote muted small-text">초대 링크를 통해 접속했다면 완료 후 해당 파티 가입 화면으로 돌아갑니다. 비회원 참여는 초대 링크에서 선택할 수 있습니다.</p></form></section></div>
 }
 

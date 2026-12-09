@@ -18,6 +18,11 @@ public class UserAccount extends TimestampedEntity {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
+    @Column(name="terms_accepted_version",length=40)
+    private String termsAcceptedVersion;
+    @Column(name="age_declared_at")
+    private java.time.Instant ageDeclaredAt;
+    public void confirmPolicy(String version,java.time.Instant now){termsAcceptedVersion=version;ageDeclaredAt=now;}
     public void changePassword(String hash) { this.passwordHash = hash; }
 
     public UserAccount(String loginId, String passwordHash) {
