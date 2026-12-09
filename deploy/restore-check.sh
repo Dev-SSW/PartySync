@@ -5,33 +5,63 @@ set -euo pipefail
 # shellcheck source=deploy/common.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
-# The marker enables a systemd ExecStopPost cleanup retry after a hard stop.
-marker_dir="$state_dir/restore-check-active"
+# Keep the DB name in the directory name: mkdir is atomic, so no empty or
+# partially written marker can make an unknown database untraceable.
+marker_prefix="$state_dir/restore-check-active-"
+legacy_marker="$state_dir/restore-check-active"
 valid_scratch() { [[ "$1" =~ ^partysync_restore_[0-9]+_[0-9]+_test$ ]]; }
+
 drop_scratch() {
+  local scratch=$1 marker_dir=$2
   valid_scratch "$scratch" || { echo 'Refusing to remove a non-test database.' >&2; return 1; }
-  if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres sh -ec \
-    'test "$1" != "$POSTGRES_DB"; export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 dropdb -h 127.0.0.1 -U "$POSTGRES_USER" --force --if-exists "$1"' sh "$scratch"; then
-    echo "Restore cleanup failed; disposable DB $scratch needs retry/manual inspection." >&2
+  # Both the creator and deleter take the SAME container-side lock. A host
+  # SIGKILL may leave docker exec running, so a host-side flock is insufficient.
+  # The cancellation flag is written while locked, before dropdb: even if a
+  # previously queued docker exec starts later, it cannot create this DB.
+  if ! timeout --signal=TERM --kill-after=10s 150s "${compose[@]}" exec -T postgres \
+    flock -x -w 70 /tmp/partysync-restore-lifecycle.lock sh -ec '
+      test "$1" != "$POSTGRES_DB"
+      touch "/tmp/partysync-restore-cancel-$1"
+      export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"
+      exec timeout -s TERM -k 10 60 dropdb -h 127.0.0.1 -U "$POSTGRES_USER" --force --if-exists "$1"
+    ' sh "$scratch"; then
+    echo "Restore cleanup failed; disposable DB $scratch is tracked by $marker_dir." >&2
     return 1
   fi
-  if [[ -f "$marker_dir/db" ]]; then
-    local marked
-    IFS= read -r marked < "$marker_dir/db"
-    [[ "$marked" == "$scratch" ]] || { echo 'Restore marker changed; manual inspection required.' >&2; return 1; }
+  if [[ "$marker_dir" == "$legacy_marker" ]]; then
+    # Compatibility with the previous marker layout. An empty marker means
+    # termination before createdb was launched; no test DB can have been made.
     rm -f -- "$marker_dir/db"
+    rmdir -- "$marker_dir"
+  else
+    [[ "$marker_dir" == "$marker_prefix$scratch" && -d "$marker_dir" && ! -L "$marker_dir" ]] || return 1
     rmdir -- "$marker_dir"
   fi
 }
-if [[ ${1:-} == --cleanup-only ]]; then
-  [[ -d "$marker_dir" ]] || exit 0
-  if [[ ! -f "$marker_dir/db" ]]; then
-    rmdir -- "$marker_dir"
-    exit 0
+cleanup_pending() {
+  local marker scratch
+  shopt -s nullglob
+  local markers=( "$state_dir"/restore-check-active-partysync_restore_*_test )
+  if [[ -d "$legacy_marker" ]]; then
+    if [[ ! -s "$legacy_marker/db" ]]; then
+      # This can only be left by termination before the old createdb call.
+      rm -f -- "$legacy_marker/db"
+      rmdir -- "$legacy_marker"
+    else
+      IFS= read -r scratch < "$legacy_marker/db" || true
+      valid_scratch "${scratch:-}" || { echo 'Invalid legacy restore marker.' >&2; return 1; }
+      drop_scratch "$scratch" "$legacy_marker" || return 1
+    fi
   fi
-  IFS= read -r scratch < "$marker_dir/db"
-  valid_scratch "$scratch" || { echo 'Invalid restore marker; manual inspection required.' >&2; exit 1; }
-  drop_scratch
+  for marker in "${markers[@]}"; do
+    [[ -d "$marker" && ! -L "$marker" ]] || { echo 'Invalid restore marker.' >&2; return 1; }
+    scratch=${marker#"$marker_prefix"}
+    valid_scratch "$scratch" || { echo 'Invalid restore marker name.' >&2; return 1; }
+    drop_scratch "$scratch" "$marker" || return 1
+  done
+}
+if [[ ${1:-} == --cleanup-only ]]; then
+  cleanup_pending
   exit 0
 fi
 
@@ -41,31 +71,39 @@ archive=${1:?Usage: bash deploy/restore-check.sh path-to-backup.dump}
 scratch="partysync_restore_$(date -u +%s)_$$_test"
 valid_scratch "$scratch" || exit 1
 mkdir -p -- "$state_dir"
-# Atomic directory creation rejects concurrent checks and unclean prior attempts.
-mkdir -m 0700 -- "$state_dir/restore-check-active" || {
-  echo 'An earlier restore check still requires cleanup.' >&2
+shopt -s nullglob
+pending=( "$state_dir"/restore-check-active-partysync_restore_*_test )
+[[ ! -e "$legacy_marker" && ${#pending[@]} -eq 0 ]] || {
+  echo 'An earlier restore check requires cleanup before the next run.' >&2
   exit 1
 }
-created=false
+marker_dir="$marker_prefix$scratch"
+mkdir -m 0700 -- "$marker_dir"
 cleanup() {
   local status=$?
   trap - EXIT HUP INT TERM
-  if [[ "$created" == true ]]; then
-    if ! drop_scratch; then status=1; fi
-  fi
+  if ! drop_scratch "$scratch" "$marker_dir"; then status=1; fi
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-printf '%s\n' "$scratch" > "$marker_dir/db"
-created=true
 
-# Bound both Docker CLI and container-side PostgreSQL. Reserve time for cleanup.
-if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres sh -ec \
-  'test "$1" != "$POSTGRES_DB"; export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 createdb -h 127.0.0.1 -U "$POSTGRES_USER" -O "$APP_DB_USER" "$1"' sh "$scratch"; then
-  echo 'Creating the disposable database failed.' >&2
+# A container-side lock spans the entire createdb subprocess. If the host
+# worker dies, ExecStopPost waits for creation (or times out with marker intact).
+# A pending creator checks the tombstone under this same lock before creating.
+if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres \
+  flock -x -w 15 /tmp/partysync-restore-lifecycle.lock sh -ec '
+    test "$1" != "$POSTGRES_DB"
+    test ! -e "/tmp/partysync-restore-cancel-$1" || {
+      echo "Restore creation was cancelled." >&2
+      exit 125
+    }
+    export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"
+    exec timeout -s TERM -k 10 60 createdb -h 127.0.0.1 -U "$POSTGRES_USER" -O "$APP_DB_USER" "$1"
+  ' sh "$scratch"; then
+  echo 'Creating the disposable database failed or was cancelled.' >&2
   exit 1
 fi
 if ! timeout --signal=TERM --kill-after=10s 21m "${compose[@]}" exec -T postgres sh -ec \
