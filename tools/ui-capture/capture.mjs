@@ -1,0 +1,147 @@
+import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { mockApi, user, group } from './mock-api.mjs';
+
+const base = process.env.CAPTURE_BASE_URL || 'http://localhost:5173';
+const out = process.env.CAPTURE_OUTPUT || 'ui-capture-output';
+const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'local';
+const exp = '2035-12-31T00:00:00Z';
+const setups = [
+ {id:'desktop',width:1440,height:900},
+ {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true}
+];
+const pages = [
+ ['G-01-home','/','public','.home-hero'],
+ ['A-01-login','/login','public','input[type="password"]'],
+ ['A-02-register','/register','public','input[type="password"]'],
+ ['A-03-recover','/recover','public','h1'],
+ ['G-03-create-party','/groups/new','public','h1'],
+ ['G-04-join','/join','public','h1'],
+ ['G-07-not-found','/does-not-exist','public','h1'],
+ ['A-07-account','/account','owner','.account-page'],
+ ['A-08-parties','/account/groups','owner','h1'],
+ ['A-06-recovery','/account/recovery','owner','h1'],
+ ['N-01-notifications','/notifications','owner','.inbox-page'],
+ ['N-02-notification-settings','/notification-settings','owner','.notification-settings-page'],
+ ['P-01-calendar','/groups/1','owner','[aria-label="월간 캘린더"]'],
+ ['P-03-recruitments','/groups/1?view=recruitment','owner','.recruitment-workspace'],
+ ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
+ ['R-01-recruitment-create','/groups/1/recruitments/new','owner','h1'],
+ ['R-03-recruitment-detail','/groups/1/recruitments/1','owner','h1'],
+ ['R-04-recruitment-edit','/groups/1/recruitments/1/edit','owner','h1'],
+ ['B-01-board','/groups/1/posts','owner','.board-page'],
+ ['B-02-new-post','/groups/1/posts/new','owner','.board-page'],
+ ['B-03-new-poll','/groups/1/posts/polls/new','owner','.board-page'],
+ ['B-04-post-detail','/groups/1/posts/1','owner','.post-detail'],
+ ['B-05-edit-post','/groups/1/posts/1/edit','owner','.board-page'],
+ ['B-06-categories','/groups/1/categories','owner','h1'],
+ ['L-01-jukebox','/groups/1/lounge','owner','h1'],
+ ['L-02-games','/groups/1/lounge?tab=games','owner','h1'],
+ ['M-01-management','/groups/1/manage','owner','.management-page'],
+ ['M-02-members','/groups/1/members','owner','.management-page'],
+ ['M-03-invite','/groups/1/invite','owner','.management-page'],
+ ['M-04-settings','/groups/1/settings','owner','.management-page'],
+ ['M-05-help','/groups/1/help','owner','.management-page'],
+ ['N-03-party-notifications','/groups/1/notifications','owner','.inbox-page'],
+ ['N-04-party-notification-settings','/groups/1/notification-settings','owner','.notification-settings-page'],
+ ['M-02-members-role','/groups/1/members','member','.management-page'],
+ ['M-04-settings-role','/groups/1/settings','member','.management-page'],
+ ['B-01-board-empty','/groups/1/posts','owner','.board-page','empty'],
+ ['P-03-recruitments-empty','/groups/1?view=recruitment','owner','.recruitment-workspace','empty'],
+];
+const overlays = [
+ {id:'G-profile-menu',url:'/',mode:'owner',ready:'[role="dialog"]',action:'profile'},
+ {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
+ {id:'P-calendar-day',url:'/groups/1',mode:'owner',ready:'.day-hour-row',action:'date'},
+ {id:'R-recruitment-modal',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
+ {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week'},
+ {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
+ {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
+ {id:'M-member-transfer',url:'/groups/1/members',mode:'owner',ready:'[role="dialog"]',action:'transfer'}
+];
+const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays];
+const results = [];
+function seed(mode){
+  const account={token:'u_'+'a'.repeat(43),user,revision:'ui-capture',expiresAt:exp};
+  const session={groupId:1,name:group.name,token:'m_'+'b'.repeat(43),revision:'ui-capture-member',accountUserId:1,expiresAt:exp};
+  return {account,session,isPublic:mode==='public'};
+}
+async function interact(page,scenario){
+ switch(scenario.action){
+  case 'profile':
+   await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
+  case 'switcher':
+   await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
+  case 'date':
+  case 'recruitment':
+   await page.locator('.month-date:not(.outside-month)').first().click();
+   if(scenario.action==='recruitment')await page.getByRole('button',{name:'모임 투표'}).click();
+   break;
+  case 'week':
+   await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
+  case 'recovery':
+   await page.getByRole('button',{name:/복구 코드 관리/}).first().click();break;
+  case 'chat':
+   await page.getByRole('button',{name:/채팅|대화/}).first().click();break;
+  case 'transfer':
+   await page.getByRole('button',{name:'권한 위임'}).first().click();break;
+ }
+}
+async function capture(browser,viewport,scenario){
+ const ctx=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},
+   isMobile:!!viewport.isMobile,hasTouch:!!viewport.hasTouch,serviceWorkers:'block',
+   locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'reduce',deviceScaleFactor:1});
+ const tab=await ctx.newPage();
+ tab.setDefaultTimeout(12000);
+ const warnings=new Set();
+ const entry={id:scenario.id,path:scenario.url,role:scenario.mode,empty:!!scenario.empty,viewport:viewport.id,
+   width:viewport.width,height:viewport.height,sourceRef:revision,when:new Date().toISOString(),status:'failed',file:null,warnings:[]};
+ try{
+  await tab.addInitScript(data=>{
+   if(data.isPublic){sessionStorage.removeItem('partysync.account.v1');sessionStorage.removeItem('partysync.account-members.v1');}
+   else{
+    sessionStorage.setItem('partysync.account.v1',JSON.stringify(data.account));
+    sessionStorage.setItem('partysync.account-members.v1',JSON.stringify([data.session]));
+    localStorage.setItem('partysync.default-party.v1.account.1','1');
+   }
+  },seed(scenario.mode));
+  await tab.route('**/api/**',async route=>{
+   const request=route.request();
+   const url=new URL(request.url());
+   const response=mockApi(url,request.method(),scenario.mode,scenario.empty);
+   if(response.status>=400&&!response.body.includes('UNAUTHENTICATED')&&!response.body.includes('POLL_NOT_FOUND')){
+    warnings.add(request.method()+' '+url.pathname+' -> '+response.status);
+   }
+   await route.fulfill(response);
+  });
+  // 외부 동영상·추적 리소스는 차단해 온라인 서비스 의존성을 제거한다.
+  await tab.route('**/*',route=>{
+   if(new URL(route.request().url).origin!==new URL(base).origin)return route.abort();
+   return route.fallback();
+  });
+  await tab.goto(base+scenario.url,{waitUntil:'domcontentloaded',timeout:25000});
+  if(scenario.action)await interact(tab,scenario);
+  await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:18000});
+  await tab.waitForTimeout(500);
+  entry.warnings=[...warnings];
+  entry.status=warnings.size?'partial':'ok';
+  entry.file=join(viewport.id,scenario.id+'.png');
+  await mkdir(join(out,viewport.id),{recursive:true});
+  await tab.screenshot({path:join(out,entry.file),fullPage:true,animations:'disabled'});
+ }catch(error){entry.error=String(error.message||error).slice(0,450);entry.warnings=[...warnings];}
+ finally{await ctx.close();}
+ results.push(entry);
+ console.log(viewport.id+' '+scenario.id+' '+entry.status+(entry.error?' '+entry.error.slice(0,75):''));
+}
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({headless:true});
+try{
+ for(const viewport of setups)for(const scenario of cases)await capture(browser,viewport,scenario);
+}finally{
+ await browser.close();
+ const counts=Object.fromEntries(['ok','partial','failed'].map(status=>[status,results.filter(x=>x.status===status).length]));
+ await writeFile(join(out,'manifest.json'),JSON.stringify({source:'PartySync React source + mock API',sourceRef:revision,usedRealServer:false,counts,screens:results},null,2));
+ console.log('RESULT',counts);
+ if(counts.failed||counts.partial)process.exitCode=1;
+}
