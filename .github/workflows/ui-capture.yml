@@ -1,0 +1,129 @@
+name: UI 디자인 캡처
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'tools/ui-capture/**'
+      - '.github/workflows/ui-capture.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 프론트엔드 의존성 설치
+        run: npm ci --prefix frontend
+      - name: 캡처 도구 설치
+        run: npm install --prefix tools/ui-capture --no-audit --no-fund --package-lock=false
+      - name: Chromium 설치
+        run: npm exec --prefix tools/ui-capture -- playwright install --with-deps chromium
+      - name: 프론트엔드 실행 후 캡처
+        env:
+          CAPTURE_BASE_URL: http://127.0.0.1:5173
+        run: |
+          npm run dev --prefix frontend -- --host 127.0.0.1 --port 5173 > /tmp/partysync-vite.log 2>&1 &
+          node - <<'NODE'
+          const url = 'http://127.0.0.1:5173';
+          for (let i = 0; i < 80; i++) {
+            try {
+              const response = await fetch(url);
+              if (response.ok) process.exit(0);
+            } catch {}
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          console.error('Vite startup failed.');
+          process.exit(1);
+          NODE
+          node tools/ui-capture/capture.mjs
+      - name: 캡처 결과 업로드 (실패 포함)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: partysync-ui-capture-${{ github.sha }}
+          path: ui-capture-output/
+          if-no-files-found: warn
+          retention-days: 30
+
+
+  publish:
+    name: GitHub 화면 아카이브 갱신
+    needs: capture
+    if: >-
+      needs.capture.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: partysync-ui-capture-${{ github.sha }}
+          path: screenshots
+      - name: 최신 캡처를 ui-screenshots 브랜치에 게시
+        env:
+          CAPTURE_SHA: ${{ github.sha }}
+          CAPTURE_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin ui-screenshots; then
+            git switch -c ui-screenshots --track origin/ui-screenshots
+          else
+            git switch --orphan ui-screenshots
+            # orphan 브랜치는 인덱스가 비어 있으므로 git rm은 실행하지 않습니다.
+            git clean -fdx >/dev/null
+          fi
+          rm -rf desktop mobile manifest.json README.md
+          cp -R ../screenshots/. .
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path('manifest.json').read_text(encoding='utf-8'))
+          byid = {}
+          for shot in data['screens']:
+              byid.setdefault(shot['id'], {})[shot['viewport']] = shot
+          rows = [
+              '# PartySync UI 캡처 아카이브',
+              '',
+              '> GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.',
+              '> 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.',
+              '',
+              '- 기준 커밋: ' + os.environ['CAPTURE_SHA'],
+              '- 실행 기록: ' + os.environ['CAPTURE_RUN_URL'],
+              '- 전체 기록: [manifest.json](manifest.json)',
+              '',
+              '| 화면 ID | PC | 모바일 | 상태 |',
+              '|---|---|---|---|',
+          ]
+          for ident, pair in sorted(byid.items()):
+              cell = lambda kind: ('[PNG](' + pair[kind]['file'] + ')' if kind in pair and pair[kind].get('file') else '—')
+              status = ', '.join(kind + ':' + pair[kind]['status'] for kind in ('desktop','mobile') if kind in pair)
+              rows.append('| ' + ident + ' | ' + cell('desktop') + ' | ' + cell('mobile') + ' | ' + status + ' |')
+          Path('README.md').write_text('\n'.join(rows) + '\n', encoding='utf-8')
+          PY
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No screenshot changes"
+          else
+            git commit -m "docs: main UI 캡처 갱신"
+            git push origin HEAD:refs/heads/ui-screenshots
+          fi
