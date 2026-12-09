@@ -4,6 +4,7 @@ import github.partysync.common.ApiException;
 import github.partysync.group.GroupService;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import github.partysync.notification.InAppNotifications;
+import github.partysync.chat.PartyChatService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -24,11 +25,12 @@ public class BoardPollService {
     private final JdbcTemplate db;
     private final GroupService groups;
     private final InAppNotifications inbox;
+    private final PartyChatService chats;
     private final TransactionTemplate writes;
 
     public BoardPollService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
-                            PlatformTransactionManager manager) {
-        this.db=db; this.groups=groups; this.inbox=inbox;
+                            PartyChatService chats, PlatformTransactionManager manager) {
+        this.db=db; this.groups=groups; this.inbox=inbox; this.chats=chats;
         this.writes=new TransactionTemplate(manager);
     }
 
@@ -94,9 +96,8 @@ public class BoardPollService {
         for(int i=0;i<v.labels.size();i++)
             db.update("INSERT INTO board_poll_option(post_id,position,label) VALUES(?,?,?)",
                       postId,i,v.labels.get(i));
-        inbox.emit(actor,"BOARD_POLL","새 게시판 투표",
-            actor.nickname()+"님이 새 선택지 투표를 등록했어요.",
-            postId,null,null,null,"board-poll-created:"+postId);
+        chats.announceBoardPoll(groupId,postId,actor,db.queryForObject(
+            "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId));
     }
 
     private Map<String,Object> pollRow(long groupId,long postId,boolean lock) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MessageCircle, Send, RefreshCw } from 'lucide-react'
+import { MessageCircle, Send, RefreshCw, Vote } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { chatApi, type ChatMessage } from './api'
 import { useGroupSession } from '../member/Auth'
 import { AdaptivePanel } from '../../components/AdaptivePanel'
@@ -211,13 +212,15 @@ function ChatConversation({ visible }: { visible: boolean; onClose: () => void }
       {!initial.isPending && !initial.error && messages.length===0 &&
         <p className="party-chat-empty">아직 대화가 없습니다. 첫 메시지를 남겨보세요.</p>}
       {messages.map(message => <article key={message.messageId}
-        className={'party-chat-message ' + (message.authorMemberId === me.data?.memberId ? 'own' : '')}>
+        className={'party-chat-message ' + (message.messageType === 'BOARD_POLL' ? 'system' : message.authorMemberId === me.data?.memberId ? 'own' : '')}>
         <div className="party-chat-byline">
           <strong>{message.authorNickname}</strong>
           <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})}</time>
         </div>
-        <p>{message.content}</p>
-        <a className="party-chat-report" href={`/groups/${session!.groupId}/report?targetType=CHAT&targetId=${message.messageId}`}>신고</a>
+        <p>{message.messageType === 'BOARD_POLL' && <Vote size={16} aria-hidden="true" />} {message.content}</p>
+        {message.messageType === 'BOARD_POLL' && message.targetPostId
+          ? <Link className="button small chat-system-poll-link" to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
+          : <a className="party-chat-report" href={`/groups/${session!.groupId}/report?targetType=CHAT&targetId=${message.messageId}`}>신고</a>}
       </article>)}
     </div>
     {delta.error && <p className="party-chat-warning" role="alert">새 메시지를 불러오지 못했어요.
