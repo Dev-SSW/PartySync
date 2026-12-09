@@ -3,7 +3,7 @@ import { InboxPage } from '../features/notifications/Inbox'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleHelp, Copy, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
+import { Check, CircleHelp, Copy, Crown, LogOut, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { useAccount } from '../features/account/AccountAuth'
@@ -30,7 +30,8 @@ export function PartyManagement() {
 }
 export function PartyMembers() {
   const { session, me, key } = useGroupSession(), client = useQueryClient()
-  const [target, setTarget] = useState<Member | null>(null), [editing, setEditing] = useState(false), [nickname, setNickname] = useState('')
+  const [target, setTarget] = useState<Member | null>(null), [nextOwner, setNextOwner] = useState<Member | null>(null), [editing, setEditing] = useState(false), [nickname, setNickname] = useState('')
+  const [transferDoneName, setTransferDoneName] = useState('')
   const members = useQuery({ queryKey: [...key, 'members'], queryFn: () => api.members(session!) })
   const refresh = async () => {
     notifyPartyChange({ groupId: session!.groupId })
@@ -40,7 +41,16 @@ export function PartyMembers() {
     onSuccess: async () => { setEditing(false); await refresh() } })
   const remove = useMutation({ mutationFn: (id: number) => api.removeMember(session!, id),
     onSuccess: async () => { setTarget(null); await refresh() } })
+  const transfer = useMutation({ mutationFn: (id: number) => api.transferOwner(session!, id),
+    onSuccess: async () => { setTransferDoneName(nextOwner?.nickname || '새 파티장'); setNextOwner(null); await refresh() } })
   const normalized = nickname.trim().normalize('NFC')
+  if (transfer.isSuccess) return <section className="page management-page"><h1><UsersRound size={28}/>멤버 관리</h1>
+    <div className="card approval-success-card approval-success-owner" role="status"><span className="approval-success-icon"><Check size={27}/></span>
+      <h2>파티장 권한을 위임했습니다</h2>
+      <p className="muted">새 파티장: {transferDoneName} · 내 역할: 일반 멤버</p>
+      <div className="approval-success-actions"><Link className="button" to={'/groups/'+session!.groupId+'/settings'}>파티 설정으로 이동</Link>
+        <button className="button primary" onClick={()=>{setTransferDoneName('');transfer.reset()}}>멤버 목록 확인</button></div>
+    </div></section>
   return <section className="page management-page"><h1><UsersRound size={28} />멤버 관리</h1><p className="muted">파티원과 역할을 확인하고, 내 닉네임을 변경하세요.</p>
     <div className="management-grid"><div className="card member-card"><h2>파티 멤버 <span className="badge">{members.data?.length ?? '—'}명</span></h2>
       {members.isPending ? <Loading /> : !members.data ? <Feedback error={members.error} retry={() => void members.refetch()} /> : <>
@@ -50,7 +60,9 @@ export function PartyMembers() {
           <div><strong>{member.nickname}</strong>{member.memberId === me.data!.memberId && <span className="badge self-badge">나</span>}
             <p className="muted small-text"><span className={member.role === 'OWNER' ? 'owner-role' : ''}>{member.role === 'OWNER' ? '파티장' : '멤버'}</span> · 가입 {dateLabel(member.joinedAt)}</p></div>
           {me.data!.role === 'OWNER' && member.role !== 'OWNER' && member.memberId !== me.data!.memberId &&
-            <button className="button small danger" disabled={remove.isPending} onClick={() => { remove.reset(); setTarget(member) }}>강퇴</button>}
+            <div className="member-admin-actions"><button className="button small" disabled={remove.isPending || transfer.isPending}
+              onClick={() => { transfer.reset(); setNextOwner(member) }}><Crown size={15}/>권한 위임</button>
+              <button className="button small danger" disabled={remove.isPending || transfer.isPending} onClick={() => { remove.reset(); setTarget(member) }}>강퇴</button></div>}
         </li>)}</ul>
       </>}{remove.isSuccess && <p role="status">파티원을 강퇴했습니다.</p>}
     </div><aside className="card nickname-card"><h2>내 파티 닉네임</h2><p className="muted small-text">이 파티에서 사용하는 나의 이름입니다.<br />다른 파티의 닉네임은 바뀌지 않습니다.</p>
@@ -61,7 +73,15 @@ export function PartyMembers() {
         <div className="actions"><button className="button primary" disabled={!normalized || normalized === me.data!.nickname || rename.isPending}>{rename.isPending ? '저장 중…' : '저장'}</button><button type="button" className="button" disabled={rename.isPending} onClick={() => setEditing(false)}>취소</button></div>
       </form> : <><strong className="current-nickname">{me.data!.nickname}</strong><button className="button" onClick={() => { setNickname(me.data!.nickname); rename.reset(); setEditing(true) }}>닉네임 수정</button></>}
       {rename.isSuccess && !editing && <p role="status">닉네임을 변경했습니다.</p>}
+      {transfer.isSuccess && <p role="status">파티장 권한을 위임했습니다. 이제 파티에서 나갈 수 있습니다.</p>}
     </aside></div>
+    {nextOwner && <ConfirmationDialog title="파티장 권한 위임" busy={transfer.isPending} onClose={() => setNextOwner(null)}>
+      <p><strong>{nextOwner.nickname}</strong>님을 새 파티장으로 지정할까요?</p>
+      <p className="muted">확정하면 해당 멤버가 파티장이 되고, 현재 파티장은 일반 멤버가 됩니다. 이후 파티에서 나갈 수 있습니다.</p>
+      {transfer.error && <Feedback error={transfer.error} />}
+      <div className="dialog-actions"><button className="button" disabled={transfer.isPending} onClick={() => setNextOwner(null)}>취소</button>
+        <button className="button primary" disabled={transfer.isPending} onClick={() => transfer.mutate(nextOwner.memberId)}>{transfer.isPending ? '위임 중…' : '권한 위임'}</button></div>
+    </ConfirmationDialog>}
     {target && <ConfirmationDialog title="멤버 강퇴" busy={remove.isPending} onClose={() => setTarget(null)}>
       <p><strong>{target.nickname}</strong>님을 이 파티에서 강퇴할까요?</p><p className="muted">일정·파티 세션·푸시 구독은 삭제됩니다. 작성한 게시글과 댓글은 ‘탈퇴한 사용자’로 남습니다.</p><p className="muted small-text">초대 코드로 다시 가입할 수 있습니다.</p>
       {remove.error && <Feedback error={remove.error} />}
@@ -103,6 +123,7 @@ export function PartySettings() {
   const [failed, setFailed] = useState(false), [editing, setEditing] = useState(false)
   const [name, setName] = useState(''), [description, setDescription] = useState('')
   const [deleting, setDeleting] = useState(false), [confirmation, setConfirmation] = useState('')
+  const [leaving, setLeaving] = useState(false)
   const owner = me.data!.role === 'OWNER'
   const save = useMutation({ mutationFn: () => api.updateGroup(session!, { name: name.trim().normalize('NFC'), description: description.trim().normalize('NFC') }),
     onSuccess: value => {
@@ -112,6 +133,8 @@ export function PartySettings() {
     } })
   const remove = useMutation({ mutationFn: () => api.deleteGroup(session!, confirmation),
     onSuccess: () => { notifyPartyChange({ groupId: session!.groupId, deleted: true }); navigate('/account/groups?deleted=1', { replace: true }) } })
+  const leave = useMutation({ mutationFn: () => api.leaveGroup(session!),
+    onSuccess: () => { if (defaults.id === session!.groupId) defaults.set(null); notifyPartyChange({ groupId: session!.groupId, left: true }); navigate('/account/groups?left=1', { replace: true }) } })
   const dirty = !!group.data && (name !== group.data.name || description !== (group.data.description || ''))
   const canSave = dirty && !!name.trim() && name.length <= 100 && description.length <= 2000 && !save.isPending
   return <section className="page management-page"><h1><Settings size={28} />파티 설정</h1><p className="muted">파티 정보와 기본 파티를 관리하세요.</p>
@@ -132,8 +155,27 @@ export function PartySettings() {
         }}><Star size={17} />{defaults.id === session!.groupId ? '기본 파티 해제' : '기본 파티로 설정'}</button>
         {failed && <p role="alert" className="feedback error">기본 파티를 저장하지 못했습니다. 브라우저 저장 설정을 확인해 주세요.</p>}
         <p className="muted small-text">기본 파티는 이 브라우저·계정에 저장되며, 설치한 앱을 실행할 때 열립니다. 다른 파티에 입장해도 바뀌지 않습니다.</p>
+      </div><div className="card party-leave">
+        <h2><LogOut size={20}/>파티 나가기</h2>
+        <p className="muted">이 파티에서만 탈퇴하며 다른 파티와 계정은 유지됩니다. 일정과 참여 기록은 정리되고 작성한 글은 익명화되어 남을 수 있습니다.</p>
+        <button className={owner ? 'button' : 'button danger'} disabled={editing} onClick={() => { leave.reset(); setLeaving(true) }}>파티 나가기</button>
       </div>{owner && <div className="card party-danger"><h2>파티 삭제</h2><p className="muted">멤버와 모든 파티 데이터가 삭제됩니다.<br />삭제한 파티는 복구할 수 없습니다.</p><button className="button danger" disabled={editing} onClick={() => { setConfirmation(''); remove.reset(); setDeleting(true) }}>파티 삭제</button></div>}</div>
     </div>}
+    {leaving && <ConfirmationDialog title="파티 나가기" busy={leave.isPending} onClose={() => setLeaving(false)}>
+      {owner ? <>
+        <h3>지금은 파티를 나갈 수 없습니다.</h3>
+        <p className="muted">현재 파티장이므로 다른 멤버에게 파티장 권한을 위임한 후 나갈 수 있습니다.</p>
+        {members.data?.length === 1 && <p role="status" className="feedback">위임할 멤버가 없습니다. 혼자 남은 파티는 먼저 파티를 삭제한 뒤 나갈 수 있습니다.</p>}
+        <div className="dialog-actions"><button className="button" onClick={() => setLeaving(false)}>취소</button>
+          <Link className="button primary" to={'/groups/' + session!.groupId + (members.data?.length === 1 ? '/settings' : '/members')} onClick={() => setLeaving(false)}>{members.data?.length === 1 ? '파티 삭제하기' : '멤버 관리로 이동'}</Link></div>
+      </> : <>
+        <p>정말 이 파티에서 탈퇴할까요?</p>
+        <p className="muted">해당 파티의 인증과 일정, 투표 참여, 알림 설정이 해제됩니다. 이미 작성한 게시글·댓글·채팅은 익명화된 작성자로 남을 수 있습니다.</p>
+        {leave.error && <Feedback error={leave.error}/>}
+        <div className="dialog-actions"><button className="button" disabled={leave.isPending} onClick={() => setLeaving(false)}>취소</button>
+          <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate()}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>
+      </>}
+    </ConfirmationDialog>}
     {deleting && group.data && <ConfirmationDialog title="파티 삭제" busy={remove.isPending} onClose={() => setDeleting(false)}>
       <p><strong>{group.data.name}</strong> 파티를 삭제할까요?</p><p className="muted">모든 멤버·일정·게시글·댓글·초대 코드·파티 세션·푸시 구독이 삭제되며 복구할 수 없습니다.</p><p className="muted small-text">회원 계정과 다른 파티의 데이터는 유지됩니다.</p>
       <form onSubmit={event => { event.preventDefault(); if (confirmation === group.data!.name && !remove.isPending) remove.mutate() }}>

@@ -4,6 +4,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import github.partysync.group.*;
 import github.partysync.groupmember.*;
+import github.partysync.account.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import github.partysync.groupmember.auth.*;
 import github.partysync.common.ApiException;
 import github.partysync.support.TestDatabaseInitializer;
@@ -35,6 +37,9 @@ class PartyManagementIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired MemberTokenService tokens;
+    @Autowired AccountDeletionService accountDeletion;
+    @Autowired PasswordEncoder passwordEncoder;
+    @MockitoSpyBean GroupMemberRepository memberRepository;
     @MockitoSpyBean PartyDeletionRepository deletion;
     Access owner, member, other;
     String invite;
@@ -58,6 +63,7 @@ class PartyManagementIntegrationTest {
     }
     @AfterEach void cleanup() {
         reset(deletion);
+        reset(memberRepository);
         for (long id : created) deletionCleanup(id);
         if (userId != null) {
             jdbc.update("delete from account_refresh_token where user_session_id in (select id from user_session where user_id=?)",userId);
@@ -75,6 +81,113 @@ class PartyManagementIntegrationTest {
         jdbc.update("delete from game_category where group_id=?",id);
         jdbc.update("delete from group_member where group_id=?",id);
         jdbc.update("delete from groups where id=?",id);
+    }
+
+    @Test void twoSimultaneousOwnerTransfersCannotCreateTwoActiveOwners() throws Exception {
+        var joined=groups.join(new GroupRequests.Join(invite,"Alternative"));
+        Long alternativeId=joined.member().memberId();
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->{start.await();return outcome(()->groups.transferOwner(owner.groupId,member.memberId,principal(owner)));});
+            var second=pool.submit(()->{start.await();return outcome(()->groups.transferOwner(owner.groupId,alternativeId,principal(owner)));});
+            start.countDown();
+            assertThat(List.of(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder("OK","FORBIDDEN");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active=true and role='OWNER'",
+            Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,owner.memberId)).isEqualTo("MEMBER");
+        assertThat(jdbc.queryForObject("select id from group_member where group_id=? and active=true and role='OWNER'",
+            Long.class,owner.groupId)).isIn(member.memberId,alternativeId);
+    }
+
+    @Test void transferRacingMemberLeaveNeverLosesTheOnlyOwner() throws Exception {
+        var start=new CountDownLatch(1);
+        String transferOutcome, leaveOutcome;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var transfer=pool.submit(()->{start.await();return outcome(()->groups.transferOwner(owner.groupId,member.memberId,principal(owner)));});
+            var leave=pool.submit(()->{start.await();return outcome(()->groups.leave(owner.groupId,principal(member)));});
+            start.countDown();
+            transferOutcome=transfer.get(15,TimeUnit.SECONDS);
+            leaveOutcome=leave.get(15,TimeUnit.SECONDS);
+        }
+        assertThat(transferOutcome).isIn("OK","OWNER_TARGET_INVALID");
+        assertThat(leaveOutcome).isIn("OK","OWNER_TRANSFER_REQUIRED");
+        assertThat(transferOutcome.equals("OK") && leaveOutcome.equals("OK")).isFalse();
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active=true and role='OWNER'",
+            Integer.class,owner.groupId)).isEqualTo(1);
+        if (transferOutcome.equals("OK")) {
+            assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,member.memberId)).isEqualTo("OWNER");
+        } else {
+            assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,owner.memberId)).isEqualTo("OWNER");
+        }
+    }
+
+    @Test void accountDeletionRollsBackAllPartiesIfSecondLeaveFails() throws Exception {
+        linkTwoParties();
+        var successor=groups.join(new GroupRequests.Join(
+            jdbc.queryForObject("select invite_code from groups where id=?",String.class,other.groupId),"Successor"));
+        groups.transferOwner(owner.groupId,member.memberId,principal(owner));
+        groups.transferOwner(other.groupId,successor.member().memberId(),principal(other));
+        String password="multi-group-deletion-password";
+        jdbc.update("update user_account set password_hash=? where id=?",passwordEncoder.encode(password),userId);
+        String login=jdbc.queryForObject("select login_id from user_account where id=?",String.class,userId);
+        Long sessionId=jdbc.queryForObject("select id from user_session where user_id=?",Long.class,userId);
+        var before=snapshot();
+        doThrow(new IllegalStateException("Injected second party failure"))
+            .when(memberRepository).findForAvailabilityUpdate(other.memberId);
+        try {
+            assertThatThrownBy(()->accountDeletion.delete(new AccountPrincipal(userId,sessionId,login),password))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("second party failure");
+        } finally {
+            reset(memberRepository);
+        }
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select count(*) from group_member where id in (?,?) and active=true",
+            Integer.class,owner.memberId,other.memberId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=? and revoked_at is null",
+            Integer.class,userId)).isEqualTo(1);
+    }
+
+    @Test void accountWithdrawalRechecksOwnerAfterConcurrentTransfer() throws Exception {
+        String login="race_"+UUID.randomUUID().toString().replace("-","").substring(0,16);
+        String password="concurrency-test-password-2026";
+        userId=jdbc.queryForObject(
+            "insert into user_account(login_id,password_hash,created_at,updated_at) values(?,?,now(),now()) returning id",
+            Long.class, login, passwordEncoder.encode(password));
+        jdbc.update("update group_member set user_id=?,access_token_hash=null where id=?",userId,member.memberId);
+        Long sessionId=jdbc.queryForObject(
+            "insert into user_session(user_id,token_hash,created_at,expires_at) values(?,?,now(),now()+interval '1 day') returning id",
+            Long.class,userId,tokens.hash("u_"+UUID.randomUUID()));
+        var principal=new AccountPrincipal(userId,sessionId,login);
+        var snapshotRead=new CountDownLatch(1);
+        var resumeDeletion=new CountDownLatch(1);
+        doAnswer(invocation->{
+            // A Spring Data repository interface method has no callable Mockito "real method".
+            // Read the same IDs directly so the latch is reliably triggered after the query.
+            var ids=jdbc.query(
+                "select id,group_id from group_member where user_id=? and active=true order by group_id,id",
+                (rs,row)->new Object[]{rs.getLong(1),rs.getLong(2)},userId);
+            snapshotRead.countDown();
+            if(!resumeDeletion.await(15,TimeUnit.SECONDS))
+                throw new AssertionError("Timed out before ownership transfer");
+            return ids;
+        }).when(memberRepository).findActiveMemberKeysForAccount(userId);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var withdrawal=pool.submit(()->outcome(()->accountDeletion.delete(principal,password)));
+            try {
+                assertThat(snapshotRead.await(15,TimeUnit.SECONDS)).isTrue();
+                groups.transferOwner(owner.groupId,member.memberId,principal(owner));
+            } finally { resumeDeletion.countDown(); }
+            assertThat(withdrawal.get(15,TimeUnit.SECONDS)).isEqualTo("OWNER_TRANSFER_REQUIRED");
+        }
+        assertThat(jdbc.queryForObject(
+            "select count(*) from group_member where group_id=? and active=true and role='OWNER'",
+            Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+            "select role from group_member where id=?",String.class,member.memberId)).isEqualTo("OWNER");
+        assertThat(jdbc.queryForObject(
+            "select count(*) from user_account where id=?",Integer.class,userId)).isEqualTo(1);
     }
 
     @Test void ownerAndMemberCanRenameOnlyAuthenticatedSelfAndKeepAllReferences() throws Exception {
@@ -146,8 +259,8 @@ class PartyManagementIntegrationTest {
         mvc.perform(auth(get(base(owner)+"/invite"),owner)).andExpect(jsonPath("$.inviteCode").value(invite));
         mvc.perform(auth(delete(base(owner)+"/members/"+owner.memberId),owner)).andExpect(status().isForbidden());
         mvc.perform(auth(delete(base(owner)+"/members/"+member.memberId),member)).andExpect(status().isForbidden());
-        jdbc.update("update group_member set role='OWNER' where id=?",member.memberId);
-        mvc.perform(auth(delete(base(owner)+"/members/"+member.memberId),owner)).andExpect(status().isForbidden());
+        assertThatThrownBy(() -> jdbc.update("update group_member set role='OWNER' where id=?",member.memberId))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
     @Test void kickedAuthorReferencesArePreservedAndMayRejoin() throws Exception {
         mvc.perform(auth(delete(base(owner)+"/members/"+member.memberId),owner)).andExpect(status().isNoContent());
@@ -226,6 +339,49 @@ class PartyManagementIntegrationTest {
         } finally { release.countDown(); }
         assertPartyGone();
     }
+    @Test void leavingMemberPreservesHistoricalBoardPollTotalButAnonymizesVoter() throws Exception {
+        jdbc.update("insert into board_poll(post_id,group_id,visibility,selection_mode,closes_at) values(?,?,'PUBLIC','SINGLE',now()+interval '7 days')",
+            postId, member.groupId);
+        Long optionId = jdbc.queryForObject(
+            "insert into board_poll_option(post_id,position,label) values(?,0,'Choice') returning id",
+            Long.class, postId);
+        jdbc.update("insert into board_poll_ballot(post_id,group_id,member_id) values(?,?,?)",
+            postId, member.groupId, member.memberId);
+        jdbc.update("insert into board_poll_selection(post_id,member_id,option_id) values(?,?,?)",
+            postId, member.memberId, optionId);
+        mvc.perform(auth(delete(base(owner)+"/members/me"),member)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from board_poll_ballot where member_id=?",Integer.class,member.memberId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from board_poll_selection where member_id=?",Integer.class,member.memberId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select nickname from group_member where id=?",String.class,member.memberId)).isEqualTo("탈퇴한 사용자");
+        assertThat(jdbc.queryForObject("select count(*) from board_poll where post_id=?",Integer.class,postId)).isEqualTo(1);
+    }
+    @Test void memberCanLeaveAndKeepAuthoredPostHistory() throws Exception {
+        mvc.perform(auth(delete(base(owner)+"/members/me"),member)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/members/me"),member)).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select active from group_member where id=?",Boolean.class,member.memberId)).isFalse();
+        assertThat(jdbc.queryForObject("select nickname from group_member where id=?",String.class,member.memberId)).isEqualTo("탈퇴한 사용자");
+        assertThat(count("post","author_id",member.memberId)).isEqualTo(1);
+        assertThat(count("weekly_availability","group_member_id",member.memberId)).isZero();
+        assertThat(count("availability_override","group_member_id",member.memberId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(groups.join(new GroupRequests.Join(invite,"Member")).member().memberId()).isNotEqualTo(member.memberId);
+    }
+
+    @Test void ownerMustTransferBeforeLeavingAndTransferIsAtomic() throws Exception {
+        mvc.perform(auth(delete(base(owner)+"/members/me"),owner)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("OWNER_TRANSFER_REQUIRED"));
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),member),Map.of("nextOwnerId",owner.memberId))).andExpect(status().isForbidden());
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),owner),Map.of("nextOwnerId",other.memberId))).andExpect(status().isConflict());
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),owner),Map.of("nextOwnerId",member.memberId))).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,owner.groupId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,owner.memberId)).isEqualTo("MEMBER");
+        assertThat(jdbc.queryForObject("select role from group_member where id=?",String.class,member.memberId)).isEqualTo("OWNER");
+        mvc.perform(body(auth(patch(base(owner)+"/owner"),owner),Map.of("nextOwnerId",owner.memberId))).andExpect(status().isForbidden());
+        mvc.perform(auth(delete(base(owner)+"/members/me"),owner)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,owner.groupId)).isEqualTo(1);
+        mvc.perform(body(auth(delete(base(owner)),member),Map.of("confirmationName","Party 3B"))).andExpect(status().isNoContent());
+    }
+
     String renameOutcome(Access who,String name) {return outcome(() -> groups.rename(principal(who),new GroupRequests.Nickname(name)));}
     String outcome(Runnable task) {try {task.run();return "OK";}catch(ApiException e){return e.getCode();}}
     Map<String,List<Map<String,Object>>> foreignSnapshot() {

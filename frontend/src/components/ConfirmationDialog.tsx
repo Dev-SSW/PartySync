@@ -15,7 +15,9 @@ export function ConfirmationDialog({ title, busy = false, onClose, children }: {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !state.current.busy) { event.preventDefault(); state.current.onClose() }
       if (event.key !== 'Tab') return
-      const items = [...node.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),[tabindex="0"]')]
+      // Include actionable links as well as buttons/fields in the modal's focus loop.
+      const items = [...node.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')]
+        .filter(item => item.getAttribute('aria-hidden') !== 'true' && !item.closest('[inert]'))
       if (!items.length) { event.preventDefault(); node.focus(); return }
       if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus() }
       else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus() }

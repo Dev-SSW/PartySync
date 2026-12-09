@@ -1,5 +1,5 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Link2, Plus, UsersRound } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { CalendarDays, Check, ShieldCheck, ChevronLeft, ChevronRight, Clock3, Link2, Plus, UsersRound } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
 import { HomeParties } from '../features/party/HomeParties'
 import './home.css'
 
@@ -15,7 +15,18 @@ function CalendarIllustration() {
   </div>
 }
 export function Home() {
+  const location = useLocation()
+  if (new URLSearchParams(location.search).get('accountDeleted') === '1') return <section className="page approval-success-screen">
+    <div className="card approval-success-card" role="status">
+      <div className="approval-success-title"><ShieldCheck size={20}/> 회원 탈퇴가 완료되었습니다</div>
+      <span className="approval-success-icon"><Check size={27}/></span>
+      <h1>회원 탈퇴가 완료되었습니다</h1>
+      <p className="muted">계정 인증 정보와 연결된 파티 참여가 정리되었습니다. 계정에 연결되지 않은 비회원 파티 정보는 유지됩니다.</p>
+      <Link className="button primary" to="/login">로그인으로 이동</Link>
+    </div>
+  </section>
   return <div className="home">
+    {new URLSearchParams(location.search).get('accountDeleted') === '1' && <p role="status" className="feedback success">회원 탈퇴가 완료되었습니다. 계정 정보와 연결된 파티 세션이 정리되었습니다.</p>}
     <section className="home-hero">
       <div className="home-hero-copy"><h1>우리 파티,<br /><span>언제 모일</span> 수 있을까?</h1>
         <p>가능한 시간을 모으면, 함께할 시간이 보여요.<br />반복되는 일정부터 오늘의 변경까지<br className="home-mobile-break" /> 한곳에서 맞춰보세요.</p></div>

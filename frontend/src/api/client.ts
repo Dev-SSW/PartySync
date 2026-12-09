@@ -55,6 +55,7 @@ export function isTemporaryError(error: unknown): boolean {
 export type Credentials = { groupId: number; token: string }
 const messages: Record<string, string> = {
   CURRENT_PASSWORD_INVALID: '현재 비밀번호를 확인해 주세요.',
+  RECOVERY_CODE_INVALID: '복구 코드가 올바르지 않거나 이미 사용되었습니다. 사용하지 않은 코드를 확인해 주세요.',
   PASSWORD_UNCHANGED: '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.',
   LOGIN_ID_CONFLICT: '이미 사용 중인 로그인 ID입니다.',
   INVALID_PASSWORD: '비밀번호는 12자 이상, UTF-8 72바이트 이하로 입력해 주세요.',
@@ -70,6 +71,8 @@ const messages: Record<string, string> = {
   NICKNAME_CONFLICT: '이 그룹에서 이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요.',
   INVITE_NOT_FOUND: '사용할 수 없는 초대 코드입니다. 초대한 파티원에게 링크를 확인해 주세요.',
   GROUP_NOT_FOUND: '삭제되었거나 찾을 수 없는 파티입니다.',
+  OWNER_TRANSFER_REQUIRED: '파티장 권한을 다른 멤버에게 위임하거나 해당 파티를 삭제해 주세요.',
+  OWNER_TARGET_INVALID: '권한을 받을 활성 일반 멤버를 선택해 주세요.',
   PARTY_NAME_MISMATCH: '파티 이름이 변경되었을 수 있습니다. 현재 이름을 확인하고 정확히 입력해 주세요.',
   INVALID_REQUEST: '입력한 값이나 날짜 범위를 다시 확인해 주세요.',
 }
@@ -127,6 +130,8 @@ export const api = {
   rename: (auth: Credentials, nickname: string) => request<Me>('/members/me/nickname', { auth, method: 'PATCH', body: { nickname } }),
   updateGroup: (auth: Credentials, body: { name: string; description: string }) => request<Group>(`/groups/${auth.groupId}`, { auth, method: 'PATCH', body }),
   deleteGroup: (auth: Credentials, confirmationName: string) => request<void>(`/groups/${auth.groupId}`, { auth, method: 'DELETE', body: { confirmationName } }),
+  leaveGroup: (auth: Credentials) => request<void>(`/groups/${auth.groupId}/members/me`, { auth, method: 'DELETE' }),
+  transferOwner: (auth: Credentials, nextOwnerId: number) => request<void>(`/groups/${auth.groupId}/owner`, { auth, method: 'PATCH', body: { nextOwnerId } }),
   removeMember: (auth: Credentials, memberId: number) => request<void>(`/groups/${auth.groupId}/members/${memberId}`, { auth, method: 'DELETE' }),
   create: (body: { name: string; description?: string; ownerNickname: string }) =>
     request<Membership>('/groups', { method: 'POST', body }),

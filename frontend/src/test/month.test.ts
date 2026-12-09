@@ -1,5 +1,5 @@
 import { addDays, summarizeWeek } from '../utils/schedule'
-import { monthDates, monthRanges, monthStart, moveMonth, recommendedDates } from '../utils/month'
+import { monthDates, monthRanges, monthStart, moveMonth, recommendedDates, msUntilNextSeoulMidnight } from '../utils/month'
 import type { CommonAvailability } from '../types/api'
 
 describe('KST 날짜 전용 월간 계산', () => {
@@ -29,6 +29,13 @@ describe('KST 날짜 전용 월간 계산', () => {
     expect(combined).toEqual(monthDates('2026-03-01'))
   })
 })
+describe('서울 자정 일정 갱신', () => {
+  it('한국시간 자정 직후 즉시 갱신하고 다음 날 재예약한다', () => {
+    expect(msUntilNextSeoulMidnight(new Date('2026-12-08T14:59:30.000Z'))).toBe(30_050)
+    expect(msUntilNextSeoulMidnight(new Date('2026-12-08T15:00:00.000Z'))).toBe(86_400_050)
+    expect(msUntilNextSeoulMidnight(new Date('2026-12-31T14:59:59.950Z'))).toBe(100)
+  })
+})
 describe('시간 교집합·월간 히트맵·추천', () => {
   const common = (ids: number[][], total = 2): CommonAvailability => ({ groupId: 1, days: [{
     date: '2026-12-07', totalMembers: total, timeSlots: ids.map((availableMemberIds, index) => ({
@@ -54,13 +61,21 @@ describe('시간 교집합·월간 히트맵·추천', () => {
     const day = summarizeWeek(common([[], []], 0))[0]
     expect(day.peak).toBe(0)
     expect(day.hasAll).toBe(false)
-    expect(recommendedDates([day])).toEqual([])
+    expect(recommendedDates([day], '2026-12-01')).toEqual([])
   })
   it('추천은 날짜별 하나씩 최대 3개이며 서버 배열 순서와 무관하다', () => {
     const day = summarizeWeek(common([[1, 2], [1, 2]]))[0]
     const days = ['2026-12-10', '2026-12-07', '2026-12-08', '2026-12-09'].map(date => ({ ...day, date }))
-    const result = recommendedDates(days)
+    const result = recommendedDates(days, '2026-12-01')
     expect(result.map(item => item.date)).toEqual(['2026-12-07', '2026-12-08', '2026-12-09'])
     expect(result.every(item => item.hour === 18)).toBe(true)
+  })
+  it('어제까지는 제외하고 오늘부터만 TOP 3에 포함한다', () => {
+    const day = summarizeWeek(common([[1,2],[1,2]]))[0]
+    const candidates = ['2026-12-06','2026-12-07','2026-12-08','2026-12-09','2026-12-10']
+      .map((date,index) => ({ ...day, date, peak:index<2?20:1 }))
+    expect(recommendedDates(candidates,'2026-12-08').map(item=>item.date))
+      .toEqual(['2026-12-08','2026-12-09','2026-12-10'])
+    expect(recommendedDates(candidates,'2026-12-11')).toEqual([])
   })
 })

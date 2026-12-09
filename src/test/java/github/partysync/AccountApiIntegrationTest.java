@@ -32,6 +32,7 @@ class AccountApiIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
     @Autowired PasswordEncoder passwords;
+    @Autowired AccountDeletionService accountDeletion;
     @MockitoSpyBean MemberSessionRepository memberSessions;
     private final List<Long> userIds = new ArrayList<>(), groupIds = new ArrayList<>();
     private static final String PASSWORD = "Safe-password-123!";
@@ -251,9 +252,8 @@ class AccountApiIntegrationTest {
         mvc.perform(delete(path+party.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))).andExpect(status().isForbidden());
         mvc.perform(delete(path+party.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isForbidden());
         mvc.perform(delete(path+foreign.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isForbidden());
-        jdbc.update("update group_member set role='OWNER' where id=?",member.member().memberId());
-        mvc.perform(delete(path+member.member().memberId()).header(HttpHeaders.AUTHORIZATION,bearer(party.memberAccessToken()))).andExpect(status().isForbidden());
-        jdbc.update("update group_member set role='MEMBER' where id=?",member.member().memberId());
+        assertThatThrownBy(() -> jdbc.update("update group_member set role='OWNER' where id=?",member.member().memberId()))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         jdbc.update("insert into weekly_availability(group_member_id,day_of_week,start_minute,end_minute) values(?,'MONDAY',0,60)",member.member().memberId());
         Long overrideId=jdbc.queryForObject("insert into availability_override(group_member_id,target_date,created_at) values(?,'2026-11-16',localtimestamp) returning id",Long.class,member.member().memberId());
         jdbc.update("insert into availability_override_slot(availability_override_id,start_minute,end_minute) values(?,120,180)",overrideId);
@@ -287,6 +287,188 @@ class AccountApiIntegrationTest {
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(guest.memberAccessToken()))).andExpect(status().isUnauthorized());
         send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","Guest")).andExpect(status().isCreated());
         send("/groups/join",null,Map.of("inviteCode",party.inviteCode(),"nickname","NewGuest")).andExpect(status().isCreated());
+    }
+
+    @Test void accountDeletionRequiresPasswordAndOwnerHandoffAndRevokesAllSessions() throws Exception {
+        Login user=register();
+        var party=guest();
+        String memberToken=claim(user,party.memberAccessToken()).get("memberAccessToken").asText();
+        var next=groups.join(new GroupRequests.Join(party.inviteCode(),"Successor"));
+        var deleteAccount=delete("/api/account").header("X-PartySync-Client","web")
+            .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json");
+        mvc.perform(deleteAccount.content(json.writeValueAsString(Map.of("password","incorrect"))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+                .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("password",PASSWORD))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OWNER_TRANSFER_REQUIRED"));
+        mvc.perform(patch("/api/groups/"+party.group().groupId()+"/owner")
+                .header(HttpHeaders.AUTHORIZATION,bearer(memberToken)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("nextOwnerId",next.member().memberId()))))
+            .andExpect(status().isNoContent());
+        String secondToken=login(user.id);
+        mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+                .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("password",PASSWORD))))
+            .andExpect(status().isNoContent()).andExpect(header().string("Cache-Control","no-store"));
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=?",Integer.class,user.userId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=? and active and role='OWNER'",Integer.class,party.group().groupId())).isEqualTo(1);
+        for(String token:List.of(user.token,secondToken,memberToken))
+            mvc.perform(get(token.startsWith("u_")?"/api/account/me":"/api/members/me")
+                .header(HttpHeaders.AUTHORIZATION,bearer(token))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(next.memberAccessToken())))
+            .andExpect(status().isOk()).andExpect(jsonPath("role").value("OWNER"));
+    }
+
+    @Test void accountDeletionWithNoMembershipRemovesCredentials() throws Exception {
+        // Service-level assertion exposes the root exception rather than a generic HTTP 500.
+        Login direct=register();
+        Long directSession=jdbc.queryForObject("select id from user_session where user_id=?",Long.class,direct.userId);
+        accountDeletion.delete(new AccountPrincipal(direct.userId,directSession,direct.id),PASSWORD);
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,direct.userId)).isZero();
+        Login user=register();
+        var response=mvc.perform(delete("/api/account").header("X-PartySync-Client","web")
+                .header(HttpHeaders.AUTHORIZATION,bearer(user.token)).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("password",PASSWORD)))).andReturn();
+        assertThat(response.getResponse().getStatus())
+            .as("delete response: %s",response.getResponse().getContentAsString()).isEqualTo(204);
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token))).andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
+    }
+
+    @Test void recoveryCodesAreOneTimeHashedAndReissueInvalidatesOldCodes() throws Exception {
+        Login user=register();
+        mvc.perform(get("/api/account/recovery-codes")
+            .header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.issued").value(false));
+        JsonNode issue=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn());
+        assertThat(issue.get("codes")).hasSize(8);
+        String first=issue.at("/codes/0").asText(),second=issue.at("/codes/1").asText();
+        assertThat(first).matches("([0-9A-F]{4}-){7}[0-9A-F]{4}");
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=?",Long.class,user.userId)).isEqualTo(8);
+        assertThat(jdbc.queryForObject("select code_hash from account_recovery_code where user_id=? and slot=1",String.class,user.userId))
+          .hasSize(64).doesNotContain(first);
+        mvc.perform(get("/api/account/recovery-codes")
+            .header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(jsonPath("$.available").value(8));
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code","AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111","newPassword","New-password-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code","  "+first+"  ","newPassword","New-password-2026!"))
+            .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",Long.class,user.userId)).isEqualTo(1);
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(status().isUnauthorized());
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",first,"newPassword","Next-password-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+        String nextToken=node(send("/auth/login",null,Map.of("loginId",user.id,"password","New-password-2026!"))
+            .andExpect(status().isOk()).andReturn()).get("accountAccessToken").asText();
+        mvc.perform(get("/api/account/recovery-codes").header(HttpHeaders.AUTHORIZATION,bearer(nextToken)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(7))
+            .andExpect(jsonPath("$.codes[0].used").value(true));
+        send("/account/recovery-codes",nextToken,Map.of("password","incorrect"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_INVALID"));
+        JsonNode newCodes=node(send("/account/recovery-codes",nextToken,Map.of("password","New-password-2026!"))
+            .andExpect(status().isOk()).andReturn());
+        assertThat(newCodes.at("/codes/0").asText()).isNotEqualTo(first);
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",second,"newPassword","Again-password-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+    }
+
+    @Test void recoveryCodeMayResetPasswordTwiceWithTwoDifferentUnusedCodes() throws Exception {
+        Login user=register();
+        JsonNode issued=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn());
+        for(int i=0;i<2;i++) {
+            send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",issued.at("/codes/"+i).asText(),
+                "newPassword",i==0?"Another-password-123!":"Yet-another-password-123!")).andExpect(status().isNoContent());
+        }
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token))).andExpect(status().isUnauthorized());
+        send("/auth/login",null,Map.of("loginId",user.id,"password","Yet-another-password-123!")).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",Long.class,user.userId)).isEqualTo(2);
+    }
+
+
+    @Test void concurrentResetUsingSameRecoveryCodeHasOneWinner() throws Exception {
+        Login user=register();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->{start.await();return send("/auth/recovery/reset",null,
+                Map.of("loginId",user.id,"code",code,"newPassword","Concurrent-password-1!")).andReturn().getResponse().getStatus();});
+            var second=pool.submit(()->{start.await();return send("/auth/recovery/reset",null,
+                Map.of("loginId",user.id,"code",code,"newPassword","Concurrent-password-2!")).andReturn().getResponse().getStatus();});
+            start.countDown();
+            assertThat(List.of(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(204,400);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",
+            Integer.class,user.userId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=? and revoked_at is null",
+            Integer.class,user.userId)).isZero();
+    }
+
+    @Test void unchangedPasswordRejectsAndRollsBackRecoveryCodeConsumption() throws Exception {
+        Login user=register();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword",PASSWORD))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_UNCHANGED"));
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",
+            Integer.class,user.userId)).isZero();
+        mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token)))
+            .andExpect(status().isOk());
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword","Changed-password-2026!"))
+            .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=? and used_at is not null",
+            Integer.class,user.userId)).isEqualTo(1);
+    }
+
+    @Test void concurrentReissueAndResetNeverAllowOldCodeToBeReused() throws Exception {
+        Login user=register();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        var start=new CountDownLatch(1);
+        int issueStatus,resetStatus;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var reissue=pool.submit(()->{start.await();return send("/account/recovery-codes",user.token,
+                Map.of("password",PASSWORD)).andReturn().getResponse().getStatus();});
+            var reset=pool.submit(()->{start.await();return send("/auth/recovery/reset",null,
+                Map.of("loginId",user.id,"code",code,"newPassword","Recovery-race-password-2026!"))
+                .andReturn().getResponse().getStatus();});
+            start.countDown();
+            issueStatus=reissue.get(15,TimeUnit.SECONDS);
+            resetStatus=reset.get(15,TimeUnit.SECONDS);
+        }
+        assertThat((issueStatus==200 && resetStatus==400) || (issueStatus==401 && resetStatus==204))
+            .as("reissue=%s reset=%s",issueStatus,resetStatus).isTrue();
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword","Recovery-race-final-2026!"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RECOVERY_CODE_INVALID"));
+        assertThat(jdbc.queryForObject("select count(*) from account_recovery_code where user_id=?",
+            Integer.class,user.userId)).isEqualTo(8);
+    }
+
+    @Test void recoveryResetRevokesMultipleAccountMemberAndRememberSessions() throws Exception {
+        Login user=register();
+        var second=send("/auth/login",null,Map.of("loginId",user.id,"password",PASSWORD))
+            .andExpect(status().isOk()).andReturn();
+        String secondToken=node(second).get("accountAccessToken").asText();
+        var rememberCookie=cookieFrom(second);
+        var party=guest();
+        String memberToken=claim(user,party.memberAccessToken()).get("memberAccessToken").asText();
+        String code=node(send("/account/recovery-codes",user.token,Map.of("password",PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        send("/auth/recovery/reset",null,Map.of("loginId",user.id,"code",code,"newPassword","All-sessions-gone-2026!"))
+            .andExpect(status().isNoContent());
+        for(String token:List.of(user.token,secondToken))
+            mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(token)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION,bearer(memberToken)))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(rememberCookie).header("X-PartySync-Client","web"))
+            .andExpect(status().isUnauthorized());
     }
 
     private jakarta.servlet.http.Cookie cookieFrom(MvcResult result) {
