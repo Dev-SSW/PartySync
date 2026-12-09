@@ -112,7 +112,10 @@ public class EngagementPushNotifications {
             "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
         db.update("""
             INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
-            SELECT s.id,n.recipient_id,n.group_id,?,n.target_id,?,now()+interval '1 minute'
+            SELECT s.id,n.recipient_id,n.group_id,?,n.target_id,?,
+              CASE WHEN ?::text IN ('COMMENT','NOTICE')
+                THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
+                ELSE now()+interval '1 minute' END
             FROM in_app_notification n JOIN push_subscription s ON s.group_member_id=n.recipient_id
             JOIN group_member m ON m.id=n.recipient_id AND m.active
             LEFT JOIN user_session u ON u.id=s.user_session_id
@@ -125,7 +128,7 @@ public class EngagementPushNotifications {
             SET event_count=engagement_push_delivery.event_count+1,
                 target_id=excluded.target_id
             WHERE engagement_push_delivery.sent_at IS NULL
-            """,kind,deliveryKey,category,preference,groupId,key);
+            """,kind,deliveryKey,kind,category,preference,groupId,key);
     }
 
     private static String weeklyWhere() {
