@@ -1,0 +1,44 @@
+.install-modal { width: min(850px, 100%); }
+.install-guide-content { display: grid; gap: 16px; }
+.install-guide-intro { display: flex; align-items: center; gap: 15px; padding: 4px 0 10px; }
+.install-guide-intro img { border-radius: 15px; flex: none; }
+.install-guide-intro p { margin: 0; color: #e4dbee; font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+.install-device-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 4px; border: 1px solid #685080; background: #211c33; border-radius: 12px; }
+.install-device-tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 44px; padding: 8px 3px; color: #dfd6ea; background: transparent; border: 0; border-radius: 8px; cursor: pointer; font-size: 12px; }
+.install-device-tabs button.active { background: linear-gradient(110deg,#a050ed,#7725da); color: white; font-weight: 700; }
+.install-device-tabs button:focus-visible { outline: 2px solid #dcc0ff; outline-offset: 2px; }
+.install-device-content { display: grid; gap: 12px; }
+.install-main-button { display: flex; justify-content: center; gap: 9px; min-height: 48px; width: 100%; font-size: 16px; font-weight: 700; }
+.install-direct-note { text-align: center; line-height: 1.7; }
+.install-help-title { font-size: 15px; color: #f4e9ff; margin: 10px 0 0; border-top: 1px solid #51415d; padding-top: 16px; }
+.install-steps { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.install-steps li { border: 1px solid #5c4673; border-radius: 12px; background: linear-gradient(145deg,#302441,#201d30); min-width: 0; padding: 14px 11px; display: grid; grid-template-columns: 25px 1fr; gap: 8px; align-items: start; }
+.install-steps li strong { font-size: 12px; line-height: 1.6; font-weight: 550; overflow-wrap: anywhere; min-height: 60px; }
+.install-step-number { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #fff; background: #8847da; font-size: 13px; font-weight: 700; }
+.install-mini-browser,.install-mini-dialog,.install-mini-menu,.install-mini-app { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; border-radius: 9px; min-height: 48px; border: 1px solid #675080; padding: 8px 10px; background: #171524; color: #e4d9f1; font-size: 11px; gap: 8px; }
+.install-mini-browser .install-highlight { display: grid; place-items: center; border: 2px solid #c283ff; border-radius: 7px; padding: 6px; color: #e7b9ff; }
+.install-mini-dialog img,.install-mini-app img { border-radius: 8px; }
+.install-mini-dialog b { background: #823bd8; border-radius: 6px; padding: 7px 10px; font-weight: 600; }
+.install-mini-menu { justify-content: flex-start; color: #f4ddff; border-color: #a468e0; }
+.install-mini-app { justify-content: center; flex-direction: column; min-height: 65px; }
+.install-safari-note { display: grid; gap: 6px; background: #29213e; border: 1px solid #745398; border-radius: 10px; padding: 13px; margin: 0; }
+.install-safari-note strong { font-size: 14px; }
+.install-safari-note span { font-size: 12px; color: #c9b9df; line-height: 1.5; }
+.install-footer-note { margin: 0; line-height: 1.7; }
+.install-guide-complete { display: flex; gap: 8px; align-items: center; padding: 12px; color: #c5f5d6; }
+.kakao-invite-guidance { margin: 15px 0 20px; }
+.kakao-invite-guidance .install-hint { padding: 16px; border-color: #a17ec1; }
+.kakao-invite-continue { display: block; margin-top: 10px; }
+@media (max-width: 760px) {
+  .install-modal { padding: 18px 14px; }
+  .install-guide-intro img { width: 52px; height: 52px; }
+  .install-guide-intro p { font-size: 12px; }
+  .install-device-tabs button { flex-direction: column; gap: 5px; font-size: 10px; padding-inline: 1px; }
+  .install-steps { grid-template-columns: 1fr; }
+  .install-steps li { grid-template-columns: 25px 1fr 44%; align-items: center; padding: 10px; }
+  .install-steps li strong { min-height: 0; }
+  .install-steps li > :last-child { grid-column: 3; grid-row: 1 / span 2; min-width: 0; }
+  .install-mini-browser,.install-mini-dialog,.install-mini-menu,.install-mini-app { flex-wrap: wrap; padding: 7px; font-size: 10px; }
+  .install-mini-browser .install-highlight { padding: 3px; }
+  .install-help-title { line-height: 1.5; }
+}

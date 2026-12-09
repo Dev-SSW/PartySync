@@ -13,6 +13,7 @@ import { useAccount } from '../features/account/AccountAuth'
 import { accountApi } from '../api/account'
 import { AuthIntro } from '../features/account/AuthIntro'
 import { invitationReturnTo } from '../utils/accountNavigation'
+import { InstallHint } from '../components/InstallHint'
 import '../features/account/auth.css'
 import './servicePages.css'
 
@@ -26,6 +27,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
   const [code, setCode] = useState(inviteCode || ''),
     [validation, setValidation] = useState('')
   const [guestMode, setGuestMode] = useState(false)
+  const [kakaoDismissed,setKakaoDismissed] = useState(false)
   const [ageConfirmed,setAgeConfirmed]=useState(false),[termsAgreed,setTermsAgreed]=useState(false)
   const [loginId, setLoginId] = useState(''), [password, setPassword] = useState('')
   const [unsaved, setUnsaved] = useState<{ data: Membership; code?: string; accountUserId?: number } | null>(null)
@@ -177,6 +179,10 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
           ? '파티를 만들면 초대 링크를 공유할 수 있어요.'
           : account.ready ? '로그인한 계정에 파티가 연결됩니다. 다음에도 같은 계정으로 입장하세요.' : '초대 정보와 파티 닉네임을 입력한 후, 회원 또는 비회원으로 참여하세요.'}
       </p>
+      {!creating && /KAKAOTALK/i.test(navigator.userAgent) && !kakaoDismissed && <div className="kakao-invite-guidance">
+        <InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} />
+        <button type="button" className="button kakao-invite-continue" onClick={() => setKakaoDismissed(true)}>설치 없이 계속 참여하기</button>
+      </div>}
       {!creating && <div className="join-method" role="group" aria-label="참여 방식 선택"><button type="button" className="button" aria-pressed={!guestMode} disabled={mutation.isPending || !!unsaved} onClick={() => { setGuestMode(false); setPassword(''); setValidation(''); mutation.reset() }}>회원</button><button type="button" className="button" aria-pressed={guestMode} disabled={mutation.isPending || !!unsaved} onClick={() => { setGuestMode(true); setPassword(''); setValidation(''); mutation.reset() }}>비회원</button></div>}
       {!creating && !!inviteCode && (account.restoring || (account.account && !account.ready && !account.error) || (resume.isFetching)) ? <Loading /> : !creating && (resume.error || account.error) ? <Feedback error={resume.error || account.error} retry={() => { account.retry(); void resume.refetch() }} /> : <form className="card form-card" onSubmit={submit}>
         {creating ? (

@@ -8,6 +8,7 @@ import { applicationServerKey, pushSupport, readyServiceWorker } from './push'
 import { Modal } from '../../components/Modal'
 import './notificationCategories.css'
 import { InstallHint } from '../../components/InstallHint'
+import { InstallGuide } from '../../components/InstallGuide'
 import { readNotificationChoice, saveNotificationChoice, type NotificationChoice } from './notificationChoice'
 
 /** 알림 권한은 사용자가 버튼을 눌렀을 때만 요청한다. 구독은 기기·파티별로 관리한다. */
@@ -194,16 +195,16 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 파티 알림을 받을까요?`} onClose={dismiss}>
       <p>모임 모집·시작, 다른 멤버의 일정 변경, 공지·댓글 등 파티 활동 알림을 받을 수 있습니다. 종류별 수신 여부는 알림 설정에서 변경할 수 있습니다.</p>
       {installGuide ? <>
-        <p className="muted">앱을 설치하고 같은 계정으로 이 파티에 입장하면 알림 수신 여부를 다시 안내합니다. 설치만으로 알림이 켜지지는 않으며, 앱에서 권한을 허용해야 해요.</p>
-        <InstallHint path={`/groups/${session!.groupId}`} />
+        <p className="muted">앱을 설치한 뒤 PartySync 아이콘으로 실행해 이 파티에 입장하면 알림 수신 여부를 다시 안내합니다. 비회원 참여 정보는 다른 브라우저나 설치된 앱으로 자동 이전되지 않을 수 있으므로 초대 링크를 보관해 주세요. 설치만으로 알림이 켜지지는 않으며, 앱에서 권한을 허용해야 해요.</p>
+        {/KAKAOTALK/i.test(navigator.userAgent) ? <InstallHint path={'/groups/' + session!.groupId} /> : <InstallGuide />}
         <button type="button" className="button" onClick={dismiss}>설치 후 설정할게요</button>
       </> : <>
-        <p className="muted">{support === 'install' ? '이 환경에서는 외부 브라우저에서 앱을 설치한 뒤 알림 권한을 허용해야 합니다.' : '알림 받기를 누른 뒤 기기의 알림 권한도 허용해 주세요.'} 나중에 알림함의 ‘알림 설정’에서 변경할 수 있어요.</p>
+        <p className="muted">{support === 'install' ? '알림 받기를 누르면 기기에 맞는 설치 방법을 안내합니다. 설치 후 PartySync 앱에서 알림 권한을 허용해 주세요.' : '알림 받기를 누른 뒤 기기의 알림 권한도 허용해 주세요.'} 나중에 알림함의 ‘알림 설정’에서 변경할 수 있어요.</p>
         <div className="actions wrap">
           <button type="button" className="button primary" disabled={action.isPending} onClick={() => {
             if (support === 'install') { choose('install'); setInstallGuide(true) }
             else action.mutate()
-          }}>{action.isPending ? '알림 설정 중…' : support === 'install' ? '설치하고 알림 받기' : '알림 받기'}</button>
+          }}>{action.isPending ? '알림 설정 중…' : '알림 받기'}</button>
           <button type="button" className="button" disabled={action.isPending} onClick={dismiss}>나중에</button>
         </div>
         {feedback}
