@@ -45,6 +45,13 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     SCHEDULE_CHANGED:'파티원 일정 변경',WEEKLY_CHECK:'월요일 이번 주 일정 확인',
     NOTICE_NEW:'새 공지',COMMENT_NEW:'내 게시글의 새 댓글',BOARD_POLL_CLOSED:'게시판 투표 마감',
   }
+  const eventCategory: Record<PushEvent,PushCategory> = {
+    RECRUITMENT_CREATED:'RECRUITMENT',RECRUITMENT_CHANGED:'RECRUITMENT',
+    RECRUITMENT_FULL:'RECRUITMENT',RECRUITMENT_CLOSED:'RECRUITMENT',
+    RECRUITMENT_START:'RECRUITMENT',RECRUITMENT_UNANSWERED:'RECRUITMENT',
+    SCHEDULE_CHANGED:'SCHEDULE',WEEKLY_CHECK:'SCHEDULE',
+    NOTICE_NEW:'NOTICE',COMMENT_NEW:'COMMENT',BOARD_POLL_CLOSED:'BOARD_POLL',
+  }
   const groups: {label:string;categories:PushCategory[];events:PushEvent[]}[] = [
     {label:'모임',categories:['RECRUITMENT'],events:['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_START','RECRUITMENT_UNANSWERED','RECRUITMENT_FULL','RECRUITMENT_CLOSED']},
     {label:'일정',categories:['SCHEDULE'],events:['SCHEDULE_CHANGED','WEEKLY_CHECK']},
@@ -140,10 +147,11 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
           <div className="push-category-events">
             {group.events.map(event=>{
               const current=eventSettings.data?.find(p=>p.event===event)
+              const categoryEnabled=entries.some(p=>p.category===eventCategory[event]&&p.enabled)
               return <label key={event} className="push-category-option">
                 <span>{eventNames[event]}</span>
                 <input type="checkbox" role="switch" checked={current?.enabled??false}
-                  disabled={!categoryOn||changeEvent.isPending||!current}
+                  disabled={!categoryEnabled||changeEvent.isPending||!current}
                   onChange={e=>changeEvent.mutate({event,enabled:e.target.checked})}/>
               </label>
             })}
