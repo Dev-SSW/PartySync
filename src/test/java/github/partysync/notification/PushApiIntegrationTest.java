@@ -52,6 +52,9 @@ class PushApiIntegrationTest {
         member=groups.join(new GroupRequests.Join(owner.inviteCode(),"Member"));
     }
     @AfterEach void cleanup() {
+        // Durable weekly receipts intentionally do not cascade with subscription
+        // deletion. Reset the independent ledger between isolated test fixtures.
+        jdbc.execute("truncate weekly_push_receipt");
         jdbc.execute("truncate groups restart identity cascade");
         jdbc.execute("truncate user_account restart identity cascade");
     }
