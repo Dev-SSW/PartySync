@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllThirtyOneVersions() { verifyUpgrade(null); }
+    @Test void emptyDatabaseAppliesAndValidatesAllThirtyTwoVersions() { verifyUpgrade(null); }
     @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
     @Test void v8CommentsAndPinsSurviveLaterMigrations() { verifyUpgrade("8"); }
 
@@ -29,7 +29,7 @@ class FinalMigrationIntegrationTest {
             Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema)
                 .target("30").load().migrate();
             jdbc.update("INSERT INTO "+schema+".groups(id,name,invite_code,created_at,updated_at) VALUES(700,'Existing','legacy-test',localtimestamp,localtimestamp)");
-            jdbc.update("INSERT INTO "+schema+".group_member(id,group_id,nickname,role,joined_at) VALUES(700,700,'Owner','OWNER',localtimestamp)");
+            jdbc.update("INSERT INTO "+schema+".group_member(id,group_id,nickname,role,access_token_hash,joined_at) VALUES(700,700,'Owner','OWNER',repeat('a',64),localtimestamp)");
             jdbc.update("""
                 INSERT INTO %s.push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
                 VALUES(700,'legacy-hash','https://fcm.googleapis.com/fcm/send/legacy','key','auth')
@@ -68,8 +68,8 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("31");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(31);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("32");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(32);
             if (source != null) {
                 assertThat(jdbc.queryForObject("select count(*) from " + schema + ".game_category where group_id=100 and name='공통'", Integer.class)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("select login_id from " + schema + ".user_account where id=100", String.class)).isEqualTo("legacy");

@@ -180,7 +180,12 @@ public class EngagementPushNotifications {
         ZonedDateTime now=ZonedDateTime.now(SEOUL);
         // Catch a short scheduler restart after 09:00, without sending all day.
         if(now.getDayOfWeek()!=DayOfWeek.MONDAY || now.getHour()!=9) return;
-        LocalDate week=now.toLocalDate();
+        enqueueWeeklyForWeek(now.toLocalDate());
+    }
+
+    // Package-visible so PostgreSQL integration tests can scan the same week
+    // repeatedly and verify the stable identity when its representative changes.
+    void enqueueWeeklyForWeek(LocalDate week) {
         String missing=weeklyWhere();
         // The in-app reminder is independent of browser Web Push subscriptions.
         db.update("""
