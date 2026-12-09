@@ -141,7 +141,7 @@ public class EngagementPushNotifications {
                 target_id=excluded.target_id
             WHERE engagement_push_delivery.sent_at IS NULL
             """,kind,deliveryKey,kind,category,preference,
-            !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),groupId,key);
+            groupId,key,!List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind));
     }
 
     static String weeklyWhere() {
