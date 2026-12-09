@@ -14,16 +14,22 @@ valid_scratch() { [[ "$1" =~ ^partysync_restore_[0-9]+_[0-9]+_test$ ]]; }
 drop_scratch() {
   local scratch=$1 marker_dir=$2
   valid_scratch "$scratch" || { echo 'Refusing to remove a non-test database.' >&2; return 1; }
-  # Both the creator and deleter take the SAME container-side lock. A host
-  # SIGKILL may leave docker exec running, so a host-side flock is insufficient.
-  # The cancellation flag is written while locked, before dropdb: even if a
-  # previously queued docker exec starts later, it cannot create this DB.
+  # Container flock excludes late starts; PostgreSQL advisory locks exclude
+  # work still running server-side after its client exits. The cancellation
+  # tombstone prevents a late creator from starting after cleanup.
   if ! timeout --signal=TERM --kill-after=10s 150s "${compose[@]}" exec -T postgres \
     timeout -s TERM -k 10 125 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
       test "$1" != "$POSTGRES_DB"
       touch "/tmp/partysync-restore-cancel-$1"
+      # The PostgreSQL session lock is held by the backend executing DROP, not
+      # only by this docker/psql client. If CREATE outlives a disconnected
+      # client, DROP waits until the server-side CREATE really finishes.
+      case "$APP_DB_USER" in ""|*[!a-zA-Z0-9_]*) exit 1;; esac
       export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"
-      exec timeout -s TERM -k 10 60 dropdb -h 127.0.0.1 -U "$POSTGRES_USER" --force --if-exists "$1"
+      export PGOPTIONS="-c statement_timeout=90000"
+      exec timeout -s TERM -k 10 110 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+        -c "SELECT pg_advisory_lock(23177, 12209)" \
+        -c "DROP DATABASE IF EXISTS \"$1\" WITH (FORCE)"
     ' sh "$scratch"; then
     echo "Restore cleanup failed; disposable DB $scratch is tracked by $marker_dir." >&2
     return 1
@@ -90,9 +96,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# A container-side lock spans the entire createdb subprocess. If the host
-# worker dies, ExecStopPost waits for creation (or times out with marker intact).
-# A pending creator checks the tombstone under this same lock before creating.
+# The container-side lock also protects the tombstone check. The PostgreSQL
+# backend holds its own advisory lock for the full CREATE DATABASE statement,
+# even if the docker/psql client is killed before server work finishes.
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres \
   timeout -s TERM -k 10 75 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
     test "$1" != "$POSTGRES_DB"
@@ -100,8 +106,16 @@ if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres
       echo "Restore creation was cancelled." >&2
       exit 125
     }
+    # Each -c runs as a separate statement in one psql session. CREATE
+    # DATABASE cannot run in a transaction, so no --single-transaction.
+    # Keep the server-side session-level lock until CREATE completes or
+    # its backend session ends, including after a client timeout.
+    case "$APP_DB_USER" in ""|*[!a-zA-Z0-9_]*) exit 1;; esac
     export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"
-    exec timeout -s TERM -k 10 60 createdb -h 127.0.0.1 -U "$POSTGRES_USER" -O "$APP_DB_USER" "$1"
+    export PGOPTIONS="-c statement_timeout=75000"
+    exec timeout -s TERM -k 10 70 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+      -c "SELECT pg_advisory_lock(23177, 12209)" \
+      -c "CREATE DATABASE \"$1\" OWNER \"$APP_DB_USER\""
   ' sh "$scratch"; then
   echo 'Creating the disposable database failed or was cancelled.' >&2
   exit 1

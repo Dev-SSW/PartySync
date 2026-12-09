@@ -12,8 +12,8 @@ cat > "$work/bin/docker" <<'MOCK'
 set -euo pipefail
 action=''
 for arg in "$@"; do
-  if [[ "$arg" == *' createdb -h '* ]]; then action=create; fi
-  if [[ "$arg" == *' dropdb -h '* ]]; then action=drop; fi
+  if [[ "$arg" == *'CREATE DATABASE '* ]]; then action=create; fi
+  if [[ "$arg" == *'DROP DATABASE '* ]]; then action=drop; fi
   if [[ "$arg" == *' pg_restore -h '* ]]; then action=restore; fi
   if [[ "$arg" == *' psql -X '* ]]; then action=query; fi
 done
@@ -23,15 +23,17 @@ case "$action" in
     printf '%s\n' "$db" >> "$FAKE_ROOT/started"
     flock -x "$FAKE_ROOT/lifecycle.lock" bash -c '
       [[ ! -e "$FAKE_ROOT/cancel/$1" ]] || exit 125
-      sleep "${FAKE_CREATE_DELAY:-0}"
-      touch "$FAKE_ROOT/db/$1"
+      flock -x "$FAKE_ROOT/postgres-session.lock" bash -c '\''
+        sleep "${FAKE_CREATE_DELAY:-0}"
+        touch "$FAKE_ROOT/db/$1"
+      '\'' sh "$1"
     ' sh "$db"
     ;;
   drop)
     if [[ ${FAKE_DROP_FAIL:-0} == 1 ]]; then exit 1; fi
     flock -x "$FAKE_ROOT/lifecycle.lock" bash -c '
       touch "$FAKE_ROOT/cancel/$1"
-      rm -f -- "$FAKE_ROOT/db/$1"
+      flock -x "$FAKE_ROOT/postgres-session.lock" rm -f -- "$FAKE_ROOT/db/$1"
     ' sh "$db"
     ;;
   restore|query) exit 0 ;;
@@ -97,6 +99,27 @@ mkdir "$work/state/restore-check-active-$scratch"
 late=$!
 bash "$restore" --cleanup-only
 wait "$late" && fail 'cancelled delayed creator unexpectedly succeeded' || true
+assert_clean
+
+# A disconnected client can leave a PostgreSQL backend completing CREATE.
+# A deletion must wait for that server operation, not just the docker flock.
+scratch="partysync_restore_12345_67893_test"
+mkdir "$work/state/restore-check-active-$scratch"
+(
+  flock -x "$work/postgres-session.lock" bash -c '
+    touch "$FAKE_ROOT/server-started"
+    sleep 0.35
+    touch "$FAKE_ROOT/db/$1"
+  ' sh "$scratch"
+) &
+server=$!
+for i in {1..200}; do
+  [[ -e "$work/server-started" ]] && break
+  sleep 0.02
+done
+[[ -e "$work/server-started" ]] || fail 'server lock holder did not start'
+bash "$restore" --cleanup-only
+wait "$server"
 assert_clean
 
 # A crash immediately after mkdir cannot leave an unreadable marker.
