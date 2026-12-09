@@ -13,7 +13,7 @@ type Notice = { id:number; title:string; content:string; published:boolean; crea
 type Audit = {id:number;action:string;ticketId:number|null;detail:string;createdAt:string}
 type RoleAuth=AccountCredentials|Credentials
 const statuses:Record<string,string>={RECEIVED:'접수',REVIEWING:'검토 중',RESOLVED:'처리 완료',REJECTED:'반려'}
-const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'],['ABUSE','신고'],['PRIVACY','개인정보'],['OTHER','기타'],['APPEAL','이용 제한 이의제기']]
+const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'],['ABUSE','신고'],['PRIVACY','개인정보'],['OTHER','기타']]
 const kinds=[['INQUIRY','일반 문의'],['PRIVACY','개인정보 요청']]
 const date=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})
 
@@ -74,7 +74,7 @@ export function ReportPage(){
  <label>사유 및 설명<textarea required rows={6} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)}/></label>
  {mutation.error&&<Feedback error={mutation.error}/>}<div className="desk-actions"><Link className="button" to={'/groups/'+groupId}>취소</Link><button className="button primary" disabled={!title.trim()||!content.trim()||mutation.isPending}>신고 제출</button></div></form>}</section>
 }
-function AdminNav(){return <nav className="service-desk-tabs" aria-label="관리자 메뉴"><Link to="/admin">대시보드</Link><Link to="/admin/tickets">문의·신고</Link><Link to="/admin/notices">전체 공지</Link><Link to="/admin/audit">조치 기록</Link></nav>}
+export function AdminNav(){return <nav className="service-desk-tabs" aria-label="관리자 메뉴"><Link to="/admin">대시보드</Link><Link to="/admin/tickets">문의·신고</Link><Link to="/admin/members">회원 관리</Link><Link to="/admin/notices">전체 공지</Link><Link to="/admin/audit">조치 기록</Link></nav>}
 function useAdminStatus(){
  const account=useAccount()
  return useQuery({queryKey:['service','admin',account.account?.user.userId],queryFn:()=>request<{isAdmin:boolean}>('/service/admin/me',{auth:account.credentials}),enabled:account.ready,retry:false,staleTime:60000})
@@ -99,7 +99,7 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
  {selected&&<div className="card desk-form desk-edit-panel" role="region" aria-label="문의 처리"><h2>#{selected.id} {selected.title}</h2><p className="desk-content">{selected.content}</p><label>상태<select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(statuses).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label><label>답변<textarea rows={5} maxLength={4000} value={answer} onChange={e=>setAnswer(e.target.value)}/></label>{reply.error&&<Feedback error={reply.error}/>}<div className="desk-actions"><button className="button" onClick={()=>setSelected(null)}>닫기</button><button className="button primary" disabled={reply.isPending} onClick={()=>reply.mutate()}>처리 저장</button></div></div>}
  {tab==='notices'&&<><form className="card desk-form" onSubmit={e=>{e.preventDefault();addNotice.mutate()}}><h2>전체 공지 작성</h2><label>제목<input value={noticeTitle} maxLength={120} required onChange={e=>setNoticeTitle(e.target.value)}/></label><label>내용<textarea rows={5} maxLength={4000} required value={noticeBody} onChange={e=>setNoticeBody(e.target.value)}/></label><label className="desk-check"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/>즉시 공개</label>{addNotice.error&&<Feedback error={addNotice.error}/>}<button className="button primary" disabled={addNotice.isPending||!noticeTitle.trim()||!noticeBody.trim()}>공지 저장</button></form><div className="card"><h2>등록된 공지</h2>{notices.data?.map(n=><p key={n.id}>{n.published?'공개':'비공개'} · {n.title}</p>)}</div></>}
  {tab==='audit'&&<div className="card"><h2>관리자 조치 기록</h2>{audits.isPending?<Loading/>:audits.error?<Feedback error={audits.error}/>:<ul className="desk-audit">{audits.data?.map(a=><li key={a.id}>{date(a.createdAt)} · {a.action} · {a.detail}</li>)}</ul>}</div>}
- {tab==='dashboard'&&<div className="desk-dashboard-shortcuts"><Link to="/admin/tickets"><ClipboardList/>문의·신고 처리</Link><Link to="/admin/notices"><Megaphone/>전체 공지</Link><Link to="/admin/audit"><Shield/>조치 기록</Link></div>}
+ {tab==='dashboard'&&<div className="desk-dashboard-shortcuts"><Link to="/admin/tickets"><ClipboardList/>문의·신고 처리</Link><Link to="/admin/notices"><Megaphone/>전체 공지</Link><Link to="/admin/audit"><Shield/>조치 기록</Link><Link to="/admin/members"><ClipboardList/>회원 관리</Link></div>}
  </section>
 }
 export function useServiceAdminMenu(){

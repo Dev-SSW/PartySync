@@ -40,6 +40,7 @@ public class SecurityConfig {
             MemberAuthenticationService authentication,
             SecurityErrorWriter errors,
             github.partysync.account.AccountService accounts,
+            github.partysync.support.AccountModeration moderation,
             PublicApiRateLimiter publicLimits,
             @Qualifier("corsConfigurationSource") CorsConfigurationSource corsSource
     ) throws Exception {
@@ -71,7 +72,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/account", "/api/account/**", "/api/auth/logout").hasRole("ACCOUNT")
                         .requestMatchers("/api/groups/**", "/api/members/**").hasAnyRole("OWNER", "MEMBER")
                         .anyRequest().authenticated())
-                .addFilterBefore(new MemberAuthenticationFilter(authentication, errors, accounts),
+                .addFilterBefore(new MemberAuthenticationFilter(authentication, errors, accounts,moderation),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new PublicApiRateLimitFilter(publicLimits, errors), MemberAuthenticationFilter.class)
                 .addFilterBefore(corsFilter, PublicApiRateLimitFilter.class)

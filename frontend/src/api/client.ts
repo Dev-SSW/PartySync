@@ -54,6 +54,7 @@ export function isTemporaryError(error: unknown): boolean {
 }
 export type Credentials = { groupId: number; token: string }
 const messages: Record<string, string> = {
+  ACCOUNT_RESTRICTED: '서비스 이용이 제한되었습니다. 제재 안내 및 이의제기를 확인해 주세요.',
   CURRENT_PASSWORD_INVALID: '현재 비밀번호를 확인해 주세요.',
   RECOVERY_CODE_INVALID: '복구 코드가 올바르지 않거나 이미 사용되었습니다. 사용하지 않은 코드를 확인해 주세요.',
   PASSWORD_UNCHANGED: '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.',
@@ -80,6 +81,7 @@ export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401)
       return '인증 정보를 확인할 수 없습니다. 계정에 연결한 그룹은 로그인 후 다시 입장해 주세요. 비회원은 보유한 참여 정보를 확인해 주세요.'
+    if (error.code === 'ACCOUNT_RESTRICTED') return messages.ACCOUNT_RESTRICTED
     if (error.status === 403) return '이 그룹 또는 기능에 접근할 권한이 없습니다.'
     return (
       messages[error.code] ||

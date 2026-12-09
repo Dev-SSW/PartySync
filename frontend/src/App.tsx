@@ -15,6 +15,7 @@ import { RecoveryIssued, RecoveryManager, RecoveryReset, SignupComplete } from '
 import { Launch } from './pages/Launch'
 import { ServiceInfo, PolicyDocument, Faq } from './pages/ServicePages'
 import { SupportCenter, SupportForm, SupportDetail, ReportPage, AdminEntry } from './pages/ServiceDesk'
+import { AdminMembers, AdminAppeals, AccountRestrictionView } from './pages/AdminModeration'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
 import { PartyPushSettings, Notifications, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartyNotificationPage, PartySettings } from './pages/PartyManagement'
@@ -46,6 +47,9 @@ export const routes: RouteObject[] = [
       { path: '/admin/tickets', element: <AdminEntry tab="tickets" /> },
       { path: '/admin/notices', element: <AdminEntry tab="notices" /> },
       { path: '/admin/audit', element: <AdminEntry tab="audit" /> },
+      { path: '/admin/members', element: <AdminMembers /> },
+      { path: '/admin/appeals', element: <AdminAppeals /> },
+      { path: '/restricted', element: <AccountRestrictionView /> },
       { path: '/login', element: <AccountForm key="login" /> },
       { path: '/register', element: <AccountForm key="register" registering /> },
       { path: '/recover', element: <RecoveryReset /> },

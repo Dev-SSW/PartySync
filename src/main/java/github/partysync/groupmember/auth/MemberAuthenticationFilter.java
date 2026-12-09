@@ -23,12 +23,15 @@ public class MemberAuthenticationFilter extends OncePerRequestFilter {
     private final MemberAuthenticationService authentication;
     private final SecurityErrorWriter errors;
     private final github.partysync.account.AccountService accounts;
+    private final github.partysync.support.AccountModeration moderation;
 
     public MemberAuthenticationFilter(MemberAuthenticationService authentication, SecurityErrorWriter errors,
-                                      github.partysync.account.AccountService accounts) {
+                                      github.partysync.account.AccountService accounts,
+                                      github.partysync.support.AccountModeration moderation) {
         this.authentication = authentication;
         this.errors = errors;
         this.accounts = accounts;
+        this.moderation = moderation;
     }
 
     /**
@@ -59,6 +62,12 @@ public class MemberAuthenticationFilter extends OncePerRequestFilter {
             }
             if (principal == null) {
                 errors.write(response, 401);
+                return;
+            }
+            // Server-side account restrictions also cover account-linked party sessions.
+            if (moderation.blocked(principal)
+                && !moderation.permittedForRestricted(request.getMethod(),request.getRequestURI())) {
+                errors.restricted(response);
                 return;
             }
             // DB에서 확인한 역할만 신뢰하며 인증 객체의 credentials에는 토큰 원문을 남기지 않음

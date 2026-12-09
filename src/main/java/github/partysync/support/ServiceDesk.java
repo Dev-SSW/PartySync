@@ -48,6 +48,7 @@ public class ServiceDesk {
     public boolean admin(Object principal) {
         return principal instanceof AccountPrincipal a && adminIds.contains(a.userId());
     }
+    public boolean reservedAdministrator(long userId) {return adminIds.contains(userId);}
     private AccountPrincipal requireAdmin(Object principal) {
         if (!admin(principal)) throw forbidden();
         return (AccountPrincipal)principal;
@@ -84,6 +85,7 @@ public class ServiceDesk {
         if (!(principal instanceof AccountPrincipal) && !(principal instanceof MemberPrincipal)) throw forbidden();
         if ("REPORT".equals(req.kind())) validateReport(principal,req);
         else if (req.targetId()!=null || req.targetType()!=null) throw invalid();
+        if ("APPEAL".equals(req.category())) throw invalid(); // appeal must reference an actual restriction
         if (req.kind().equals("REPORT") && !req.category().equals("ABUSE") && !req.category().equals("CONTENT"))
             throw invalid();
         if (principal instanceof MemberPrincipal m && req.groupId()!=null && !req.groupId().equals(m.groupId())) throw forbidden();
@@ -137,11 +139,13 @@ public class ServiceDesk {
     @Transactional(readOnly=true)
     public List<Ticket> adminTickets(Object principal) {
         requireAdmin(principal);
-        return db.query("select * from service_ticket order by id desc limit 100", this::ticket);
+        return db.query("select * from service_ticket where category <> 'APPEAL' order by id desc limit 100", this::ticket);
     }
     @Transactional
     public Ticket reply(Object principal,long id,@Valid Reply request) {
         AccountPrincipal admin=requireAdmin(principal);
+        Integer isAppeal=db.queryForObject("select count(*) from service_ticket where id=? and category='APPEAL'",Integer.class,id);
+        if(isAppeal!=null&&isAppeal>0)throw invalid(); // dedicated appeal decision must audit action
         if (request.response()!=null && request.response().isBlank()) throw invalid();
         int n=db.update("""
             update service_ticket set status=?,response=?,updated_at=now(),

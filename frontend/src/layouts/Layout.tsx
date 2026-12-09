@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useAuth } from '../features/member/Auth'
 import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
+import { AccountRestrictionGate } from '../pages/AdminModeration'
 export function Layout() {
   const matches = useMatches()
   const party = matches.some(match => (match.handle as { party?: boolean } | undefined)?.party)
@@ -16,9 +17,9 @@ export function Layout() {
   return (
     <>
       <AppHeader nickname={nickname} groupId={groupId} />
-      {party ? <Outlet /> : <main className="shell global-content" id="main-content" tabIndex={-1}>
+      {party ? <AccountRestrictionGate><Outlet /></AccountRestrictionGate> : <main className="shell global-content" id="main-content" tabIndex={-1}>
         <AppUpdateNotice />
-        <Outlet />
+        <AccountRestrictionGate><Outlet /></AccountRestrictionGate>
       </main>}
       <footer className={party ? "shell footer party-service-footer" : "shell footer"}>
         <span>PartySync</span>
