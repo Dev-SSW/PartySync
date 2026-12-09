@@ -16,9 +16,9 @@ const documents: Record<DocumentKind, { title: string; description: string; sect
       { heading: '파티 내 정보 공유', body: '파티 구성원에게는 해당 파티에서 공개한 닉네임, 일정, 게시물, 댓글, 채팅과 모임·투표 결과 등이 표시될 수 있습니다. 익명 투표는 다른 참여자에게 개별 응답을 감추는 기능이며, 중복 투표 방지용 식별정보가 서버에 남을 수 있습니다.' },
       { heading: '외부 서비스와 처리위탁', body: 'PartySync는 Oracle Cloud Infrastructure에서 서비스를 운영하며 YouTube 공식 임베드를 사용할 수 있습니다. 실제 데이터 처리 리전, 위탁·국외 이전 여부 및 관련 세부사항은 공개 전에 확인하여 기재합니다.' },
       { heading: '안전성 확보와 개인정보 파기', body: '암호화된 HTTPS 연결, 비밀번호 해시, 계정·파티별 접근권한 검증 등을 적용합니다. 삭제 요청·회원 탈퇴에 따른 실제 데이터 처리 및 백업 삭제 주기는 운영 구현과 대조해 확정합니다.' },
-      { heading: '이용자의 권리 및 행사 방법', body: '관계 법령에 따라 개인정보 열람·정정·삭제·처리정지 등을 요청할 수 있습니다. 회원 탈퇴는 내 계정에서, 파티 참여 종료는 해당 파티에서 진행할 수 있습니다. 개인정보 관련 문의 수신 경로는 최종 공개 전 확정합니다.' },
+      { heading: '이용자의 권리 및 행사 방법', body: '관계 법령에 따라 개인정보 열람·정정·삭제·처리정지 등을 요청할 수 있습니다. 회원 탈퇴는 내 계정에서, 파티 참여 종료는 해당 파티에서 진행할 수 있습니다. 개인정보 관련 문의는 서비스 내 문의·신고 또는 partysync2@gmail.com으로 접수할 수 있습니다.' },
       { heading: '만 14세 미만 이용 제한', body: 'PartySync는 만 14세 이상 사용자를 대상으로 운영할 계획입니다. 가입 및 비회원 참여 과정의 연령 확인 절차가 실제 서버에도 적용된 뒤 정책을 시행해야 합니다.' },
-      { heading: '개인정보 관련 문의 및 정책 변경', body: '개인정보처리자 정보, 담당자 연락처, 시행일과 버전은 정식 공개 전에 확정해야 합니다. 정책을 변경할 때에는 변경 사항을 이용자에게 알립니다.' },
+      { heading: '개인정보 관련 문의 및 정책 변경', body: '개인정보 관련 문의 이메일은 partysync2@gmail.com입니다. 개인정보처리자·보호책임자 표시 정보, 시행일과 정식 버전은 공개 전에 확정해야 합니다. 정책을 변경할 때에는 변경 사항을 이용자에게 알립니다.' },
     ]
   },
   terms: {
@@ -59,11 +59,12 @@ export function ServiceInfo() {
     <div className="eyebrow">SERVICE INFORMATION</div>
     <h1>서비스 정보</h1>
     <p className="muted">PartySync 이용 정책과 문의 안내를 확인할 수 있습니다.</p>
-    <div className="policy-note" role="note">이 페이지의 정책 전문은 운영자 정보·실제 데이터 보관기간을 확인해야 하는 검토본입니다. 공식 시행일은 아직 확정되지 않았습니다.</div>
+    <div className="policy-note" role="note">이 페이지의 정책 전문은 운영자 표시 정보·실제 데이터 보관기간을 확인해야 하는 검토본입니다. 공식 시행일은 아직 확정되지 않았습니다.</div>
     <div className="policy-card-list">
       {cards.map(({ key, icon: Icon }) => <Link key={key} className="policy-card" to={'/legal/' + key}>
         <Icon size={27}/><strong>{documents[key].title}</strong><span className="muted">{documents[key].description}</span><ChevronRight size={19}/></Link>)}
     </div>
+    <div className="policy-contact"><p>서비스 및 개인정보 관련 문의: <a href="mailto:partysync2@gmail.com">partysync2@gmail.com</a></p><p className="muted">서비스 내 문의·신고 기능도 이용할 수 있습니다.</p></div>
     <Link className="button" to="/support">문의·신고</Link>
   </section>
 }
@@ -73,7 +74,7 @@ export function PolicyDocument({ kind }: { kind: DocumentKind }) {
     <nav className="policy-breadcrumb"><Link to="/service-info">서비스 정보</Link><ChevronRight size={15}/><span>{doc.title}</span></nav>
     <h1>{doc.title}</h1>
     <p className="muted">{doc.description}</p>
-    <div className="policy-note" role="note">시행 전 검토본 · 버전 1.0 (초안) · 시행일·운영자 연락처 확정 필요</div>
+    <div className="policy-note" role="note">시행 전 검토본 · 버전 1.0 (초안) · 시행일·운영자 표시 정보 확정 필요</div>
     <nav className="policy-pills" aria-label="정책 종류">
       {cards.map(({key})=><Link key={key} to={'/legal/'+key} aria-current={key===kind?'page':undefined}>{documents[key].title}</Link>)}
     </nav>

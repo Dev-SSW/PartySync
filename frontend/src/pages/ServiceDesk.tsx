@@ -35,6 +35,7 @@ export function SupportCenter(){
  return <section className="page service-desk-page"><div className="eyebrow">SUPPORT</div><h1>문의·신고</h1><p className="muted">서비스 이용 관련 문의와 신고 내역을 확인합니다.</p><SupportNav/>
  {notices.data?.length ? <section className="card"><h2>서비스 공지</h2>{notices.data.map(n=><details key={n.id} className="desk-detail"><summary>{n.title}</summary><p>{n.content}</p></details>)}</section>:null}
  <div className="desk-actions"><Link className="button primary" to="/support/new">문의하기</Link><Link className="button" to="/help">자주 묻는 질문</Link></div>
+ <div className="card"><h2>이메일 문의</h2><p className="muted">로그인할 수 없거나 서비스 내 문의를 이용하기 어려운 경우 이메일로 연락할 수 있습니다.</p><a href="mailto:partysync2@gmail.com">partysync2@gmail.com</a></div>
  {!auth?<div className="card"><h2>로그인 또는 파티 참여가 필요합니다</h2><p className="muted">회원은 로그인하고, 비회원은 참여 중인 파티의 인증정보를 보유해야 문의를 작성하고 답변을 조회할 수 있습니다.</p><Link className="button" to="/login">로그인</Link></div>:
  <div className="card"><h2>내 문의·신고 내역</h2>{list.isPending?<Loading/>:list.error?<Feedback error={list.error} retry={()=>void list.refetch()}/>:list.data?.length?<ul className="desk-list">{list.data.map(t=><li key={t.id}><Link to={'/support/'+t.id}><div><strong>{t.title}</strong><p className="muted">{t.kind==='REPORT'?'신고':t.kind==='PRIVACY'?'개인정보':'문의'} · {date(t.createdAt)}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></Link></li>)}</ul>:<p className="muted">등록된 내역이 없습니다.</p>}</div>}
  </section>
