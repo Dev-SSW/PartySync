@@ -22,6 +22,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const support = pushSupport()
   const client = useQueryClient()
   const [message, setMessage] = useState('')
+  const [quietDraft,setQuietDraft] = useState<{start:string;end:string}|null>(null)
   const [choice, setChoice] = useState(() => readNotificationChoice(memberId))
   const [installGuide, setInstallGuide] = useState(false)
   function choose(value: NotificationChoice) {
@@ -65,7 +66,15 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const quiet=useQuery({queryKey:[...key,'push-quiet-hours'],enabled:support==='ready'&&!promptOnly,
     queryFn:()=>pushApi.quietHours(session!),retry:false})
   const changeQuiet=useMutation({mutationFn:(next:QuietHours)=>pushApi.setQuietHours(session!,next),
-    onSuccess:()=>client.invalidateQueries({queryKey:[...key,'push-quiet-hours']})})
+    onSuccess:async()=>{
+      await client.invalidateQueries({queryKey:[...key,'push-quiet-hours']})
+      setQuietDraft(null)
+    }})
+  const quietStart=quietDraft?.start??quiet.data?.start??'22:00'
+  const quietEnd=quietDraft?.end??quiet.data?.end??'08:00'
+  const quietDirty=!!quiet.data && (quietStart!==quiet.data.start||quietEnd!==quiet.data.end)
+  const quietValid=/^([01]\d|2[0-3]):[0-5]\d$/.test(quietStart)
+    && /^([01]\d|2[0-3]):[0-5]\d$/.test(quietEnd) && quietStart!==quietEnd
   const query = useQuery({
     queryKey: [...key, 'push'], enabled: support === 'ready', retry: false,
     queryFn: async () => {
@@ -165,12 +174,17 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
         {quiet.data && <>
           <label className="push-category-option"><span>조용한 시간 사용</span>
             <input type="checkbox" role="switch" checked={quiet.data.enabled} disabled={changeQuiet.isPending}
-              onChange={e=>changeQuiet.mutate({...quiet.data!,enabled:e.target.checked})}/></label>
+              onChange={e=>changeQuiet.mutate({enabled:e.target.checked,start:quietStart,end:quietEnd})}/></label>
           <div className="push-quiet-inputs">
-            <label>시작 <input type="time" value={quiet.data.start} disabled={changeQuiet.isPending}
-              onChange={e=>changeQuiet.mutate({...quiet.data!,start:e.target.value})}/></label>
-            <label>종료 <input type="time" value={quiet.data.end} disabled={changeQuiet.isPending}
-              onChange={e=>changeQuiet.mutate({...quiet.data!,end:e.target.value})}/></label>
+            <label>시작 <input type="time" value={quietStart} disabled={changeQuiet.isPending}
+              onChange={e=>setQuietDraft({start:e.target.value,end:quietEnd})}/></label>
+            <label>종료 <input type="time" value={quietEnd} disabled={changeQuiet.isPending}
+              onChange={e=>setQuietDraft({start:quietStart,end:e.target.value})}/></label>
+            <button type="button" className="button small"
+              disabled={changeQuiet.isPending||!quietDirty||!quietValid}
+              onClick={()=>changeQuiet.mutate({enabled:quiet.data!.enabled,start:quietStart,end:quietEnd})}>
+              시간 저장
+            </button>
           </div>
         </>}
       </div>

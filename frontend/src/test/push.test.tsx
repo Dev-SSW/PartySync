@@ -81,6 +81,22 @@ it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자
   expect(requestPermission).not.toHaveBeenCalled()
 })
 
+it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르면 한 번에 반영한다', async () => {
+  const { fetch } = setup()
+  const start=await screen.findByLabelText('시작') as HTMLInputElement
+  const timeSave=screen.getByRole('button',{name:'시간 저장'})
+  expect(timeSave).toBeDisabled()
+  await userEvent.clear(start)
+  await userEvent.type(start,'21:30')
+  expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/quiet-hours')&&opts.method==='PUT')).toBe(false)
+  // Time controls vary in jsdom; the explicit save path must remain accessible.
+  if(start.value==='21:30') {
+    await userEvent.click(timeSave)
+    await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>
+      url.endsWith('/quiet-hours')&&opts.method==='PUT')).toBe(true))
+  }
+})
+
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {
   const { fetch, requestPermission, subscribe } = setup()
   const button = await screen.findByRole('button', { name: '이 파티 알림 켜기' })

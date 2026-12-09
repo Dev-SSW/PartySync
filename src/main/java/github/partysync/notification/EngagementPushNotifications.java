@@ -135,12 +135,13 @@ public class EngagementPushNotifications {
             LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key=?
             WHERE n.group_id=? AND n.event_key=?
               AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
-              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,?::boolean)
             ON CONFLICT(subscription_id,event_key) DO UPDATE
             SET event_count=engagement_push_delivery.event_count+1,
                 target_id=excluded.target_id
             WHERE engagement_push_delivery.sent_at IS NULL
-            """,kind,deliveryKey,kind,category,preference,groupId,key);
+            """,kind,deliveryKey,kind,category,preference,
+            !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),groupId,key);
     }
 
     private static String weeklyWhere() {
@@ -149,7 +150,9 @@ public class EngagementPushNotifications {
                 SELECT 1 FROM generate_series(?::date, (?::date+interval '6 days')::date,
                                                interval '1 day') AS wd(day)
                 LEFT JOIN availability_override o ON o.group_member_id=m.id AND o.target_date=wd.day::date
-                WHERE o.id IS NOT NULL
+                WHERE (o.id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM availability_override_slot os
+                    WHERE os.availability_override_id=o.id))
                    OR (o.id IS NULL AND EXISTS (
                     SELECT 1 FROM weekly_availability w
                     WHERE w.group_member_id=m.id AND w.day_of_week=upper(trim(to_char(wd.day,'FMDay')))))
