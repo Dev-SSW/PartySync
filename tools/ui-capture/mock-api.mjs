@@ -19,6 +19,8 @@ export function mockApi(url,method,mode='owner',empty=false){
  const p=url.pathname.replace(/^\/api/,'');const q=url.searchParams;
  const self=mode==='member'?{memberId:2,groupId:1,nickname:'테스트 멤버',role:'MEMBER'}:{memberId:1,groupId:1,nickname:'테스트 파티장',role:'OWNER'};
  if(p==='/auth/refresh')return json({code:'UNAUTHENTICATED'},401);
+ if(p==='/service/admin/me')return json({isAdmin:false});
+ if(p==='/service/restrictions/me')return json({restricted:false});
  if(p==='/account/me')return json(user);
  if(p==='/account/groups')return json([{groupId:1,groupName:group.name,memberId:self.memberId,nickname:self.nickname,role:self.role,joinedAt:members[0].joinedAt}]);
  if(p==='/account/recovery-codes')return json({issued:true,available:6,total:8,codes:Array.from({length:8},(_,i)=>({number:i+1,used:i<2}))});
@@ -28,6 +30,15 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/members/me/notifications/unread-count')return json({count:empty?0:3});
  if(p==='/members/me/notifications')return json(pg(empty?[]:notices));
  if(p==='/members/me/push/preferences')return json(['SCHEDULE','RECRUITMENT','BOARD_POLL','CHAT','COMMENT','NOTICE'].map(category=>({category,enabled:true})));
+ if(p==='/members/me/push/events')return json([
+   {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+   {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
+   {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
+   {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
+   {event:'NOTICE_NEW',enabled:true},{event:'COMMENT_NEW',enabled:true},
+   {event:'BOARD_POLL_CLOSED',enabled:false}
+ ]);
+ if(p==='/members/me/push/quiet-hours')return json({enabled:true,start:'22:00',end:'08:00'});
  if(p==='/members/me/push/configuration')return json({enabled:false,publicKey:''});
  if(p==='/members/me/push/status')return json({subscribed:false});
  if(p==='/groups/1')return json(group);

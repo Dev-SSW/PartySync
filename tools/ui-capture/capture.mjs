@@ -60,7 +60,13 @@ const overlays = [
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
  {id:'M-member-transfer',url:'/groups/1/members',mode:'owner',ready:'[role="dialog"]',action:'transfer'}
 ];
-const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays];
+const installScenarios = [
+ {id:'I-install-pc',url:'/',mode:'public',ready:'.install-guide-content',action:'install-desktop'},
+ {id:'I-install-android',url:'/',mode:'public',ready:'.install-guide-content',action:'install-android'},
+ {id:'I-install-iphone',url:'/',mode:'public',ready:'.install-guide-content',action:'install-ios'},
+ {id:'I-kakao-invite',url:'/join/CAPTURE-CODE',mode:'public',ready:'.kakao-invite-guidance',action:'kakao',userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/144.0 Mobile Safari/537.36 KAKAOTALK'},
+];
+const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios];
 const results = [];
 function seed(mode){
   const account={token:'u_'+'a'.repeat(43),user,revision:'ui-capture',expiresAt:exp};
@@ -69,6 +75,13 @@ function seed(mode){
 }
 async function interact(page,scenario){
  switch(scenario.action){
+  case 'install-desktop':
+  case 'install-android':
+  case 'install-ios':
+   await page.getByRole('button',{name:'앱 설치',exact:true}).click();
+   await page.getByRole('tab',{name: scenario.action==='install-desktop'?'PC':scenario.action==='install-android'?'갤럭시·Android':'iPhone·iPad'}).click();break;
+  case 'kakao':
+   break;
   case 'profile':
    await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
   case 'switcher':
@@ -91,6 +104,7 @@ async function interact(page,scenario){
 async function capture(browser,viewport,scenario){
  const ctx=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},
    isMobile:!!viewport.isMobile,hasTouch:!!viewport.hasTouch,serviceWorkers:'block',
+   ...(scenario.userAgent ? {userAgent:scenario.userAgent} : {}),
    locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'reduce',deviceScaleFactor:1});
  const tab=await ctx.newPage();
  tab.setDefaultTimeout(7500);
