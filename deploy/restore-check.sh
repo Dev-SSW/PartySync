@@ -19,7 +19,7 @@ drop_scratch() {
   # The cancellation flag is written while locked, before dropdb: even if a
   # previously queued docker exec starts later, it cannot create this DB.
   if ! timeout --signal=TERM --kill-after=10s 150s "${compose[@]}" exec -T postgres \
-    flock -x -w 70 /tmp/partysync-restore-lifecycle.lock sh -ec '
+    timeout -s TERM -k 10 125 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
       test "$1" != "$POSTGRES_DB"
       touch "/tmp/partysync-restore-cancel-$1"
       export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"
@@ -94,7 +94,7 @@ trap 'exit 143' TERM
 # worker dies, ExecStopPost waits for creation (or times out with marker intact).
 # A pending creator checks the tombstone under this same lock before creating.
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres \
-  flock -x -w 15 /tmp/partysync-restore-lifecycle.lock sh -ec '
+  timeout -s TERM -k 10 75 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
     test "$1" != "$POSTGRES_DB"
     test ! -e "/tmp/partysync-restore-cancel-$1" || {
       echo "Restore creation was cancelled." >&2
