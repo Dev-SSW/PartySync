@@ -313,7 +313,7 @@ public class EngagementPushNotifications {
                 : !"OPEN".equals(r.get("status")) || !deadline.isAfter(now))) {
                 complete(job);return;
             }
-            title=member.get("name")+" · 모임 모집";
+            title=member.get("name")+(starting?" · 모임 시작 알림":" · 모임 투표 미응답");
             body=starting?"참여 중인 모임이 곧 시작해요: "+r.get("title"):
                 "아직 응답하지 않은 모임이 있어요: "+r.get("title");
             url="/groups/"+job.groupId()+"/recruitments/"+job.targetId();

@@ -112,7 +112,11 @@ public class RecruitmentPushNotifications {
         };
         try {
             String payload=json.writeValueAsString(Map.of(
-                "title",row.get("name")+" · 모임 모집",
+                "title",row.get("name")+" · "+switch(job.kind()) {
+                    case "CREATED" -> "새 모임 모집";
+                    case "FULL" -> "모임 정원 충족";
+                    default -> "모임 일정 변경";
+                },
                 "body",body,
                 "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
                 "tag","recruitment-"+job.recruitmentId()
