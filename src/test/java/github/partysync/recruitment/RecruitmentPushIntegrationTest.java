@@ -34,6 +34,7 @@ class RecruitmentPushIntegrationTest {
     @Autowired PushSubscriptions subscriptions;
     @Autowired RecruitmentService recruitments;
     @Autowired RecruitmentPushNotifications push;
+    @Autowired EngagementPushNotifications engagement;
     @Autowired ObjectMapper json;
     @MockitoBean PushGateway gateway;
     GroupResponses.Created owner;
@@ -89,6 +90,57 @@ class RecruitmentPushIntegrationTest {
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
         assertThat(db.queryForObject("select kind from recruitment_push_delivery",String.class)).isEqualTo("FULL");
     }
+    @Test void closedRecruitmentCancelsQueuedCreationPush() throws Exception {
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        long id=create(UUID.randomUUID().toString(),2);
+        recruitments.close(owner.group().groupId(),id,ownerPrincipal);
+        db.update("UPDATE recruitment_push_delivery SET due_at=now()-interval '1 second'");
+        push.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+        assertThat(db.queryForObject("SELECT count(*) FROM recruitment_push_delivery",Long.class)).isZero();
+    }
+
+    @Test void lateSubscriptionWaitsForActualFirstSuccessfulUnansweredPush() throws Exception {
+        long id=create(UUID.randomUUID().toString(),3);
+        db.update("UPDATE recruitment SET created_at=now()-interval '25 hours' WHERE id=?",id);
+        engagement.enqueueDue();
+        // Inbox reminder may be old even though Web Push was never enabled.
+        db.update("""
+            UPDATE in_app_notification SET created_at=now()-interval '49 hours'
+            WHERE recipient_id=? AND event_key=?
+            """,participant.member().memberId(),"unanswered:"+id+":1");
+        db.update("UPDATE recruitment SET created_at=now()-interval '73 hours' WHERE id=?",id);
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        engagement.enqueueDue();
+        assertThat(db.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE member_id=? AND kind='UNANSWERED_1'
+            """,Long.class,participant.member().memberId())).isEqualTo(1);
+        assertThat(db.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE member_id=? AND kind='UNANSWERED_2'
+            """,Long.class,participant.member().memberId())).isZero();
+        engagement.dispatch();
+        assertThat(db.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE member_id=? AND kind='UNANSWERED_1' AND delivered_at IS NOT NULL
+            """,Long.class,participant.member().memberId())).isEqualTo(1);
+        engagement.enqueueDue();
+        assertThat(db.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='UNANSWERED_2'
+            """,Long.class)).isZero();
+        db.update("""
+            UPDATE engagement_push_delivery SET delivered_at=now()-interval '49 hours'
+            WHERE member_id=? AND kind='UNANSWERED_1'
+            """,participant.member().memberId());
+        engagement.enqueueDue();
+        assertThat(db.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='UNANSWERED_2'
+            """,Long.class)).isEqualTo(1);
+        engagement.dispatch();
+        verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+    }
+
     @Test void removingSubscriptionOrDeletingPartyClearsPendingPushRows() {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
         create(UUID.randomUUID().toString(),2);

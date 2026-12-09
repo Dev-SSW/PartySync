@@ -7,6 +7,8 @@ export interface ChatMessage {
   authorNickname: string
   content: string
   createdAt: string
+  messageType?: 'USER' | 'BOARD_POLL'
+  targetPostId?: number | null
 }
 export interface ChatPage {
   content: ChatMessage[]
