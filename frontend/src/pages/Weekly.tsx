@@ -224,7 +224,7 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
         {dirty ? changedDays.length+'개 날짜에 저장하지 않은 변경사항이 있습니다.' : '저장된 주간 일정입니다.'}
       </span>
       <button type="button" className="button primary" disabled={save.isPending||copyPreviousWeek.isPending||!dirty}
-        onClick={()=>save.mutate()><Save size={17}/>
+        onClick={()=>save.mutate()}><Save size={17}/>
         {save.isPending?'저장 중…':'주간 일정 저장'}</button>
     </div>
     {copyPreviousWeek.error&&<Feedback error={copyPreviousWeek.error}/>}
