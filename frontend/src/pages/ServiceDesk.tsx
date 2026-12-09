@@ -9,7 +9,7 @@ import { Modal } from '../components/Modal'
 import { TargetReportDialog, type ReportTargetType } from '../features/support/TargetReportDialog'
 import { request, type AccountCredentials, type Credentials } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
-import { useAuth, useGroupSession } from '../features/member/Auth'
+import { useAuth } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import './serviceDesk.css'
 
