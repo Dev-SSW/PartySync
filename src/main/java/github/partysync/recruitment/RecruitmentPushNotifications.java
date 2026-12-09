@@ -1,6 +1,7 @@
 package github.partysync.recruitment;
 
 import github.partysync.notification.PushGateway;
+import github.partysync.notification.PushDeliveryRules;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,9 +22,10 @@ public class RecruitmentPushNotifications {
     private final JdbcTemplate db;
     private final PushGateway gateway;
     private final ObjectMapper json;
+    private final PushDeliveryRules rules;
 
-    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json) {
-        this.db=db; this.gateway=gateway; this.json=json;
+    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules) {
+        this.db=db; this.gateway=gateway; this.json=json; this.rules=rules;
     }
 
     @Transactional(propagation=Propagation.MANDATORY)
@@ -67,7 +69,7 @@ public class RecruitmentPushNotifications {
 
     private void deliver(Delivery job) {
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name
+            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name,m.id AS recipient_id
             FROM recruitment_push_delivery d
             JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
             JOIN groups g ON g.id=r.group_id
@@ -81,6 +83,19 @@ public class RecruitmentPushNotifications {
             """,job.id());
         if(rows.isEmpty()) { complete(job); return; }
         Map<String,Object> row=rows.getFirst();
+        long recipient=((Number)row.get("recipient_id")).longValue();
+        String event=switch(job.kind()) {
+            case "CREATED" -> "RECRUITMENT_CREATED";
+            case "FULL" -> "RECRUITMENT_FULL";
+            default -> "RECRUITMENT_CHANGED";
+        };
+        if(!rules.enabled(recipient,event)) { complete(job); return; }
+        var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
+        if(quietUntil!=null) {
+            db.update("UPDATE recruitment_push_delivery SET due_at=? WHERE id=? AND due_at=?",
+                Timestamp.from(quietUntil),job.id(),job.lease());
+            return;
+        }
         String body=switch(job.kind()) {
             case "CREATED" -> "새 모임이 등록됐어요: "+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");

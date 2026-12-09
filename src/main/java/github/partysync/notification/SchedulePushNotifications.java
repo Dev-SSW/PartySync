@@ -19,8 +19,9 @@ public class SchedulePushNotifications {
     private final JdbcTemplate jdbc;
     private final PushGateway gateway;
     private final ObjectMapper json;
-    public SchedulePushNotifications(JdbcTemplate jdbc, PushGateway gateway, ObjectMapper json) {
-        this.jdbc=jdbc; this.gateway=gateway; this.json=json;
+    private final PushDeliveryRules rules;
+    public SchedulePushNotifications(JdbcTemplate jdbc, PushGateway gateway, ObjectMapper json,PushDeliveryRules rules) {
+        this.jdbc=jdbc; this.gateway=gateway; this.json=json; this.rules=rules;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -71,7 +72,7 @@ public class SchedulePushNotifications {
             return;
         }
         var rows=jdbc.queryForList("""
-            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name
+            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id
             from push_subscription s join group_member m on m.id=s.group_member_id
             join group_member a on a.id=? and a.group_id=m.group_id
             left join notification_push_preference pref on pref.member_id=m.id and pref.category='SCHEDULE'
@@ -82,6 +83,14 @@ public class SchedulePushNotifications {
             """, delivery.actorId(),delivery.subscriptionId());
         if (rows.isEmpty()) { complete(delivery); return; }
         Map<String,Object> row=rows.getFirst();
+        long recipient=((Number)row.get("recipient_id")).longValue();
+        if(!rules.enabled(recipient,"SCHEDULE_CHANGED")) { complete(delivery); return; }
+        var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
+        if(quietUntil!=null) {
+            jdbc.update("UPDATE push_delivery SET due_at=? WHERE id=? AND due_at=?",
+                Timestamp.from(quietUntil),delivery.id(),delivery.lease());
+            return;
+        }
         try {
             String payload=json.writeValueAsString(Map.of("title",row.get("name")+" · 일정 알림",
                     "body",row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
