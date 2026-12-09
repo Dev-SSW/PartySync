@@ -1,6 +1,7 @@
 package github.partysync;
 
 import github.partysync.support.TestDatabaseInitializer;
+import github.partysync.support.ServiceDataRetention;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +33,7 @@ class AccountModerationIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
     @Autowired ObjectMapper json;
+    @Autowired ServiceDataRetention retention;
     private static final String PASSWORD="Moderation-secure-2026!";
     private String adminToken;
 
@@ -87,6 +89,26 @@ class AccountModerationIntegrationTest {
         read(get("/api/members/me"),memberToken,null,200);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM service_audit_log WHERE action in ('ACCOUNT_RESTRICT','APPEAL_LIFT')",
             Integer.class)).isEqualTo(2);
+    }
+    @Test void expiredAppealTicketCannotEnableAnotherAppealForTheSameRestriction() throws Exception {
+        JsonNode registered=register("appeal_"+UUID.randomUUID().toString().replace("-","").substring(0,10));
+        String userToken=registered.get("accountAccessToken").asText();
+        long userId=registered.get("user").get("userId").asLong();
+        JsonNode restricted=read(post("/api/service/admin/members/"+userId+"/restrictions"),adminToken,
+            Map.of("reason","SPAM","details","Repeated unwanted solicitation."),201);
+        long restrictionId=restricted.get("id").asLong();
+        long ticket=read(post("/api/service/restrictions/appeal"),userToken,
+            Map.of("content","Please review the available evidence in this account."),201).get("ticketId").asLong();
+        read(post("/api/service/admin/appeals/"+ticket+"/decision"),adminToken,
+            Map.of("action","MAINTAIN","reason","Review confirms the original restriction is valid."),200);
+
+        jdbc.update("UPDATE service_ticket SET resolved_at=now()-interval '91 days' WHERE id=?",ticket);
+        retention.purgeExpired();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM service_ticket WHERE id=?",Integer.class,ticket)).isZero();
+        assertThat(jdbc.queryForObject("SELECT appealed_at IS NOT NULL FROM service_account_restriction WHERE id=?",
+            Boolean.class,restrictionId)).isTrue();
+        read(post("/api/service/restrictions/appeal"),userToken,
+            Map.of("content","A second appeal after historical ticket retention."),409);
     }
     @Test void administratorCannotRestrictSelfOrOtherAdminsAndNonAdminsCannotChangeRestrictions() throws Exception {
         JsonNode user=register("reporter_"+UUID.randomUUID().toString().replace("-","").substring(0,10));

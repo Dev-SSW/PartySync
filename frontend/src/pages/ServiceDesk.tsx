@@ -17,30 +17,47 @@ const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'
 const kinds=[['INQUIRY','일반 문의'],['PRIVACY','개인정보 요청']]
 const date=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})
 
+function supportGroupQuery(search:string):string {
+ const raw=new URLSearchParams(search).get('groupId')
+ if(raw===null)return ''
+ const id=Number(raw)
+ return Number.isSafeInteger(id)&&id>0?'?groupId='+id:''
+}
 function useSupportCredentials():RoleAuth|undefined {
  const account=useAccount()
  const {sessions}=useAuth()
  const location=useLocation()
- const preferredGroupId=Number(new URLSearchParams(location.search).get('groupId'))
- const session=sessions.find(s=>s.groupId===preferredGroupId)||sessions[0]
- return account.ready && account.credentials ? account.credentials :
-   session ? {groupId:session.groupId,token:session.token}:undefined
+ const raw=new URLSearchParams(location.search).get('groupId')
+ // Explicit party context always wins, even while an unrelated account is logged in.
+ if(raw!==null){
+  const id=Number(raw)
+  const session=Number.isSafeInteger(id)&&id>0?sessions.find(s=>s.groupId===id):undefined
+  return session?{groupId:session.groupId,token:session.token}:undefined
+ }
+ const session=sessions[0]
+ return account.ready&&account.credentials?account.credentials:
+   session?{groupId:session.groupId,token:session.token}:undefined
 }
-function SupportNav(){return <nav className="service-desk-tabs" aria-label="고객지원 메뉴">
- <Link to="/help">도움말</Link><Link to="/support">문의·신고</Link><Link to="/support/new">문의 작성</Link><Link to="/service-info">서비스 정보</Link>
- </nav>}
+function SupportNav(){
+ const groupQuery=supportGroupQuery(useLocation().search)
+ return <nav className="service-desk-tabs" aria-label="고객지원 메뉴">
+  <Link to="/help">도움말</Link><Link to={'/support'+groupQuery}>문의·신고</Link><Link to={'/support/new'+groupQuery}>문의 작성</Link><Link to="/service-info">서비스 정보</Link>
+ </nav>
+}
 export function SupportCenter(){
+ const groupQuery=supportGroupQuery(useLocation().search)
  const auth=useSupportCredentials(),list=useQuery({queryKey:['support','mine',auth?.token],queryFn:()=>request<Ticket[]>('/service/tickets',{auth}),enabled:!!auth,retry:false})
  const notices=useQuery({queryKey:['service','notices'],queryFn:()=>request<Notice[]>('/service/notices'),retry:false})
  return <section className="page service-desk-page"><div className="eyebrow">SUPPORT</div><h1>문의·신고</h1><p className="muted">서비스 이용 관련 문의와 신고 내역을 확인합니다.</p><SupportNav/>
  {notices.data?.length ? <section className="card"><h2>서비스 공지</h2>{notices.data.map(n=><details key={n.id} className="desk-detail"><summary>{n.title}</summary><p>{n.content}</p></details>)}</section>:null}
- <div className="desk-actions"><Link className="button primary" to="/support/new">문의하기</Link><Link className="button" to="/help">자주 묻는 질문</Link></div>
+ <div className="desk-actions"><Link className="button primary" to={'/support/new'+groupQuery}>문의하기</Link><Link className="button" to="/help">자주 묻는 질문</Link></div>
  <div className="card"><h2>이메일 문의</h2><p className="muted">로그인할 수 없거나 서비스 내 문의를 이용하기 어려운 경우 이메일로 연락할 수 있습니다.</p><a href="mailto:partysync2@gmail.com">partysync2@gmail.com</a></div>
  {!auth?<div className="card"><h2>로그인 또는 파티 참여가 필요합니다</h2><p className="muted">회원은 로그인하고, 비회원은 참여 중인 파티의 인증정보를 보유해야 문의를 작성하고 답변을 조회할 수 있습니다.</p><Link className="button" to="/login">로그인</Link></div>:
- <div className="card"><h2>내 문의·신고 내역</h2>{list.isPending?<Loading/>:list.error?<Feedback error={list.error} retry={()=>void list.refetch()}/>:list.data?.length?<ul className="desk-list">{list.data.map(t=><li key={t.id}><Link to={'/support/'+t.id}><div><strong>{t.title}</strong><p className="muted">{t.kind==='REPORT'?'신고':t.kind==='PRIVACY'?'개인정보':'문의'} · {date(t.createdAt)}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></Link></li>)}</ul>:<p className="muted">등록된 내역이 없습니다.</p>}</div>}
+ <div className="card"><h2>내 문의·신고 내역</h2>{list.isPending?<Loading/>:list.error?<Feedback error={list.error} retry={()=>void list.refetch()}/>:list.data?.length?<ul className="desk-list">{list.data.map(t=><li key={t.id}><Link to={'/support/'+t.id+groupQuery}><div><strong>{t.title}</strong><p className="muted">{t.kind==='REPORT'?'신고':t.kind==='PRIVACY'?'개인정보':'문의'} · {date(t.createdAt)}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></Link></li>)}</ul>:<p className="muted">등록된 내역이 없습니다.</p>}</div>}
  </section>
 }
 export function SupportForm(){
+ const groupQuery=supportGroupQuery(useLocation().search)
  const auth=useSupportCredentials(),nav=useNavigate(),client=useQueryClient()
  const [kind,setKind]=useState<'INQUIRY'|'PRIVACY'>('INQUIRY'),[category,setCategory]=useState('OTHER'),[title,setTitle]=useState(''),[content,setContent]=useState('')
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{kind,category:kind==='PRIVACY'?'PRIVACY':category,title:title.trim(),content:content.trim()}}),
@@ -53,7 +70,7 @@ export function SupportForm(){
  <label>제목<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="문의 제목"/></label>
  <label>내용<textarea required rows={8} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)} placeholder="문제 발생 상황과 필요한 도움을 적어 주세요. 비밀번호와 복구 코드는 포함하지 마세요."/></label>
  <p className="muted small-text">비밀번호, 복구 코드, 인증 토큰 등 민감한 인증정보를 입력하지 마세요. 파일 첨부는 지원하지 않습니다.</p>
- {mutation.error&&<Feedback error={mutation.error}/>}<div className="desk-actions"><Link className="button" to="/support">취소</Link><button className="button primary" disabled={!title.trim()||!content.trim()||mutation.isPending}>{mutation.isPending?'접수 중…':'문의 접수'}</button></div></form>}
+ {mutation.error&&<Feedback error={mutation.error}/>}<div className="desk-actions"><Link className="button" to={'/support'+groupQuery}>취소</Link><button className="button primary" disabled={!title.trim()||!content.trim()||mutation.isPending}>{mutation.isPending?'접수 중…':'문의 접수'}</button></div></form>}
  </section>
 }
 export function SupportDetail(){

@@ -195,10 +195,13 @@ public class AccountModeration {
         lockUser(user.userId()); // serialize appeals with restriction changes
         Restriction current=mine(user);
         if(current==null)throw conflict();
-        Integer open=db.queryForObject("""
-            SELECT count(*) FROM service_ticket WHERE restriction_id=? AND category='APPEAL'
-            """,Integer.class,current.id());
-        if(open!=null&&open>0)throw conflict();
+        // The ticket body is purged after 90 days. Preserve only an appeal marker
+        // on the restriction so the one-appeal-per-restriction rule still holds.
+        int claimed=db.update("""
+            UPDATE service_account_restriction SET appealed_at=now()
+            WHERE id=? AND appealed_at IS NULL
+            """,current.id());
+        if(claimed!=1)throw conflict();
         Long id=db.queryForObject("""
             INSERT INTO service_ticket(requester_user_id,kind,category,title,content,restriction_id)
             VALUES (?,'INQUIRY','APPEAL','이용 제한 이의제기',?,?) RETURNING id
