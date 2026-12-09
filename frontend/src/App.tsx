@@ -13,6 +13,7 @@ import { Categories } from './pages/Categories'
 import { AccountForm, AccountPage } from './pages/Account'
 import { RecoveryIssued, RecoveryManager, RecoveryReset, SignupComplete } from './pages/Recovery'
 import { Launch } from './pages/Launch'
+import { ServiceInfo, PolicyDocument, Faq } from './pages/ServicePages'
 import { PartyLayout } from './layouts/PartyLayout'
 import { MyParties } from './pages/MyParties'
 import { PartyPushSettings, Notifications, PartyHelp, PartyInvite, PartyManagement, PartyMembers, PartyNotificationPage, PartySettings } from './pages/PartyManagement'
@@ -32,6 +33,11 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <Home /> },
       { path: '/launch', element: <Launch /> },
+      { path: '/service-info', element: <ServiceInfo /> },
+      { path: '/legal/privacy', element: <PolicyDocument kind="privacy" /> },
+      { path: '/legal/terms', element: <PolicyDocument kind="terms" /> },
+      { path: '/legal/community', element: <PolicyDocument kind="community" /> },
+      { path: '/help', element: <Faq /> },
       { path: '/login', element: <AccountForm key="login" /> },
       { path: '/register', element: <AccountForm key="register" registering /> },
       { path: '/recover', element: <RecoveryReset /> },

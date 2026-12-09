@@ -1,0 +1,46 @@
+/* PartySync approved dark global frame: legal/help presentation only. */
+.policy-page { max-width: 1190px; margin: 0 auto; padding: 34px 0 60px; color: #f5f0ff; }
+.policy-page h1 { font-size: 29px; margin: 6px 0 8px; }
+.policy-page > .muted { margin-bottom: 17px; }
+.policy-note { margin: 21px 0; padding: 14px 18px; background: #302440; border: 1px solid #8d689e; border-radius: 12px; color: #e3d7ec; line-height: 1.8; }
+.policy-card-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; margin: 24px 0; }
+.policy-card { min-width: 0; padding: 25px; min-height: 200px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; border: 1px solid #625078; border-radius: 18px; background: linear-gradient(130deg, #20203c, #15182f); }
+.policy-card > svg:first-child { color: #cc92ff; }
+.policy-card > svg:last-child { margin-top: auto; align-self: flex-end; color: #d5a7ff; }
+.policy-card strong { font-size: 19px; }
+.policy-card span { font-size: 13px; line-height: 1.7; }
+.policy-card:hover,.policy-card:focus-visible { border-color: #d5a7ff; background: #2b2344; }
+.policy-breadcrumb { display: flex; align-items: center; gap: 9px; margin-bottom: 28px; font-size: 13px; color: #cbb6e9; }
+.policy-breadcrumb a:hover { text-decoration: underline; }
+.policy-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.policy-pills a { border-radius: 10px; background: #1c1b31; color: #dbd2ec; border: 1px solid #5b4b73; padding: 11px 15px; }
+.policy-pills a[aria-current=page] { background: #54318a; border-color: #aa79e7; color: #fff; }
+.policy-document-layout { display: grid; grid-template-columns: 256px minmax(0,1fr); align-items: start; gap: 18px; }
+.policy-toc, .policy-body { padding: 24px; border: 1px solid #625078; border-radius: 18px; background: linear-gradient(130deg,#20203c,#15182f); }
+.policy-toc { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 13px; max-height: calc(100dvh - 115px); overflow: auto; }
+.policy-toc a { color: #ddd1ed; line-height: 1.7; font-size: 12px; }
+.policy-toc a:hover { color: #d8b1fb; text-decoration: underline; }
+.policy-body section { padding: 3px 0 23px; margin-bottom: 25px; border-bottom: 1px solid #4d405e; scroll-margin-top: 100px; }
+.policy-body section:last-child { border-bottom: 0; margin-bottom: 0; }
+.policy-body h2 { display: flex; gap: 12px; align-items: center; font-size: 19px; margin-bottom: 14px; }
+.policy-body h2 span { background: #55318c; color: #fff; border-radius: 8px; width: 30px; height: 30px; display: inline-grid; place-items: center; flex-shrink: 0; }
+.policy-body p { color: #d6cbe7; line-height: 1.9; overflow-wrap: anywhere; }
+.policy-bottom { margin-top: 22px; }
+.faq-list { display: flex; flex-direction: column; gap: 12px; margin: 24px 0; }
+.faq-list details { padding: 20px; border: 1px solid #625078; border-radius: 12px; background: #1a1b30; }
+.faq-list summary { cursor: pointer; font-size: 16px; font-weight: 650; }
+.faq-list p { margin-top: 14px; color: #d4c9e7; }
+.service-footer-links { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.service-footer-links a { color: #b7aacc; text-decoration: none; }
+.service-footer-links a:hover { color: #e1b9ff; text-decoration: underline; }
+.policy-links-auth { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; }
+.policy-links-auth a { color: #d9b4f9; text-decoration: underline; text-underline-offset: 3px; }
+.policy-account-links { display: flex; gap: 10px; margin-top: 18px; }
+.policy-account-links a { color: #d9b4f9; text-decoration: underline; }
+@media(max-width:1000px){ .policy-document-layout { grid-template-columns: 220px minmax(0,1fr); }.policy-toc,.policy-body { padding: 18px; }}
+@media(max-width:760px){ .policy-page { padding: 23px 0 55px; }.policy-card-list { grid-template-columns: 1fr; gap: 12px; }.policy-card { min-height: 130px; }.policy-document-layout { grid-template-columns: minmax(0,1fr); }.policy-toc { position: static; max-height: none; }.policy-body h2 { font-size: 16px; }.policy-body p { font-size: 13px; }.policy-note { padding: 12px; font-size: 12px; }.service-footer-links { gap: 9px; } }
+
+/* The party frame keeps its original sidebar and mobile five-tab navigation. */
+.party-service-footer { margin-left: 218px; width: calc(100% - 218px); max-width: none; padding-inline: 25px; background: #0d1021; }
+@media(min-width:761px) and (max-width:1000px){ .party-service-footer { margin-left: 188px; width: calc(100% - 188px); } }
+@media(max-width:760px){ .party-service-footer { margin-left: 0; width: 100%; padding: 20px 14px calc(110px + env(safe-area-inset-bottom,0px)); } }

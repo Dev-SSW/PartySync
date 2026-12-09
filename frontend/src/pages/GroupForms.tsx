@@ -14,6 +14,7 @@ import { accountApi } from '../api/account'
 import { AuthIntro } from '../features/account/AuthIntro'
 import { invitationReturnTo } from '../utils/accountNavigation'
 import '../features/account/auth.css'
+import './servicePages.css'
 
 export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
   const creating = mode === 'create'
@@ -274,6 +275,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
       </form>}
       {!creating && !account.ready && <p className="muted"><Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()} onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>계정이 없으신가요? 회원가입하기</Link></p>}
       {!creating && !account.ready && <p className="muted"><Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>계정에 연결한 기존 파티로 로그인</Link></p>}
+      {!creating && <nav className="policy-links-auth" aria-label="파티 참여 전 정책 확인"><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link><Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link></nav>}
       <p className="security-note">
         <ShieldCheck size={16} /> 이 브라우저에 참여 정보가 저장됩니다. 공용 기기 사용에 주의해
         주세요. 다른 브라우저에서 복구하려면 계정 연결이 필요할 수 있어요.

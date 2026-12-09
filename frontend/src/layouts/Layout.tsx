@@ -1,4 +1,4 @@
-import { Outlet, useMatches } from 'react-router-dom'
+import { Link, Outlet, useMatches } from 'react-router-dom'
 import { AppHeader } from './AppHeader'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -16,17 +16,17 @@ export function Layout() {
   return (
     <>
       <AppHeader nickname={nickname} groupId={groupId} />
-      {party ? <Outlet /> : <><main className="shell global-content" id="main-content" tabIndex={-1}>
+      {party ? <Outlet /> : <main className="shell global-content" id="main-content" tabIndex={-1}>
         <AppUpdateNotice />
         <Outlet />
-      </main>
-      <footer className="shell footer">
+      </main>}
+      <footer className={party ? "shell footer party-service-footer" : "shell footer"}>
         <span>PartySync</span>
         <span>
           같이 플레이할 시간, 더 쉽게. <span className="timezone">Asia/Seoul · KST</span>
         </span>
+        <nav className="service-footer-links" aria-label="서비스 안내"><Link to="/service-info">서비스 정보</Link><Link to="/legal/terms">이용약관</Link><Link to="/legal/privacy">개인정보 처리방침</Link><Link to="/legal/community">운영정책</Link><Link to="/support">문의·신고</Link></nav>
       </footer>
-      </>}
     </>
   )
 }
