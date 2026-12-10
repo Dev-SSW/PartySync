@@ -11,6 +11,7 @@
 
 ## 최종 게시 전 확인 (아직 완료 아님)
 - [x] Oracle 공개 DPA(2025-08-14)의 제2·5·6조 및 서비스 개인정보 보호정책 검토: 국내 리전 저장과 국외 접근 가능성 구분
+- [x] OCI 계정 콘솔 업그레이드 안내·Subscriptions 공란 확인, Free Tier FAQ가 참조하는 CSA 및 제5.2조 DPA 편입 근거 확인 (단, 실제 계정별 계약 법인·판본 미확정)
 - [ ] PartySync OCI 계정에 실제 적용되는 계약/DPA 버전, 계약 주체(법인), 재수탁자, 지원 접근국가 및 필요 고지 항목 확인 (docs/oci-privacy-contract-review.md)
 - [x] YouTube 재생 전 이용약관·Google 개인정보 처리방침 링크 및 브라우저 세션별 동의 UI 추가 (재생 동의 전 YouTube API 스크립트 미로드)
 - [ ] YouTube 데이터 흐름·국내법상 별도 동의 및 장기 동의 이력 보관 필요 여부 검토
