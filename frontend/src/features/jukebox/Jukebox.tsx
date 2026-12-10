@@ -4,7 +4,7 @@ import { Music2, Plus, Trash2, Pencil } from 'lucide-react'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
-import { jukeboxApi, youtubeId, type Track } from './api'
+import { jukeboxApi, youtubeId, type Track, type PlaylistDetails } from './api'
 import { JukeboxPlayer } from './Player'
 import './jukebox.css'
 
@@ -62,11 +62,30 @@ export function Jukebox() {
   const reorder=useMutation({
     mutationFn:(value:{orderedTrackIds:number[];expectedOrderVersion:number})=>
       jukeboxApi.reorder(session!,selectedId!,value.orderedTrackIds,value.expectedOrderVersion),
+    onMutate:async value=>{
+      const detailKey=[...key,'jukebox','playlist',selectedId]
+      await client.cancelQueries({queryKey:detailKey})
+      const previous=client.getQueryData<PlaylistDetails>(detailKey)
+      if(previous && previous.tracks.length===value.orderedTrackIds.length) {
+        const byId=new Map(previous.tracks.map(track=>[track.trackId,track]))
+        if(new Set(value.orderedTrackIds).size===previous.tracks.length &&
+            value.orderedTrackIds.every(id=>byId.has(id))) {
+          client.setQueryData<PlaylistDetails>(detailKey,{
+            ...previous,
+            tracks:value.orderedTrackIds.map((id,index)=>({...byId.get(id)!,position:index}))
+          })
+        }
+      }
+      return {detailKey,previous}
+    },
     onSuccess:data=>{
-      client.setQueryData([...key,'jukebox','playlist',selectedId],data)
+      client.setQueryData([...key,'jukebox','playlist',data.playlist.playlistId],data)
       updated()
     },
-    onError:()=>updated()
+    onError:(_error,_value,context)=>{
+      if(context?.previous)client.setQueryData(context.detailKey,context.previous)
+      if(context)void client.invalidateQueries({queryKey:context.detailKey})
+    }
   })
   const removeTrack=useMutation({mutationFn:(id:number)=>jukeboxApi.removeTrack(session!,selectedId!,id),
     onSuccess:()=>updated()})
