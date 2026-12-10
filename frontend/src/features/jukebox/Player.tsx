@@ -72,13 +72,22 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     if (!agreed) {
       requestToken.current += 1
       desiredVideoId.current = null
-      player.current?.pauseVideo()
-      player.current?.destroy()
+      const current = player.current
       player.current = null
-      mount.current?.replaceChildren()
-      readyRef.current = false
-      setPlayingId(null)
-      setLoading(false)
+      try {
+        // IFrame methods are only safe after YouTube calls onReady.
+        if (readyRef.current && current) {
+          try { current.pauseVideo() } catch { /* Continue removing the iframe. */ }
+        }
+      } finally {
+        try { current?.destroy() } catch { /* A failed destroy must not retain the iframe. */ }
+        finally {
+          mount.current?.replaceChildren()
+          readyRef.current = false
+          setPlayingId(null)
+          setLoading(false)
+        }
+      }
     }
   }
   const mount = useRef<HTMLDivElement>(null)
@@ -165,7 +174,9 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
   }, [])
   useEffect(() => {
     desiredVideoId.current = null
-    player.current?.pauseVideo()
+    if (readyRef.current) {
+      try { player.current?.pauseVideo() } catch { /* Player may have been detached. */ }
+    }
     setPlayingId(null)
   }, [playlistId])
   useEffect(() => {
