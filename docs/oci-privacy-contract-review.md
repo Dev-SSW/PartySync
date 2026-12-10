@@ -18,10 +18,13 @@
 **중요:** 공개 DPA가 PartySync의 무료 OCI 계정에 동일하게 적용된다는 사실, 계약 상대 법인의 정확한 명칭, Oracle 실제 접근 국가 및 재수탁자별 접근 여부는 확인되지 않았다. 이를 확인하지 않은 채 공개 정책에 임의 국가·수탁 법인·보유기간을 기재하지 말 것.
 
 ## 계정별 계약 확인 방법 (민감정보 공유 금지)
-1. [OCI 콘솔](https://cloud.oracle.com/)에 계정 소유자로 접속하여 **Billing & Cost Management → Subscriptions**에서 계약/구독 유형을 확인한다. 정확한 계약 명칭·버전은 구독 페이지가 아닌 최초 가입 시 약관, 주문 문서 또는 고객지원에서 확인해야 할 수 있다.
-2. 가입 당시 OCI 계약/서비스 주문서/약관 수락 기록에서 법인명, 적용 DPA 버전 및 갱신 조건을 확인한다.
-3. [My Oracle Support](https://support.oracle.com/)에서 **Document ID 2121811.1**의 재수탁자 목록 확인을 시도한다. 무료 계정이어서 접근이 어렵다면 OCI Support 경로 또는 Oracle 공식 문의로 회신을 요청한다.
-4. 공개 자료와 실제 계약이 다르면 **실제 계정에 적용되는 계약**을 우선한다. 회신 날짜, 문서 버전, 고지 근거를 기록한다.
+**운영자 확인(2026-12-10):** OCI 콘솔의 **Billing & Cost Management → Subscriptions 목록이 비어 있음**. Oracle 공식 FAQ는 Free Trial 및 Always Free 계정과 유료 구독을 구분하며, 상시 무료 계정은 유료 구독/주문 내역이 없을 수 있다. 따라서 해당 목록이 비어 있다는 이유로 계약이 없거나 DPA가 적용되지 않는다고 단정하지 않는다. 반대로 이 사실만으로 Always Free임이 최종 확인된 것도 아니다.
+
+1. [OCI 콘솔](https://cloud.oracle.com/) 상단의 **Free Tier 계정 배너/Upgrade 안내** 또는 계정 상태 표시로 무료 계정인지 확인한다. **Subscriptions가 빈 상태라면 해당 화면에서 더 찾지 않는다.**
+2. Oracle의 [Free Tier 공식 FAQ](https://www.oracle.com/kr/cloud/free/faq/)에서 무료 계정에 적용되는 Cloud Services Agreement로 이동한다. [한국어/영어 계약 탐색](https://www.oracle.com/contracts/cloud-services/)도 활용하되, 공개 CSA/DPA를 해당 계정의 정확한 적용 버전으로 단정하지 않는다.
+3. 가입 시 Oracle에서 발송한 서비스 개통·약관 동의 메일이 있다면 **문서명과 버전만** 확인한다. 계정 비밀번호, 테넌시 OCID, 주문 ID, 결제 상세는 공유하지 않는다.
+4. **상시 무료 계정에서는 My Oracle Support에 서비스 요청을 제출할 수 없는 것이 정상일 수 있다**(Oracle FAQ 명시). 재수탁자 문서 2121811.1 접근이 제한되면 [Oracle 공식 문의](https://www.oracle.com/kr/corporate/contact/) 또는 [Free Tier 고객지원 채널](https://www.oracle.com/kr/support/support-options.html)에서 계약 문서 조회 가능 경로를 물어본다. 계약 관련 상세 회신은 무료 계정에서 보장되지 않는다.
+5. 공개 자료와 실제 계약이 다르면 **실제 계정에 적용되는 계약**을 우선한다. 회신 날짜, 문서 버전 및 근거를 기록한다. 계약 적용 여부·국외 처리 국가를 확인하지 못한 부분은 미확정 상태로 유지한다.
 
 ## Oracle에 확인할 질문
 - PartySync가 사용하는 OCI Free Tier / Always Free VM에 적용되는 Cloud Services Agreement와 DPA는 각각 무엇이며, 실제 계약 상대 법인의 정식 명칭·연락처는?
@@ -40,5 +43,6 @@
 - Oracle 2025-08-14 DPA: https://www.oracle.com/contracts/docs/data-processing-agreement-oracle-services-081425.pdf
 - Oracle 한국어 서비스 개인정보 보호정책: https://www.oracle.com/kr/legal/privacy/services-privacy-policy/
 - Oracle 클라우드 계약 탐색: https://www.oracle.com/contracts/cloud-services/
-- OCI 콘솔 구독 안내: https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/buysubscription.htm
+- Oracle Free Tier FAQ 및 고객지원 제한: https://www.oracle.com/kr/cloud/free/faq/
+- Oracle Free Tier 지원 옵션: https://www.oracle.com/kr/support/support-options.html
 - 개인정보 보호법 제28조의8 조문(국가법령정보센터): https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029334869
