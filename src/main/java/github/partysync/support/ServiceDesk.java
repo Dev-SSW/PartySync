@@ -97,6 +97,7 @@ public class ServiceDesk {
         if (!(principal instanceof AccountPrincipal) && !(principal instanceof MemberPrincipal)) throw forbidden();
         if ("REPORT".equals(req.kind())) validateReport(principal,req);
         else if (req.targetId()!=null || req.targetType()!=null) throw invalid();
+        if ("PRIVACY".equals(req.kind()) && !"PRIVACY".equals(req.category())) throw invalid();
         if ("APPEAL".equals(req.category())) throw invalid(); // appeal must reference an actual restriction
         if (req.kind().equals("REPORT") && !req.category().equals("ABUSE") && !req.category().equals("CONTENT"))
             throw invalid();
@@ -151,7 +152,12 @@ public class ServiceDesk {
     @Transactional(readOnly=true)
     public List<Ticket> adminTickets(Object principal) {
         requireAdmin(principal);
-        return db.query("select * from service_ticket where category <> 'APPEAL' order by id desc limit 100", this::ticket);
+        // Prioritize unresolved privacy requests even when other reports accumulate.
+        return db.query("""
+            select * from service_ticket where category <> 'APPEAL'
+            order by case when kind='PRIVACY' and status in ('RECEIVED','REVIEWING') then 0 else 1 end,
+                     id desc limit 100
+            """, this::ticket);
     }
     @Transactional
     public Ticket reply(Object principal,long id,@Valid Reply request) {
@@ -159,6 +165,12 @@ public class ServiceDesk {
         Integer isAppeal=db.queryForObject("select count(*) from service_ticket where id=? and category='APPEAL'",Integer.class,id);
         if(isAppeal!=null&&isAppeal>0)throw invalid(); // dedicated appeal decision must audit action
         if (request.response()!=null && request.response().isBlank()) throw invalid();
+        if ("RESOLVED".equals(request.status()) || "REJECTED".equals(request.status())) {
+            String kind=db.queryForObject("select kind from service_ticket where id=?",String.class,id);
+            if ("PRIVACY".equals(kind) && (request.response()==null || request.response().isBlank()))
+                throw new ApiException(HttpStatus.BAD_REQUEST,"PRIVACY_RESULT_REQUIRED",
+                    "개인정보 요청의 처리 결과 또는 반려 사유와 이의제기 방법을 입력해 주세요.");
+        }
         int n=db.update("""
             update service_ticket set status=?,response=?,updated_at=now(),
               resolved_at=case when ? in ('RESOLVED','REJECTED') then now() else null end

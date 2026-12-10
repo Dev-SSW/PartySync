@@ -162,3 +162,21 @@ describe('고객지원 파티 인증 문맥',()=>{
   expect(screen.queryByRole('dialog',{name:'파티원 신고'})).not.toBeInTheDocument()
  })
 })
+
+describe('개인정보 정정·삭제 요청 접수',()=>{
+ it('파티 문맥을 유지하며 개인정보 유형으로 문의를 전송한다',async()=>{
+   const {fetchMock}=setup('/support?groupId=2')
+   await userEvent.click(screen.getByRole('link',{name:'개인정보 정정·삭제 요청'}))
+   const dialog=await screen.findByRole('dialog',{name:'문의 작성'})
+   expect(within(dialog).getByRole('combobox',{name:'문의 구분'})).toHaveValue('PRIVACY')
+   expect(within(dialog).getByText(/접수일로부터 10일 이내/)).toBeInTheDocument()
+   await userEvent.type(within(dialog).getByRole('textbox',{name:'제목'}),'내 게시글 개인정보 삭제')
+   await userEvent.type(within(dialog).getByRole('textbox',{name:'내용'}),'파티 B 게시글에서 전화번호를 삭제해 주세요.')
+   await userEvent.click(within(dialog).getByRole('button',{name:'문의 접수'}))
+   await waitFor(()=>expect(fetchMock.mock.calls.some(([url,init])=>{
+     if(!String(url).endsWith('/service/tickets')||init?.method!=='POST')return false
+     const body=JSON.parse(String(init.body)) as {kind:string;category:string;title:string;groupId?:number}
+     return body.kind==='PRIVACY'&&body.category==='PRIVACY'&&body.groupId===2&&body.title==='내 게시글 개인정보 삭제'
+   })).toBe(true))
+ })
+})

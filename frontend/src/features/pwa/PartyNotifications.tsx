@@ -131,6 +131,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     <h2><Bell size={18} /> 파티 알림</h2>
     <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
     <p className="muted small-text">파티원의 일정 변경, 모임 모집·시작 안내, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
+    <p className="muted small-text">알림을 켜면 기기에 따라 Google·Apple·Mozilla·Microsoft 등의 푸시 중계 서버로 구독 정보와 암호화된 알림이 전달됩니다. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 확인해 주세요.</p>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
       : support === 'unsupported' ? <p className="muted small-text">이 환경에서는 푸시 알림을 지원하지 않습니다. 최신 브라우저에서 앱을 설치해 주세요.</p>
         : query.isPending ? <p className="muted small-text">알림 설정 확인 중…</p>
@@ -193,6 +194,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   </section>}
     {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 파티 알림을 받을까요?`} onClose={dismiss}>
       <p>모임 모집·시작, 다른 멤버의 일정 변경, 공지·댓글 등 파티 활동 알림을 받을 수 있습니다. 종류별 수신 여부는 알림 설정에서 변경할 수 있습니다.</p>
+      <p className="muted small-text">푸시 알림 이용 시 브라우저가 정하는 외부 푸시 서비스(Google·Apple·Mozilla·Microsoft 등)로 암호화된 알림이 전송됩니다. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></p>
       {installGuide ? <>
         <p className="muted">앱을 설치하고 같은 계정으로 이 파티에 입장하면 알림 수신 여부를 다시 안내합니다. 설치만으로 알림이 켜지지는 않으며, 앱에서 권한을 허용해야 해요.</p>
         <InstallHint path={`/groups/${session!.groupId}`} />
