@@ -11,6 +11,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.*;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.*;
@@ -30,6 +32,7 @@ class JukeboxIntegrationTest {
  @Autowired GroupService groups;
  @Autowired JukeboxService service;
  @Autowired JdbcTemplate db;
+ @MockitoBean YoutubeMetadataLookup metadata;
  record Access(long group,long member,String token) {}
  Access owner,guest,foreign;
  @BeforeEach void setup() {
@@ -117,4 +120,59 @@ class JukeboxIntegrationTest {
    assertThat(db.queryForObject("select count(*) from jukebox_playlist where group_id=?",Integer.class,owner.group)).isZero();
    assertThat(db.queryForObject("select count(*) from jukebox_track where group_id=?",Integer.class,owner.group)).isZero();
  }
+
+ @Test void urlOnlyAdditionUsesVideoTitleOrFallbackAndAllowsLaterEdit() throws Exception {
+   long id=create(owner,"링크만 추가");
+   when(metadata.lookup("M7lc1UVf-VE")).thenReturn(new YoutubeMetadataLookup.Metadata("유튜브 원본 제목","채널명"));
+   var added=mvc.perform(body(auth(post(path(owner)+"/"+id+"/tracks"),owner),
+     Map.of("videoId","M7lc1UVf-VE"))).andExpect(status().isCreated())
+     .andExpect(jsonPath("$.title").value("유튜브 원본 제목"))
+     .andExpect(jsonPath("$.artist").value("채널명")).andReturn();
+   long song=node(added.getResponse().getContentAsByteArray()).get("trackId").asLong();
+   verify(metadata).lookup("M7lc1UVf-VE");
+   mvc.perform(body(auth(patch(path(guest)+"/"+id+"/tracks/"+song),guest),
+     Map.of("title","수정된 곡 제목","artist","새 아티스트")))
+     .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("수정된 곡 제목"));
+   mvc.perform(auth(get(path(owner)+"/"+id),owner))
+     .andExpect(jsonPath("$.tracks[0].title").value("수정된 곡 제목"));
+   mvc.perform(body(auth(patch(path(guest)+"/"+id+"/tracks/"+song),guest),
+     Map.of("title"," ","artist",""))).andExpect(status().isBadRequest());
+   mvc.perform(body(auth(patch(path(foreign)+"/"+id+"/tracks/"+song),foreign),
+     Map.of("title","탈취","artist",""))).andExpect(status().isNotFound());
+   var fallback=mvc.perform(body(auth(post(path(owner)+"/"+id+"/tracks"),owner),
+     Map.of("videoId","dQw4w9WgXcQ"))).andExpect(status().isCreated()).andReturn();
+   assertThat(node(fallback.getResponse().getContentAsByteArray()).get("title").asText())
+     .contains("dQw4w9WgXcQ");
+ }
+ @Test void reorderedTracksPersistAndStaleOrCrossPartyWritesAreRejected() throws Exception {
+   long id=create(owner,"공동 재생 순서");
+   long first=add(owner,id,"M7lc1UVf-VE");
+   long second=add(guest,id,"dQw4w9WgXcQ");
+   long third=add(owner,id,"aaaaaaaaaaa");
+   var current=node(mvc.perform(auth(get(path(owner)+"/"+id),owner)).andExpect(status().isOk())
+     .andReturn().getResponse().getContentAsByteArray());
+   long version=current.get("playlist").get("orderVersion").asLong();
+   mvc.perform(body(auth(put(path(guest)+"/"+id+"/tracks/order"),guest),
+     Map.of("orderedTrackIds",List.of(third,first,second),"expectedOrderVersion",version)))
+     .andExpect(status().isOk()).andExpect(jsonPath("$.tracks[0].trackId").value(third))
+     .andExpect(jsonPath("$.tracks[1].trackId").value(first));
+   mvc.perform(auth(get(path(owner)+"/"+id),owner))
+     .andExpect(jsonPath("$.tracks[0].trackId").value(third));
+   mvc.perform(body(auth(put(path(owner)+"/"+id+"/tracks/order"),owner),
+     Map.of("orderedTrackIds",List.of(first,second,third),"expectedOrderVersion",version)))
+     .andExpect(status().isConflict());
+   long latest=version+1;
+   mvc.perform(body(auth(put(path(owner)+"/"+id+"/tracks/order"),owner),
+     Map.of("orderedTrackIds",List.of(first,first,third),"expectedOrderVersion",latest)))
+     .andExpect(status().isBadRequest());
+   mvc.perform(body(auth(put(path(foreign)+"/"+id+"/tracks/order"),foreign),
+     Map.of("orderedTrackIds",List.of(first,second,third),"expectedOrderVersion",latest)))
+     .andExpect(status().isNotFound());
+   mvc.perform(auth(delete(path(owner)+"/"+id+"/tracks/"+second),owner))
+     .andExpect(status().isNoContent());
+   mvc.perform(body(auth(put(path(owner)+"/"+id+"/tracks/order"),owner),
+     Map.of("orderedTrackIds",List.of(third,first),"expectedOrderVersion",latest)))
+     .andExpect(status().isConflict());
+ }
+
 }
