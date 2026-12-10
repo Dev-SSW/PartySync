@@ -42,6 +42,16 @@ public class JukeboxController {
     var track=jukebox.add(groupId,id,member,body);
     return ResponseEntity.created(URI.create("/api/groups/"+groupId+"/jukebox/playlists/"+id+"/tracks/"+track.trackId())).body(track);
  }
+ @PatchMapping("/playlists/{id}/tracks/{trackId}")
+ public JukeboxService.Track edit(@PathVariable long groupId,@PathVariable long id,@PathVariable long trackId,
+   @AuthenticationPrincipal MemberPrincipal member,@RequestBody JukeboxService.Edit body) {
+    return jukebox.edit(groupId,id,trackId,member,body);
+ }
+ @PutMapping("/playlists/{id}/tracks/order")
+ public JukeboxService.Details reorder(@PathVariable long groupId,@PathVariable long id,
+   @AuthenticationPrincipal MemberPrincipal member,@RequestBody JukeboxService.Reorder body) {
+    return jukebox.reorder(groupId,id,member,body);
+ }
  @DeleteMapping("/playlists/{id}/tracks/{trackId}")
  public ResponseEntity<Void> remove(@PathVariable long groupId,@PathVariable long id,@PathVariable long trackId,
    @AuthenticationPrincipal MemberPrincipal member){
