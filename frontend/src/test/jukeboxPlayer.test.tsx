@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { JukeboxPlayer } from '../features/jukebox/Player'
 import type { Track } from '../features/jukebox/api'
 
+const consentKey = 'partysync.youtube-privacy.v1.0'
+beforeEach(() => { window.sessionStorage.removeItem(consentKey) })
+afterEach(() => { window.sessionStorage.removeItem(consentKey) })
 const tracks:Track[]=[
  {trackId:1,playlistId:1,provider:'YOUTUBE',videoId:'M7lc1UVf-VE',title:'첫 번째 곡',artist:'A',
    addedByMemberId:2,addedByNickname:'A',createdAt:'2026-12-06T00:00:00Z'},
@@ -27,6 +30,7 @@ it('YouTube 종료 이벤트가 자동 다음 곡으로 이동하고 반복 한 
  vi.stubGlobal('YT',{Player:MockPlayer,PlayerState:{ENDED:0}})
  try {
    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   await userEvent.click(screen.getByRole('checkbox',{name:/YouTube 재생 및 개인정보 처리 안내/}))
    await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
    await waitFor(()=>expect(screen.getByText('첫 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument())
    await act(async()=>{stateChange({data:0})})
@@ -54,6 +58,7 @@ it('플레이어 초기화 중 곡을 변경해도 마지막으로 선택한 곡
  vi.stubGlobal('YT',{Player:SlowPlayer,PlayerState:{ENDED:0}})
  try {
    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   await userEvent.click(screen.getByRole('checkbox',{name:/YouTube 재생 및 개인정보 처리 안내/}))
    await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
    await waitFor(()=>expect(ready).not.toBeNull())
    await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 재생'}))
@@ -61,5 +66,38 @@ it('플레이어 초기화 중 곡을 변경해도 마지막으로 선택한 곡
    await act(async()=>{ready?.()})
    await waitFor(()=>expect(loaded).toEqual(['dQw4w9WgXcQ']))
    expect(screen.getByText('두 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument()
+ } finally {vi.unstubAllGlobals()}
+})
+
+it('동의 없이 외부 API를 호출하지 않으며 동의 취소 시 재생을 중단한다',async()=>{
+ const pauses:number[]=[]
+ const destroys:number[]=[]
+ class MockPlayer {
+   constructor(_element:HTMLElement,opts:{events:{onReady:()=>void}}) { queueMicrotask(opts.events.onReady) }
+   loadVideoById(){}
+   cueVideoById(){}
+   playVideo(){}
+   pauseVideo(){pauses.push(1)}
+   destroy(){destroys.push(1)}
+ }
+ vi.stubGlobal('YT',{Player:MockPlayer,PlayerState:{ENDED:0}})
+ try {
+   render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   const button=screen.getByRole('button',{name:'첫 번째 곡 재생'})
+   const check=screen.getByRole('checkbox',{name:/YouTube 재생 및 개인정보 처리 안내/})
+   expect(button).toBeDisabled()
+   expect(window.sessionStorage.getItem(consentKey)).toBeNull()
+   expect(screen.getByRole('link',{name:'YouTube 이용약관'})).toHaveAttribute('href','https://www.youtube.com/t/terms')
+   expect(screen.getByRole('link',{name:'Google 개인정보 처리방침'})).toHaveAttribute('href','https://policies.google.com/privacy')
+   await userEvent.click(check)
+   expect(button).toBeEnabled()
+   expect(window.sessionStorage.getItem(consentKey)).toBe('agreed')
+   await userEvent.click(button)
+   await waitFor(()=>expect(screen.getByText('첫 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument())
+   await userEvent.click(check)
+   expect(button).toBeDisabled()
+   expect(window.sessionStorage.getItem(consentKey)).toBeNull()
+   expect(pauses.length).toBeGreaterThan(0)
+   expect(destroys.length).toBeGreaterThan(0)
  } finally {vi.unstubAllGlobals()}
 })
