@@ -176,7 +176,7 @@ describe('개인정보 정정·삭제 요청 접수',()=>{
    await waitFor(()=>expect(fetchMock.mock.calls.some(([url,init])=>{
      if(!String(url).endsWith('/service/tickets')||init?.method!=='POST')return false
      const body=JSON.parse(String(init.body)) as {kind:string;category:string;title:string}
-     return body.kind==='PRIVACY'&&body.category==='PRIVACY'&&body.title==='내 게시글 개인정보 삭제'
+     return body.kind==='PRIVACY'&&body.category==='PRIVACY'&&body.groupId===2&&body.title==='내 게시글 개인정보 삭제'
    })).toBe(true))
  })
 })

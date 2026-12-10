@@ -63,7 +63,7 @@ export function SupportForm(){
  const groupQuery=supportGroupQuery(useLocation().search)
  const auth=useSupportCredentials(),nav=useNavigate(),client=useQueryClient()
  const [kind,setKind]=useState<'INQUIRY'|'PRIVACY'>(params.get('kind')==='privacy'?'PRIVACY':'INQUIRY'),[category,setCategory]=useState('OTHER'),[title,setTitle]=useState(''),[content,setContent]=useState('')
- const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{kind,category:kind==='PRIVACY'?'PRIVACY':category,title:title.trim(),content:content.trim()}}),
+ const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{kind,category:kind==='PRIVACY'?'PRIVACY':category,title:title.trim(),content:content.trim(),...(auth&&'groupId' in auth?{groupId:auth.groupId}:{})}}),
    onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});nav('/support/'+t.id+('groupId' in (auth||{}) ? '?groupId='+(auth as Credentials).groupId : ''))}})
  return <><SupportCenter/>{createPortal(<Modal title="문의 작성" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal">
  <p className="muted">접수 후 내 문의 내역에서 처리 상태와 답변을 확인할 수 있습니다.</p>
