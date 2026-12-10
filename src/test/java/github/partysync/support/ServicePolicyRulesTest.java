@@ -17,7 +17,7 @@ class ServicePolicyRulesTest {
             .isInstanceOf(ApiException.class);
     }
     @Test void versionIsExplicitAndServerOwned() {
-        assertThat(ServicePolicyRules.VERSION).isNotBlank();
+        assertThat(ServicePolicyRules.VERSION).isEqualTo("v1.0");
         assertThat(ServicePolicyRules.VERSION).doesNotContain(" ");
     }
 }
