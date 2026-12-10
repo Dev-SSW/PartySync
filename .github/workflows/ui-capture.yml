@@ -92,7 +92,7 @@ jobs:
             # orphan 브랜치는 인덱스가 비어 있으므로 git rm은 실행하지 않습니다.
             git clean -fdx >/dev/null
           fi
-          rm -rf desktop mobile manifest.json README.md
+          rm -rf desktop mobile mobile-viewport manifest.json README.md
           cp -R ../screenshots/. .
           python3 - <<'PY'
           import json, os
@@ -111,13 +111,15 @@ jobs:
               '- 실행 기록: ' + os.environ['CAPTURE_RUN_URL'],
               '- 전체 기록: [manifest.json](manifest.json)',
               '',
-              '| 화면 ID | PC | 모바일 | 상태 |',
-              '|---|---|---|---|',
+              '| 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |',
+              '|---|---|---|---|---|',
           ]
           for ident, pair in sorted(byid.items()):
               cell = lambda kind: ('[PNG](' + pair[kind]['file'] + ')' if kind in pair and pair[kind].get('file') else '—')
               status = ', '.join(kind + ':' + pair[kind]['status'] for kind in ('desktop','mobile') if kind in pair)
-              rows.append('| ' + ident + ' | ' + cell('desktop') + ' | ' + cell('mobile') + ' | ' + status + ' |')
+              viewport_file = pair.get('mobile', {}).get('viewportFile')
+              viewport_cell = '[PNG](' + viewport_file + ')' if viewport_file else '—'
+              rows.append('| ' + ident + ' | ' + cell('desktop') + ' | ' + cell('mobile') + ' | ' + viewport_cell + ' | ' + status + ' |')
           Path('README.md').write_text('\n'.join(rows) + '\n', encoding='utf-8')
           PY
           git add -A

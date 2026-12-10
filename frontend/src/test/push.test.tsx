@@ -196,7 +196,7 @@ it('처음 동의했더라도 권한 거절이나 서버 실패 시 켜진 것�
 })
 it('카카오톡에서는 설치 안내를 보여주고 설치된 앱에서 다시 동의를 받는다', async () => {
   const first = setup({ firstVisit: true, standalone: false, agent: 'Android KAKAOTALK' })
-  await userEvent.click(await screen.findByRole('button', { name: '설치하고 알림 받기' }))
+  await userEvent.click(await screen.findByRole('button', { name: '알림 받기' }))
   expect(screen.getByRole('dialog', { name: '앱 설치 후 알림을 켜 주세요' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '앱 설치하러 외부 브라우저 열기' })).toBeInTheDocument()
   expect(first.requestPermission).not.toHaveBeenCalled()
@@ -215,8 +215,8 @@ it('지원하는 일반 브라우저는 앱 설치 없이도 첫 입장에서 �
 })
 it('iPhone 브라우저에서는 직접 권한을 요청하지 않고 홈 화면 앱 설치를 안내한다', async () => {
   const { requestPermission } = setup({ firstVisit: true, standalone: false, agent: 'iPhone Safari' })
-  await userEvent.click(await screen.findByRole('button', { name: '설치하고 알림 받기' }))
-  expect(screen.getByText(/앱을 설치하고 같은 계정으로/)).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: '알림 받기' }))
+  expect(screen.getByText(/앱을 설치한 뒤 PartySync 아이콘으로 실행/)).toBeInTheDocument()
   expect(requestPermission).not.toHaveBeenCalled()
 })
 it('선택 저장이 차단되어도 나중에를 누르면 현재 화면에서 안내를 닫을 수 있다', async () => {

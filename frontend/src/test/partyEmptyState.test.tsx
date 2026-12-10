@@ -1,0 +1,20 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it } from 'vitest'
+import { PartyEmptyState } from '../components/PartyEmptyState'
+
+describe('공용 파티 안내 디자인', () => {
+  it('비로그인 파티 만들기는 로그인을 유도하고 가입·홈 링크를 제공한다', () => {
+    render(<MemoryRouter><PartyEmptyState kind="create" /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: '로그인 후 파티를 만들 수 있어요' })).toBeVisible()
+    expect(screen.getByRole('link', { name: '로그인하고 파티 만들기' })).toHaveAttribute('href', '/login?returnTo=%2Fgroups%2Fnew')
+    expect(screen.getByRole('link', { name: '회원가입하기' })).toHaveAttribute('href', '/register?returnTo=%2Fgroups%2Fnew')
+    expect(screen.getByRole('link', { name: '처음으로 돌아가기' })).toHaveAttribute('href', '/')
+  })
+  it('없는 경로에서는 홈 이동과 이전 페이지 이동을 각각 제공한다', () => {
+    render(<MemoryRouter><PartyEmptyState kind="not-found" /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeVisible()
+    expect(screen.getByRole('link', { name: '처음으로 돌아가기' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('button', { name: '이전 페이지로 돌아가기' })).toBeVisible()
+  })
+})

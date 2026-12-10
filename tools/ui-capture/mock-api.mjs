@@ -10,6 +10,36 @@ const meeting = {recruitmentId:1,groupId:1,authorMemberId:1,authorNickname:membe
 const playlist = {playlistId:1,groupId:1,name:'함께 듣는 음악',isDefault:true,trackCount:1,createdAt:'2026-12-01T10:00:00+09:00'};
 const track = {trackId:1,playlistId:1,provider:'YOUTUBE',videoId:'aqz-KE-bpKQ',title:'테스트 영상',artist:'샘플',addedByMemberId:2,addedByNickname:members[1].nickname,createdAt:'2026-12-01T10:00:00+09:00'};
 const notices = ['SCHEDULE','COMMENT','NOTICE','RECRUITMENT','BOARD_POLL','CHAT'].map((type,i)=>({notificationId:i+1,groupId:1,type,title:type+' 알림 예시',body:'디자인 검수용 알림 메시지입니다.',targetId:type==='RECRUITMENT'?1:1,commentId:null,targetDate:null,createdAt:'2026-12-01T10:00:00+09:00',readAt:i%2?'2026-12-02T10:00:00+09:00':null}));
+const serviceDate = '2026-12-07T11:00:00+09:00';
+const serviceTicket = {
+ id: 1, kind: 'INQUIRY', category: 'PARTY', title: '파티 이용 문의',
+ content: '파티 일정 공유 방법을 문의합니다.', status: 'REVIEWING', groupId: 1,
+ targetType: null, targetId: null, response: '확인 후 안내하겠습니다.',
+ createdAt: serviceDate, updatedAt: serviceDate
+};
+const privacyTicket = {
+ ...serviceTicket, id: 2, kind: 'PRIVACY', category: 'PRIVACY', title: '개인정보 정정 요청',
+ content: '게시글에 남은 개인정보의 정정을 요청합니다.', status: 'RECEIVED', response: null
+};
+const reportTicket = {
+ ...serviceTicket, id: 3, kind: 'REPORT', category: 'ABUSE', title: '게시글 신고',
+ content: '운영 정책 위반 가능성이 있는 게시글입니다.', targetType: 'POST', targetId: 1
+};
+const serviceNotice = {id: 1, title: '서비스 운영 안내', content: 'PartySync 서비스 공지 예시입니다.', published: true, createdAt: serviceDate};
+const serviceAudit = {id: 1, action: 'TICKET_REVIEW', ticketId: 1, detail: '문의 처리 상태를 검토했습니다.', createdAt: serviceDate};
+const moderationMember = {
+ userId: 2, loginId: 'capture_member', createdAt: serviceDate, lastLoginAt: serviceDate,
+ restricted: false, restrictionId: null, reason: null, endsAt: null, groups: 1
+};
+const moderationRestriction = {
+ id: 10, userId: 2, loginId: 'capture_member', reason: 'ABUSE', details: '운영 정책 위반 테스트 사례',
+ createdAt: serviceDate, endsAt: null, liftedAt: null, liftedReason: null
+};
+const moderationAppeal = {
+ ticketId: 5, restrictionId: 10, userId: 2, loginId: 'capture_member',
+ content: '제재 사유를 다시 검토해 주세요.', status: 'REVIEWING', response: null, createdAt: serviceDate
+};
+
 const pg = content => ({content,page:0,size:20,totalElements:content.length,totalPages:1,hasNext:false});
 const json = (value,status=200) => ({status,contentType:'application/json',body:JSON.stringify(value)});
 const span = (from,to) => {const result=[];const start=Date.parse(from+'T00:00:00Z');const end=Date.parse(to+'T00:00:00Z');if(!Number.isFinite(start)||!Number.isFinite(end))return result;for(let t=start;t<=end&&result.length<100;t+=86400000)result.push(new Date(t).toISOString().slice(0,10));return result;};
@@ -18,6 +48,23 @@ const common = date=>({date,totalMembers:3,timeSlots:[{startMinute:1080,endMinut
 export function mockApi(url,method,mode='owner',empty=false){
  const p=url.pathname.replace(/^\/api/,'');const q=url.searchParams;
  const self=mode==='member'?{memberId:2,groupId:1,nickname:'테스트 멤버',role:'MEMBER'}:{memberId:1,groupId:1,nickname:'테스트 파티장',role:'OWNER'};
+ // 서비스 정보·문의·관리자 화면은 운영 계정이나 운영 DB가 아닌 고정 테스트 데이터로만 렌더링한다.
+ if(method==='GET'){
+  if(p==='/service/notices')return json([serviceNotice]);
+  if(p==='/service/tickets')return json([serviceTicket,privacyTicket,reportTicket]);
+  if(p==='/service/tickets/1')return json(serviceTicket);
+  if(p==='/service/admin/me')return json({isAdmin:mode==='admin'});
+  if(p==='/service/admin/tickets')return json([serviceTicket,privacyTicket,reportTicket]);
+  if(p==='/service/admin/notices')return json([serviceNotice]);
+  if(p==='/service/admin/audit')return json([serviceAudit]);
+  if(p==='/service/admin/members')return json([moderationMember]);
+  if(p==='/service/admin/members/2/restrictions')return json([moderationRestriction]);
+  if(p==='/service/admin/appeals')return json([moderationAppeal]);
+  if(p==='/service/restrictions/me')return json(mode==='restricted'
+    ? {restricted:true,restriction:moderationRestriction}
+    : {restricted:false});
+ }
+
  if(p==='/auth/refresh')return json({code:'UNAUTHENTICATED'},401);
  if(p==='/account/me')return json(user);
  if(p==='/account/groups')return json([{groupId:1,groupName:group.name,memberId:self.memberId,nickname:self.nickname,role:self.role,joinedAt:members[0].joinedAt}]);
@@ -28,6 +75,15 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/members/me/notifications/unread-count')return json({count:empty?0:3});
  if(p==='/members/me/notifications')return json(pg(empty?[]:notices));
  if(p==='/members/me/push/preferences')return json(['SCHEDULE','RECRUITMENT','BOARD_POLL','CHAT','COMMENT','NOTICE'].map(category=>({category,enabled:true})));
+ if(p==='/members/me/push/events')return json([
+   {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+   {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
+   {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
+   {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
+   {event:'NOTICE_NEW',enabled:true},{event:'COMMENT_NEW',enabled:true},
+   {event:'BOARD_POLL_CLOSED',enabled:false}
+ ]);
+ if(p==='/members/me/push/quiet-hours')return json({enabled:true,start:'22:00',end:'08:00'});
  if(p==='/members/me/push/configuration')return json({enabled:false,publicKey:''});
  if(p==='/members/me/push/status')return json({subscribed:false});
  if(p==='/groups/1')return json(group);
