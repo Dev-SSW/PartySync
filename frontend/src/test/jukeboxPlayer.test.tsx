@@ -5,13 +5,13 @@ import type { Track } from '../features/jukebox/api'
 
 const consentKey = 'partysync.youtube-privacy.v1.0'
 const consentName = 'YouTube 외부 서비스 연결과 영상 재생에 동의합니다.'
-beforeEach(() => { window.sessionStorage.removeItem(consentKey) })
-afterEach(() => { window.sessionStorage.removeItem(consentKey) })
+beforeEach(() => { window.localStorage.removeItem(consentKey) })
+afterEach(() => { window.localStorage.removeItem(consentKey) })
 const tracks: Track[] = [
   { trackId: 1, playlistId: 1, provider: 'YOUTUBE', videoId: 'M7lc1UVf-VE', title: '첫 번째 곡', artist: 'A',
-    addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
+    position: 0, addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
   { trackId: 2, playlistId: 1, provider: 'YOUTUBE', videoId: 'dQw4w9WgXcQ', title: '두 번째 곡', artist: 'B',
-    addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
+    position: 1, addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
 ]
 
 async function agreeAndPlay(button: string) {
@@ -42,7 +42,7 @@ it('최초 곡 선택 전에는 YouTube API를 호출하지 않고 동의 모달
   try {
     render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
     expect(screen.getByRole('button', { name: '첫 번째 곡 재생' })).toBeEnabled()
-    expect(window.sessionStorage.getItem(consentKey)).toBeNull()
+    expect(window.localStorage.getItem(consentKey)).toBeNull()
     expect(screen.queryByRole('checkbox', { name: consentName })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '첫 번째 곡 재생' }))
     expect(screen.getByRole('dialog', { name: 'YouTube 외부 서비스 이용' })).toBeInTheDocument()
@@ -52,11 +52,11 @@ it('최초 곡 선택 전에는 YouTube API를 호출하지 않고 동의 모달
     expect(screen.getByRole('link', { name: 'PartySync 개인정보 처리방침' })).toHaveAttribute('href', '/legal/privacy')
     expect(instances).toBe(0)
     await userEvent.click(screen.getByRole('button', { name: '취소' }))
-    expect(window.sessionStorage.getItem(consentKey)).toBeNull()
+    expect(window.localStorage.getItem(consentKey)).toBeNull()
     expect(instances).toBe(0)
     await agreeAndPlay('첫 번째 곡 재생')
     await waitFor(() => expect(instances).toBe(1))
-    expect(window.sessionStorage.getItem(consentKey)).toBe('agreed')
+    expect(window.localStorage.getItem(consentKey)).toBe('agreed')
     expect(screen.queryByRole('checkbox', { name: consentName })).not.toBeInTheDocument()
   } finally { vi.unstubAllGlobals() }
 })
@@ -166,10 +166,10 @@ it('동의 설정 취소는 상태를 유지하고 저장한 철회는 플레이
     expect(screen.getByRole('checkbox', { name: consentName })).toBeChecked()
     await userEvent.click(screen.getByRole('checkbox', { name: consentName }))
     await userEvent.click(screen.getByRole('button', { name: '취소' }))
-    expect(window.sessionStorage.getItem(consentKey)).toBe('agreed')
+    expect(window.localStorage.getItem(consentKey)).toBe('agreed')
     expect(destroys).toBe(0)
     await revokeConsent()
-    expect(window.sessionStorage.getItem(consentKey)).toBeNull()
+    expect(window.localStorage.getItem(consentKey)).toBeNull()
     expect(pauseCalls).toBeGreaterThan(0)
     expect(destroys).toBe(1)
     expect(screen.queryByText('첫 번째 곡', { selector: '.jukebox-playing-title' })).not.toBeInTheDocument()
@@ -339,9 +339,55 @@ it('설정 모달에서 먼저 동의한 경우 재생 목록을 선택하면 �
     await userEvent.click(screen.getByRole('checkbox', { name: consentName }))
     await userEvent.click(screen.getByRole('button', { name: '설정 저장' }))
     expect(instances).toBe(0)
-    expect(window.sessionStorage.getItem(consentKey)).toBe('agreed')
+    expect(window.localStorage.getItem(consentKey)).toBe('agreed')
     await userEvent.click(screen.getByRole('button', { name: '두 번째 곡 재생' }))
     await waitFor(() => expect(instances).toBe(1))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   } finally { vi.unstubAllGlobals() }
+})
+
+it('같은 브라우저에 동의 상태를 저장하고 다시 열어도 유지하며 철회 시 삭제한다', async () => {
+  let instances=0
+  class MockPlayer {
+    constructor(_node:HTMLElement,opts:{events:{onReady:()=>void}}){
+      instances++
+      queueMicrotask(opts.events.onReady)
+    }
+    loadVideoById(){}
+    cueVideoById(){}
+    playVideo(){}
+    pauseVideo(){}
+    destroy(){}
+  }
+  vi.stubGlobal('YT',{Player:MockPlayer,PlayerState:{ENDED:0}})
+  try {
+    const first=render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+    await userEvent.click(screen.getByRole('button',{name:'YouTube 이용 설정'}))
+    await userEvent.click(screen.getByRole('checkbox',{name:consentName}))
+    await userEvent.click(screen.getByRole('button',{name:'설정 저장'}))
+    expect(window.localStorage.getItem(consentKey)).toBe('agreed')
+    first.unmount()
+    const second=render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+    await userEvent.click(screen.getByRole('button',{name:'YouTube 이용 설정'}))
+    expect(screen.getByRole('checkbox',{name:consentName})).toBeChecked()
+    await userEvent.click(screen.getByRole('button',{name:'취소'}))
+    expect(instances).toBe(0)
+    await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
+    await waitFor(()=>expect(instances).toBe(1))
+    await revokeConsent()
+    expect(window.localStorage.getItem(consentKey)).toBeNull()
+    second.unmount()
+    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+    await userEvent.click(screen.getByRole('button',{name:'YouTube 이용 설정'}))
+    expect(screen.getByRole('checkbox',{name:consentName})).not.toBeChecked()
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('재생 목록의 위아래 순서 이동은 전체 곡 ID를 전달하며 이동 불가 버튼은 비활성화한다',async()=>{
+  const handle=vi.fn()
+  render(<JukeboxPlayer playlistId={1} tracks={tracks} onReorder={handle}/>)
+  expect(screen.getByRole('button',{name:'첫 번째 곡 위로 이동'})).toBeDisabled()
+  await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 위로 이동'}))
+  expect(handle).toHaveBeenCalledWith([2,1])
+  expect(screen.getByRole('button',{name:'두 번째 곡 아래로 이동'})).toBeDisabled()
 })

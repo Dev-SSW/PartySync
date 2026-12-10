@@ -10,7 +10,7 @@ vi.mock('../features/member/Auth',()=>({
 }))
 const defaultPlaylist: Playlist = {
  playlistId: 11, groupId: 1, name: '전체 추천곡', isDefault: true,
- trackCount: 0, createdAt: '2026-12-06T00:00:00Z',
+ trackCount: 0, orderVersion: 0, createdAt: '2026-12-06T00:00:00Z',
 }
 function setup({ delayRefresh = false } = {}) {
  let listGetCount = 0
@@ -31,15 +31,35 @@ function setup({ delayRefresh = false } = {}) {
      if (delayRefresh && ++listGetCount > 1) await refreshBarrier
      return response(playlists)
    }
+   const reorder=p.match(/\/jukebox\/playlists\/(\d+)\/tracks\/order$/)
+   if(reorder && options.method==='PUT') {
+     const id=Number(reorder[1])
+     const body=JSON.parse(options.body as string) as {orderedTrackIds:number[];expectedOrderVersion:number}
+     const playlist=playlists.find(x=>x.playlistId===id)!
+     if(playlist.orderVersion!==body.expectedOrderVersion)return response({code:'JUKEBOX_CONFLICT'},409)
+     tracks[id]=body.orderedTrackIds.map((trackId,position)=>({
+       ...tracks[id].find(x=>x.trackId===trackId)!,position
+     }))
+     playlists=playlists.map(x=>x.playlistId===id?{...x,orderVersion:x.orderVersion+1}:x)
+     return response({playlist:playlists.find(x=>x.playlistId===id),tracks:tracks[id]})
+   }
+   const edit=p.match(/\/jukebox\/playlists\/(\d+)\/tracks\/(\d+)$/)
+   if(edit && options.method==='PATCH') {
+     const id=Number(edit[1]),trackId=Number(edit[2])
+     const body=JSON.parse(options.body as string) as {title:string;artist:string}
+     tracks[id]=tracks[id].map(x=>x.trackId===trackId?{...x,...body}:x)
+     return response(tracks[id].find(x=>x.trackId===trackId))
+   }
    const found=p.match(/\/jukebox\/playlists\/(\d+)(?:\/tracks)?$/)
    if (found) {
      const id=Number(found[1])
      if (p.endsWith('/tracks')&&options.method==='POST') {
-       const body=JSON.parse(options.body as string) as { videoId:string;title:string;artist:string }
-       const track:Track={trackId:20,playlistId:id,provider:'YOUTUBE',addedByMemberId:10,addedByNickname:'Guest',
-         createdAt:'2026-12-06T00:00:00Z',...body}
+       const body=JSON.parse(options.body as string) as { videoId:string }
+       const track:Track={trackId:20+tracks[id].length,playlistId:id,provider:'YOUTUBE',addedByMemberId:10,addedByNickname:'Guest',
+         createdAt:'2026-12-06T00:00:00Z',videoId:body.videoId,title:'원본 제목 '+body.videoId,
+         artist:'공식 채널',position:tracks[id].length}
        tracks[id]=[...tracks[id],track]
-       playlists=playlists.map(x=>x.playlistId===id?{...x,trackCount:tracks[id].length}:x)
+       playlists=playlists.map(x=>x.playlistId===id?{...x,trackCount:tracks[id].length,orderVersion:x.orderVersion+1}:x)
        return response(track,201)
      }
      const playlist=playlists.find(x=>x.playlistId===id)
@@ -73,9 +93,9 @@ it('기본 추천곡이 노출되고 여러 플레이리스트와 곡을 공동 
  await waitFor(()=>expect(screen.getByRole('combobox',{name:'플레이리스트 선택'})).toHaveValue('12'))
  await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
  await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtu.be/M7lc1UVf-VE')
- await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
+
  await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
- await screen.findByRole('button',{name:'Demo track 재생'})
+ await screen.findByRole('button',{name:'원본 제목 M7lc1UVf-VE 재생'})
  const sent=fetch.mock.calls.find(([u,o])=>u.includes('/tracks')&&o?.method==='POST')!
  expect(JSON.parse(sent[1]?.body as string).videoId).toBe('M7lc1UVf-VE')
  expect(screen.getByText(/음악은 각자의 기기에서 독립적으로 재생됩니다/)).toBeInTheDocument()
@@ -86,7 +106,7 @@ it('유효하지 않은 영상 링크에서는 곡 추가 요청을 보내지 �
  await screen.findByRole('combobox',{name:'플레이리스트 선택'})
  await userEvent.click(await screen.findByRole('button',{name:'곡 추가'}))
  await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtube.com.evil.invalid/v')
- await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'Demo track')
+
  await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
  expect(await screen.findByRole('alert')).toHaveTextContent(/올바른 YouTube 링크/)
  await waitFor(()=>expect(fetch.mock.calls.filter(([u,o])=>u.includes('/tracks')&&o?.method==='POST')).toHaveLength(0))
@@ -104,7 +124,7 @@ it('플레이리스트 생성 후 목록 재조회가 지연돼도 새 목록을
    await userEvent.click(await screen.findByRole('button',{name:'곡 추가'}))
    await userEvent.type(await screen.findByRole('textbox',{name:'YouTube 영상 링크'}),
      'https://youtu.be/M7lc1UVf-VE')
-   await userEvent.type(screen.getByRole('textbox',{name:'곡 제목'}),'선택 유지 검사')
+
    await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
    await waitFor(()=>expect(fetch.mock.calls.some(([url,init])=>
      url.includes('/playlists/12/tracks')&&init?.method==='POST')).toBe(true))
@@ -121,4 +141,40 @@ it('곡 추가 모달을 닫으면 목록·플레이어가 유지되고 입력�
  await userEvent.click(dialog.querySelector('button[type="button"].button') as HTMLButtonElement)
  await waitFor(()=>expect(screen.queryByRole('dialog',{name:/곡 추가/})).not.toBeInTheDocument())
  expect(screen.getByRole('heading',{name:/재생 목록/})).toBeInTheDocument()
+})
+
+it('링크만으로 곡을 등록하고 곡 제목·아티스트를 수정한다',async()=>{
+  const {fetch}=setup()
+  await screen.findByRole('button',{name:'곡 추가'})
+  await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
+  await userEvent.type(screen.getByRole('textbox',{name:'YouTube 영상 링크'}),
+    'https://youtu.be/M7lc1UVf-VE')
+  await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
+  await screen.findByRole('button',{name:'원본 제목 M7lc1UVf-VE 수정'})
+  const sent=fetch.mock.calls.find(([url,opts])=>url.endsWith('/tracks')&&opts?.method==='POST')!
+  expect(JSON.parse(sent[1]?.body as string)).toEqual({videoId:'M7lc1UVf-VE'})
+  await userEvent.click(screen.getByRole('button',{name:'원본 제목 M7lc1UVf-VE 수정'}))
+  await userEvent.clear(screen.getByRole('textbox',{name:'수정할 곡 제목'}))
+  await userEvent.type(screen.getByRole('textbox',{name:'수정할 곡 제목'}),'내가 바꾼 제목')
+  await userEvent.clear(screen.getByRole('textbox',{name:'수정할 아티스트'}))
+  await userEvent.type(screen.getByRole('textbox',{name:'수정할 아티스트'}),'수정한 아티스트')
+  await userEvent.click(screen.getByRole('button',{name:'저장'}))
+  await screen.findByRole('button',{name:'내가 바꾼 제목 재생'})
+  expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/tracks/20')&&opts?.method==='PATCH')).toBe(true)
+})
+
+it('공유 재생 목록 위아래 이동은 버전과 전체 곡 순서를 서버에 전달한다',async()=>{
+  const {fetch}=setup()
+  await screen.findByRole('button',{name:'곡 추가'})
+  for(const id of ['M7lc1UVf-VE','dQw4w9WgXcQ']){
+    await userEvent.click(screen.getByRole('button',{name:'곡 추가'}))
+    await userEvent.type(screen.getByRole('textbox',{name:'YouTube 영상 링크'}),'https://youtu.be/'+id)
+    await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
+    await screen.findByRole('button',{name:'원본 제목 '+id+' 재생'})
+  }
+  await userEvent.click(screen.getByRole('button',{name:'원본 제목 M7lc1UVf-VE 아래로 이동'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>
+    url.endsWith('/tracks/order')&&opts?.method==='PUT')).toBe(true))
+  const call=fetch.mock.calls.find(([url,opts])=>url.endsWith('/tracks/order')&&opts?.method==='PUT')!
+  expect(JSON.parse(call[1]?.body as string)).toEqual({orderedTrackIds:[21,20],expectedOrderVersion:2})
 })
