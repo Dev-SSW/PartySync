@@ -1,9 +1,9 @@
 {
   "source": "PartySync React source + mock API",
-  "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
+  "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
   "usedRealServer": false,
   "counts": {
-    "ok": 161,
+    "ok": 177,
     "partial": 0,
     "failed": 0
   },
@@ -16,12 +16,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:39.873Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:06.084Z",
       "status": "ok",
       "file": "desktop/G-01-home.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "A-01-login",
@@ -31,12 +32,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:40.943Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:07.438Z",
       "status": "ok",
       "file": "desktop/A-01-login.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/login"
     },
     {
       "id": "A-02-register",
@@ -46,12 +48,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:41.945Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:08.525Z",
       "status": "ok",
       "file": "desktop/A-02-register.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/register"
     },
     {
       "id": "A-03-recover",
@@ -61,12 +64,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:42.918Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:09.584Z",
       "status": "ok",
       "file": "desktop/A-03-recover.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/recover"
     },
     {
       "id": "G-03-create-party",
@@ -76,12 +80,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:43.899Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:10.615Z",
       "status": "ok",
       "file": "desktop/G-03-create-party.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/new"
     },
     {
       "id": "G-03-create-party-member",
@@ -91,12 +96,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:44.800Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:11.632Z",
       "status": "ok",
       "file": "desktop/G-03-create-party-member.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/new"
     },
     {
       "id": "G-04-join",
@@ -106,12 +112,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:45.756Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:12.806Z",
       "status": "ok",
       "file": "desktop/G-04-join.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/join"
     },
     {
       "id": "G-07-not-found",
@@ -121,12 +128,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:46.744Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:14.617Z",
       "status": "ok",
       "file": "desktop/G-07-not-found.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/does-not-exist"
     },
     {
       "id": "A-07-account",
@@ -136,12 +144,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:47.661Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:15.560Z",
       "status": "ok",
       "file": "desktop/A-07-account.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account"
     },
     {
       "id": "A-08-parties",
@@ -151,12 +160,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:48.679Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:16.637Z",
       "status": "ok",
       "file": "desktop/A-08-parties.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account/groups"
     },
     {
       "id": "A-06-recovery",
@@ -166,12 +176,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:49.637Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:17.658Z",
       "status": "ok",
       "file": "desktop/A-06-recovery.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account/recovery"
     },
     {
       "id": "N-01-notifications",
@@ -181,12 +192,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:50.512Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:18.573Z",
       "status": "ok",
       "file": "desktop/N-01-notifications.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/notifications"
     },
     {
       "id": "N-02-notification-settings",
@@ -196,12 +208,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:51.386Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:19.509Z",
       "status": "ok",
       "file": "desktop/N-02-notification-settings.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/notification-settings"
     },
     {
       "id": "P-01-calendar",
@@ -211,12 +224,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:52.362Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:20.574Z",
       "status": "ok",
       "file": "desktop/P-01-calendar.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "P-03-recruitments",
@@ -226,12 +240,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:53.482Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:21.802Z",
       "status": "ok",
       "file": "desktop/P-03-recruitments.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "S-01-schedule",
@@ -241,12 +256,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:54.683Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:22.910Z",
       "status": "ok",
       "file": "desktop/S-01-schedule.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/schedule/weekly"
     },
     {
       "id": "R-01-recruitment-create",
@@ -256,12 +272,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:55.820Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:24.195Z",
       "status": "ok",
       "file": "desktop/R-01-recruitment-create.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/recruitments/new"
     },
     {
       "id": "R-03-recruitment-detail",
@@ -271,12 +288,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:56.811Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:25.273Z",
       "status": "ok",
       "file": "desktop/R-03-recruitment-detail.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/recruitments/1"
     },
     {
       "id": "R-04-recruitment-edit",
@@ -286,12 +304,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:57.769Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:26.363Z",
       "status": "ok",
       "file": "desktop/R-04-recruitment-edit.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/recruitments/1/edit"
     },
     {
       "id": "B-01-board",
@@ -301,12 +320,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:58.770Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:27.447Z",
       "status": "ok",
       "file": "desktop/B-01-board.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts"
     },
     {
       "id": "B-02-new-post",
@@ -316,12 +336,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:52:59.763Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:28.549Z",
       "status": "ok",
       "file": "desktop/B-02-new-post.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/new"
     },
     {
       "id": "B-03-new-poll",
@@ -331,12 +352,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:00.763Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:29.638Z",
       "status": "ok",
       "file": "desktop/B-03-new-poll.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/polls/new"
     },
     {
       "id": "B-04-post-detail",
@@ -346,12 +368,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:01.773Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:30.752Z",
       "status": "ok",
       "file": "desktop/B-04-post-detail.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/1"
     },
     {
       "id": "B-05-edit-post",
@@ -361,12 +384,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:02.782Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:31.888Z",
       "status": "ok",
       "file": "desktop/B-05-edit-post.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/1/edit"
     },
     {
       "id": "B-06-categories",
@@ -376,12 +400,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:03.814Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:32.992Z",
       "status": "ok",
       "file": "desktop/B-06-categories.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/categories"
     },
     {
       "id": "L-01-jukebox",
@@ -391,12 +416,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:04.782Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:34.024Z",
       "status": "ok",
       "file": "desktop/L-01-jukebox.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/lounge"
     },
     {
       "id": "L-02-games",
@@ -406,12 +432,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:05.776Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:35.121Z",
       "status": "ok",
       "file": "desktop/L-02-games.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/lounge"
     },
     {
       "id": "M-01-management",
@@ -421,12 +448,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:06.818Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:36.246Z",
       "status": "ok",
       "file": "desktop/M-01-management.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/manage"
     },
     {
       "id": "M-02-members",
@@ -436,12 +464,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:07.888Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:37.331Z",
       "status": "ok",
       "file": "desktop/M-02-members.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/members"
     },
     {
       "id": "M-03-invite",
@@ -451,12 +480,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:09.212Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:38.467Z",
       "status": "ok",
       "file": "desktop/M-03-invite.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/invite"
     },
     {
       "id": "M-04-settings",
@@ -466,12 +496,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:10.596Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:39.582Z",
       "status": "ok",
       "file": "desktop/M-04-settings.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/settings"
     },
     {
       "id": "M-05-help",
@@ -481,12 +512,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:11.830Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:41.088Z",
       "status": "ok",
       "file": "desktop/M-05-help.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/help"
     },
     {
       "id": "N-03-party-notifications",
@@ -496,12 +528,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:12.922Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:42.186Z",
       "status": "ok",
       "file": "desktop/N-03-party-notifications.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/notifications"
     },
     {
       "id": "N-04-party-notification-settings",
@@ -511,12 +544,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:13.953Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:43.293Z",
       "status": "ok",
       "file": "desktop/N-04-party-notification-settings.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/notification-settings"
     },
     {
       "id": "M-02-members-role",
@@ -526,12 +560,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:15.139Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:44.532Z",
       "status": "ok",
       "file": "desktop/M-02-members-role.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/members"
     },
     {
       "id": "M-04-settings-role",
@@ -541,12 +576,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:16.162Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:45.614Z",
       "status": "ok",
       "file": "desktop/M-04-settings-role.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/settings"
     },
     {
       "id": "B-01-board-empty",
@@ -556,12 +592,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:17.173Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:47.088Z",
       "status": "ok",
       "file": "desktop/B-01-board-empty.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts"
     },
     {
       "id": "P-03-recruitments-empty",
@@ -571,12 +608,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:18.156Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:49.055Z",
       "status": "ok",
       "file": "desktop/P-03-recruitments-empty.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "G-profile-menu",
@@ -586,12 +624,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:19.167Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:50.594Z",
       "status": "ok",
       "file": "desktop/G-profile-menu.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "P-party-switcher",
@@ -601,12 +640,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:20.199Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:51.686Z",
       "status": "ok",
       "file": "desktop/P-party-switcher.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "P-calendar-day",
@@ -616,12 +656,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:21.385Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:53.017Z",
       "status": "ok",
       "file": "desktop/P-calendar-day.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "R-recruitment-modal",
@@ -631,12 +672,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:22.594Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:54.380Z",
       "status": "ok",
       "file": "desktop/R-recruitment-modal.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "S-week-tab",
@@ -646,12 +688,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:23.976Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:55.866Z",
       "status": "ok",
       "file": "desktop/S-week-tab.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/schedule/weekly"
     },
     {
       "id": "A-recovery-panel",
@@ -661,12 +704,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:25.169Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:57.262Z",
       "status": "ok",
       "file": "desktop/A-recovery-panel.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account"
     },
     {
       "id": "P-chat-panel",
@@ -676,12 +720,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:26.223Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:58.393Z",
       "status": "ok",
       "file": "desktop/P-chat-panel.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "M-member-transfer",
@@ -691,12 +736,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:27.432Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:28:59.693Z",
       "status": "ok",
       "file": "desktop/M-member-transfer.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/members"
     },
     {
       "id": "I-install-pc",
@@ -706,12 +752,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:28.618Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:00.958Z",
       "status": "ok",
       "file": "desktop/I-install-pc.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "I-install-android",
@@ -721,12 +768,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:29.760Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:02.236Z",
       "status": "ok",
       "file": "desktop/I-install-android.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "I-install-iphone",
@@ -736,12 +784,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:30.939Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:03.466Z",
       "status": "ok",
       "file": "desktop/I-install-iphone.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "I-install-fallback",
@@ -751,12 +800,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:32.146Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:04.681Z",
       "status": "ok",
       "file": "desktop/I-install-fallback.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "G-04-join-guest",
@@ -766,12 +816,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:33.325Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:05.916Z",
       "status": "ok",
       "file": "desktop/G-04-join-guest.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/join"
     },
     {
       "id": "O-01-service-info",
@@ -781,12 +832,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:34.398Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:07.079Z",
       "status": "ok",
       "file": "desktop/O-01-service-info.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/service-info"
     },
     {
       "id": "O-02-terms",
@@ -796,12 +848,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:35.289Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:08.053Z",
       "status": "ok",
       "file": "desktop/O-02-terms.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/legal/terms"
     },
     {
       "id": "O-03-privacy",
@@ -811,12 +864,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:36.257Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:09.090Z",
       "status": "ok",
       "file": "desktop/O-03-privacy.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/legal/privacy"
     },
     {
       "id": "O-04-community",
@@ -826,12 +880,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:37.283Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:10.192Z",
       "status": "ok",
       "file": "desktop/O-04-community.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/legal/community"
     },
     {
       "id": "O-05-help",
@@ -841,12 +896,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:38.235Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:11.190Z",
       "status": "ok",
       "file": "desktop/O-05-help.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/help"
     },
     {
       "id": "O-06-support-public",
@@ -856,12 +912,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:39.069Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:12.087Z",
       "status": "ok",
       "file": "desktop/O-06-support-public.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support"
     },
     {
       "id": "O-07-support-member",
@@ -871,12 +928,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:40.068Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:13.099Z",
       "status": "ok",
       "file": "desktop/O-07-support-member.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support"
     },
     {
       "id": "O-08-support-compose",
@@ -886,12 +944,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:41.115Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:14.217Z",
       "status": "ok",
       "file": "desktop/O-08-support-compose.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-09-support-privacy",
@@ -901,12 +960,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:42.203Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:15.389Z",
       "status": "ok",
       "file": "desktop/O-09-support-privacy.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-10-support-report",
@@ -916,12 +976,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:43.275Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:16.622Z",
       "status": "ok",
       "file": "desktop/O-10-support-report.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/report"
     },
     {
       "id": "O-11-support-detail",
@@ -931,12 +992,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:44.346Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:17.823Z",
       "status": "ok",
       "file": "desktop/O-11-support-detail.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/1"
     },
     {
       "id": "O-12-restricted-normal",
@@ -946,12 +1008,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:45.285Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:18.832Z",
       "status": "ok",
       "file": "desktop/O-12-restricted-normal.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/restricted"
     },
     {
       "id": "O-13-restricted-active",
@@ -961,12 +1024,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:46.194Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:19.786Z",
       "status": "ok",
       "file": "desktop/O-13-restricted-active.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/restricted"
     },
     {
       "id": "O-14-post-report",
@@ -976,12 +1040,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:47.149Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:20.834Z",
       "status": "ok",
       "file": "desktop/O-14-post-report.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/report"
     },
     {
       "id": "O-15-support-public-compose",
@@ -991,12 +1056,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:48.216Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:22.021Z",
       "status": "ok",
       "file": "desktop/O-15-support-public-compose.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-16-support-privacy-public",
@@ -1006,12 +1072,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:49.359Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:23.155Z",
       "status": "ok",
       "file": "desktop/O-16-support-privacy-public.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-17-support-report-public",
@@ -1021,12 +1088,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:50.398Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:24.287Z",
       "status": "ok",
       "file": "desktop/O-17-support-report-public.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/report"
     },
     {
       "id": "AD-00-access-denied",
@@ -1036,12 +1104,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:51.445Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:25.399Z",
       "status": "ok",
       "file": "desktop/AD-00-access-denied.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin"
     },
     {
       "id": "AD-01-dashboard",
@@ -1051,12 +1120,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:52.307Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:26.330Z",
       "status": "ok",
       "file": "desktop/AD-01-dashboard.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin"
     },
     {
       "id": "AD-02-tickets",
@@ -1066,12 +1136,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:53.263Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:27.358Z",
       "status": "ok",
       "file": "desktop/AD-02-tickets.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/tickets"
     },
     {
       "id": "AD-03-notices",
@@ -1081,12 +1152,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:54.160Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:28.361Z",
       "status": "ok",
       "file": "desktop/AD-03-notices.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/notices"
     },
     {
       "id": "AD-04-audit",
@@ -1096,12 +1168,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:55.097Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:29.396Z",
       "status": "ok",
       "file": "desktop/AD-04-audit.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/audit"
     },
     {
       "id": "AD-05-members",
@@ -1111,12 +1184,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:55.973Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:30.363Z",
       "status": "ok",
       "file": "desktop/AD-05-members.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
     },
     {
       "id": "AD-06-appeals",
@@ -1126,12 +1200,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:57.000Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:31.397Z",
       "status": "ok",
       "file": "desktop/AD-06-appeals.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/appeals"
     },
     {
       "id": "AD-07-ticket-review",
@@ -1141,12 +1216,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:57.918Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:32.339Z",
       "status": "ok",
       "file": "desktop/AD-07-ticket-review.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/tickets"
     },
     {
       "id": "AD-08-member-detail",
@@ -1156,12 +1232,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:53:58.967Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:33.484Z",
       "status": "ok",
       "file": "desktop/AD-08-member-detail.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
     },
     {
       "id": "AD-09-member-restrict",
@@ -1171,12 +1248,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:00.008Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:34.588Z",
       "status": "ok",
       "file": "desktop/AD-09-member-restrict.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
     },
     {
       "id": "AD-10-appeal-detail",
@@ -1186,12 +1264,13 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:01.074Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:35.722Z",
       "status": "ok",
       "file": "desktop/AD-10-appeal-detail.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/appeals"
     },
     {
       "id": "AD-11-restrict-confirm",
@@ -1201,12 +1280,141 @@
       "viewport": "desktop",
       "width": 1440,
       "height": 900,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:02.050Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:36.780Z",
       "status": "ok",
       "file": "desktop/AD-11-restrict-confirm.png",
       "viewportFile": null,
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
+    },
+    {
+      "id": "G-02-launch-home-redirect",
+      "path": "/launch",
+      "role": "public",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:37.980Z",
+      "status": "ok",
+      "file": "desktop/G-02-launch-home-redirect.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/"
+    },
+    {
+      "id": "G-05-join-direct-link",
+      "path": "/join/CAPTURE-CODE",
+      "role": "public",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:39.062Z",
+      "status": "ok",
+      "file": "desktop/G-05-join-direct-link.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/join/CAPTURE-CODE"
+    },
+    {
+      "id": "G-06-join-direct-guest",
+      "path": "/join/CAPTURE-CODE",
+      "role": "public",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:40.185Z",
+      "status": "ok",
+      "file": "desktop/G-06-join-direct-guest.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/join/CAPTURE-CODE"
+    },
+    {
+      "id": "A-04-signup-complete",
+      "path": "/account/recovery/welcome",
+      "role": "owner",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:41.327Z",
+      "status": "ok",
+      "file": "desktop/A-04-signup-complete.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/account/recovery/welcome"
+    },
+    {
+      "id": "A-04-signup-complete-expired",
+      "path": "/account/recovery/welcome",
+      "role": "public",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:42.364Z",
+      "status": "ok",
+      "file": "desktop/A-04-signup-complete-expired.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/account/recovery/welcome"
+    },
+    {
+      "id": "A-05-recovery-issued-registration",
+      "path": "/account/recovery/issued",
+      "role": "owner",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:43.264Z",
+      "status": "ok",
+      "file": "desktop/A-05-recovery-issued-registration.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/account/recovery/issued"
+    },
+    {
+      "id": "A-05-recovery-issued-account",
+      "path": "/account/recovery/issued",
+      "role": "owner",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:44.323Z",
+      "status": "ok",
+      "file": "desktop/A-05-recovery-issued-account.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/account/recovery/issued"
+    },
+    {
+      "id": "A-05-recovery-issued-expired",
+      "path": "/account/recovery/issued",
+      "role": "public",
+      "empty": false,
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:45.255Z",
+      "status": "ok",
+      "file": "desktop/A-05-recovery-issued-expired.png",
+      "viewportFile": null,
+      "warnings": [],
+      "finalPath": "/account/recovery/issued"
     },
     {
       "id": "G-01-home",
@@ -1216,12 +1424,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:03.148Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:46.180Z",
       "status": "ok",
       "file": "mobile/G-01-home.png",
       "viewportFile": "mobile-viewport/G-01-home.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "A-01-login",
@@ -1231,12 +1440,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:04.159Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:47.264Z",
       "status": "ok",
       "file": "mobile/A-01-login.png",
       "viewportFile": "mobile-viewport/A-01-login.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/login"
     },
     {
       "id": "A-02-register",
@@ -1246,12 +1456,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:05.125Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:48.271Z",
       "status": "ok",
       "file": "mobile/A-02-register.png",
       "viewportFile": "mobile-viewport/A-02-register.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/register"
     },
     {
       "id": "A-03-recover",
@@ -1261,12 +1472,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:06.097Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:49.255Z",
       "status": "ok",
       "file": "mobile/A-03-recover.png",
       "viewportFile": "mobile-viewport/A-03-recover.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/recover"
     },
     {
       "id": "G-03-create-party",
@@ -1276,12 +1488,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:07.049Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:50.224Z",
       "status": "ok",
       "file": "mobile/G-03-create-party.png",
       "viewportFile": "mobile-viewport/G-03-create-party.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/new"
     },
     {
       "id": "G-03-create-party-member",
@@ -1291,12 +1504,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:07.983Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:51.178Z",
       "status": "ok",
       "file": "mobile/G-03-create-party-member.png",
       "viewportFile": "mobile-viewport/G-03-create-party-member.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/new"
     },
     {
       "id": "G-04-join",
@@ -1306,12 +1520,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:08.957Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:52.215Z",
       "status": "ok",
       "file": "mobile/G-04-join.png",
       "viewportFile": "mobile-viewport/G-04-join.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/join"
     },
     {
       "id": "G-07-not-found",
@@ -1321,12 +1536,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:09.909Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:53.237Z",
       "status": "ok",
       "file": "mobile/G-07-not-found.png",
       "viewportFile": "mobile-viewport/G-07-not-found.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/does-not-exist"
     },
     {
       "id": "A-07-account",
@@ -1336,12 +1552,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:10.796Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:54.209Z",
       "status": "ok",
       "file": "mobile/A-07-account.png",
       "viewportFile": "mobile-viewport/A-07-account.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account"
     },
     {
       "id": "A-08-parties",
@@ -1351,12 +1568,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:11.726Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:55.241Z",
       "status": "ok",
       "file": "mobile/A-08-parties.png",
       "viewportFile": "mobile-viewport/A-08-parties.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account/groups"
     },
     {
       "id": "A-06-recovery",
@@ -1366,12 +1584,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:12.687Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:56.251Z",
       "status": "ok",
       "file": "mobile/A-06-recovery.png",
       "viewportFile": "mobile-viewport/A-06-recovery.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account/recovery"
     },
     {
       "id": "N-01-notifications",
@@ -1381,12 +1600,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:13.565Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:57.173Z",
       "status": "ok",
       "file": "mobile/N-01-notifications.png",
       "viewportFile": "mobile-viewport/N-01-notifications.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/notifications"
     },
     {
       "id": "N-02-notification-settings",
@@ -1396,12 +1616,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:14.454Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:58.112Z",
       "status": "ok",
       "file": "mobile/N-02-notification-settings.png",
       "viewportFile": "mobile-viewport/N-02-notification-settings.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/notification-settings"
     },
     {
       "id": "P-01-calendar",
@@ -1411,12 +1632,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:15.501Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:29:59.149Z",
       "status": "ok",
       "file": "mobile/P-01-calendar.png",
       "viewportFile": "mobile-viewport/P-01-calendar.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "P-03-recruitments",
@@ -1426,12 +1648,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:16.630Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:00.347Z",
       "status": "ok",
       "file": "mobile/P-03-recruitments.png",
       "viewportFile": "mobile-viewport/P-03-recruitments.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "S-01-schedule",
@@ -1441,12 +1664,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:17.649Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:01.460Z",
       "status": "ok",
       "file": "mobile/S-01-schedule.png",
       "viewportFile": "mobile-viewport/S-01-schedule.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/schedule/weekly"
     },
     {
       "id": "R-01-recruitment-create",
@@ -1456,12 +1680,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:18.734Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:02.645Z",
       "status": "ok",
       "file": "mobile/R-01-recruitment-create.png",
       "viewportFile": "mobile-viewport/R-01-recruitment-create.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/recruitments/new"
     },
     {
       "id": "R-03-recruitment-detail",
@@ -1471,12 +1696,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:19.744Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:03.714Z",
       "status": "ok",
       "file": "mobile/R-03-recruitment-detail.png",
       "viewportFile": "mobile-viewport/R-03-recruitment-detail.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/recruitments/1"
     },
     {
       "id": "R-04-recruitment-edit",
@@ -1486,12 +1712,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:20.756Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:04.795Z",
       "status": "ok",
       "file": "mobile/R-04-recruitment-edit.png",
       "viewportFile": "mobile-viewport/R-04-recruitment-edit.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/recruitments/1/edit"
     },
     {
       "id": "B-01-board",
@@ -1501,12 +1728,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:21.774Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:05.906Z",
       "status": "ok",
       "file": "mobile/B-01-board.png",
       "viewportFile": "mobile-viewport/B-01-board.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts"
     },
     {
       "id": "B-02-new-post",
@@ -1516,12 +1744,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:22.874Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:06.986Z",
       "status": "ok",
       "file": "mobile/B-02-new-post.png",
       "viewportFile": "mobile-viewport/B-02-new-post.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/new"
     },
     {
       "id": "B-03-new-poll",
@@ -1531,12 +1760,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:23.892Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:08.100Z",
       "status": "ok",
       "file": "mobile/B-03-new-poll.png",
       "viewportFile": "mobile-viewport/B-03-new-poll.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/polls/new"
     },
     {
       "id": "B-04-post-detail",
@@ -1546,12 +1776,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:24.954Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:09.242Z",
       "status": "ok",
       "file": "mobile/B-04-post-detail.png",
       "viewportFile": "mobile-viewport/B-04-post-detail.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/1"
     },
     {
       "id": "B-05-edit-post",
@@ -1561,12 +1792,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:25.957Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:10.331Z",
       "status": "ok",
       "file": "mobile/B-05-edit-post.png",
       "viewportFile": "mobile-viewport/B-05-edit-post.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts/1/edit"
     },
     {
       "id": "B-06-categories",
@@ -1576,12 +1808,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:26.976Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:11.431Z",
       "status": "ok",
       "file": "mobile/B-06-categories.png",
       "viewportFile": "mobile-viewport/B-06-categories.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/categories"
     },
     {
       "id": "L-01-jukebox",
@@ -1591,12 +1824,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:27.927Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:12.471Z",
       "status": "ok",
       "file": "mobile/L-01-jukebox.png",
       "viewportFile": "mobile-viewport/L-01-jukebox.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/lounge"
     },
     {
       "id": "L-02-games",
@@ -1606,12 +1840,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:28.896Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:13.518Z",
       "status": "ok",
       "file": "mobile/L-02-games.png",
       "viewportFile": "mobile-viewport/L-02-games.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/lounge"
     },
     {
       "id": "M-01-management",
@@ -1621,12 +1856,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:29.937Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:14.632Z",
       "status": "ok",
       "file": "mobile/M-01-management.png",
       "viewportFile": "mobile-viewport/M-01-management.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/manage"
     },
     {
       "id": "M-02-members",
@@ -1636,12 +1872,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:30.924Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:15.706Z",
       "status": "ok",
       "file": "mobile/M-02-members.png",
       "viewportFile": "mobile-viewport/M-02-members.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/members"
     },
     {
       "id": "M-03-invite",
@@ -1651,12 +1888,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:31.909Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:16.808Z",
       "status": "ok",
       "file": "mobile/M-03-invite.png",
       "viewportFile": "mobile-viewport/M-03-invite.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/invite"
     },
     {
       "id": "M-04-settings",
@@ -1666,12 +1904,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:32.914Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:17.910Z",
       "status": "ok",
       "file": "mobile/M-04-settings.png",
       "viewportFile": "mobile-viewport/M-04-settings.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/settings"
     },
     {
       "id": "M-05-help",
@@ -1681,12 +1920,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:33.962Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:19.047Z",
       "status": "ok",
       "file": "mobile/M-05-help.png",
       "viewportFile": "mobile-viewport/M-05-help.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/help"
     },
     {
       "id": "N-03-party-notifications",
@@ -1696,12 +1936,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:35.039Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:20.132Z",
       "status": "ok",
       "file": "mobile/N-03-party-notifications.png",
       "viewportFile": "mobile-viewport/N-03-party-notifications.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/notifications"
     },
     {
       "id": "N-04-party-notification-settings",
@@ -1711,12 +1952,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:36.001Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:21.176Z",
       "status": "ok",
       "file": "mobile/N-04-party-notification-settings.png",
       "viewportFile": "mobile-viewport/N-04-party-notification-settings.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/notification-settings"
     },
     {
       "id": "M-02-members-role",
@@ -1726,12 +1968,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:37.065Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:22.313Z",
       "status": "ok",
       "file": "mobile/M-02-members-role.png",
       "viewportFile": "mobile-viewport/M-02-members-role.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/members"
     },
     {
       "id": "M-04-settings-role",
@@ -1741,12 +1984,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:38.055Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:23.434Z",
       "status": "ok",
       "file": "mobile/M-04-settings-role.png",
       "viewportFile": "mobile-viewport/M-04-settings-role.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/settings"
     },
     {
       "id": "B-01-board-empty",
@@ -1756,12 +2000,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:39.049Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:24.548Z",
       "status": "ok",
       "file": "mobile/B-01-board-empty.png",
       "viewportFile": "mobile-viewport/B-01-board-empty.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/posts"
     },
     {
       "id": "P-03-recruitments-empty",
@@ -1771,12 +2016,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:40.011Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:25.588Z",
       "status": "ok",
       "file": "mobile/P-03-recruitments-empty.png",
       "viewportFile": "mobile-viewport/P-03-recruitments-empty.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "G-profile-menu",
@@ -1786,12 +2032,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:41.018Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:26.694Z",
       "status": "ok",
       "file": "mobile/G-profile-menu.png",
       "viewportFile": "mobile-viewport/G-profile-menu.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "P-party-switcher",
@@ -1801,12 +2048,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:42.070Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:27.854Z",
       "status": "ok",
       "file": "mobile/P-party-switcher.png",
       "viewportFile": "mobile-viewport/P-party-switcher.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "P-calendar-day",
@@ -1816,12 +2064,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:43.310Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:29.180Z",
       "status": "ok",
       "file": "mobile/P-calendar-day.png",
       "viewportFile": "mobile-viewport/P-calendar-day.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "R-recruitment-modal",
@@ -1831,12 +2080,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:44.549Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:30.491Z",
       "status": "ok",
       "file": "mobile/R-recruitment-modal.png",
       "viewportFile": "mobile-viewport/R-recruitment-modal.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "S-week-tab",
@@ -1846,12 +2096,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:45.907Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:31.942Z",
       "status": "ok",
       "file": "mobile/S-week-tab.png",
       "viewportFile": "mobile-viewport/S-week-tab.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/schedule/weekly"
     },
     {
       "id": "A-recovery-panel",
@@ -1861,12 +2112,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:47.032Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:33.175Z",
       "status": "ok",
       "file": "mobile/A-recovery-panel.png",
       "viewportFile": "mobile-viewport/A-recovery-panel.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/account"
     },
     {
       "id": "P-chat-panel",
@@ -1876,12 +2128,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:48.068Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:34.283Z",
       "status": "ok",
       "file": "mobile/P-chat-panel.png",
       "viewportFile": "mobile-viewport/P-chat-panel.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1"
     },
     {
       "id": "M-member-transfer",
@@ -1891,12 +2144,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:49.309Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:35.624Z",
       "status": "ok",
       "file": "mobile/M-member-transfer.png",
       "viewportFile": "mobile-viewport/M-member-transfer.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/members"
     },
     {
       "id": "I-install-pc",
@@ -1906,12 +2160,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:50.454Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:36.835Z",
       "status": "ok",
       "file": "mobile/I-install-pc.png",
       "viewportFile": "mobile-viewport/I-install-pc.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "I-install-android",
@@ -1921,12 +2176,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:51.539Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:37.998Z",
       "status": "ok",
       "file": "mobile/I-install-android.png",
       "viewportFile": "mobile-viewport/I-install-android.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "I-install-iphone",
@@ -1936,12 +2192,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:52.680Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:39.214Z",
       "status": "ok",
       "file": "mobile/I-install-iphone.png",
       "viewportFile": "mobile-viewport/I-install-iphone.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "I-install-fallback",
@@ -1951,12 +2208,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:53.740Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:40.387Z",
       "status": "ok",
       "file": "mobile/I-install-fallback.png",
       "viewportFile": "mobile-viewport/I-install-fallback.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/"
     },
     {
       "id": "G-04-join-guest",
@@ -1966,12 +2224,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:54.827Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:41.581Z",
       "status": "ok",
       "file": "mobile/G-04-join-guest.png",
       "viewportFile": "mobile-viewport/G-04-join-guest.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/join"
     },
     {
       "id": "I-kakao-invite",
@@ -1981,12 +2240,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:55.825Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:42.719Z",
       "status": "ok",
       "file": "mobile/I-kakao-invite.png",
       "viewportFile": "mobile-viewport/I-kakao-invite.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/join/CAPTURE-CODE"
     },
     {
       "id": "O-01-service-info",
@@ -1996,12 +2256,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:56.817Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:43.765Z",
       "status": "ok",
       "file": "mobile/O-01-service-info.png",
       "viewportFile": "mobile-viewport/O-01-service-info.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/service-info"
     },
     {
       "id": "O-02-terms",
@@ -2011,12 +2272,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:57.767Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:44.798Z",
       "status": "ok",
       "file": "mobile/O-02-terms.png",
       "viewportFile": "mobile-viewport/O-02-terms.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/legal/terms"
     },
     {
       "id": "O-03-privacy",
@@ -2026,12 +2288,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:58.705Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:45.802Z",
       "status": "ok",
       "file": "mobile/O-03-privacy.png",
       "viewportFile": "mobile-viewport/O-03-privacy.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/legal/privacy"
     },
     {
       "id": "O-04-community",
@@ -2041,12 +2304,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:54:59.685Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:46.842Z",
       "status": "ok",
       "file": "mobile/O-04-community.png",
       "viewportFile": "mobile-viewport/O-04-community.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/legal/community"
     },
     {
       "id": "O-05-help",
@@ -2056,12 +2320,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:00.599Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:47.790Z",
       "status": "ok",
       "file": "mobile/O-05-help.png",
       "viewportFile": "mobile-viewport/O-05-help.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/help"
     },
     {
       "id": "O-06-support-public",
@@ -2071,12 +2336,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:01.472Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:48.696Z",
       "status": "ok",
       "file": "mobile/O-06-support-public.png",
       "viewportFile": "mobile-viewport/O-06-support-public.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support"
     },
     {
       "id": "O-07-support-member",
@@ -2086,12 +2352,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:02.409Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:49.717Z",
       "status": "ok",
       "file": "mobile/O-07-support-member.png",
       "viewportFile": "mobile-viewport/O-07-support-member.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support"
     },
     {
       "id": "O-08-support-compose",
@@ -2101,12 +2368,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:03.436Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:50.798Z",
       "status": "ok",
       "file": "mobile/O-08-support-compose.png",
       "viewportFile": "mobile-viewport/O-08-support-compose.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-09-support-privacy",
@@ -2116,12 +2384,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:04.444Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:51.857Z",
       "status": "ok",
       "file": "mobile/O-09-support-privacy.png",
       "viewportFile": "mobile-viewport/O-09-support-privacy.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-10-support-report",
@@ -2131,12 +2400,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:05.465Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:52.941Z",
       "status": "ok",
       "file": "mobile/O-10-support-report.png",
       "viewportFile": "mobile-viewport/O-10-support-report.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/report"
     },
     {
       "id": "O-11-support-detail",
@@ -2146,12 +2416,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:06.480Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:53.994Z",
       "status": "ok",
       "file": "mobile/O-11-support-detail.png",
       "viewportFile": "mobile-viewport/O-11-support-detail.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/1"
     },
     {
       "id": "O-12-restricted-normal",
@@ -2161,12 +2432,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:07.422Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:54.999Z",
       "status": "ok",
       "file": "mobile/O-12-restricted-normal.png",
       "viewportFile": "mobile-viewport/O-12-restricted-normal.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/restricted"
     },
     {
       "id": "O-13-restricted-active",
@@ -2176,12 +2448,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:08.327Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:55.987Z",
       "status": "ok",
       "file": "mobile/O-13-restricted-active.png",
       "viewportFile": "mobile-viewport/O-13-restricted-active.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/restricted"
     },
     {
       "id": "O-14-post-report",
@@ -2191,12 +2464,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:09.302Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:57.032Z",
       "status": "ok",
       "file": "mobile/O-14-post-report.png",
       "viewportFile": "mobile-viewport/O-14-post-report.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/groups/1/report"
     },
     {
       "id": "O-15-support-public-compose",
@@ -2206,12 +2480,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:10.327Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:58.124Z",
       "status": "ok",
       "file": "mobile/O-15-support-public-compose.png",
       "viewportFile": "mobile-viewport/O-15-support-public-compose.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-16-support-privacy-public",
@@ -2221,12 +2496,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:11.300Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:30:59.189Z",
       "status": "ok",
       "file": "mobile/O-16-support-privacy-public.png",
       "viewportFile": "mobile-viewport/O-16-support-privacy-public.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/new"
     },
     {
       "id": "O-17-support-report-public",
@@ -2236,12 +2512,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:12.276Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:00.218Z",
       "status": "ok",
       "file": "mobile/O-17-support-report-public.png",
       "viewportFile": "mobile-viewport/O-17-support-report-public.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/support/report"
     },
     {
       "id": "AD-00-access-denied",
@@ -2251,12 +2528,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:13.248Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:01.291Z",
       "status": "ok",
       "file": "mobile/AD-00-access-denied.png",
       "viewportFile": "mobile-viewport/AD-00-access-denied.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin"
     },
     {
       "id": "AD-01-dashboard",
@@ -2266,12 +2544,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:14.136Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:02.232Z",
       "status": "ok",
       "file": "mobile/AD-01-dashboard.png",
       "viewportFile": "mobile-viewport/AD-01-dashboard.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin"
     },
     {
       "id": "AD-02-tickets",
@@ -2281,12 +2560,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:15.068Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:03.261Z",
       "status": "ok",
       "file": "mobile/AD-02-tickets.png",
       "viewportFile": "mobile-viewport/AD-02-tickets.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/tickets"
     },
     {
       "id": "AD-03-notices",
@@ -2296,12 +2576,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:16.030Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:04.270Z",
       "status": "ok",
       "file": "mobile/AD-03-notices.png",
       "viewportFile": "mobile-viewport/AD-03-notices.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/notices"
     },
     {
       "id": "AD-04-audit",
@@ -2311,12 +2592,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:16.977Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:05.307Z",
       "status": "ok",
       "file": "mobile/AD-04-audit.png",
       "viewportFile": "mobile-viewport/AD-04-audit.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/audit"
     },
     {
       "id": "AD-05-members",
@@ -2326,12 +2608,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:17.882Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:06.324Z",
       "status": "ok",
       "file": "mobile/AD-05-members.png",
       "viewportFile": "mobile-viewport/AD-05-members.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
     },
     {
       "id": "AD-06-appeals",
@@ -2341,12 +2624,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:18.899Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:07.373Z",
       "status": "ok",
       "file": "mobile/AD-06-appeals.png",
       "viewportFile": "mobile-viewport/AD-06-appeals.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/appeals"
     },
     {
       "id": "AD-07-ticket-review",
@@ -2356,12 +2640,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:19.820Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:08.362Z",
       "status": "ok",
       "file": "mobile/AD-07-ticket-review.png",
       "viewportFile": "mobile-viewport/AD-07-ticket-review.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/tickets"
     },
     {
       "id": "AD-08-member-detail",
@@ -2371,12 +2656,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:20.847Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:09.442Z",
       "status": "ok",
       "file": "mobile/AD-08-member-detail.png",
       "viewportFile": "mobile-viewport/AD-08-member-detail.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
     },
     {
       "id": "AD-09-member-restrict",
@@ -2386,12 +2672,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:21.935Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:10.547Z",
       "status": "ok",
       "file": "mobile/AD-09-member-restrict.png",
       "viewportFile": "mobile-viewport/AD-09-member-restrict.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
     },
     {
       "id": "AD-10-appeal-detail",
@@ -2401,12 +2688,13 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:23.023Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:11.703Z",
       "status": "ok",
       "file": "mobile/AD-10-appeal-detail.png",
       "viewportFile": "mobile-viewport/AD-10-appeal-detail.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/appeals"
     },
     {
       "id": "AD-11-restrict-confirm",
@@ -2416,12 +2704,141 @@
       "viewport": "mobile",
       "width": 390,
       "height": 844,
-      "sourceRef": "59111f4154aa78aed8d0b3ecc7e7feb814d767e5",
-      "when": "2026-12-10T06:55:24.018Z",
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:12.793Z",
       "status": "ok",
       "file": "mobile/AD-11-restrict-confirm.png",
       "viewportFile": "mobile-viewport/AD-11-restrict-confirm.png",
-      "warnings": []
+      "warnings": [],
+      "finalPath": "/admin/members"
+    },
+    {
+      "id": "G-02-launch-home-redirect",
+      "path": "/launch",
+      "role": "public",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:14.018Z",
+      "status": "ok",
+      "file": "mobile/G-02-launch-home-redirect.png",
+      "viewportFile": "mobile-viewport/G-02-launch-home-redirect.png",
+      "warnings": [],
+      "finalPath": "/"
+    },
+    {
+      "id": "G-05-join-direct-link",
+      "path": "/join/CAPTURE-CODE",
+      "role": "public",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:15.141Z",
+      "status": "ok",
+      "file": "mobile/G-05-join-direct-link.png",
+      "viewportFile": "mobile-viewport/G-05-join-direct-link.png",
+      "warnings": [],
+      "finalPath": "/join/CAPTURE-CODE"
+    },
+    {
+      "id": "G-06-join-direct-guest",
+      "path": "/join/CAPTURE-CODE",
+      "role": "public",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:16.201Z",
+      "status": "ok",
+      "file": "mobile/G-06-join-direct-guest.png",
+      "viewportFile": "mobile-viewport/G-06-join-direct-guest.png",
+      "warnings": [],
+      "finalPath": "/join/CAPTURE-CODE"
+    },
+    {
+      "id": "A-04-signup-complete",
+      "path": "/account/recovery/welcome",
+      "role": "owner",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:17.284Z",
+      "status": "ok",
+      "file": "mobile/A-04-signup-complete.png",
+      "viewportFile": "mobile-viewport/A-04-signup-complete.png",
+      "warnings": [],
+      "finalPath": "/account/recovery/welcome"
+    },
+    {
+      "id": "A-04-signup-complete-expired",
+      "path": "/account/recovery/welcome",
+      "role": "public",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:18.283Z",
+      "status": "ok",
+      "file": "mobile/A-04-signup-complete-expired.png",
+      "viewportFile": "mobile-viewport/A-04-signup-complete-expired.png",
+      "warnings": [],
+      "finalPath": "/account/recovery/welcome"
+    },
+    {
+      "id": "A-05-recovery-issued-registration",
+      "path": "/account/recovery/issued",
+      "role": "owner",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:19.214Z",
+      "status": "ok",
+      "file": "mobile/A-05-recovery-issued-registration.png",
+      "viewportFile": "mobile-viewport/A-05-recovery-issued-registration.png",
+      "warnings": [],
+      "finalPath": "/account/recovery/issued"
+    },
+    {
+      "id": "A-05-recovery-issued-account",
+      "path": "/account/recovery/issued",
+      "role": "owner",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:20.286Z",
+      "status": "ok",
+      "file": "mobile/A-05-recovery-issued-account.png",
+      "viewportFile": "mobile-viewport/A-05-recovery-issued-account.png",
+      "warnings": [],
+      "finalPath": "/account/recovery/issued"
+    },
+    {
+      "id": "A-05-recovery-issued-expired",
+      "path": "/account/recovery/issued",
+      "role": "public",
+      "empty": false,
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "sourceRef": "64033fc728bc981144fd2db5950054546e5e5659",
+      "when": "2026-12-10T07:31:21.275Z",
+      "status": "ok",
+      "file": "mobile/A-05-recovery-issued-expired.png",
+      "viewportFile": "mobile-viewport/A-05-recovery-issued-expired.png",
+      "warnings": [],
+      "finalPath": "/account/recovery/issued"
     }
   ]
 }

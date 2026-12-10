@@ -3,8 +3,8 @@
 > GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.
 > 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.
 
-- 기준 커밋: 59111f4154aa78aed8d0b3ecc7e7feb814d767e5
-- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/48490824297
+- 기준 커밋: 64033fc728bc981144fd2db5950054546e5e5659
+- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/48495795197
 - 전체 기록: [manifest.json](manifest.json)
 
 | 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |
@@ -12,6 +12,11 @@
 | A-01-login | [PNG](desktop/A-01-login.png) | [PNG](mobile/A-01-login.png) | [PNG](mobile-viewport/A-01-login.png) | desktop:ok, mobile:ok |
 | A-02-register | [PNG](desktop/A-02-register.png) | [PNG](mobile/A-02-register.png) | [PNG](mobile-viewport/A-02-register.png) | desktop:ok, mobile:ok |
 | A-03-recover | [PNG](desktop/A-03-recover.png) | [PNG](mobile/A-03-recover.png) | [PNG](mobile-viewport/A-03-recover.png) | desktop:ok, mobile:ok |
+| A-04-signup-complete | [PNG](desktop/A-04-signup-complete.png) | [PNG](mobile/A-04-signup-complete.png) | [PNG](mobile-viewport/A-04-signup-complete.png) | desktop:ok, mobile:ok |
+| A-04-signup-complete-expired | [PNG](desktop/A-04-signup-complete-expired.png) | [PNG](mobile/A-04-signup-complete-expired.png) | [PNG](mobile-viewport/A-04-signup-complete-expired.png) | desktop:ok, mobile:ok |
+| A-05-recovery-issued-account | [PNG](desktop/A-05-recovery-issued-account.png) | [PNG](mobile/A-05-recovery-issued-account.png) | [PNG](mobile-viewport/A-05-recovery-issued-account.png) | desktop:ok, mobile:ok |
+| A-05-recovery-issued-expired | [PNG](desktop/A-05-recovery-issued-expired.png) | [PNG](mobile/A-05-recovery-issued-expired.png) | [PNG](mobile-viewport/A-05-recovery-issued-expired.png) | desktop:ok, mobile:ok |
+| A-05-recovery-issued-registration | [PNG](desktop/A-05-recovery-issued-registration.png) | [PNG](mobile/A-05-recovery-issued-registration.png) | [PNG](mobile-viewport/A-05-recovery-issued-registration.png) | desktop:ok, mobile:ok |
 | A-06-recovery | [PNG](desktop/A-06-recovery.png) | [PNG](mobile/A-06-recovery.png) | [PNG](mobile-viewport/A-06-recovery.png) | desktop:ok, mobile:ok |
 | A-07-account | [PNG](desktop/A-07-account.png) | [PNG](mobile/A-07-account.png) | [PNG](mobile-viewport/A-07-account.png) | desktop:ok, mobile:ok |
 | A-08-parties | [PNG](desktop/A-08-parties.png) | [PNG](mobile/A-08-parties.png) | [PNG](mobile-viewport/A-08-parties.png) | desktop:ok, mobile:ok |
@@ -36,10 +41,13 @@
 | B-05-edit-post | [PNG](desktop/B-05-edit-post.png) | [PNG](mobile/B-05-edit-post.png) | [PNG](mobile-viewport/B-05-edit-post.png) | desktop:ok, mobile:ok |
 | B-06-categories | [PNG](desktop/B-06-categories.png) | [PNG](mobile/B-06-categories.png) | [PNG](mobile-viewport/B-06-categories.png) | desktop:ok, mobile:ok |
 | G-01-home | [PNG](desktop/G-01-home.png) | [PNG](mobile/G-01-home.png) | [PNG](mobile-viewport/G-01-home.png) | desktop:ok, mobile:ok |
+| G-02-launch-home-redirect | [PNG](desktop/G-02-launch-home-redirect.png) | [PNG](mobile/G-02-launch-home-redirect.png) | [PNG](mobile-viewport/G-02-launch-home-redirect.png) | desktop:ok, mobile:ok |
 | G-03-create-party | [PNG](desktop/G-03-create-party.png) | [PNG](mobile/G-03-create-party.png) | [PNG](mobile-viewport/G-03-create-party.png) | desktop:ok, mobile:ok |
 | G-03-create-party-member | [PNG](desktop/G-03-create-party-member.png) | [PNG](mobile/G-03-create-party-member.png) | [PNG](mobile-viewport/G-03-create-party-member.png) | desktop:ok, mobile:ok |
 | G-04-join | [PNG](desktop/G-04-join.png) | [PNG](mobile/G-04-join.png) | [PNG](mobile-viewport/G-04-join.png) | desktop:ok, mobile:ok |
 | G-04-join-guest | [PNG](desktop/G-04-join-guest.png) | [PNG](mobile/G-04-join-guest.png) | [PNG](mobile-viewport/G-04-join-guest.png) | desktop:ok, mobile:ok |
+| G-05-join-direct-link | [PNG](desktop/G-05-join-direct-link.png) | [PNG](mobile/G-05-join-direct-link.png) | [PNG](mobile-viewport/G-05-join-direct-link.png) | desktop:ok, mobile:ok |
+| G-06-join-direct-guest | [PNG](desktop/G-06-join-direct-guest.png) | [PNG](mobile/G-06-join-direct-guest.png) | [PNG](mobile-viewport/G-06-join-direct-guest.png) | desktop:ok, mobile:ok |
 | G-07-not-found | [PNG](desktop/G-07-not-found.png) | [PNG](mobile/G-07-not-found.png) | [PNG](mobile-viewport/G-07-not-found.png) | desktop:ok, mobile:ok |
 | G-profile-menu | [PNG](desktop/G-profile-menu.png) | [PNG](mobile/G-profile-menu.png) | [PNG](mobile-viewport/G-profile-menu.png) | desktop:ok, mobile:ok |
 | I-install-android | [PNG](desktop/I-install-android.png) | [PNG](mobile/I-install-android.png) | [PNG](mobile-viewport/I-install-android.png) | desktop:ok, mobile:ok |
