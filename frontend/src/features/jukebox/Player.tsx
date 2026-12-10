@@ -70,6 +70,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
       else window.sessionStorage.removeItem(YOUTUBE_CONSENT_KEY)
     } catch { /* Storage may be disabled in private browsing. */ }
     if (!agreed) {
+      requestToken.current += 1
       desiredVideoId.current = null
       player.current?.pauseVideo()
       player.current?.destroy()
@@ -82,6 +83,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
   const mount = useRef<HTMLDivElement>(null)
   const player = useRef<YoutubePlayer | null>(null)
   const desiredVideoId = useRef<string | null>(null)
+  const requestToken = useRef(0)
   const readyRef = useRef(false)
   const latest = useRef({ tracks, playingId, shuffle, repeat })
   latest.current = { tracks, playingId, shuffle, repeat }
@@ -99,8 +101,9 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     }
     if (loading) return
     setLoading(true)
+    const token = ++requestToken.current
     void loadApi().then(YT => {
-      if (!mount.current || !consentRef.current) return
+      if (!mount.current || !consentRef.current || requestToken.current !== token) return
       const initialVideoId = desiredVideoId.current ?? song.videoId
       player.current = new YT.Player(mount.current, {
         height: '100%', width: '100%', videoId: initialVideoId,
@@ -108,7 +111,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
         playerVars: { playsinline: 1, rel: 0, origin: window.location.origin, enablejsapi: 1 },
         events: {
           onReady: () => {
-            if (!player.current) return
+            if (!consentRef.current || requestToken.current !== token || !player.current) return
             readyRef.current = true
             setLoading(false)
             const requested = desiredVideoId.current
@@ -116,11 +119,18 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
             if (requested !== initialVideoId) player.current.loadVideoById(requested)
             else player.current.playVideo()
           },
-          onStateChange: event => { if(event.data === YT.PlayerState.ENDED) next.current(true) },
-          onError: () => { setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
+          onStateChange: event => {
+            if (consentRef.current && requestToken.current === token && event.data === YT.PlayerState.ENDED) next.current(true)
+          },
+          onError: () => { if (requestToken.current === token) setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
         },
       })
-    }).catch(() => { setLoading(false); setError('YouTube 플레이어를 불러오지 못했습니다.') })
+    }).catch(() => {
+      if (requestToken.current === token) {
+        setLoading(false)
+        setError('YouTube 플레이어를 불러오지 못했습니다.')
+      }
+    })
   }
   next.current = (ended = false) => {
     const state = latest.current
@@ -140,6 +150,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     play(state.tracks[selected])
   }
   useEffect(() => () => {
+    requestToken.current += 1
     desiredVideoId.current = null
     readyRef.current = false
     player.current?.destroy()

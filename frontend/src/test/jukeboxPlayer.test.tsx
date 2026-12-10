@@ -102,3 +102,36 @@ it('동의 없이 외부 API를 호출하지 않으며 동의 취소 시 재생�
    expect(destroys.length).toBeGreaterThan(0)
  } finally {vi.unstubAllGlobals()}
 })
+
+it('동의 취소와 재동의 사이에 도착한 이전 플레이어의 준비 이벤트는 무시한다',async()=>{
+ const readyCallbacks:(()=>void)[]=[]
+ const playing:string[]=[]
+ let currentVideoId=''
+ class DelayedPlayer {
+   constructor(_element:HTMLElement,opts:{videoId:string;events:{onReady:()=>void}}) {
+     currentVideoId=opts.videoId
+     readyCallbacks.push(opts.events.onReady)
+   }
+   loadVideoById(id:string){currentVideoId=id;playing.push(id)}
+   cueVideoById(){}
+   playVideo(){playing.push(currentVideoId)}
+   pauseVideo(){}
+   destroy(){}
+ }
+ vi.stubGlobal('YT',{Player:DelayedPlayer,PlayerState:{ENDED:0}})
+ try {
+   render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   const checkbox=screen.getByRole('checkbox',{name:/YouTube 이용약관과 PartySync 개인정보 처리방침을 확인/})
+   await userEvent.click(checkbox)
+   await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
+   await waitFor(()=>expect(readyCallbacks).toHaveLength(1))
+   await userEvent.click(checkbox)
+   await userEvent.click(checkbox)
+   await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 재생'}))
+   await waitFor(()=>expect(readyCallbacks).toHaveLength(2))
+   await act(async()=>{readyCallbacks[0]()})
+   expect(playing).toHaveLength(0)
+   await act(async()=>{readyCallbacks[1]()})
+   expect(playing.at(-1)).toBe('dQw4w9WgXcQ')
+ } finally {vi.unstubAllGlobals()}
+})

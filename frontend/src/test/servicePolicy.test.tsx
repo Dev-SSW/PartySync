@@ -6,7 +6,7 @@ describe('정식 개인정보 정책 표기', () => {
   it('시행 버전과 개인정보처리자를 명시하고 실제 수집 항목을 안내한다', () => {
     render(<MemoryRouter initialEntries={['/legal/privacy']}><PolicyDocument kind="privacy" /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: '개인정보 처리방침' })).toBeInTheDocument()
-    expect(screen.getByText(/버전 v1\.0 · 시행일 2026년 12월 10일/)).toBeInTheDocument()
+    expect(screen.getByText(/버전 v1\.0 · 시행 예정일 2026년 12월 10일/)).toBeInTheDocument()
     expect(screen.getByText(/개인정보처리자 및 개인정보 보호책임자는 PartySync를 개인 운영하는 송승우입니다/)).toBeInTheDocument()
     expect(screen.getByText(/세션 토큰 해시와 복구 코드 해시/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Google 개인정보 처리방침' })).toHaveAttribute('href', 'https://policies.google.com/privacy')

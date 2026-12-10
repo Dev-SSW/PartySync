@@ -20,7 +20,7 @@ const documents: Record<DocumentKind, { title: string; description: string; sect
       { heading: '안전성 확보와 개인정보 파기', body: 'HTTPS 연결, 비밀번호·인증 토큰의 해시 저장, 계정·파티별 접근권한 확인을 적용합니다. 운영 배포 설정에서 Caddy HTTP 접근 로그와 SQL 바인드 로그를 비활성화하고, 컨테이너 로그는 용량 기준으로 순환 저장합니다. 회원 탈퇴 시 운영 DB의 인증정보와 계정 연결을 제거합니다. 탈퇴 이전에 작성한 공동 콘텐츠는 내용에 따라 식별 가능성이 남을 수 있으며, 기존 DB 백업에는 삭제 전 데이터가 일시적으로 남을 수 있습니다. 운영 백업의 실제 보관·파기 및 외부 복제 정책은 운영 검증 후 확정합니다.' },
       { heading: '이용자의 권리 및 행사 방법', body: '관계 법령에 따라 개인정보 열람·정정·삭제·처리정지 등을 요청할 수 있습니다. 회원 탈퇴는 내 계정에서, 파티 참여 종료는 해당 파티에서 진행할 수 있습니다. 개인정보 관련 문의는 서비스 내 문의·신고 또는 partysync2@gmail.com으로 접수할 수 있습니다.' },
       { heading: '만 14세 미만 이용 제한', body: 'PartySync는 만 14세 이상 사용자를 대상으로 합니다. 회원가입 및 비회원 참여 시 사용자가 만 14세 이상임을 체크박스로 직접 확인하며, 해당 확인과 필수 약관 동의가 없으면 서버가 요청을 거부합니다. 생년월일 또는 신분증을 수집하는 본인·연령 인증 절차는 제공하지 않습니다.' },
-      { heading: '개인정보 관련 문의 및 정책 변경', body: '개인정보처리자 및 개인정보 보호책임자는 PartySync를 개인 운영하는 송승우입니다. 개인정보 열람·정정·삭제·처리정지 및 고충처리 요청은 서비스 내 문의·신고 또는 전용 이메일 partysync2@gmail.com으로 접수할 수 있습니다. 이 처리방침의 버전은 v1.0이며 시행일은 2026년 12월 10일로 정했습니다. 운영 환경 검증 결과에 따라 정식 게시 전에 고지 사항을 보완하고, 시행 이후 변경하는 경우 주요 변경 사항과 시행일을 안내합니다.' },
+      { heading: '개인정보 관련 문의 및 정책 변경', body: '개인정보처리자 및 개인정보 보호책임자는 PartySync를 개인 운영하는 송승우입니다. 개인정보 열람·정정·삭제·처리정지 및 고충처리 요청은 서비스 내 문의·신고 또는 전용 이메일 partysync2@gmail.com으로 접수할 수 있습니다. 이 처리방침은 v1.0이며 2026년 12월 10일 시행을 목표로 합니다. 실제 공개·적용이 늦어지는 경우 시행일을 변경하여 안내합니다. 운영 환경 검증 결과에 따라 정식 게시 전에 고지 사항을 보완하고, 시행 이후 변경하는 경우 주요 변경 사항과 시행일을 안내합니다.' },
     ]
   },
   terms: {
@@ -78,7 +78,7 @@ export function PolicyDocument({ kind }: { kind: DocumentKind }) {
     <nav className="policy-breadcrumb"><Link to={'/service-info'+groupQuery}>서비스 정보</Link><ChevronRight size={15}/><span>{doc.title}</span></nav>
     <h1>{doc.title}</h1>
     <p className="muted">{doc.description}</p>
-    <div className="policy-note" role="note">버전 v1.0 · 시행일 2026년 12월 10일 · 외부 서비스 및 백업 설정 검증 중</div>
+    <div className="policy-note" role="note">버전 v1.0 · 시행 예정일 2026년 12월 10일 · 외부 서비스 및 백업 설정 검증 중</div>
     <nav className="policy-pills" aria-label="정책 종류">
       {cards.map(({key})=><Link key={key} to={'/legal/'+key+groupQuery} aria-current={key===kind?'page':undefined}>{documents[key].title}</Link>)}
     </nav>
