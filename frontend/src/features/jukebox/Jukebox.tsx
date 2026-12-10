@@ -4,7 +4,7 @@ import { Music2, Plus, Trash2, Pencil } from 'lucide-react'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
-import { jukeboxApi, youtubeId } from './api'
+import { jukeboxApi, youtubeId, type Track } from './api'
 import { JukeboxPlayer } from './Player'
 import './jukebox.css'
 
@@ -15,12 +15,13 @@ export function Jukebox() {
   const playlists=useQuery({queryKey:listKey,queryFn:()=>jukeboxApi.list(session!)})
   const [selectedId,setSelectedId]=useState<number|null>(null)
   const [createName,setCreateName]=useState('')
-  const [newTitle,setNewTitle]=useState('')
-  const [newArtist,setNewArtist]=useState('')
   const [url,setUrl]=useState('')
   const [validation,setValidation]=useState('')
   const [addOpen,setAddOpen]=useState(false)
   const [createOpen,setCreateOpen]=useState(false)
+  const [editing,setEditing]=useState<Track | null>(null)
+  const [editTitle,setEditTitle]=useState('')
+  const [editArtist,setEditArtist]=useState('')
   useEffect(() => {
     if (!playlists.data?.length) return
     if (!selectedId || !playlists.data.some(p=>p.playlistId===selectedId))
@@ -50,20 +51,34 @@ export function Jukebox() {
     onSuccess:()=>updated()})
   const remove=useMutation({mutationFn:()=>jukeboxApi.remove(session!,selectedId!),
     onSuccess:()=>{setSelectedId(null);updated()}})
-  const add=useMutation({mutationFn:({videoId,title,artist}:{videoId:string;title:string;artist:string})=>
-    jukeboxApi.add(session!,selectedId!,{videoId,title,artist}),
-    onSuccess:()=>{setNewTitle('');setNewArtist('');setUrl('');setValidation('');setAddOpen(false);updated()}})
+  const add=useMutation({mutationFn:(videoId:string)=>
+    jukeboxApi.add(session!,selectedId!,{videoId}),
+    onSuccess:()=>{setUrl('');setValidation('');setAddOpen(false);updated()}})
+  const edit=useMutation({
+    mutationFn:(value:{trackId:number;title:string;artist:string})=>
+      jukeboxApi.editTrack(session!,selectedId!,value.trackId,{title:value.title,artist:value.artist}),
+    onSuccess:()=>{setEditing(null);updated()}
+  })
+  const reorder=useMutation({
+    mutationFn:(value:{orderedTrackIds:number[];expectedOrderVersion:number})=>
+      jukeboxApi.reorder(session!,selectedId!,value.orderedTrackIds,value.expectedOrderVersion),
+    onSuccess:data=>{
+      client.setQueryData([...key,'jukebox','playlist',selectedId],data)
+      updated()
+    },
+    onError:()=>updated()
+  })
   const removeTrack=useMutation({mutationFn:(id:number)=>jukeboxApi.removeTrack(session!,selectedId!,id),
     onSuccess:()=>updated()})
   function submitTrack(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const id=youtubeId(url)
-    if(!id||!newTitle.trim()||newTitle.trim().length>200||newArtist.length>120) {
-      setValidation('올바른 YouTube 링크와 곡 제목을 입력해 주세요.')
+    if(!id) {
+      setValidation('올바른 YouTube 링크를 입력해 주세요.')
       return
     }
     setValidation('')
-    add.mutate({videoId:id,title:newTitle.trim(),artist:newArtist.trim()})
+    add.mutate(id)
   }
   return <div className="jukebox-workspace">
     <header className="jukebox-intro"><div><h2><Music2 size={21}/>파티 주크박스</h2>
@@ -102,9 +117,16 @@ export function Jukebox() {
         {details.error && <Feedback error={details.error} retry={()=>void details.refetch()}/>}
         {details.data && <JukeboxPlayer key={selectedId} playlistId={selectedId!} tracks={details.data.tracks}
           onAdd={()=>setAddOpen(true)}
+          onEdit={track=>{setEditing(track);setEditTitle(track.title);setEditArtist(track.artist)}}
+          onReorder={orderedTrackIds=>reorder.mutate({
+            orderedTrackIds,expectedOrderVersion:details.data!.playlist.orderVersion
+          })}
+          reordering={reorder.isPending}
           onRemove={trackId=>{if(window.confirm('플레이리스트에서 이 곡을 제거할까요?'))removeTrack.mutate(trackId)}}
           removing={removeTrack.isPending}/>}
         {removeTrack.error && <Feedback error={removeTrack.error}/>}
+        {reorder.error && <Feedback error={reorder.error}/>}
+        {edit.error && <Feedback error={edit.error}/>}
       </div>
     </div>}
     {createOpen && <Modal title="새 플레이리스트" onClose={()=>{if(!create.isPending)setCreateOpen(false)}}>
@@ -122,15 +144,11 @@ export function Jukebox() {
       onClose={() => { if (!add.isPending) {setAddOpen(false);setValidation('')} }}>
       <div className="jukebox-add-dialog">
         <p className="jukebox-add-target">추가할 플레이리스트: <strong>{details.data.playlist.name}</strong></p>
-        <p className="muted small-text">YouTube 영상 주소를 입력하면 현재 플레이리스트에 곡이 추가됩니다. 영상 자체는 공식 YouTube 플레이어에서 재생됩니다.</p>
+        <p className="muted small-text">YouTube 링크만 입력하면 제목과 채널 이름을 자동으로 가져옵니다. 조회할 수 없다면 임시 제목으로 등록되고 나중에 수정할 수 있습니다.</p>
         <form onSubmit={submitTrack} className="jukebox-track-form">
           <label>YouTube 영상 링크<input aria-label="YouTube 영상 링크" autoFocus value={url}
             onChange={e=>{setUrl(e.target.value);setValidation('')}}
             placeholder="https://www.youtube.com/watch?v=..." required/></label>
-          <label>곡 제목<input aria-label="곡 제목" value={newTitle} onChange={e=>setNewTitle(e.target.value)}
-            maxLength={200} required placeholder="곡 제목"/></label>
-          <label>아티스트 (선택)<input aria-label="아티스트" value={newArtist} onChange={e=>setNewArtist(e.target.value)}
-            maxLength={120} placeholder="아티스트 이름"/></label>
           {validation&&<p role="alert" className="feedback error">{validation}</p>}
           {add.error&&<Feedback error={add.error}/>}
           <div className="jukebox-modal-actions">
@@ -141,6 +159,26 @@ export function Jukebox() {
           </div>
         </form>
       </div>
+    </Modal>}
+    {editing && <Modal title="곡 정보 수정" onClose={()=>{if(!edit.isPending)setEditing(null)}}>
+      <form className="jukebox-edit-track-modal" onSubmit={event=>{
+        event.preventDefault()
+        const title=editTitle.trim()
+        if(!title || title.length>200 || editArtist.length>120)return
+        edit.mutate({trackId:editing.trackId,title,artist:editArtist.trim()})
+      }}>
+        <p className="muted small-text">영상 링크는 유지하면서 곡 제목과 아티스트를 수정합니다.</p>
+        <label>곡 제목<input aria-label="수정할 곡 제목" autoFocus required maxLength={200}
+          value={editTitle} onChange={event=>setEditTitle(event.target.value)}/></label>
+        <label>아티스트 (선택)<input aria-label="수정할 아티스트" maxLength={120}
+          value={editArtist} onChange={event=>setEditArtist(event.target.value)}/></label>
+        <div className="jukebox-modal-actions">
+          <button type="button" className="button" disabled={edit.isPending} onClick={()=>setEditing(null)}>취소</button>
+          <button type="submit" className="button primary"
+            disabled={edit.isPending||!editTitle.trim()||editTitle.trim().length>200||editArtist.length>120}>
+            {edit.isPending?'저장 중…':'저장'}</button>
+        </div>
+      </form>
     </Modal>}
   </div>
 }
