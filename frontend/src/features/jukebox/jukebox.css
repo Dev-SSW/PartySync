@@ -201,22 +201,24 @@
 }
 
 
-/* Shared playlist track editing and ordering. Drag handles do not overlap playback controls. */
-.jukebox-queue-row.is-drop-target{outline:2px solid #bc8df3;outline-offset:1px;background:#45305f}
-.jukebox-track-drag{display:grid;place-items:center;min-width:26px;min-height:34px;padding:5px 3px;border:0;border-radius:7px;background:transparent;color:#af96ce;cursor:grab;flex-shrink:0}
+/* Shared sortable playlist: only the grip intercepts touch; other controls scroll normally. */
+.jukebox-queue-row{position:relative;will-change:transform}
+.jukebox-queue-row.is-dragging{z-index:6;background:#4b3269;border-color:#b788ec;box-shadow:0 8px 20px #0006}
+.jukebox-track-drag{display:grid;place-items:center;flex-shrink:0;min-width:32px;min-height:40px;padding:5px;border:0;border-radius:7px;background:transparent;color:#c2a1e2;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .jukebox-track-drag:active{cursor:grabbing}
 .jukebox-track-drag:hover{background:#422c58;color:#f0d8ff}
+.jukebox-track-drag:focus-visible{outline:2px solid #d9afff;outline-offset:1px}
 .jukebox-track-drag:disabled{opacity:.4;cursor:not-allowed}
-.jukebox-track-mobile-order{display:none;align-items:center;gap:4px}
 .jukebox-track-action:disabled{opacity:.35;cursor:not-allowed}
 .jukebox-edit-track-modal{display:flex;flex-direction:column;gap:14px}
 .jukebox-edit-track-modal label{display:flex;flex-direction:column;gap:7px}
 .jukebox-edit-track-modal input{width:100%}
 @media(max-width:760px){
- .jukebox-track-drag{display:none}
- .jukebox-track-mobile-order{display:flex}
+ .jukebox-track-drag{display:grid;min-width:36px;min-height:44px;padding:7px 5px}
  .jukebox-queue-row{gap:4px;padding:7px 5px}
  .jukebox-track-index{width:15px}
- .jukebox-track-mobile-order .jukebox-track-action{min-width:29px;min-height:32px;padding:5px}
  .jukebox-queue-row>.jukebox-track-action{min-width:29px;min-height:32px;padding:5px}
+}
+@media(prefers-reduced-motion:reduce){
+ .jukebox-queue-row{transition:none!important}
 }

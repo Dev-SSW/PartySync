@@ -383,11 +383,11 @@ it('같은 브라우저에 동의 상태를 저장하고 다시 열어도 유지
   } finally { vi.unstubAllGlobals() }
 })
 
-it('재생 목록의 위아래 순서 이동은 전체 곡 ID를 전달하며 이동 불가 버튼은 비활성화한다',async()=>{
+it('주크박스에서 드래그 손잡이를 표시하며 곡 재생 버튼과 분리한다',()=>{
   const handle=vi.fn()
   render(<JukeboxPlayer playlistId={1} tracks={tracks} onReorder={handle}/>)
-  expect(screen.getByRole('button',{name:'첫 번째 곡 위로 이동'})).toBeDisabled()
-  await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 위로 이동'}))
-  expect(handle).toHaveBeenCalledWith([2,1])
-  expect(screen.getByRole('button',{name:'두 번째 곡 아래로 이동'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'첫 번째 곡 드래그하여 순서 변경'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'두 번째 곡 드래그하여 순서 변경'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'첫 번째 곡 재생'})).toBeEnabled()
+  expect(handle).not.toHaveBeenCalled()
 })
