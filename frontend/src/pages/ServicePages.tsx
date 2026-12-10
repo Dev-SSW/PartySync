@@ -89,7 +89,7 @@ export function PolicyDocument({ kind }: { kind: DocumentKind }) {
         {kind==='terms' && <p><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 이용약관</a>이 주크박스 기능에 적용됩니다.</p>}
       </div>
     </div>
-    <div className="policy-bottom"><Link className="button" to={'/service-info'+groupQuery}>서비스 정보로 돌아가기</Link></div>
+    <div className="policy-bottom">{kind==='privacy'&&<Link className="button primary" to={'/support/new'+(groupQuery?groupQuery+'&kind=privacy':'?kind=privacy')}>개인정보 정정·삭제 요청</Link>}<Link className="button" to={'/service-info'+groupQuery}>서비스 정보로 돌아가기</Link></div>
   </article>
 }
 export function Faq() {

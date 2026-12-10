@@ -11,6 +11,8 @@ describe('정식 개인정보 정책 표기', () => {
     expect(screen.getByText(/세션 토큰 해시와 복구 코드 해시/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Google 개인정보 처리방침' })).toHaveAttribute('href', 'https://policies.google.com/privacy')
     expect(screen.getByText(/직접 입력한 개인정보가 자동으로 제거되는 것은 아닙니다/)).toBeInTheDocument()
+    expect(screen.getByRole('link',{name:'개인정보 정정·삭제 요청'})).toHaveAttribute('href','/support/new?kind=privacy')
+    expect(screen.getByText(/접수일부터 10일 이내/)).toBeInTheDocument()
   })
 
   it('주크박스 사용과 YouTube 약관의 관계를 안내한다', () => {
