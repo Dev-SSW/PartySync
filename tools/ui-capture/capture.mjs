@@ -69,7 +69,41 @@ const installScenarios = [
  {id:'G-04-join-guest',url:'/join',mode:'public',ready:'.policy-acceptance',action:'join-guest'},
  {id:'I-kakao-invite',url:'/join/CAPTURE-CODE',mode:'public',ready:'.kakao-invite-guidance',action:'kakao',mobileOnly:true,userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/144.0 Mobile Safari/537.36 KAKAOTALK'},
 ];
-const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios];
+const policyScreens = [
+ {id:'O-01-service-info',url:'/service-info',mode:'public',ready:'.policy-page h1',expectedText:'서비스 정보'},
+ {id:'O-02-terms',url:'/legal/terms',mode:'public',ready:'.policy-page h1',expectedText:'서비스 이용약관'},
+ {id:'O-03-privacy',url:'/legal/privacy',mode:'public',ready:'.policy-page h1',expectedText:'개인정보 처리방침'},
+ {id:'O-04-community',url:'/legal/community',mode:'public',ready:'.policy-page h1',expectedText:'커뮤니티 운영정책'},
+ {id:'O-05-help',url:'/help',mode:'public',ready:'.faq-list',expectedText:'도움말'},
+ {id:'O-06-support-public',url:'/support',mode:'public',ready:'.service-desk-page',expectedText:'로그인 또는 파티 참여가 필요합니다'},
+ {id:'O-07-support-member',url:'/support',mode:'owner',ready:'.desk-list',expectedText:'파티 이용 문의'},
+ {id:'O-08-support-compose',url:'/support/new',mode:'owner',ready:'.support-compose-modal',expectedText:'문의 작성'},
+ {id:'O-09-support-privacy',url:'/support/new?kind=privacy',mode:'owner',ready:'.support-compose-modal',expectedText:'개인정보 요청'},
+ {id:'O-10-support-report',url:'/support/report',mode:'owner',ready:'.support-compose-modal',expectedText:'일반 신고'},
+ {id:'O-11-support-detail',url:'/support/1',mode:'owner',ready:'.desk-detail-view',expectedText:'파티 이용 문의'},
+ {id:'O-12-restricted-normal',url:'/restricted',mode:'owner',ready:'.service-desk-page .card',expectedText:'현재 이용 제한이 없습니다'},
+ {id:'O-13-restricted-active',url:'/restricted',mode:'restricted',ready:'.desk-restriction-alert',expectedText:'서비스 이용이 제한되었습니다'},
+ {id:'O-14-post-report',url:'/groups/1/report?targetType=POST&targetId=1',mode:'owner',ready:'.support-compose-modal',expectedText:'게시글 신고'},
+ {id:'O-15-support-public-compose',url:'/support/new',mode:'public',ready:'.support-compose-modal',expectedText:'계정 로그인 또는 기존 파티 참여'},
+ {id:'O-16-support-privacy-public',url:'/support/new?kind=privacy',mode:'public',ready:'.support-compose-modal',expectedText:'삭제·정정 대상의 파티명'},
+ {id:'O-17-support-report-public',url:'/support/report',mode:'public',ready:'.support-compose-modal',expectedText:'신고하려면 계정 로그인'},
+];
+const adminScreens = [
+ {id:'AD-00-access-denied',url:'/admin',mode:'owner',ready:'.service-desk-page',expectedText:'접근 권한 없음'},
+ {id:'AD-01-dashboard',url:'/admin',mode:'admin',ready:'.desk-dashboard-shortcuts',expectedText:'관리자 설정'},
+ {id:'AD-02-tickets',url:'/admin/tickets',mode:'admin',ready:'.desk-list',expectedText:'파티 이용 문의'},
+ {id:'AD-03-notices',url:'/admin/notices',mode:'admin',ready:'.desk-form',expectedText:'전체 공지 작성'},
+ {id:'AD-04-audit',url:'/admin/audit',mode:'admin',ready:'.desk-audit',expectedText:'문의 처리 상태를 검토했습니다'},
+ {id:'AD-05-members',url:'/admin/members',mode:'admin',ready:'.desk-members-list',expectedText:'capture_member'},
+ {id:'AD-06-appeals',url:'/admin/appeals',mode:'admin',ready:'.desk-members-list',expectedText:'capture_member'},
+ {id:'AD-07-ticket-review',url:'/admin/tickets',mode:'admin',ready:'.desk-edit-panel',expectedText:'처리 저장',action:'admin-ticket-review'},
+ {id:'AD-08-member-detail',url:'/admin/members',mode:'admin',ready:'.desk-history',expectedText:'제재 이력',action:'admin-member-detail'},
+ {id:'AD-09-member-restrict',url:'/admin/members',mode:'admin',ready:'[role="dialog"][aria-labelledby="moderation-modal-title"]',expectedText:'제재 기간',action:'admin-member-restrict'},
+ {id:'AD-10-appeal-detail',url:'/admin/appeals',mode:'admin',ready:'.desk-appeal-content',expectedText:'제재 사유를 다시 검토',action:'admin-appeal-detail'},
+ {id:'AD-11-restrict-confirm',url:'/admin/members',mode:'admin',ready:'.desk-confirm',expectedText:'최종 확인',action:'admin-restrict-confirm'},
+];
+
+const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios,...policyScreens,...adminScreens];
 const results = [];
 function seed(mode){
   const account={token:'u_'+'a'.repeat(43),user,revision:'ui-capture',expiresAt:exp};
@@ -90,6 +124,22 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'비회원',exact:true}).click();break;
   case 'kakao':
    break;
+  case 'admin-ticket-review':
+   await page.locator('.desk-list button').first().click();break;
+  case 'admin-member-detail':
+  case 'admin-member-restrict':
+  case 'admin-restrict-confirm':
+   await page.locator('.desk-members-list button').first().click();
+   if(scenario.action!=='admin-member-detail') {
+    await page.getByRole('button',{name:'이용 제한 설정'}).click();
+    if(scenario.action==='admin-restrict-confirm') {
+      await page.getByRole('textbox',{name:'구체적인 사유'}).fill('디자인 검수용 사유로 실제 제재하지 않습니다.');
+      await page.getByRole('button',{name:'다음: 조치 확인'}).click();
+    }
+   }
+   break;
+  case 'admin-appeal-detail':
+   await page.locator('.desk-members-list button').first().click();break;
   case 'profile':
    await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
   case 'switcher':
@@ -149,6 +199,10 @@ async function capture(browser,viewport,scenario){
   let visible = true;
   try{await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:8000});}
   catch(error){visible=false;warnings.add('READY_SELECTOR_NOT_FOUND: '+scenario.ready);}
+  if(scenario.expectedText){
+    try{await tab.getByText(scenario.expectedText,{exact:false}).first().waitFor({state:'visible',timeout:6000});}
+    catch{visible=false;warnings.add('EXPECTED_CONTENT_NOT_FOUND: '+scenario.expectedText);}
+  }
   await tab.waitForTimeout(350);
   entry.warnings=[...warnings];
   entry.status=!visible?'failed':warnings.size?'partial':'ok';
