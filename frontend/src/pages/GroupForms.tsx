@@ -2,6 +2,7 @@ import { validPassword } from '../utils/accountInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Link2, ShieldCheck } from 'lucide-react'
+import { PartyEmptyState } from '../components/PartyEmptyState'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import { Feedback, Loading } from '../components/Feedback'
@@ -16,6 +17,7 @@ import { invitationReturnTo } from '../utils/accountNavigation'
 import { InstallHint } from '../components/InstallHint'
 import '../features/account/auth.css'
 import './servicePages.css'
+import './joinEnhancements.css'
 
 export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
   const creating = mode === 'create'
@@ -165,7 +167,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
     setValidation('')
     if (!mutation.isPending) mutation.mutate()
   }
-  if(creating && !account.restoring && !account.ready) return <section className="page narrow"><h1>파티 만들기</h1><p className="muted">새 파티는 로그인한 회원만 생성할 수 있습니다.</p><Link className="button primary" to="/login?returnTo=%2Fgroups%2Fnew">로그인하고 파티 만들기</Link></section>
+  if (creating && !account.restoring && !account.ready) return <PartyEmptyState kind="create" />
   return (
     <div className={`auth-scene join-scene${creating ? ' create-scene' : ''}`}><AuthIntro joining={!creating} /><section className="card narrow page">
       <Link to="/" className="back-link">
@@ -181,7 +183,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
       </p>
       {!creating && /KAKAOTALK/i.test(navigator.userAgent) && !kakaoDismissed && <div className="kakao-invite-guidance">
         <InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} />
-        <button type="button" className="button kakao-invite-continue" onClick={() => setKakaoDismissed(true)}>설치 없이 계속 참여하기</button>
+        <button type="button" className="kakao-invite-continue" onClick={() => setKakaoDismissed(true)}>이 브라우저에서 계속 참여하기</button>
       </div>}
       {!creating && <div className="join-method" role="group" aria-label="참여 방식 선택"><button type="button" className="button" aria-pressed={!guestMode} disabled={mutation.isPending || !!unsaved} onClick={() => { setGuestMode(false); setPassword(''); setValidation(''); mutation.reset() }}>회원</button><button type="button" className="button" aria-pressed={guestMode} disabled={mutation.isPending || !!unsaved} onClick={() => { setGuestMode(true); setPassword(''); setValidation(''); mutation.reset() }}>비회원</button></div>}
       {!creating && !!inviteCode && (account.restoring || (account.account && !account.ready && !account.error) || (resume.isFetching)) ? <Loading /> : !creating && (resume.error || account.error) ? <Feedback error={resume.error || account.error} retry={() => { account.retry(); void resume.refetch() }} /> : <form className="card form-card" onSubmit={submit}>
@@ -287,8 +289,8 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
           </button>
         )}
       </form>}
-      {!creating && !account.ready && <p className="muted"><Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()} onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>계정이 없으신가요? 회원가입하기</Link></p>}
-      {!creating && !account.ready && <p className="muted"><Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>계정에 연결한 기존 파티로 로그인</Link></p>}
+      {!creating && !account.ready && <p className="join-account-link"><span>계정이 없으신가요?</span>{' '}<Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()} onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>회원가입하기</Link></p>}
+      {!creating && !account.ready && <p className="join-account-link"><span>계정에 연결한</span>{' '}<Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>기존 파티로 로그인</Link></p>}
       {!creating && <nav className="policy-links-auth" aria-label="파티 참여 전 정책 확인"><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link><Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link></nav>}
       <p className="security-note">
         <ShieldCheck size={16} /> 이 브라우저에 참여 정보가 저장됩니다. 공용 기기 사용에 주의해

@@ -84,7 +84,7 @@ it('카카오톡에서는 파티 참여 후 계정 목록으로 외부 브라우
   expect(screen.getByText(/카카오톡 메뉴에서 외부 브라우저/)).toBeInTheDocument()
   expect(screen.queryByText('앱 설치 안내')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: '앱 설치하러 외부 브라우저 열기' })).toHaveAttribute('href', `kakaotalk://web/openExternal?url=${encodeURIComponent(`${window.location.origin}/account/groups`)}`)
-  expect(screen.getByText(/같은 아이디로 로그인/)).toBeInTheDocument()
+  expect(screen.getByText(/카카오톡 안에서는 설치창이 나타나지 않을 수 있습니다/)).toBeInTheDocument()
 })
 it('카카오톡 초대 화면에서는 초대 코드만 유지하고 인증 정보나 쿼리는 전달하지 않는다', async () => {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone KAKAOTALK')
@@ -93,8 +93,8 @@ it('카카오톡 초대 화면에서는 초대 코드만 유지하고 인증 정
   expect(screen.getByRole('link', { name: '외부 브라우저에서 초대 링크 열기' })).toHaveAttribute('href', `kakaotalk://web/openExternal?url=${encodeURIComponent(`${window.location.origin}/join/invitation`)}`)
   await userEvent.click(screen.getByText('열리지 않을 때'))
   expect(screen.getByLabelText('외부 브라우저에서 열 주소')).toHaveValue(`${window.location.origin}/join/invitation`)
-  expect(screen.getByText(/초대 링크를 외부 브라우저에서 열고/)).toBeVisible()
-  expect(screen.getByText(/회원 또는 비회원으로 파티에 참여/)).toBeVisible()
+  expect(screen.getByText(/초대 링크는 그대로 유지됩니다/)).toBeVisible()
+  expect(screen.getByText(/회원·비회원 모두 초대 링크를 이용해 참여/)).toBeVisible()
   expect(screen.queryByText(/먼저 계정을 만들고/)).not.toBeInTheDocument()
 })
 it('카카오톡에서 링크 복사가 차단되어도 주소를 직접 복사할 수 있다', async () => {
