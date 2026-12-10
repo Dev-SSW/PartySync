@@ -169,8 +169,9 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     requestToken.current += 1
     desiredVideoId.current = null
     readyRef.current = false
-    player.current?.destroy()
+    const current = player.current
     player.current = null
+    try { current?.destroy() } catch { /* Cleanup should not break React unmount. */ }
   }, [])
   useEffect(() => {
     desiredVideoId.current = null
