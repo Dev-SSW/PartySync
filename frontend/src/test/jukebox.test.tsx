@@ -163,7 +163,7 @@ it('링크만으로 곡을 등록하고 곡 제목·아티스트를 수정한다
   expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/tracks/20')&&opts?.method==='PATCH')).toBe(true)
 })
 
-it('공유 재생 목록 위아래 이동은 버전과 전체 곡 순서를 서버에 전달한다',async()=>{
+it('공유 재생 목록 방향키 정렬은 버전과 전체 곡 순서를 서버에 전달한다',async()=>{
   const {fetch}=setup()
   await screen.findByRole('button',{name:'곡 추가'})
   for(const id of ['M7lc1UVf-VE','dQw4w9WgXcQ']){
@@ -172,7 +172,9 @@ it('공유 재생 목록 위아래 이동은 버전과 전체 곡 순서를 서�
     await userEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]') as HTMLButtonElement)
     await screen.findByRole('button',{name:'원본 제목 '+id+' 재생'})
   }
-  await userEvent.click(screen.getByRole('button',{name:'원본 제목 M7lc1UVf-VE 아래로 이동'}))
+  const handle=screen.getByRole('button',{name:'원본 제목 M7lc1UVf-VE 드래그하여 순서 변경'})
+  handle.focus()
+  await userEvent.keyboard('{ArrowDown}')
   await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>
     url.endsWith('/tracks/order')&&opts?.method==='PUT')).toBe(true))
   const call=fetch.mock.calls.find(([url,opts])=>url.endsWith('/tracks/order')&&opts?.method==='PUT')!
