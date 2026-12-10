@@ -1,0 +1,9 @@
+.join-scene .join-account-link {color:#afa8c0;font-size:13px;line-height:1.7;margin-top:8px;}
+.join-scene .join-account-link a {color:#cfa1ff;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#9b72c8;font-weight:650;}
+.join-scene .join-account-link a:hover {color:#f3dfff;}
+.join-scene .join-account-link a:focus-visible {border-radius:3px;outline:2px solid #d1a1ff;outline-offset:3px;}
+@media(max-width:760px){.join-scene .join-account-link {font-size:12px;}}
+
+/* Back navigation and page icon form separate rows; inline-grid in the shared stylesheet can place them side-by-side. */
+.join-scene .back-link {display:flex;width:max-content;margin-bottom:16px;}
+.join-scene .page-icon {display:grid;margin-bottom:18px;}

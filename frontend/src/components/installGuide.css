@@ -1,0 +1,75 @@
+.install-modal {width:min(780px,100%);background:#1c1b2a;border:1px solid #65517e;border-radius:20px;padding:28px 29px;box-shadow:0 20px 100px #0007;}
+.install-modal > .section-head {margin-bottom:24px;}
+.install-modal > .section-head h2 {font-size:20px;}
+.install-modal > .actions {display:flex;justify-content:flex-end;margin-top:20px;}
+.install-guide-content {display:grid;gap:17px;color:#efedf8;}
+.install-guide-intro {display:flex;align-items:center;gap:16px;padding:0 0 4px;}
+.install-guide-intro img {width:67px;height:67px;border-radius:15px;flex:none;}
+.install-guide-intro p {margin:0;color:#d1c9db;font-size:13px;line-height:1.8;}
+.install-device-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:1px solid #65517e;border-radius:12px;padding:4px;background:#251e34;}
+.install-device-tabs button {display:flex;align-items:center;justify-content:center;gap:8px;color:#d9d2e6;background:transparent;border:0;border-radius:8px;min-height:44px;padding:10px 3px;cursor:pointer;font-size:13px;white-space:normal;}
+.install-device-tabs button.active {background:linear-gradient(100deg,#a04de5,#7226d1);color:#fff;font-weight:700;}
+.install-device-tabs button:focus-visible {outline:2px solid #dcc0ff;outline-offset:2px;}
+.install-device-content {display:grid;gap:12px;}
+.install-main-button {display:flex;justify-content:center;align-items:center;gap:9px;width:100%;min-height:49px;font-size:16px;font-weight:700;background:linear-gradient(100deg,#a763fc,#8429e6)!important;border:1px solid #bd7aff!important;color:#fff!important;}
+.install-direct-note {text-align:center;font-size:12px;line-height:1.7;color:#b6adc6;}
+.install-help-title {font-size:15px;line-height:1.5;color:#f4e9ff;margin:9px 0 0;border-top:1px solid #494151;padding-top:18px;}
+.install-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;list-style:none;margin:0;padding:0;}
+.install-step {border:1px solid #65517e;border-radius:13px;background:linear-gradient(140deg,#352641,#261f35);min-width:0;min-height:225px;padding:15px;display:flex;flex-direction:column;gap:12px;}
+.install-step-heading {display:flex;align-items:flex-start;gap:9px;min-height:56px;}
+.install-step-heading strong {font-size:12px;line-height:1.6;font-weight:600;overflow-wrap:anywhere;word-break:keep-all;}
+.install-step-number {display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#8940d8;color:white;font-weight:750;font-size:13px;}
+.install-step-preview {display:flex;align-items:center;justify-content:center;margin-top:auto;min-height:100px;width:100%;border:1px solid #665384;border-radius:10px;background:#171424;padding:12px;min-width:0;}
+.install-mini-browser {display:flex;align-items:center;justify-content:space-between;width:100%;gap:7px;padding:9px 8px;background:#302942;border-radius:8px;font-size:10px;}
+.install-browser-url {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8dcee;}
+.install-highlight {display:grid;place-items:center;border:2px solid #c57aff;border-radius:7px;padding:6px;color:#e7b6ff;flex:none;}
+.install-mini-dialog {background:#eae8f1;color:#272039;border-radius:9px;padding:10px;width:100%;font-size:11px;}
+.install-mini-dialog > strong {display:block;font-size:12px;}
+.install-mini-dialog-app {display:flex;align-items:center;gap:7px;margin:10px 0;font-size:11px;}
+.install-mini-dialog-app img,.install-mini-app img {border-radius:8px;}
+.install-mini-dialog-actions {display:flex;justify-content:flex-end;align-items:center;gap:12px;font-size:10px;}
+.install-mini-dialog-actions b {background:#8134df;color:#fff;border-radius:5px;padding:5px 9px;font-weight:650;}
+.install-mini-menu {display:grid;gap:8px;width:100%;padding:11px;background:#29253a;border:1px solid #9c7ed1;border-radius:8px;color:#f4ddff;font-size:11px;}
+.install-mini-menu > span {display:flex;align-items:center;gap:6px;}
+.install-mini-app {display:grid;justify-items:center;gap:8px;color:#e4d9f1;font-size:12px;}
+.install-safari-note {display:grid;gap:6px;background:#2a2141;border:1px solid #71538f;border-radius:11px;padding:14px;margin:0;}
+.install-safari-note strong {font-size:14px;}.install-safari-note span {font-size:12px;color:#bcaed4;line-height:1.6;}
+.install-footer-note {display:flex;align-items:flex-start;gap:8px;padding:12px 14px;background:#312445;border:1px solid #6c4a8f;border-radius:11px;color:#cbb6e2;font-size:12px;line-height:1.7;margin-top:5px;}
+.install-footer-note > svg {flex:none;margin-top:2px;}.install-guide-complete {display:flex;gap:8px;align-items:center;padding:12px;color:#c5f5d6;}
+.kakao-invite-guidance {margin:16px 0 18px;}
+.kakao-entry-card {padding:16px;background:#241b3c;border:1px solid #8962bb;border-radius:14px;color:#f2eaff;}
+.kakao-entry-heading {display:flex;gap:12px;align-items:center;margin-bottom:12px;}
+.kakao-entry-icon {display:grid;place-items:center;width:42px;height:42px;flex:none;background:#5b2e88;border-radius:12px;color:#fff;}
+.kakao-entry-heading > div {display:grid;gap:4px;min-width:0;}.kakao-entry-heading strong {font-size:15px;line-height:1.45;}.kakao-entry-heading span:not(.kakao-entry-icon) {font-size:11px;color:#b7a6d1;}
+.kakao-entry-description {font-size:12px;line-height:1.75;color:#c9bfdc;}
+.kakao-entry-actions {display:grid!important;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0 11px;}
+.kakao-entry-actions .button {font-size:12px;display:flex;justify-content:center;align-items:center;gap:7px;white-space:normal;min-height:40px;padding:9px 8px;}
+.kakao-entry-actions .button.primary {background:linear-gradient(100deg,#a763fc,#8429e6);color:white;border-color:#bd7aff;}
+.kakao-entry-note {display:flex;gap:8px;align-items:flex-start;padding-top:10px;border-top:1px solid #57416e;color:#a89dbf;font-size:11px;line-height:1.8;}
+.kakao-entry-note svg {flex:none;margin-top:2px;}.kakao-entry-card .install-guide {font-size:12px;}
+.kakao-invite-continue {display:block;width:100%;margin-top:4px;padding:10px;border:0;background:transparent;text-decoration:underline;text-underline-offset:3px;color:#ca9cf5;font-size:12px;cursor:pointer;}
+.kakao-invite-continue:hover{color:#fff;}
+@media(max-width:760px) {
+ .install-modal {width:100%;padding:20px 15px;border-radius:18px;}
+ .install-modal > .section-head {margin-bottom:18px;}.install-modal > .section-head h2 {font-size:17px;}
+ .install-guide-intro img {width:51px;height:51px;}.install-guide-intro p {font-size:11px;line-height:1.7;}
+ .install-device-tabs button {font-size:11px;gap:5px;padding:8px 2px;min-height:42px;}
+ .install-device-tabs button svg {width:14px;}
+ .install-main-button {min-height:47px;font-size:14px;}
+ .install-help-title {font-size:14px;line-height:1.5;}
+ .install-steps {grid-template-columns:1fr;gap:9px;}
+ .install-step {display:grid;grid-template-columns:minmax(0,1fr) 44%;min-height:0;padding:10px;gap:8px;align-items:center;}
+ .install-step-heading {min-height:0;gap:8px;}
+ .install-step-heading strong {font-size:11px;line-height:1.5;}
+ .install-step-number {width:22px;height:22px;font-size:12px;}
+ .install-step-preview {min-height:87px;margin:0;padding:7px;overflow:hidden;}
+ .install-mini-browser {padding:6px;gap:4px;}.install-browser-url {font-size:9px;}
+ .install-highlight {padding:4px;}
+ .install-mini-dialog {padding:7px;font-size:9px;}
+ .install-mini-dialog > strong {font-size:10px;}.install-mini-dialog-app {margin:5px 0;gap:4px;font-size:9px;}
+ .install-mini-dialog-app img {width:21px;height:21px;}
+ .install-mini-dialog-actions {gap:6px;font-size:8px;}
+ .install-mini-menu {font-size:10px;padding:7px;}.install-mini-app img {width:37px;height:37px;}
+ .install-mini-app {font-size:10px;}.install-footer-note {font-size:11px;}
+ .kakao-entry-actions {grid-template-columns:1fr;}.kakao-entry-card{padding:14px;}
+}

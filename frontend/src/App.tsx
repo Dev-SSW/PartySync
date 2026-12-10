@@ -1,10 +1,11 @@
 import { PartyLounge } from './features/lounge/PartyLounge'
 import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
 import { NotificationSettings } from './features/notifications/NotificationSettings'
-import { createBrowserRouter, Link, RouterProvider, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom'
 import { Layout } from './layouts/Layout'
 import { Home } from './pages/Home'
 import { GroupForm } from './pages/GroupForms'
+import { PartyEmptyState } from './components/PartyEmptyState'
 import { RequireMember } from './features/member/Auth'
 import { Dashboard } from './pages/Dashboard'
 import { Weekly } from './pages/Weekly'
@@ -97,15 +98,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: '*',
-        element: (
-          <section className="page narrow">
-            <h1>페이지를 찾을 수 없어요</h1>
-            <p className="muted">초대 링크나 주소를 확인해 주세요.</p>
-            <Link className="button primary" to="/">
-              처음으로
-            </Link>
-          </section>
-        ),
+        element: <PartyEmptyState kind="not-found" />,
       },
     ],
   },

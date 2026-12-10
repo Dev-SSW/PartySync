@@ -139,7 +139,7 @@ describe('계정 등록과 로그인', () => {
   })
   it('기존 계정 로그인 링크는 초대 주소를 유지한다', async () => {
     const { router } = setup('/join/invitation', { resume: true })
-    await userEvent.click(await screen.findByRole('link', { name: '계정에 연결한 기존 파티로 로그인' }))
+    await userEvent.click(await screen.findByRole('link', { name: '기존 파티로 로그인' }))
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호'), 'safe-password-123')
     await userEvent.click(screen.getByRole('button', { name: '로그인' }))
@@ -330,7 +330,7 @@ describe('비밀번호 변경과 초대 복원', () => {
   })
   it('회원가입 후 초대 코드와 파티 닉네임을 복원한다', async () => {
     const {router}=setup('/join/invitation?nickname=기존닉네임')
-    await userEvent.click(await screen.findByRole('link',{name:'계정이 없으신가요? 회원가입하기'}))
+    await userEvent.click(await screen.findByRole('link',{name:'회원가입하기'}))
     await userEvent.type(await screen.findByLabelText('로그인 ID'),'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호',{exact:true}),'safe-password-123')
     await userEvent.type(screen.getByLabelText('비밀번호 확인'),'safe-password-123')
