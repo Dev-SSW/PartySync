@@ -1,9 +1,9 @@
 package github.partysync.support;
 import github.partysync.common.ApiException;
 import org.springframework.http.HttpStatus;
-/** Self-declared eligibility, not identity verification. Draft version must be finalized before publication. */
+/** Self-declared eligibility, not identity verification. Policy acceptance version is owned by the server. */
 public final class ServicePolicyRules {
- public static final String VERSION="draft-v1";
+ public static final String VERSION="v1.0";
  private ServicePolicyRules(){}
  public static void requireAcceptance(Boolean age,Boolean terms){
   if(!Boolean.TRUE.equals(age)||!Boolean.TRUE.equals(terms))

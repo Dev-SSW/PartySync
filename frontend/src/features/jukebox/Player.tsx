@@ -28,6 +28,11 @@ declare global {
     onYouTubeIframeAPIReady?: () => void
   }
 }
+const YOUTUBE_CONSENT_KEY = 'partysync.youtube-privacy.v1.0'
+function hasYoutubeConsent(): boolean {
+  try { return window.sessionStorage.getItem(YOUTUBE_CONSENT_KEY) === 'agreed' }
+  catch { return false }
+}
 let youtubeReady: Promise<YoutubeNamespace> | undefined
 function loadApi(): Promise<YoutubeNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT)
@@ -54,14 +59,47 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
   const [error, setError] = useState('')
   const [shuffle, setShuffle] = useState(false)
   const [repeat, setRepeat] = useState<'off'|'all'|'one'>('all')
+  const [youtubeConsent, setYoutubeConsent] = useState(hasYoutubeConsent)
+  const consentRef = useRef(youtubeConsent)
+  consentRef.current = youtubeConsent
+  function updateYoutubeConsent(agreed: boolean) {
+    consentRef.current = agreed
+    setYoutubeConsent(agreed)
+    try {
+      if (agreed) window.sessionStorage.setItem(YOUTUBE_CONSENT_KEY, 'agreed')
+      else window.sessionStorage.removeItem(YOUTUBE_CONSENT_KEY)
+    } catch { /* Storage may be disabled in private browsing. */ }
+    if (!agreed) {
+      requestToken.current += 1
+      desiredVideoId.current = null
+      const current = player.current
+      player.current = null
+      try {
+        // IFrame methods are only safe after YouTube calls onReady.
+        if (readyRef.current && current) {
+          try { current.pauseVideo() } catch { /* Continue removing the iframe. */ }
+        }
+      } finally {
+        try { current?.destroy() } catch { /* A failed destroy must not retain the iframe. */ }
+        finally {
+          mount.current?.replaceChildren()
+          readyRef.current = false
+          setPlayingId(null)
+          setLoading(false)
+        }
+      }
+    }
+  }
   const mount = useRef<HTMLDivElement>(null)
   const player = useRef<YoutubePlayer | null>(null)
   const desiredVideoId = useRef<string | null>(null)
+  const requestToken = useRef(0)
   const readyRef = useRef(false)
   const latest = useRef({ tracks, playingId, shuffle, repeat })
   latest.current = { tracks, playingId, shuffle, repeat }
   const next = useRef<(ended?: boolean) => void>(() => {})
   function play(song: Track) {
+    if (!consentRef.current) return
     // A second choice during IFrame API loading must replace the pending choice.
     desiredVideoId.current = song.videoId
     setPlayingId(song.trackId)
@@ -73,16 +111,23 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     }
     if (loading) return
     setLoading(true)
+    const token = ++requestToken.current
     void loadApi().then(YT => {
-      if (!mount.current) return
+      if (!mount.current || !consentRef.current || requestToken.current !== token) return
+      // YouTube replaces its target node with an iframe. Keep the React-owned
+      // wrapper stable so the player can be initialized again after revocation.
+      const target = document.createElement('div')
+      target.style.width = '100%'
+      target.style.height = '100%'
+      mount.current.replaceChildren(target)
       const initialVideoId = desiredVideoId.current ?? song.videoId
-      player.current = new YT.Player(mount.current, {
+      player.current = new YT.Player(target, {
         height: '100%', width: '100%', videoId: initialVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: { playsinline: 1, rel: 0, origin: window.location.origin, enablejsapi: 1 },
         events: {
           onReady: () => {
-            if (!player.current) return
+            if (!consentRef.current || requestToken.current !== token || !player.current) return
             readyRef.current = true
             setLoading(false)
             const requested = desiredVideoId.current
@@ -90,11 +135,18 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
             if (requested !== initialVideoId) player.current.loadVideoById(requested)
             else player.current.playVideo()
           },
-          onStateChange: event => { if(event.data === YT.PlayerState.ENDED) next.current(true) },
-          onError: () => { setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
+          onStateChange: event => {
+            if (consentRef.current && requestToken.current === token && event.data === YT.PlayerState.ENDED) next.current(true)
+          },
+          onError: () => { if (requestToken.current === token) setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
         },
       })
-    }).catch(() => { setLoading(false); setError('YouTube 플레이어를 불러오지 못했습니다.') })
+    }).catch(() => {
+      if (requestToken.current === token) {
+        setLoading(false)
+        setError('YouTube 플레이어를 불러오지 못했습니다.')
+      }
+    })
   }
   next.current = (ended = false) => {
     const state = latest.current
@@ -114,14 +166,18 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     play(state.tracks[selected])
   }
   useEffect(() => () => {
+    requestToken.current += 1
     desiredVideoId.current = null
     readyRef.current = false
-    player.current?.destroy()
+    const current = player.current
     player.current = null
+    try { current?.destroy() } catch { /* Cleanup should not break React unmount. */ }
   }, [])
   useEffect(() => {
     desiredVideoId.current = null
-    player.current?.pauseVideo()
+    if (readyRef.current) {
+      try { player.current?.pauseVideo() } catch { /* Player may have been detached. */ }
+    }
     setPlayingId(null)
   }, [playlistId])
   useEffect(() => {
@@ -137,6 +193,16 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
       <div className="jukebox-now-playing">
         <h2>내 주크박스</h2>
         <p className="small-text muted">음악은 각자의 기기에서 독립적으로 재생됩니다.</p>
+        <div className="jukebox-privacy-notice" role="group" aria-label="YouTube 재생 개인정보 안내">
+          <p>영상 재생 시 YouTube 외부 서비스가 열리고 Google에서 접속 정보·쿠키 등을 처리하거나 영상 광고를 표시할 수 있습니다.
+            <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 이용약관</a>과
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google 개인정보 처리방침</a> 및
+            <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">PartySync 개인정보 처리방침</a>을 확인해 주세요.
+          </p>
+          <label><input type="checkbox" checked={youtubeConsent} onChange={e => updateYoutubeConsent(e.target.checked)} />
+            YouTube 이용약관과 PartySync 개인정보 처리방침을 확인하고 영상 재생에 동의합니다.
+          </label>
+        </div>
         <div className="jukebox-embed" aria-label="YouTube 공식 임베드">
           <div ref={mount} className="jukebox-iframe-mount" />
           {!playingId && <div className="jukebox-overlay">오른쪽 목록에서 곡을 선택하세요.</div>}
@@ -146,7 +212,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
         {loading && <p className="small-text muted">플레이어 불러오는 중…</p>}
         {error && <p className="feedback error" role="alert">{error}</p>}
         <div className="jukebox-player-controls">
-          <button type="button" className="button small" disabled={!tracks.length} onClick={() => next.current(false)}>다음 곡</button>
+          <button type="button" className="button small" disabled={!tracks.length || !youtubeConsent} onClick={() => next.current(false)}>다음 곡</button>
           <label className="jukebox-toggle"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />셔플</label>
           <label>반복<select aria-label="반복 방식" value={repeat} onChange={e => setRepeat(e.target.value as typeof repeat)}>
             <option value="off">반복 안 함</option><option value="all">전체 반복</option><option value="one">한 곡 반복</option>
@@ -165,7 +231,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
           {tracks.length ? tracks.map((song,index) => <li key={song.trackId} className="jukebox-queue-row">
             <span className="jukebox-track-index">{index+1}</span>
             <button type="button" className={'jukebox-track-play ' + (song.trackId===playingId?'current':'')}
-              onClick={() => play(song)} aria-label={song.title + ' 재생'}>
+              onClick={() => play(song)} disabled={!youtubeConsent} aria-label={song.title + ' 재생'}>
               <span>{song.title}</span><small>{song.artist || '아티스트 미지정'} · {song.addedByNickname} 추가</small>
             </button>
             <a className="jukebox-track-action" href={'https://www.youtube.com/watch?v='+song.videoId}

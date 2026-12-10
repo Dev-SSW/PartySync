@@ -119,3 +119,11 @@
  .jukebox-player-hint { padding-top:8px;border-top:1px solid #51415f; }
  .jukebox-now-playing .jukebox-player-controls { margin-top:0; }
 }
+
+/* Load the external YouTube iframe API only after a session-level choice. */
+.jukebox-privacy-notice{border:1px solid #55456b;border-radius:9px;padding:9px 10px;font-size:11px;line-height:1.5;color:#d4cae4}
+.jukebox-privacy-notice p{margin:0 0 6px}
+.jukebox-privacy-notice a{margin-left:4px;color:#d6b9ff;text-decoration:underline;text-underline-offset:2px}
+.jukebox-privacy-notice label{display:flex;gap:7px;align-items:flex-start;cursor:pointer;font-size:11px;line-height:1.5}
+.jukebox-privacy-notice input{flex:none;width:15px;height:15px;min-width:15px;margin:1px 0 0}
+.jukebox-track-play:disabled{cursor:not-allowed;opacity:.55}
