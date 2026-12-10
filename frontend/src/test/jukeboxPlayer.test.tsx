@@ -135,3 +135,39 @@ it('동의 취소와 재동의 사이에 도착한 이전 플레이어의 준비
    expect(playing.at(-1)).toBe('dQw4w9WgXcQ')
  } finally {vi.unstubAllGlobals()}
 })
+
+it('YouTube가 target div를 iframe으로 교체해도 동의 취소 후 새 플레이어를 붙인다',async()=>{
+ const targets:HTMLElement[]=[]
+ let destroys=0
+ class ReplaceNodePlayer {
+   private frame:HTMLIFrameElement
+   constructor(node:HTMLElement,opts:{events:{onReady:()=>void}}) {
+     targets.push(node)
+     this.frame=document.createElement('iframe')
+     node.replaceWith(this.frame)
+     queueMicrotask(opts.events.onReady)
+   }
+   loadVideoById(){}
+   cueVideoById(){}
+   playVideo(){}
+   pauseVideo(){}
+   destroy(){destroys++;this.frame.remove()}
+ }
+ vi.stubGlobal('YT',{Player:ReplaceNodePlayer,PlayerState:{ENDED:0}})
+ try {
+   const {container}=render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+   const checkbox=screen.getByRole('checkbox',{name:/YouTube 이용약관과 PartySync 개인정보 처리방침을 확인/})
+   await userEvent.click(checkbox)
+   await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
+   await waitFor(()=>expect(targets).toHaveLength(1))
+   expect(container.querySelectorAll('.jukebox-iframe-mount iframe')).toHaveLength(1)
+   await userEvent.click(checkbox)
+   expect(destroys).toBe(1)
+   expect(container.querySelectorAll('.jukebox-iframe-mount iframe')).toHaveLength(0)
+   await userEvent.click(checkbox)
+   await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 재생'}))
+   await waitFor(()=>expect(targets).toHaveLength(2))
+   expect(targets[0]).not.toBe(targets[1])
+   expect(container.querySelectorAll('.jukebox-iframe-mount iframe')).toHaveLength(1)
+ } finally {vi.unstubAllGlobals()}
+})

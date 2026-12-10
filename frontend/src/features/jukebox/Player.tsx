@@ -75,6 +75,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
       player.current?.pauseVideo()
       player.current?.destroy()
       player.current = null
+      mount.current?.replaceChildren()
       readyRef.current = false
       setPlayingId(null)
       setLoading(false)
@@ -104,8 +105,14 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     const token = ++requestToken.current
     void loadApi().then(YT => {
       if (!mount.current || !consentRef.current || requestToken.current !== token) return
+      // YouTube replaces its target node with an iframe. Keep the React-owned
+      // wrapper stable so the player can be initialized again after revocation.
+      const target = document.createElement('div')
+      target.style.width = '100%'
+      target.style.height = '100%'
+      mount.current.replaceChildren(target)
       const initialVideoId = desiredVideoId.current ?? song.videoId
-      player.current = new YT.Player(mount.current, {
+      player.current = new YT.Player(target, {
         height: '100%', width: '100%', videoId: initialVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: { playsinline: 1, rel: 0, origin: window.location.origin, enablejsapi: 1 },
