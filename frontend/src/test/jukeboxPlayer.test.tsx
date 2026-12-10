@@ -9,7 +9,7 @@ beforeEach(() => { window.localStorage.removeItem(consentKey) })
 afterEach(() => { window.localStorage.removeItem(consentKey) })
 const tracks: Track[] = [
   { trackId: 1, playlistId: 1, provider: 'YOUTUBE', videoId: 'M7lc1UVf-VE', title: '첫 번째 곡', artist: 'A',
-    addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
+    position: 0, position: 1, addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
   { trackId: 2, playlistId: 1, provider: 'YOUTUBE', videoId: 'dQw4w9WgXcQ', title: '두 번째 곡', artist: 'B',
     addedByMemberId: 2, addedByNickname: 'A', createdAt: '2026-12-06T00:00:00Z' },
 ]
