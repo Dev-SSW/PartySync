@@ -103,7 +103,22 @@ const adminScreens = [
  {id:'AD-11-restrict-confirm',url:'/admin/members',mode:'admin',ready:'.desk-confirm',expectedText:'최종 확인',action:'admin-restrict-confirm'},
 ];
 
-const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios,...policyScreens,...adminScreens];
+const missingStates = [
+ // /launch는 기본 파티가 없을 경우 홈으로 자동 이동하므로 최종 경로를 검증한다.
+ {id:'G-02-launch-home-redirect',url:'/launch',mode:'public',ready:'.home-hero',expectedPath:'/'},
+ // 초대 링크는 카카오톡 브라우저가 아닌 일반 브라우저에서 별도로 검증한다.
+ {id:'G-05-join-direct-link',url:'/join/CAPTURE-CODE',mode:'public',ready:'.join-scene .form-card',expectedInputValue:'CAPTURE-CODE',expectedText:'파티 가입'},
+ {id:'G-06-join-direct-guest',url:'/join/CAPTURE-CODE',mode:'public',ready:'.policy-acceptance',action:'join-guest',expectedInputValue:'CAPTURE-CODE',expectedText:'비회원으로 파티 참여하기'},
+ // React Router history.state.usr에 가짜 일회성 이동 데이터를 제공한다.
+ // 운영 코드에는 캡처 전용 전역 변수·인증 우회를 추가하지 않는다.
+ {id:'A-04-signup-complete',url:'/account/recovery/welcome',mode:'owner',ready:'.recovery-signup-success',historySeed:'signup-complete',expectedText:'회원가입이 완료되었습니다'},
+ {id:'A-04-signup-complete-expired',url:'/account/recovery/welcome',mode:'public',ready:'.page.narrow h1',expectedText:'회원가입 완료 화면이 종료되었습니다'},
+ {id:'A-05-recovery-issued-registration',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-registration',expectedText:'이 화면에서만 원본 복구 코드를 확인할 수 있습니다'},
+ {id:'A-05-recovery-issued-account',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-account',expectedText:'비밀번호를 잊었을 때 사용하는 일회용 복구 코드입니다'},
+ {id:'A-05-recovery-issued-expired',url:'/account/recovery/issued',mode:'public',ready:'.page.narrow h1',expectedText:'복구 코드 표시가 종료되었습니다'},
+];
+
+const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios,...policyScreens,...adminScreens,...missingStates];
 const results = [];
 function seed(mode){
   const account={token:'u_'+'a'.repeat(43),user,revision:'ui-capture',expiresAt:exp};
@@ -177,7 +192,15 @@ async function capture(browser,viewport,scenario){
     sessionStorage.setItem('partysync.account-members.v1',JSON.stringify([data.session]));
     localStorage.setItem('partysync.default-party.v1.account.1','1');
    }
-  },seed(scenario.mode));
+   if(data.historySeed && window.location.pathname.startsWith('/account/recovery/')){
+     // 원래 회원가입/코드 발급 성공 이후 navigate(..., {state})로 전달되는 값.
+     // 코드는 공개해도 안전한 가짜 예시이며 테스트 브라우저 히스토리에서만 사용한다.
+     const codes=Array.from({length:8},(_,i)=>['CAFE','BABE','0000','0000','0000','0000','0000',String(i+1).padStart(4,'0')].join('-'));
+     const initial=data.historySeed==='signup-complete'||data.historySeed==='issued-registration';
+     const existing=history.state&&typeof history.state==='object'?history.state:{};
+     history.replaceState({...existing,usr:{codes,returnTo:'/account',initial},key:'ui-capture'},'',location.href);
+   }
+  },{...seed(scenario.mode),historySeed:scenario.historySeed||null});
   await tab.route(url => new URL(url).pathname.startsWith('/api/'),async route=>{
    const request=route.request();
    const url=new URL(request.url());
@@ -203,7 +226,16 @@ async function capture(browser,viewport,scenario){
     try{await tab.getByText(scenario.expectedText,{exact:false}).first().waitFor({state:'visible',timeout:6000});}
     catch{visible=false;warnings.add('EXPECTED_CONTENT_NOT_FOUND: '+scenario.expectedText);}
   }
+  if(scenario.expectedPath){
+    const actual=new URL(tab.url()).pathname;
+    if(actual!==scenario.expectedPath){visible=false;warnings.add('UNEXPECTED_FINAL_PATH: '+actual+' (expected '+scenario.expectedPath+')');}
+  }
+  if(scenario.expectedInputValue){
+    const actual=await tab.locator('.join-scene input[readonly]').first().inputValue().catch(()=>null);
+    if(actual!==scenario.expectedInputValue){visible=false;warnings.add('INVITE_CODE_NOT_PREFILLED');}
+  }
   await tab.waitForTimeout(350);
+  entry.finalPath=new URL(tab.url()).pathname;
   entry.warnings=[...warnings];
   entry.status=!visible?'failed':warnings.size?'partial':'ok';
   entry.file=join(viewport.id,scenario.id+'.png');
