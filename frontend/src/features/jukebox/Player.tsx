@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, ExternalLink, Trash2, Music2, ListMusic, Shuffle, SkipForward, Repeat, Repeat1, Settings2 } from 'lucide-react'
+import { Plus, ExternalLink, Trash2, Music2, ListMusic, Shuffle, SkipForward, Repeat, Repeat1, Settings2, Pencil, GripVertical, ArrowUp, ArrowDown } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import type { Track } from './api'
 import './jukebox.css'
@@ -31,7 +31,7 @@ declare global {
 }
 const YOUTUBE_CONSENT_KEY = 'partysync.youtube-privacy.v1.0'
 function hasYoutubeConsent(): boolean {
-  try { return window.sessionStorage.getItem(YOUTUBE_CONSENT_KEY) === 'agreed' }
+  try { return window.localStorage.getItem(YOUTUBE_CONSENT_KEY) === 'agreed' }
   catch { return false }
 }
 let youtubeReady: Promise<YoutubeNamespace> | undefined
@@ -52,8 +52,11 @@ function loadApi(): Promise<YoutubeNamespace> {
   return youtubeReady!
 }
 
-export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = false }: {
-  tracks: Track[]; playlistId: number; onAdd?: () => void; onRemove?: (trackId: number) => void; removing?: boolean
+export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, onEdit, onReorder, removing = false, reordering = false }: {
+  tracks: Track[]; playlistId: number; onAdd?: () => void
+  onRemove?: (trackId: number) => void; onEdit?: (track: Track) => void
+  onReorder?: (orderedTrackIds: number[]) => void
+  removing?: boolean; reordering?: boolean
 }) {
   const [playingId, setPlayingId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
@@ -66,6 +69,8 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
   const consentRef = useRef(youtubeConsent)
   consentRef.current = youtubeConsent
   const pendingTrack = useRef<Track | null>(null)
+  const dragTrackId = useRef<number | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<number | null>(null)
   const shufflePlayed = useRef<Set<number>>(new Set())
   const mount = useRef<HTMLDivElement>(null)
   const player = useRef<YoutubePlayer | null>(null)
@@ -80,8 +85,8 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     consentRef.current = agreed
     setYoutubeConsent(agreed)
     try {
-      if (agreed) window.sessionStorage.setItem(YOUTUBE_CONSENT_KEY, 'agreed')
-      else window.sessionStorage.removeItem(YOUTUBE_CONSENT_KEY)
+      if (agreed) window.localStorage.setItem(YOUTUBE_CONSENT_KEY, 'agreed')
+      else window.localStorage.removeItem(YOUTUBE_CONSENT_KEY)
     } catch { /* Storage may be disabled in private browsing. */ }
     if (!agreed) {
       requestToken.current += 1
@@ -185,6 +190,23 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
     if (consentDraft && selectedTrack && tracks.some(song => song.trackId === selectedTrack.trackId)) {
       play(selectedTrack)
     }
+  }
+
+  function moveTrack(trackId: number, targetId: number) {
+    if (!onReorder || reordering || trackId === targetId) return
+    const ordered = tracks.map(track => track.trackId)
+    const start = ordered.indexOf(trackId)
+    const finish = ordered.indexOf(targetId)
+    if (start < 0 || finish < 0) return
+    ordered.splice(start, 1)
+    ordered.splice(finish, 0, trackId)
+    onReorder(ordered)
+  }
+
+  function moveTrackBy(trackId: number, direction: -1 | 1) {
+    const index = tracks.findIndex(track => track.trackId === trackId)
+    const target = tracks[index + direction]
+    if (target) moveTrack(trackId, target.trackId)
   }
 
   function toggleShuffle() {
@@ -309,12 +331,49 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
             disabled={tracks.length>=200} onClick={onAdd}><Plus size={16}/>곡 추가</button>}
         </div>
         <ol className="jukebox-track-list">
-          {tracks.length ? tracks.map((song,index) => <li key={song.trackId} className="jukebox-queue-row">
+          {tracks.length ? tracks.map((song,index) => <li key={song.trackId}
+            className={'jukebox-queue-row' + (dropTargetId === song.trackId ? ' is-drop-target' : '')}
+            onDragOver={event => {
+              if (!onReorder || reordering || dragTrackId.current === null) return
+              event.preventDefault()
+              event.dataTransfer.dropEffect = 'move'
+              setDropTargetId(song.trackId)
+            }}
+            onDragLeave={event => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTargetId(null)
+            }}
+            onDrop={event => {
+              event.preventDefault()
+              const source = dragTrackId.current
+              dragTrackId.current = null
+              setDropTargetId(null)
+              if (source !== null) moveTrack(source, song.trackId)
+            }}>
+            {onReorder && <button type="button" draggable={!reordering} className="jukebox-track-drag"
+              disabled={reordering} aria-label={song.title + ' 드래그하여 순서 변경'}
+              title="마우스로 끌어서 순서를 변경하세요"
+              onDragStart={event => {
+                dragTrackId.current = song.trackId
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('text/plain', String(song.trackId))
+              }}
+              onDragEnd={() => { dragTrackId.current = null; setDropTargetId(null) }}>
+              <GripVertical size={17}/></button>}
             <span className="jukebox-track-index">{index+1}</span>
             <button type="button" className={'jukebox-track-play ' + (song.trackId===playingId?'current':'')}
               onClick={() => chooseTrack(song)} aria-label={song.title + ' 재생'}>
               <span>{song.title}</span><small>{song.artist || '아티스트 미지정'} · {song.addedByNickname} 추가</small>
             </button>
+            {onReorder && <div className="jukebox-track-mobile-order">
+              <button type="button" className="jukebox-track-action"
+                aria-label={song.title + ' 위로 이동'} disabled={reordering || index === 0}
+                onClick={() => moveTrackBy(song.trackId, -1)}><ArrowUp size={15}/></button>
+              <button type="button" className="jukebox-track-action"
+                aria-label={song.title + ' 아래로 이동'} disabled={reordering || index === tracks.length - 1}
+                onClick={() => moveTrackBy(song.trackId, 1)}><ArrowDown size={15}/></button>
+            </div>}
+            {onEdit && <button type="button" className="jukebox-track-action" aria-label={song.title + ' 수정'}
+              onClick={() => onEdit(song)}><Pencil size={15}/></button>}
             <a className="jukebox-track-action" href={'https://www.youtube.com/watch?v='+song.videoId}
               target="_blank" rel="noopener noreferrer" aria-label={song.title+' YouTube에서 열기'}>
               <ExternalLink size={15}/></a>
@@ -347,7 +406,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
         <p className="jukebox-consent-status" role="status">
           {consentDraft ? '동의 선택 · 외부 영상 연결 허용' : '동의 해제 · 외부 영상 연결 안 함'}
         </p>
-        <p className="small-text muted">동의를 철회하면 재생 중인 영상이 종료됩니다. 이미 외부 서비스로 전송된 정보는 소급 삭제되지 않습니다.</p>
+        <p className="small-text muted">동의 상태는 이 브라우저에 저장되며 직접 철회하기 전까지 유지됩니다. 동의 철회 시 재생이 종료되며, 이미 전송된 정보는 소급 삭제되지 않습니다.</p>
         <div className="jukebox-modal-actions">
           <button type="button" className="button" onClick={closeConsentDialog}>취소</button>
           <button type="button" className="button primary"

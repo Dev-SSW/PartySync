@@ -199,3 +199,24 @@
  .jukebox-consent-content .jukebox-modal-actions{flex-direction:row}
  .jukebox-consent-content .jukebox-modal-actions .button{flex:1;justify-content:center}
 }
+
+
+/* Shared playlist track editing and ordering. Drag handles do not overlap playback controls. */
+.jukebox-queue-row.is-drop-target{outline:2px solid #bc8df3;outline-offset:1px;background:#45305f}
+.jukebox-track-drag{display:grid;place-items:center;min-width:26px;min-height:34px;padding:5px 3px;border:0;border-radius:7px;background:transparent;color:#af96ce;cursor:grab;flex-shrink:0}
+.jukebox-track-drag:active{cursor:grabbing}
+.jukebox-track-drag:hover{background:#422c58;color:#f0d8ff}
+.jukebox-track-drag:disabled{opacity:.4;cursor:not-allowed}
+.jukebox-track-mobile-order{display:none;align-items:center;gap:4px}
+.jukebox-track-action:disabled{opacity:.35;cursor:not-allowed}
+.jukebox-edit-track-modal{display:flex;flex-direction:column;gap:14px}
+.jukebox-edit-track-modal label{display:flex;flex-direction:column;gap:7px}
+.jukebox-edit-track-modal input{width:100%}
+@media(max-width:760px){
+ .jukebox-track-drag{display:none}
+ .jukebox-track-mobile-order{display:flex}
+ .jukebox-queue-row{gap:4px;padding:7px 5px}
+ .jukebox-track-index{width:15px}
+ .jukebox-track-mobile-order .jukebox-track-action{min-width:29px;min-height:32px;padding:5px}
+ .jukebox-queue-row>.jukebox-track-action{min-width:29px;min-height:32px;padding:5px}
+}
