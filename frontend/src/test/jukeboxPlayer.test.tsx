@@ -30,7 +30,7 @@ it('YouTube 종료 이벤트가 자동 다음 곡으로 이동하고 반복 한 
  vi.stubGlobal('YT',{Player:MockPlayer,PlayerState:{ENDED:0}})
  try {
    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
-   await userEvent.click(screen.getByRole('checkbox',{name:/YouTube 재생 및 개인정보 처리 안내/}))
+   await userEvent.click(screen.getByRole('checkbox',{name:/YouTube 이용약관과 PartySync 개인정보 처리방침을 확인/}))
    await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
    await waitFor(()=>expect(screen.getByText('첫 번째 곡',{selector:'.jukebox-playing-title'})).toBeInTheDocument())
    await act(async()=>{stateChange({data:0})})
@@ -58,7 +58,7 @@ it('플레이어 초기화 중 곡을 변경해도 마지막으로 선택한 곡
  vi.stubGlobal('YT',{Player:SlowPlayer,PlayerState:{ENDED:0}})
  try {
    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
-   await userEvent.click(screen.getByRole('checkbox',{name:/YouTube 재생 및 개인정보 처리 안내/}))
+   await userEvent.click(screen.getByRole('checkbox',{name:/YouTube 이용약관과 PartySync 개인정보 처리방침을 확인/}))
    await userEvent.click(screen.getByRole('button',{name:'첫 번째 곡 재생'}))
    await waitFor(()=>expect(ready).not.toBeNull())
    await userEvent.click(screen.getByRole('button',{name:'두 번째 곡 재생'}))
@@ -84,11 +84,12 @@ it('동의 없이 외부 API를 호출하지 않으며 동의 취소 시 재생�
  try {
    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
    const button=screen.getByRole('button',{name:'첫 번째 곡 재생'})
-   const check=screen.getByRole('checkbox',{name:/YouTube 재생 및 개인정보 처리 안내/})
+   const check=screen.getByRole('checkbox',{name:/YouTube 이용약관과 PartySync 개인정보 처리방침을 확인/})
    expect(button).toBeDisabled()
    expect(window.sessionStorage.getItem(consentKey)).toBeNull()
    expect(screen.getByRole('link',{name:'YouTube 이용약관'})).toHaveAttribute('href','https://www.youtube.com/t/terms')
    expect(screen.getByRole('link',{name:'Google 개인정보 처리방침'})).toHaveAttribute('href','https://policies.google.com/privacy')
+   expect(screen.getByRole('link',{name:'PartySync 개인정보 처리방침'})).toHaveAttribute('href','/legal/privacy')
    await userEvent.click(check)
    expect(button).toBeEnabled()
    expect(window.sessionStorage.getItem(consentKey)).toBe('agreed')

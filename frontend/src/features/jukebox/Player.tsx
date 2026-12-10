@@ -166,10 +166,11 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, removing = 
         <div className="jukebox-privacy-notice" role="group" aria-label="YouTube 재생 개인정보 안내">
           <p>영상 재생 시 YouTube 외부 서비스가 열리고 Google에서 접속 정보·쿠키 등을 처리하거나 영상 광고를 표시할 수 있습니다.
             <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube 이용약관</a>과
-            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google 개인정보 처리방침</a>을 확인해 주세요.
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google 개인정보 처리방침</a> 및
+            <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">PartySync 개인정보 처리방침</a>을 확인해 주세요.
           </p>
           <label><input type="checkbox" checked={youtubeConsent} onChange={e => updateYoutubeConsent(e.target.checked)} />
-            YouTube 재생 및 개인정보 처리 안내를 확인하고 이용에 동의합니다.
+            YouTube 이용약관과 PartySync 개인정보 처리방침을 확인하고 영상 재생에 동의합니다.
           </label>
         </div>
         <div className="jukebox-embed" aria-label="YouTube 공식 임베드">
