@@ -101,64 +101,138 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   }, onSuccess: id => setDestination(id) })
   useEffect(() => { if (saved && destination !== null) navigate(`/groups/${session!.groupId}/posts/${destination}`, { replace: true }) }, [saved, destination, navigate, session])
   const base = `/groups/${session!.groupId}`
-  return <section className="page board-page"><Link className="back-link" to={initial ? `${base}/posts/${initial.postId}` : `${base}/posts`}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link><h1>{initial ? '게시글 수정' : pollEnabled ? '새 게시판 투표' : '게시글 작성'}</h1><p className="muted">{pollEnabled ? '일반 글과 별개로 선택지·마감 시각을 설정해 파티원에게 투표를 요청합니다.' : '작성자: ' + me.data!.nickname}</p>
-    {categories.length === 0 ? <div className="card board-empty"><p>{me.data!.role === 'OWNER' ? '카테고리를 먼저 만들어 주세요.' : '그룹 관리자가 카테고리를 생성해야 글을 작성할 수 있어요.'}</p>{me.data!.role === 'OWNER' && <Link className="button primary" to={`${base}/categories`}>카테고리 관리</Link>}</div> : <form className={`card post-form post-editor-form ${pollEnabled ? 'post-poll-create-form' : ''}`} onSubmit={e => { e.preventDefault(); if (!category || !title.trim() || !content.trim() || title.trim().length > 200 || content.trim().length > 20000) { setValidation('카테고리와 제목·본문을 확인해 주세요. 제목은 200자, 본문은 20,000자까지 입력할 수 있어요.'); return } if (!validateFormatting(content, contentFormat)) { setValidation('링크는 http 또는 https 주소만 사용할 수 있어요.'); return } if (pollEnabled && !initial) {
-        const trimmed = pollOptions.map(value => value.trim())
-        const closes = new Date(pollDeadline + ':00+09:00')
-        if (trimmed.length < 2 || trimmed.length > 10 || trimmed.some(value => !value || value.length > 100) ||
-            new Set(trimmed.map(value => value.toLowerCase())).size !== trimmed.length ||
-            !pollDeadline || Number.isNaN(closes.getTime()) || closes.getTime() <= Date.now()) {
-          setValidation('선택지는 2~10개로 중복 없이 입력하고, 투표 마감 시각은 미래로 설정해 주세요.')
+
+  return <section className="page board-page board-composer-page">
+    <Link className="back-link" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
+    <div className="board-composer-intro">
+      <h1>{initial ? '게시글 수정' : pollEnabled ? '새 게시판 투표' : '게시글 작성'}</h1>
+      <p className="muted">{pollEnabled ? '투표 내용과 참여 방식을 설정해 파티원들에게 투표를 요청하세요.' : '작성자: ' + me.data!.nickname}</p>
+    </div>
+    {categories.length === 0 ?
+      <div className="card board-empty">
+        <p>{me.data!.role === 'OWNER' ? '카테고리를 먼저 만들어 주세요.' : '그룹 관리자가 카테고리를 생성해야 글을 작성할 수 있어요.'}</p>
+        {me.data!.role === 'OWNER' && <Link className="button primary" to={base + '/categories'}>카테고리 관리</Link>}
+      </div> :
+      <form className={'card post-form post-editor-form board-composer' + (pollEnabled ? ' post-poll-create-form' : '')} onSubmit={e => {
+        e.preventDefault()
+        if (!category || !title.trim() || !content.trim() || title.trim().length > 200 || content.trim().length > 20000) {
+          setValidation('카테고리와 제목·본문을 확인해 주세요. 제목은 200자, 본문은 20,000자까지 입력할 수 있어요.')
           return
         }
-      }
-      if (!save.isPending && !saved) { setValidation(''); save.mutate() } }}>{!pollEnabled && <label>카테고리<select required value={category} onChange={e => setCategory(e.target.value)} disabled={save.isPending}><option value="">카테고리를 선택하세요</option>{categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}</select></label>}<label>제목<input required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} disabled={save.isPending} /></label><div className="post-body-field"><label htmlFor="post-content">본문</label><FormatEditor content={content} format={contentFormat} disabled={save.isPending} onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} /></div>
-    {pollEnabled && <div className="board-poll-editor">
-      <div className="board-poll-editor-head"><h2>투표 설정 및 선택지</h2>
-        <span className="badge">투표 글</span>
-      </div>
-      <>
-        <div className="board-poll-options-editor">
-        <strong>선택지 ({pollOptions.length}/10)</strong>
-        {pollOptions.map((value,i) => <div className="board-poll-option-row" key={i}>
-          <input aria-label={`선택지 ${i+1}`} required maxLength={100} placeholder={`선택지 ${i+1}`}
-            disabled={save.isPending} value={value}
-            onChange={e => setPollOptions(values => values.map((v,j) => j===i ? e.target.value : v))}/>
-          <button type="button" className="button small" disabled={pollOptions.length<=2 || save.isPending}
-            onClick={() => setPollOptions(values => values.filter((_,j) => j!==i))}>삭제</button>
-        </div>)}
-        <button type="button" className="button small" disabled={pollOptions.length>=10 || save.isPending}
-          onClick={() => setPollOptions(values => [...values,''])}>선택지 추가</button>
+        if (!validateFormatting(content, contentFormat)) {
+          setValidation('링크는 http 또는 https 주소만 사용할 수 있어요.')
+          return
+        }
+        if (pollEnabled && !initial) {
+          const trimmed = pollOptions.map(value => value.trim())
+          const closes = new Date(pollDeadline + ':00+09:00')
+          if (trimmed.length < 2 || trimmed.length > 10 || trimmed.some(value => !value || value.length > 100) ||
+            new Set(trimmed.map(value => value.toLowerCase())).size !== trimmed.length ||
+            !pollDeadline || Number.isNaN(closes.getTime()) || closes.getTime() <= Date.now()) {
+            setValidation('선택지는 2~10개로 중복 없이 입력하고, 투표 마감 시각은 미래로 설정해 주세요.')
+            return
+          }
+        }
+        if (!save.isPending && !saved) { setValidation(''); save.mutate() }
+      }}>
+        {!pollEnabled && <div className="board-composer-field">
+          <label htmlFor="board-category" className="board-composer-required">카테고리</label>
+          <select id="board-category" required value={category} onChange={e => setCategory(e.target.value)} disabled={save.isPending}>
+            <option value="">카테고리를 선택하세요</option>
+            {categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}
+          </select>
+        </div>}
+        <div className="board-composer-field">
+          <label htmlFor="board-title" className="board-composer-required">제목</label>
+          <input id="board-title" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)}
+            disabled={save.isPending} placeholder={pollEnabled ? '투표 제목을 입력해 주세요.' : '게시글 제목을 입력해 주세요.'} />
         </div>
-        <div className="board-poll-editor-controls">
-          <label>공개 방식<select value={pollVisibility} disabled={save.isPending}
-            onChange={e => setPollVisibility(e.target.value as Visibility)}>
-              <option value="PUBLIC">공개 투표</option><option value="ANONYMOUS">익명 투표</option>
-            </select></label>
-          <label>선택 방식<select value={pollMode} disabled={save.isPending}
-            onChange={e => setPollMode(e.target.value as SelectionMode)}>
-              <option value="SINGLE">단일 선택</option><option value="MULTIPLE">복수 선택</option>
-            </select></label>
+        <div className="board-composer-field post-body-field">
+          <label htmlFor="post-content" className="board-composer-required">본문</label>
+          <FormatEditor content={content} format={contentFormat} disabled={save.isPending}
+            onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} />
         </div>
-        <div className="board-poll-deadline">
-          <strong>투표 마감 (한국시간)</strong>
-          <div className="board-poll-presets" role="group" aria-label="마감 기간 빠른 선택">
-            {([1,3,7,14,30] as const).map(days => <button type="button" key={days}
-              className={'button small ' + (pollPeriod === days ? 'active' : '')}
-              aria-pressed={pollPeriod === days} disabled={save.isPending}
-              onClick={() => {setPollPeriod(days);setPollDeadline(deadlineInDays(days))}}>{days}일</button>)}
-            <button type="button" className={'button small ' + (pollPeriod === 'custom' ? 'active' : '')}
-              aria-pressed={pollPeriod === 'custom'} disabled={save.isPending}
-              onClick={() => setPollPeriod('custom')}>직접 설정</button>
+        {pollEnabled && <section className="board-poll-editor" aria-label="투표 선택지 및 설정">
+          <div className="board-poll-options-editor">
+            <div className="board-composer-section-title">
+              <h2>선택지</h2>
+              <span className="muted small-text">2~10개 · 각 100자 이내</span>
+            </div>
+            <p className="board-composer-option-count" aria-live="polite">현재 {pollOptions.length}/10개</p>
+            {pollOptions.map((value, i) => <div className="board-poll-option-row" key={i}>
+              <span className="board-composer-option-number" aria-hidden="true">{i + 1}</span>
+              <input aria-label={'선택지 ' + (i + 1)} required maxLength={100}
+                placeholder={'선택지 ' + (i + 1)} disabled={save.isPending} value={value}
+                onChange={e => setPollOptions(values => values.map((v, j) => j === i ? e.target.value : v))} />
+              <button type="button" className="button small board-composer-remove" aria-label={'선택지 ' + (i + 1) + ' 삭제'}
+                disabled={pollOptions.length <= 2 || save.isPending}
+                onClick={() => setPollOptions(values => values.filter((_, j) => j !== i))}>삭제</button>
+            </div>)}
+            <button type="button" className="button board-composer-add" disabled={pollOptions.length >= 10 || save.isPending}
+              onClick={() => setPollOptions(values => [...values, ''])}><Plus size={17} /> 선택지 추가</button>
           </div>
-          <label>마감 날짜 및 시간<input type="datetime-local" required value={pollDeadline}
-            disabled={save.isPending || pollPeriod !== 'custom'}
-            onChange={e => setPollDeadline(e.target.value)}/></label>
+          <div className="board-composer-settings">
+            <div className="board-composer-section-title"><h2>투표 설정</h2></div>
+            <div className="board-poll-editor-controls">
+              <fieldset className="board-composer-radio-group">
+                <legend>공개 방식</legend>
+                <div className="board-composer-choice-grid">
+                  <label className={'board-composer-choice' + (pollVisibility === 'PUBLIC' ? ' selected' : '')}>
+                    <input type="radio" name="board-poll-visibility" value="PUBLIC" checked={pollVisibility === 'PUBLIC'}
+                      onChange={() => setPollVisibility('PUBLIC')} disabled={save.isPending} />
+                    <span><strong>공개 투표</strong><small>응답자 정보를 확인할 수 있어요.</small></span>
+                  </label>
+                  <label className={'board-composer-choice' + (pollVisibility === 'ANONYMOUS' ? ' selected' : '')}>
+                    <input type="radio" name="board-poll-visibility" value="ANONYMOUS" checked={pollVisibility === 'ANONYMOUS'}
+                      onChange={() => setPollVisibility('ANONYMOUS')} disabled={save.isPending} />
+                    <span><strong>익명 투표</strong><small>마감 후에도 응답자 이름은 숨겨요.</small></span>
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset className="board-composer-radio-group">
+                <legend>선택 방식</legend>
+                <div className="board-composer-choice-grid">
+                  <label className={'board-composer-choice' + (pollMode === 'SINGLE' ? ' selected' : '')}>
+                    <input type="radio" name="board-poll-mode" value="SINGLE" checked={pollMode === 'SINGLE'}
+                      onChange={() => setPollMode('SINGLE')} disabled={save.isPending} />
+                    <span><strong>단일 선택</strong><small>하나의 항목만 선택해요.</small></span>
+                  </label>
+                  <label className={'board-composer-choice' + (pollMode === 'MULTIPLE' ? ' selected' : '')}>
+                    <input type="radio" name="board-poll-mode" value="MULTIPLE" checked={pollMode === 'MULTIPLE'}
+                      onChange={() => setPollMode('MULTIPLE')} disabled={save.isPending} />
+                    <span><strong>복수 선택</strong><small>여러 항목을 선택할 수 있어요.</small></span>
+                  </label>
+                </div>
+              </fieldset>
+            </div>
+            <fieldset className="board-poll-deadline board-composer-radio-group">
+              <legend>투표 마감 (한국시간)</legend>
+              <div className="board-poll-presets" role="group" aria-label="마감 기간 빠른 선택">
+                {([1, 3, 7, 14, 30] as const).map(days => <button type="button" key={days}
+                  className={'button small' + (pollPeriod === days ? ' active' : '')}
+                  aria-pressed={pollPeriod === days} disabled={save.isPending}
+                  onClick={() => { setPollPeriod(days); setPollDeadline(deadlineInDays(days)) }}>{days}일 후</button>)}
+                <button type="button" className={'button small' + (pollPeriod === 'custom' ? ' active' : '')}
+                  aria-pressed={pollPeriod === 'custom'} disabled={save.isPending}
+                  onClick={() => setPollPeriod('custom')}>직접 설정</button>
+              </div>
+              <label htmlFor="board-poll-deadline">마감 날짜 및 시간</label>
+              <input id="board-poll-deadline" type="datetime-local" required value={pollDeadline}
+                disabled={save.isPending || pollPeriod !== 'custom'}
+                onChange={e => setPollDeadline(e.target.value)} />
+            </fieldset>
+          </div>
+          <p className="board-composer-notice">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
+            투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
+        </section>}
+        {validation && <p role="alert" className="feedback error">{validation}</p>}
+        {save.error && <Feedback error={save.error} />}
+        <div className="post-form-actions">
+          <Link className="button" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}>취소</Link>
+          <button className="button primary" disabled={save.isPending || saved}>
+            {save.isPending ? '저장 중…' : pollEnabled ? '투표 등록' : '게시글 저장'}
+          </button>
         </div>
-        <p className="muted small-text">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
-          투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
-      </>
-    </div>}
-    {validation && <p role="alert" className="feedback error">{validation}</p>}{save.error && <Feedback error={save.error} />}<div className="post-form-actions"><Link className="button" to={initial ? `${base}/posts/${initial.postId}` : `${base}/posts`}>취소</Link><button className="button primary" disabled={save.isPending || saved}>{save.isPending ? '저장 중…' : pollEnabled ? '투표 등록' : '게시글 저장'}</button></div></form>}
+      </form>}
   </section>
 }
