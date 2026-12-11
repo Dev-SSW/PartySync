@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -179,6 +179,60 @@ describe('고객지원 파티 인증 문맥',()=>{
   expect(screen.queryByRole('dialog',{name:'파티원 신고'})).not.toBeInTheDocument()
  })
 })
+
+ it('대상 신고 초안이 있을 때 알림 이동을 취소하면 화면과 입력이 유지되고, 승인하면 이동한다',async()=>{
+  const original = Object.getOwnPropertyDescriptor(navigator,'serviceWorker')
+  const handlers=new Set<(event: MessageEvent)=>void>()
+  const sw={
+    addEventListener:vi.fn((_type:string,callback:(event:MessageEvent)=>void)=>handlers.add(callback)),
+    removeEventListener:vi.fn((_type:string,callback:(event:MessageEvent)=>void)=>handlers.delete(callback))
+  }
+  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:sw})
+  try {
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+    const {router}=setup('/groups/2/members')
+    await userEvent.click(await screen.findByRole('button',{name:'신고 대상 파티원 신고'}))
+    const dialog=await screen.findByRole('dialog',{name:'파티원 신고'})
+    await userEvent.type(within(dialog).getByRole('textbox',{name:'신고 제목'}),'저장 전 신고 제목')
+    await userEvent.type(within(dialog).getByRole('textbox',{name:'신고 사유 및 설명'}),'작성 중인 신고 내용')
+    expect(handlers.size).toBeGreaterThan(0)
+    const send=async()=>{
+      await act(async()=>{
+        handlers.forEach(handler=>handler({
+          data:{type:'partysync:notification-navigation',path:'/groups/2/help'},
+          ports:[{postMessage:vi.fn()}],
+        } as unknown as MessageEvent))
+      })
+    }
+    await send()
+    await waitFor(()=>expect(confirm).toHaveBeenCalledWith(expect.stringContaining('대상 신고 내용')))
+    expect(router.state.location.pathname).toBe('/groups/2/members')
+    expect(within(dialog).getByRole('textbox',{name:'신고 제목'})).toHaveValue('저장 전 신고 제목')
+    confirm.mockReturnValue(true)
+    await send()
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/2/help'))
+    expect(screen.queryByRole('dialog',{name:'파티원 신고'})).not.toBeInTheDocument()
+  } finally {
+    if(original)Object.defineProperty(navigator,'serviceWorker',original)
+    else Reflect.deleteProperty(navigator,'serviceWorker')
+  }
+ })
+ it('대상 신고 모달 닫기는 입력 보존을 확인하고, 제출 성공 후에는 이동을 차단하지 않는다',async()=>{
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+  const user=userEvent.setup()
+  const {router,fetchMock}=setup('/groups/2/members')
+  await user.click(await screen.findByRole('button',{name:'신고 대상 파티원 신고'}))
+  const dialog=await screen.findByRole('dialog',{name:'파티원 신고'})
+  await user.type(within(dialog).getByRole('textbox',{name:'신고 제목'}),'파티원 신고 제목')
+  await user.type(within(dialog).getByRole('textbox',{name:'신고 사유 및 설명'}),'신고 접수 검증 내용')
+  await user.click(within(dialog).getByRole('button',{name:'취소'}))
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('대상 신고 내용'))
+  expect(within(dialog).getByRole('textbox',{name:'신고 제목'})).toHaveValue('파티원 신고 제목')
+  await user.click(within(dialog).getByRole('button',{name:'신고 제출'}))
+  await waitFor(()=>expect(router.state.location.pathname+router.state.location.search).toBe('/support/45?groupId=2'))
+  expect(fetchMock.mock.calls.some(([url,init])=>String(url).endsWith('/service/tickets')&&init?.method==='POST')).toBe(true)
+  expect(confirm).toHaveBeenCalledTimes(1)
+ })
 
 describe('개인정보 정정·삭제 요청 접수',()=>{
  it('파티 문맥을 유지하며 개인정보 유형으로 문의를 전송한다',async()=>{
