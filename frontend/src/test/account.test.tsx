@@ -127,6 +127,17 @@ describe('계정 등록과 로그인', () => {
     expect(fetch.mock.calls.filter(c => c[0].includes('/auth/login'))).toHaveLength(1)
     expect(fetch.mock.calls.filter(c => c[0].endsWith('/account/groups/join'))).toHaveLength(2)
   })
+  it('파티 가입은 초대 정보, 참여 방식, 로그인 정보를 단계별로 표시한다', async () => {
+    setup('/join/invitation')
+    expect(await screen.findByRole('heading', { name: '초대 정보' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '참여 방식' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '계정 로그인' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: '참여 방식 선택' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '회원' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: '비회원' }))
+    expect(screen.getByRole('heading', { name: '비회원 참여 확인' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '계정 로그인' })).not.toBeInTheDocument()
+  })
   it('비회원 참여는 별도로 선택해야 하며 복구 불가 경고를 표시한다', async () => {
     setup('/join/invitation')
     expect(await screen.findByLabelText('로그인 ID')).toBeInTheDocument()
@@ -284,7 +295,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
   it('로그인 상태의 새 파티는 계정 인증으로 생성하고 추가 연결을 요구하지 않는다', async () => {
     seedAccount(); const { fetch } = setup('/groups/new')
     await waitFor(() => expect(fetch.mock.calls.some(c => c[0].endsWith('/account/me'))).toBe(true))
-    await userEvent.type(await screen.findByLabelText(/그룹 이름/), '새 파티')
+    await userEvent.type(await screen.findByLabelText(/파티 이름/), '새 파티')
     await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
     await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
     await screen.findByRole('heading', { name: '원래 파티' })
@@ -294,7 +305,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
   })
   it('회원 파티 생성은 과거의 비회원 자동 연결 실패 조건에 영향받지 않는다', async () => {
     seedAccount(); const {fetch}=setup('/groups/new', { failClaim: true })
-    await userEvent.type(await screen.findByLabelText(/그룹 이름/), '새 파티')
+    await userEvent.type(await screen.findByLabelText(/파티 이름/), '새 파티')
     await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
     await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
     await screen.findByRole('heading', { name: '원래 파티' })

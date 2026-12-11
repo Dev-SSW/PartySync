@@ -11,3 +11,9 @@
 .party-empty-bottom {display:flex;align-items:center;justify-content:center;gap:9px;border-top:1px solid #514165;margin-top:25px;padding-top:17px;color:#aaa1be;font-size:12px;}
 .party-empty-bottom a:hover,.party-empty-back:hover {color:#fff;}
 @media(max-width:760px){.party-empty-layout{padding:24px 14px 38px;min-height:calc(100dvh - 170px)}.party-empty-card{padding:28px 20px;border-radius:18px}.party-empty-card h1{font-size:22px}.party-empty-description{font-size:13px}.party-empty-symbol{width:64px;height:64px;margin-bottom:20px}}
+/* Party creation login-required panel; the not-found layout keeps its original semantics. */
+.party-empty-card:has(.party-empty-action[href^="/login?returnTo="]){width:min(440px,100%);padding:38px 34px;background:linear-gradient(135deg,#24203d,#18182d);border-color:#77618e;}
+.party-empty-card:has(.party-empty-action[href^="/login?returnTo="]) .party-empty-symbol{width:58px;height:58px;border-radius:15px;margin-bottom:18px;}
+.party-empty-card:has(.party-empty-action[href^="/login?returnTo="]) h1{font-size:23px;line-height:1.45;}
+.party-empty-card:has(.party-empty-action[href^="/login?returnTo="]) .party-empty-description{line-height:1.8;margin-bottom:24px;}
+@media(max-width:760px){.party-empty-card:has(.party-empty-action[href^="/login?returnTo="]){padding:29px 21px}.party-empty-card:has(.party-empty-action[href^="/login?returnTo="]) h1{font-size:21px;}}

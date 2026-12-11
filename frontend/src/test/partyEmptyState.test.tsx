@@ -6,7 +6,7 @@ import { PartyEmptyState } from '../components/PartyEmptyState'
 describe('공용 파티 안내 디자인', () => {
   it('비로그인 파티 만들기는 로그인을 유도하고 가입·홈 링크를 제공한다', () => {
     render(<MemoryRouter><PartyEmptyState kind="create" /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: '로그인 후 파티를 만들 수 있어요' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '파티를 만들려면 로그인이 필요합니다' })).toBeVisible()
     expect(screen.getByRole('link', { name: '로그인하고 파티 만들기' })).toHaveAttribute('href', '/login?returnTo=%2Fgroups%2Fnew')
     expect(screen.getByRole('link', { name: '회원가입하기' })).toHaveAttribute('href', '/register?returnTo=%2Fgroups%2Fnew')
     expect(screen.getByRole('link', { name: '처음으로 돌아가기' })).toHaveAttribute('href', '/')
