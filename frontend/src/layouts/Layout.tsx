@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router
 import { useEffect } from 'react'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { AppHeader } from './AppHeader'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useAuth } from '../features/member/Auth'
@@ -42,6 +43,7 @@ export function Layout() {
     ? `?groupId=${groupId}` : supportArea ? supportGroupQuery(location.search) : ''
   return (
     <>
+      <UnsavedNavigationGuard />
       <AppHeader nickname={nickname} groupId={groupId} />
       {party ? <AccountRestrictionGate><Outlet /></AccountRestrictionGate> : <main className="shell global-content" id="main-content" tabIndex={-1}>
         <AppUpdateNotice />

@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MonthlyAvailability } from '../features/availability/MonthlyAvailability'
 
@@ -23,9 +24,9 @@ function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true){
     throw new Error('Unexpected '+url)
   }))
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
-  const router=createMemoryRouter([{path:'/groups/:groupId',element:<MonthlyAvailability
+  const router=createMemoryRouter([{path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><MonthlyAvailability
     members={[{memberId:10,nickname:'Host',role:'OWNER',joinedAt:''}]}
-    memberId={10} onBusy={vi.fn()} />}],{initialEntries:[initialPath]})
+    memberId={10} onBusy={vi.fn()} /></>}],{initialEntries:[initialPath]})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   return router
 }

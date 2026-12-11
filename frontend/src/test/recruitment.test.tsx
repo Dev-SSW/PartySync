@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { RecruitmentList, RecruitmentDetail, RecruitmentForm } from '../features/recruitment/Recruitment'
 
 const session={groupId:1,token:'A'.repeat(43),revision:'test',name:'Test Party'}
@@ -43,9 +44,9 @@ function setup(path='/groups/1', full=false) {
   vi.stubGlobal('crypto', {randomUUID:()=> '37573cb1-c805-4fb5-a142-9d790d5d0ec9'})
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
   const router=createMemoryRouter([
-    {path:'/groups/:groupId',element:<RecruitmentList/>},
-    {path:'/groups/:groupId/recruitments/new',element:<RecruitmentForm/>},
-    {path:'/groups/:groupId/recruitments/:id',element:<RecruitmentDetail/>}
+    {path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><RecruitmentList/></>},
+    {path:'/groups/:groupId/recruitments/new',element:<><UnsavedNavigationGuard/><RecruitmentForm/></>},
+    {path:'/groups/:groupId/recruitments/:id',element:<><UnsavedNavigationGuard/><RecruitmentDetail/></>}
   ],{initialEntries:[path]})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   return {fetch,getLastKey:()=>lastKey}
@@ -98,7 +99,7 @@ it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
   const onCreated=vi.fn()
   const router=createMemoryRouter([{path:'/',element:
-    <RecruitmentForm embedded initialDate="2030-01-01" onCreated={onCreated}/> 
+    <><UnsavedNavigationGuard/><RecruitmentForm embedded initialDate="2030-01-01" onCreated={onCreated}/></> 
   }],{initialEntries:['/']})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'재시도 모임'}})
