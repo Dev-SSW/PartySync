@@ -237,6 +237,26 @@ function worker() {
   runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, URL })
   return { listeners, showNotification, openWindow, focus }
 }
+
+it('Android 알림 배지는 승인 앱 아이콘에서 생성한 투명 PNG이며 컬러 아이콘은 유지한다', async () => {
+  const badge = readFileSync('public/icons/notification-badge-96.png')
+  expect(badge.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+  expect(badge.readUInt32BE(16)).toBe(96)
+  expect(badge.readUInt32BE(20)).toBe(96)
+  expect(badge[25]).toBe(6) // PNG color type 6: RGBA (transparent background).
+
+  const { listeners, showNotification } = worker()
+  let pending: Promise<unknown> = Promise.resolve()
+  listeners.push({ data: { json: () => ({ title: 'PartySync', body: '모임 참여를 확인하세요.' }) },
+    waitUntil: value => { pending = value } })
+  await pending
+  expect(showNotification).toHaveBeenCalledWith('PartySync', expect.objectContaining({
+    body: '모임 참여를 확인하세요.',
+    icon: '/icons/icon-192.png?v=approved-20261204',
+    badge: '/icons/notification-badge-96.png?v=approved-20261211',
+  }))
+})
+
 it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을 열지 않는다', async () => {
   const { listeners, showNotification, openWindow } = worker()
   let pending: Promise<unknown> = Promise.resolve()

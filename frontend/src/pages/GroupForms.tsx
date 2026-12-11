@@ -18,6 +18,7 @@ import { InstallHint } from '../components/InstallHint'
 import '../features/account/auth.css'
 import './servicePages.css'
 import './joinEnhancements.css'
+import './partyEntryV2.css'
 
 export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
   const creating = mode === 'create'
@@ -168,134 +169,150 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
     if (!mutation.isPending) mutation.mutate()
   }
   if (creating && !account.restoring && !account.ready) return <PartyEmptyState kind="create" />
+
   return (
-    <div className={`auth-scene join-scene${creating ? ' create-scene' : ''}`}><AuthIntro joining={!creating} /><section className="card narrow page">
-      <Link to="/" className="back-link">
-        <ArrowLeft size={16} /> 처음으로
-      </Link>
-      <div className="page-icon">{creating ? <ShieldCheck size={27} /> : <Link2 size={27} />}</div>
-      <div className="eyebrow">{creating ? 'CREATE YOUR PARTY' : 'JOIN THE PARTY'}</div>
-      <h1>{creating ? '파티 만들기' : '파티 가입'}</h1>
-      <p className="muted">
-        {creating
-          ? '파티를 만들면 초대 링크를 공유할 수 있어요.'
-          : account.ready ? '로그인한 계정에 파티가 연결됩니다. 다음에도 같은 계정으로 입장하세요.' : '초대 정보와 파티 닉네임을 입력한 후, 회원 또는 비회원으로 참여하세요.'}
-      </p>
-      {!creating && /KAKAOTALK/i.test(navigator.userAgent) && !kakaoDismissed && <div className="kakao-invite-guidance">
-        <InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} />
-        <button type="button" className="kakao-invite-continue" onClick={() => setKakaoDismissed(true)}>이 브라우저에서 계속 참여하기</button>
-      </div>}
-      {!creating && <div className="join-method" role="group" aria-label="참여 방식 선택"><button type="button" className="button" aria-pressed={!guestMode} disabled={mutation.isPending || !!unsaved} onClick={() => { setGuestMode(false); setPassword(''); setValidation(''); mutation.reset() }}>회원</button><button type="button" className="button" aria-pressed={guestMode} disabled={mutation.isPending || !!unsaved} onClick={() => { setGuestMode(true); setPassword(''); setValidation(''); mutation.reset() }}>비회원</button></div>}
-      {!creating && !!inviteCode && (account.restoring || (account.account && !account.ready && !account.error) || (resume.isFetching)) ? <Loading /> : !creating && (resume.error || account.error) ? <Feedback error={resume.error || account.error} retry={() => { account.retry(); void resume.refetch() }} /> : <form className="card form-card" onSubmit={submit}>
-        {creating ? (
-          <>
-            <label>
-              그룹 이름 <span className="required">*</span>
-              <input
-                autoFocus
-                required
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="예: 금요일 저녁 레이드"
-              />
-            </label>
-            <label>
-              그룹 소개 <span className="muted">선택</span>
-              <textarea
-                maxLength={2000}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="우리 파티를 간단히 소개해 주세요"
-                rows={3}
-              />
-            </label>
-          </>
-        ) : (
-          <label>
-            초대 코드 또는 초대 링크 <span className="required">*</span>
-            <input
-              required
-              maxLength={2048}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="초대 코드 또는 전체 초대 링크를 붙여넣으세요"
-              readOnly={!!inviteCode}
-            />
-          </label>
+    <div className={'auth-scene join-scene party-entry-v2' + (creating ? ' create-scene' : '')}>
+      <AuthIntro joining={!creating} />
+      <section className="card narrow page party-entry-panel">
+        <Link to="/" className="back-link"><ArrowLeft size={16} />처음으로 돌아가기</Link>
+        <header className="party-entry-title">
+          <span className="page-icon" aria-hidden="true">{creating ? <ShieldCheck size={24} /> : <Link2 size={24} />}</span>
+          <div>
+            <span className="eyebrow">{creating ? 'CREATE YOUR PARTY' : 'JOIN A PARTY'}</span>
+            <h1>{creating ? '파티 만들기' : '파티 가입'}</h1>
+          </div>
+        </header>
+        <p className="party-entry-subtitle">
+          {creating
+            ? '파티 정보를 입력하고 친구들과 함께할 공간을 만들어 보세요.'
+            : '초대 정보를 확인하고 원하는 방식으로 파티에 참여하세요.'}
+        </p>
+        {!creating && /KAKAOTALK/i.test(navigator.userAgent) && !kakaoDismissed && (
+          <div className="kakao-invite-guidance">
+            <InstallHint path={location.pathname} returnTo={new URLSearchParams(location.search).get('returnTo')} />
+            <button type="button" className="kakao-invite-continue" onClick={() => setKakaoDismissed(true)}>이 브라우저에서 계속 참여하기</button>
+          </div>
         )}
-        {!creating && <div><button type="button" className="button" disabled={preview.isPending || mutation.isPending} onClick={() => { try { const invitation = normalizeInvite(code); setValidation(''); preview.mutate(invitation) } catch (error) { setValidation((error as Error).message) } }}>{preview.isPending ? '확인 중…' : '초대 파티 확인'}</button>{preview.data && (() => { try { return preview.data.code === normalizeInvite(code) } catch { return false } })() && <p role="status" className="feedback success">초대받은 파티: <strong>{preview.data.name}</strong></p>}{preview.error && <Feedback error={preview.error} />}</div>}
-        <label>
-          내 닉네임 <span className="required">*</span>
-          <input
-            required
-            maxLength={50}
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            autoComplete="nickname"
-            placeholder="파티원들에게 보여질 이름"
-          />
-        </label>
-        {!creating && !account.ready && !guestMode && <>
-          <label>로그인 ID<input required minLength={4} maxLength={32} autoComplete="username" value={loginId} onChange={e => setLoginId(e.target.value)} disabled={mutation.isPending} /></label>
-          <p className="muted small-text">영문 소문자·숫자·밑줄 4~32자. 첫 글자는 영문 또는 숫자이며 대소문자는 구분하지 않습니다.</p>
-          <label>비밀번호<input type="password" required minLength={12} maxLength={72} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} disabled={mutation.isPending} /></label>
-          <p className="muted small-text">비밀번호는 12자 이상, UTF-8 72바이트 이하입니다. 비밀번호 찾기는 제공하지 않으니 안전하게 보관해 주세요.</p>
-        </>}
-        {!creating && guestMode && <div className="policy-acceptance">
-          <label><input type="checkbox" checked={ageConfirmed} onChange={e=>setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다. (필수)</label>
-          <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
-          <p>비회원 정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>을 확인해 주세요.</p>
-        </div>}
-        {!creating && guestMode && <p className="feedback error" role="note">비회원은 로그인된 계정이 없는 일회용 사용자입니다. 참여 정보를 잃거나 다른 브라우저·설치한 앱에서 열면 다시 파티에 들어오지 못할 수 있습니다. 계속 이용하려면 계정을 만들거나 로그인한 뒤 파티를 연결해 주세요.</p>}
-        {validation && (
-          <p className="feedback error" role="alert">
-            {validation}
+        {!creating && !!inviteCode && (account.restoring || (account.account && !account.ready && !account.error) || resume.isFetching) ? <Loading /> :
+         !creating && (resume.error || account.error) ?
+          <Feedback error={resume.error || account.error} retry={() => { account.retry(); void resume.refetch() }} /> :
+          <form className="party-entry-form" onSubmit={submit}>
+            {creating ? (
+              <>
+                <div className="party-entry-step"><span aria-hidden="true">01</span><h2>파티 정보</h2></div>
+                <label className="party-entry-field">파티 이름 <span className="required">*</span>
+                  <input autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)}
+                    placeholder="예: 금요일 저녁 레이드" />
+                </label>
+                <label className="party-entry-field">파티 소개 <span className="muted">선택</span>
+                  <textarea rows={2} maxLength={2000} value={description} onChange={e => setDescription(e.target.value)}
+                    placeholder="주로 하는 게임이나 파티 성격을 알려주세요." />
+                </label>
+                <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">02</span><h2>파티장 정보</h2></div>
+                <label className="party-entry-field">내 닉네임 <span className="required">*</span>
+                  <input required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
+                    autoComplete="nickname" placeholder="파티에서 사용할 이름" />
+                </label>
+              </>
+            ) : (
+              <>
+                <div className="party-entry-step"><span aria-hidden="true">01</span><h2>초대 정보</h2></div>
+                <div className="party-entry-code">
+                  <label htmlFor="party-entry-invite">초대 코드 또는 링크 <span className="required">*</span></label>
+                  <div className="party-entry-code-row">
+                    <input id="party-entry-invite" aria-label="초대 코드 또는 초대 링크" required maxLength={2048} value={code} onChange={e => setCode(e.target.value)}
+                      autoComplete="off" spellCheck={false} readOnly={!!inviteCode}
+                      placeholder="초대 코드 또는 링크를 입력하세요." />
+                    <button type="button" className="button party-entry-preview" disabled={preview.isPending || mutation.isPending}
+                      onClick={() => { try { const invitation = normalizeInvite(code); setValidation(''); preview.mutate(invitation) } catch (error) { setValidation((error as Error).message) } }}>
+                      {preview.isPending ? '확인 중…' : '파티 확인'}
+                    </button>
+                  </div>
+                  {preview.data && (() => { try { return preview.data.code === normalizeInvite(code) } catch { return false } })() &&
+                    <div className="party-entry-confirmed" role="status"><span aria-hidden="true">✓</span><div><strong>{preview.data.name}</strong><small>초대받은 파티가 확인되었습니다.</small></div></div>}
+                  {preview.error && <Feedback error={preview.error} />}
+                </div>
+                <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">02</span><h2>참여 방식</h2></div>
+                <div className="party-entry-method" role="group" aria-label="참여 방식 선택">
+                  <button type="button" aria-pressed={!guestMode} disabled={mutation.isPending || !!unsaved}
+                    onClick={() => { setGuestMode(false); setPassword(''); setValidation(''); mutation.reset() }}>회원</button>
+                  <button type="button" aria-pressed={guestMode} disabled={mutation.isPending || !!unsaved}
+                    onClick={() => { setGuestMode(true); setPassword(''); setValidation(''); mutation.reset() }}>비회원</button>
+                </div>
+                <label className="party-entry-field">내 닉네임 <span className="required">*</span>
+                  <input required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
+                    autoComplete="nickname" placeholder="파티원에게 표시할 이름" />
+                </label>
+                {!guestMode && !account.ready && (
+                  <>
+                    <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">03</span><h2>계정 로그인</h2></div>
+                    <label className="party-entry-field">로그인 ID <span className="required">*</span>
+                      <input aria-label="로그인 ID" required minLength={4} maxLength={32} autoComplete="username" value={loginId}
+                        disabled={mutation.isPending} onChange={e => setLoginId(e.target.value)}
+                        placeholder="아이디 (영문 소문자·숫자·밑줄)" />
+                      <small>4~32자 · 첫 글자는 영문 또는 숫자</small>
+                    </label>
+                    <label className="party-entry-field">비밀번호 <span className="required">*</span>
+                      <input aria-label="비밀번호" type="password" required minLength={12} maxLength={72} autoComplete="current-password"
+                        value={password} disabled={mutation.isPending} onChange={e => setPassword(e.target.value)}
+                        placeholder="비밀번호 입력" />
+                      <small>12자 이상 · UTF-8 72바이트 이하</small>
+                    </label>
+                  </>
+                )}
+                {!guestMode && account.ready && <p className="party-entry-account-note">로그인한 계정에 이 파티가 연결됩니다. 다음에도 같은 계정으로 입장할 수 있습니다.</p>}
+                {guestMode && (
+                  <>
+                    <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">03</span><h2>비회원 참여 확인</h2></div>
+                    <div className="policy-acceptance party-entry-policy">
+                      <label><input type="checkbox" checked={ageConfirmed} onChange={e => setAgeConfirmed(e.target.checked)} />만 14세 이상입니다. (필수)</label>
+                      <label><input type="checkbox" checked={termsAgreed} onChange={e => setTermsAgreed(e.target.checked)} /><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
+                      <p>비회원 정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>을 확인해 주세요.</p>
+                    </div>
+                    <p className="party-entry-guest-note" role="note">비회원은 일회용 사용자로 참여 정보가 이 브라우저에 저장됩니다. 데이터 삭제·기기 변경 시 다시 파티에 들어오지 못할 수 있습니다.</p>
+                  </>
+                )}
+              </>
+            )}
+            {validation && <p className="feedback error" role="alert">{validation}</p>}
+            {mutation.error instanceof ApiError && mutation.error.status === 401 && !account.ready && !guestMode
+              ? <p role="alert" className="feedback error">아이디 또는 비밀번호를 확인해 주세요.</p>
+              : mutation.error && <Feedback error={mutation.error} />}
+            {storageError && <div role="alert" className="feedback error">참여는 완료되었지만 브라우저 저장이 차단되었습니다. 저장을 허용한 후 아래 버튼을 눌러 주세요. 페이지를 닫으면 인증 정보를 잃습니다.</div>}
+            {existing && <div className="feedback success">이미 이 브라우저에서 참여한 파티예요. <Link to={'/groups/' + existing}>파티로 이동</Link></div>}
+            {unsaved && storageError ? (
+              <button type="button" className="button primary full party-entry-submit"
+                onClick={() => void finish(unsaved.data, unsaved.code, unsaved.accountUserId)}>참여 정보 저장 다시 시도</button>
+            ) : (
+              <button type="submit" className="button primary full party-entry-submit"
+                disabled={mutation.isPending || !!unsaved || account.restoring || (!!account.account && !account.ready)}>
+                <span>{mutation.isPending ? '처리 중…' : creating ? '파티 만들기' : existing ? '참여한 파티로 이동' :
+                  !account.ready && !guestMode ? '로그인하고 파티 참여하기' :
+                  guestMode ? '비회원으로 파티 참여하기' : '파티 참여하기'}</span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </button>
+            )}
+            {creating && <p className="party-entry-quiet">회원 계정으로 생성되며, 파티 설정에서 정보를 수정할 수 있습니다.</p>}
+          </form>
+        }
+        {!creating && !account.ready && !guestMode && (
+          <p className="join-account-link party-entry-signup">계정이 없다면{' '}
+            <Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()}
+              onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>회원가입하기</Link>
           </p>
         )}
-        {mutation.error instanceof ApiError && mutation.error.status === 401 && !account.ready && !guestMode ? <p role="alert" className="feedback error">아이디 또는 비밀번호를 확인해 주세요.</p> : mutation.error && <Feedback error={mutation.error} />}
-        {storageError && (
-          <div role="alert" className="feedback error">
-            참여는 완료되었지만 브라우저 저장이 차단되었습니다. 저장을 허용한 후 아래 버튼을 눌러
-            주세요. 페이지를 닫으면 인증 정보를 잃습니다.
-          </div>
+        {!creating && (
+          <nav className="party-entry-utility" aria-label="파티 참여 전 정책 확인">
+            <Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link>
+            <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>
+            {!account.ready && <Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>기존 파티로 로그인</Link>}
+          </nav>
         )}
-        {existing && (
-          <div className="feedback success">
-            이미 이 브라우저에서 참여한 파티예요.{' '}
-            <Link to={`/groups/${existing}`}>파티로 이동</Link>
-          </div>
-        )}
-        {unsaved && storageError ? (
-          <button
-            type="button"
-            className="button primary full"
-            onClick={() => void finish(unsaved.data, unsaved.code, unsaved.accountUserId)}
-          >
-            참여 정보 저장 다시 시도
-          </button>
-        ) : (
-          <button className="button primary full" disabled={mutation.isPending || !!unsaved || account.restoring || (!!account.account && !account.ready)}>
-            <span>{mutation.isPending
-              ? '처리 중…'
-              : creating
-                ? '파티 만들기'
-                : existing
-                  ? '참여한 파티로 이동'
-                  : !account.ready && !guestMode ? '로그인하고 파티 참여하기' : guestMode ? '비회원으로 파티 참여하기' : '파티 참여하기'}</span>
-            <ArrowRight size={17} />
-          </button>
-        )}
-      </form>}
-      {!creating && !account.ready && <p className="join-account-link"><span>계정이 없으신가요?</span>{' '}<Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()} onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>회원가입하기</Link></p>}
-      {!creating && !account.ready && <p className="join-account-link"><span>계정에 연결한</span>{' '}<Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>기존 파티로 로그인</Link></p>}
-      {!creating && <nav className="policy-links-auth" aria-label="파티 참여 전 정책 확인"><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link><Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link></nav>}
-      <p className="security-note">
-        <ShieldCheck size={16} /> 이 브라우저에 참여 정보가 저장됩니다. 공용 기기 사용에 주의해
-        주세요. 다른 브라우저에서 복구하려면 계정 연결이 필요할 수 있어요.
-      </p>
-    </section></div>
+        <p className="security-note party-entry-security"><ShieldCheck size={16} aria-hidden="true" />
+          {creating ? '파티 생성은 회원만 가능합니다. 참여 정보는 이 브라우저에 보관됩니다.' :
+            '공용 기기에서는 참여 정보 보관에 주의해 주세요. 다른 브라우저에서 복구하려면 계정 연결이 필요할 수 있습니다.'}
+        </p>
+      </section>
+    </div>
   )
 }
