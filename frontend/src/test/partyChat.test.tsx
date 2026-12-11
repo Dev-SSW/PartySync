@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyChat } from '../features/chat/PartyChat'
 import type { ChatMessage } from '../features/chat/api'
@@ -59,7 +59,10 @@ function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
   })
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/groups/1']}><PartyChat /></MemoryRouter></QueryClientProvider>)
+  // TargetReportDialog uses React Router's data-router navigation blocker.
+  // Keep the chat fixture mounted across navigations to assert multiple report payloads.
+  const router=createMemoryRouter([{path:'*',element:<PartyChat/>}],{initialEntries:['/groups/1']})
+  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   return { fetch, client, getMessages: () => stored, getRead: () => read }
 }
 function message(messageId: number, authorMemberId = 20, content = '채팅 '+messageId): ChatMessage {
