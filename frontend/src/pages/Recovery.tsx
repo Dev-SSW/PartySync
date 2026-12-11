@@ -20,7 +20,7 @@ function CodeRows({ codes }: { codes: string[] }) {
   return <ol className="recovery-code-grid" aria-label="이번에 발급한 복구 코드">
     {codes.map((code, index) => <li key={index} className="recovery-v2-code-row">
       <span className="recovery-v2-code-number">{String(index + 1).padStart(2, '0')}</span>
-      <code>{code.slice(0, 19)}<wbr />{code.slice(19)}</code>
+      <code>{code.slice(0, 20)}<wbr />{code.slice(20)}</code>
     </li>)}
   </ol>
 }
