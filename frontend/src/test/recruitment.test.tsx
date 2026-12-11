@@ -64,7 +64,7 @@ it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각�
   const {fetch,getLastKey}=setup('/groups/1/recruitments/new')
   fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'신규 모임'}})
   fireEvent.change(screen.getByLabelText('모임 시작 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T19:00'}})
-  expect(screen.getByRole('combobox',{name:/응답 마감 기간/})).toHaveValue('7')
+  expect(screen.getByRole('button',{name:'7일'})).toHaveAttribute('aria-pressed','true')
   await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
   await screen.findByRole('heading',{name:'신규 모임'})
   expect(getLastKey()).toBe('37573cb1-c805-4fb5-a142-9d790d5d0ec9')
@@ -108,4 +108,19 @@ it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로
   expect(attempts).toHaveLength(2)
   expect(attempts[1]).toEqual(attempts[0])
  } finally { now.mockRestore() }
+})
+
+it('응답 마감의 빠른 선택과 기타 1~30일 선택을 모두 지원한다', async () => {
+  setup('/groups/1/recruitments/new')
+  expect(screen.getByRole('button', {name:'7일'})).toHaveAttribute('aria-pressed','true')
+  await userEvent.click(screen.getByRole('button', {name:'14일'}))
+  expect(screen.getByRole('button', {name:'14일'})).toHaveAttribute('aria-pressed','true')
+  await userEvent.click(screen.getByRole('button', {name:'기타'}))
+  const custom=screen.getByRole('combobox', {name:'기타 기간 (1~30일)'})
+  expect(custom).toHaveValue('2')
+  await userEvent.selectOptions(custom,'29')
+  expect(custom).toHaveValue('29')
+  expect(screen.getByRole('button', {name:'기타'})).toHaveAttribute('aria-pressed','true')
+  await userEvent.click(screen.getByRole('button', {name:'7일'}))
+  expect(screen.getByRole('combobox', {name:'기타 기간 (1~30일)'})).not.toBeInTheDocument()
 })

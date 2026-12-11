@@ -121,3 +121,95 @@
 .recruitment-date-modal .recruitment-day-list li button { align-items:flex-start;text-align:left; }
 .recruitment-date-modal .recruitment-day-list li button[aria-pressed=true] { background:#4b326a;border-color:#c08eec; }
 .recruitment-date-modal .button.primary { background:linear-gradient(110deg,#af65ff,#7c2cf3);color:white; }
+
+
+/* R-01·R-04·캘린더 모임 작성 모달: 기존 파티 프레임을 보존하는 압축형 폼 */
+.recruitment-form-page:not(.recruitment-embedded-form) { max-width:920px; }
+.recruitment-form-page .recruitment-form-intro { margin:6px 0 16px; color:#c0b9ce; font-size:13px; overflow-wrap:anywhere; }
+.recruitment-form.recruitment-form-compact {
+  display:flex; flex-direction:column; gap:0; margin-top:0; min-width:0;
+  padding:clamp(18px,2.4vw,28px); background:linear-gradient(145deg,#242236,#1c2030);
+  border:1px solid #62507d; border-radius:15px;
+}
+.recruitment-form-compact .recruitment-compact-information { display:flex;flex-direction:column;gap:17px;min-width:0; }
+.recruitment-form-compact .recruitment-compact-field { display:flex; flex-direction:column; gap:8px; min-width:0; font-weight:650; color:#f2eff9; }
+.recruitment-form-compact .recruitment-compact-label { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.recruitment-form-compact .recruitment-compact-label small { font-weight:400; font-size:11px; color:#aaa7bf; white-space:nowrap; }
+.recruitment-form-compact .recruitment-required { color:#c4a5ff; }
+.recruitment-form-compact .recruitment-optional { font-weight:400; font-size:12px; color:#b9b4c9; }
+.recruitment-form-compact .recruitment-compact-field>input,
+.recruitment-form-compact .recruitment-compact-field>textarea,
+.recruitment-form-compact .recruitment-compact-custom-days select {
+  width:100%;min-width:0;min-height:44px; padding:10px 12px; border:1px solid #69657f;
+  border-radius:9px;background:#1b1d2e;color:#f4f1fb; font:inherit;
+}
+.recruitment-form-compact .recruitment-compact-field>textarea { min-height:86px; resize:vertical; line-height:1.6; }
+.recruitment-form-compact .recruitment-compact-field>input::placeholder,
+.recruitment-form-compact .recruitment-compact-field>textarea::placeholder { color:#aaa7bd; }
+.recruitment-form-compact .recruitment-compact-core {
+  display:grid;grid-template-columns:minmax(0,1.65fr) minmax(125px,.65fr);gap:16px;
+  align-items:end; padding:18px 0; margin-top:18px; border-top:1px solid #474157;
+}
+.recruitment-form-compact .recruitment-capacity-input { position:relative;display:flex; align-items:center; min-width:0; }
+.recruitment-form-compact .recruitment-capacity-input input {
+  width:100%;min-width:0;min-height:44px;padding:10px 36px 10px 12px;
+  border:1px solid #69657f;border-radius:9px;background:#1b1d2e;color:#f4f1fb;
+}
+.recruitment-form-compact .recruitment-capacity-input>span {
+  position:absolute;right:13px;pointer-events:none;color:#c5bfda;font-weight:400;
+}
+.recruitment-form-compact .recruitment-compact-deadline {
+  min-width:0;border:0;padding:0;margin:0 0 16px;
+}
+.recruitment-form-compact .recruitment-compact-deadline legend {
+  padding:0;margin-bottom:10px;font-weight:650;color:#f2eff9;
+}
+.recruitment-form-compact .recruitment-compact-presets {
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;
+}
+.recruitment-form-compact .recruitment-compact-presets .button {
+  min-width:0;min-height:43px;padding:8px 6px;border:1px solid #6b6481;
+  border-radius:9px;background:#222439;color:#e5dff0;
+}
+.recruitment-form-compact .recruitment-compact-presets .button.active {
+  background:#7747c4;border-color:#b99bfa;color:#fff;
+}
+.recruitment-form-compact .recruitment-compact-custom-days {
+  display:flex;flex-direction:column;gap:8px;margin-top:12px;
+  max-width:240px;font-weight:650;
+}
+.recruitment-form-compact .recruitment-compact-deadline-help {
+  margin:10px 0 0;color:#bbb7cb;font-size:12px;line-height:1.5;overflow-wrap:anywhere;
+}
+.recruitment-form-compact .recruitment-edit-deadline {
+  max-width:460px;margin-bottom:16px;
+}
+.recruitment-form-compact .recruitment-compact-notice {
+  margin:0;color:#cbc5dc;font-size:12px;line-height:1.6;overflow-wrap:anywhere;
+}
+.recruitment-form-compact .recruitment-form-actions {
+  display:flex;justify-content:flex-end;gap:10px;margin-top:18px;
+  padding-top:18px;border-top:1px solid #474157;
+}
+.recruitment-form-compact .recruitment-form-actions .button { min-width:90px; }
+/* 캘린더에서 여는 기존 모달 내부는 중복 카드 없이 동일한 입력 규칙만 사용합니다. */
+.recruitment-embedded-form .recruitment-form.recruitment-form-compact {
+  padding:0;border:0;background:transparent;border-radius:0;box-shadow:none;
+}
+.recruitment-embedded-form .recruitment-form-compact .recruitment-compact-core {
+  grid-template-columns:1fr;gap:14px;
+}
+.recruitment-embedded-form .recruitment-form-compact .recruitment-compact-presets {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+@media(max-width:760px) {
+  .recruitment-form.recruitment-form-compact { padding:18px; }
+  .recruitment-form-compact .recruitment-compact-core { grid-template-columns:1fr;gap:14px; }
+  .recruitment-form-compact .recruitment-compact-presets { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .recruitment-form-compact .recruitment-form-actions .button { flex:1;min-width:0; }
+}
+@media(max-width:360px) {
+  .recruitment-form.recruitment-form-compact { padding:14px; }
+  .recruitment-form-compact .recruitment-compact-presets { gap:6px; }
+  .recruitment-form-compact .recruitment-compact-presets .button { padding-inline:4px; }
+}

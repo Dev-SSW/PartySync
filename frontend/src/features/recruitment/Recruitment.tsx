@@ -315,6 +315,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
   const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
   const [closingDays, setClosingDays] = useState(7)
+  const quickClosingDays = [1, 3, 7, 14, 30] as const
+  const isOtherClosingDay = !quickClosingDays.some(days => days === closingDays)
   const [capacity, setCapacity] = useState(5)
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
@@ -380,44 +382,88 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
       <ArrowLeft size={17}/>모임으로 돌아가기</Link>}
     {!embedded && <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>}
-    <p className="muted">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
-    <form className="card recruitment-form" onSubmit={save}>
-      <label>모임 제목<input required maxLength={200} value={title} disabled={submit.isPending}
-        onChange={e => { setTitle(e.target.value); updateId() }} placeholder="예: 토요일 저녁 게임 모임"/></label>
-      <label>모임 안내<textarea rows={4} maxLength={2000} value={description} disabled={submit.isPending}
-        onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/></label>
-      <div className="recruitment-form-grid">
+    <p className="muted recruitment-form-intro">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
+    <form className="card recruitment-form recruitment-form-compact" onSubmit={save}>
+      <div className="recruitment-compact-information">
+        <label className="recruitment-compact-field">
+          <span className="recruitment-compact-label">
+            <span>모임 제목 <span aria-hidden="true" className="recruitment-required">*</span></span>
+            <small>{title.length}/200</small>
+          </span>
+          <input required maxLength={200} value={title} disabled={submit.isPending}
+            onChange={e => { setTitle(e.target.value); updateId() }} placeholder="예: 토요일 저녁 게임 모임"/>
+        </label>
+        <label className="recruitment-compact-field">
+          <span className="recruitment-compact-label">
+            <span>모임 안내 <span className="recruitment-optional">(선택)</span></span>
+            <small>{description.length}/2,000</small>
+          </span>
+          <textarea rows={3} maxLength={2000} value={description} disabled={submit.isPending}
+            onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/>
+        </label>
+      </div>
+      <div className="recruitment-compact-core">
         {embedded && initialDate && !editing
-          ? <label>모임 시작 시간 (한국시간)<span className="muted small-text">선택 날짜: {initialDate}</span>
+          ? <label className="recruitment-compact-field">모임 시작 시간 (한국시간)
+              <span className="muted small-text">선택 날짜: {initialDate}</span>
               <input required type="time" value={startsAt.slice(11,16)} disabled={submit.isPending}
                 onChange={e => {
                   const next = initialDate + 'T' + e.target.value
                   setStartsAt(next); setDeadline(proposedDeadline(next,closingDays)); updateId()
                 }}/>
             </label>
-          : <label>모임 시작 날짜·시간 (한국시간)<input required type="datetime-local" value={startsAt}
-              disabled={submit.isPending} onChange={e => {
-                setStartsAt(e.target.value)
-                if (!editing) setDeadline(proposedDeadline(e.target.value,closingDays))
-                updateId()
-              }}/></label>}
-        {editing
-          ? <label>응답 마감 날짜·시간 (한국시간)<input required type="datetime-local" value={deadline}
-              disabled={submit.isPending} onChange={e => {setDeadline(e.target.value); updateId()}}/></label>
-          : <label>응답 마감 기간 (기본 7일)<select value={closingDays} disabled={submit.isPending}
-              onChange={e => {
+          : <label className="recruitment-compact-field">모임 시작 날짜·시간 (한국시간)
+              <input required type="datetime-local" value={startsAt} disabled={submit.isPending}
+                onChange={e => {
+                  setStartsAt(e.target.value)
+                  if (!editing) setDeadline(proposedDeadline(e.target.value,closingDays))
+                  updateId()
+                }}/>
+            </label>}
+        <label className="recruitment-compact-field recruitment-capacity-field">모집 정원 (1~100명)
+          <span className="recruitment-capacity-input">
+            <input required type="number" min={1} max={100} value={capacity}
+              disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/>
+            <span aria-hidden="true">명</span>
+          </span>
+        </label>
+      </div>
+      {editing
+        ? <label className="recruitment-compact-field recruitment-edit-deadline">응답 마감 날짜·시간 (한국시간)
+            <input required type="datetime-local" value={deadline}
+              disabled={submit.isPending} onChange={e => { setDeadline(e.target.value); updateId() }}/>
+          </label>
+        : <fieldset className="recruitment-compact-deadline">
+            <legend>응답 마감 기간 <span className="recruitment-required" aria-hidden="true">*</span></legend>
+            <div className="recruitment-compact-presets" role="group" aria-label="응답 마감 기간">
+              {quickClosingDays.map(days =>
+                <button type="button" key={days} className={'button' + (closingDays === days ? ' active' : '')}
+                  aria-pressed={closingDays === days} disabled={submit.isPending}
+                  onClick={() => { setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId() }}>
+                  {days}일
+                </button>)}
+              <button type="button" className={'button' + (isOtherClosingDay ? ' active' : '')}
+                aria-pressed={isOtherClosingDay} disabled={submit.isPending}
+                onClick={() => {
+                  const days = isOtherClosingDay ? closingDays : 2
+                  setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId()
+                }}>기타</button>
+            </div>
+            {isOtherClosingDay && <label className="recruitment-compact-custom-days">기타 기간 (1~30일)
+              <select value={closingDays} disabled={submit.isPending} onChange={e => {
                 const days = Number(e.target.value)
                 setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId()
               }}>
-              {Array.from({length:30},(_,i)=>i+1).map(days=>
-                <option key={days} value={days}>{days}일{days===7?' (기본값)':''}</option>)}
-            </select>
-            <span className="muted small-text">실제 마감: {deadline ? deadline.replace('T',' ') : '모임 시작 시간 선택 필요'} · 모임 시작 전에 마감됩니다.</span>
-          </label>}
-      </div>
-      <label>모집 정원 (1~100명)<input required type="number" min={1} max={100} value={capacity}
-        disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/></label>
-      {!editing && <p className="muted small-text">모집자는 자동으로 참여 처리되지 않습니다. 생성 후 참여 버튼으로 응답할 수 있습니다.</p>}
+                {Array.from({length:30},(_,i)=>i+1).map(days=>
+                  <option key={days} value={days}>{days}일{days===7?' (기본값)':''}</option>)}
+              </select>
+            </label>}
+            <p className="muted recruitment-compact-deadline-help" aria-live="polite">
+              {deadline ? '마감: ' + deadline.replace('T', ' ') : '모임 시작 시각을 설정하면 마감 시각이 계산됩니다.'}
+              {' · 모임 시작 전에 응답이 마감됩니다.'}
+            </p>
+          </fieldset>}
+      {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
       {submit.error && <Feedback error={submit.error}/>}
       <div className="recruitment-form-actions">
