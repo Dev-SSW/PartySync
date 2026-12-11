@@ -235,7 +235,7 @@
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; min-width:0;
 }
 .board-composer .board-composer-choice {
-  display:flex; align-items:flex-start; gap:10px; min-width:0; padding:13px 14px;
+  display:flex; flex-direction:row; align-items:flex-start; gap:10px; min-width:0; padding:13px 14px;
   border:1px solid #666078; border-radius:11px; background:#1d2033;
   cursor:pointer; transition:background .15s,border-color .15s;
 }
