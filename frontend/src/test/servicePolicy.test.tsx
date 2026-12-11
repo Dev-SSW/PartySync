@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { PolicyDocument, ServiceInfo } from '../pages/ServicePages'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { PolicyDocument, PolicyModalLink, ServiceInfo } from '../pages/ServicePages'
 
 describe('정식 개인정보 정책 표기', () => {
   it('시행 버전과 개인정보처리자를 명시하고 실제 수집 항목을 안내한다', () => {
@@ -24,4 +24,40 @@ describe('정식 개인정보 정책 표기', () => {
     render(<MemoryRouter initialEntries={['/service-info']}><ServiceInfo /></MemoryRouter>)
     expect(screen.getByText(/개인정보 정정·삭제 요청은 서비스 내 문의 또는 운영자 이메일로 접수할 수 있습니다/)).toBeInTheDocument()
   })
+})
+
+it('회원가입 약관을 같은 탭의 모달로 열고 닫아도 입력값이 유지된다',async()=>{
+  const user=(await import('@testing-library/user-event')).default.setup()
+  render(<MemoryRouter><label>가입 ID<input aria-label="가입 ID"/></label>
+    <PolicyModalLink kind="terms">서비스 이용약관</PolicyModalLink></MemoryRouter>)
+  await user.type(screen.getByRole('textbox',{name:'가입 ID'}),'partysync-user')
+  await user.click(screen.getByRole('button',{name:'서비스 이용약관'}))
+  expect(screen.getByRole('dialog',{name:'서비스 이용약관'})).toBeInTheDocument()
+  expect(screen.getByText(/가입과 이용 대상/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button',{name:'확인하고 돌아가기'}))
+  expect(screen.queryByRole('dialog',{name:'서비스 이용약관'})).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox',{name:'가입 ID'})).toHaveValue('partysync-user')
+})
+
+it('Android 설치형 PWA의 약관 모달은 시스템 뒤로 가기로 닫히고 가입 입력을 보존한다',async()=>{
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/144')
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
+  const router=createMemoryRouter([{path:'/register',element:<>
+    <label>가입 ID<input aria-label="가입 ID"/></label>
+    <PolicyModalLink kind="terms">서비스 이용약관</PolicyModalLink>
+    <PolicyModalLink kind="privacy">개인정보 처리방침</PolicyModalLink>
+  </>}],{initialEntries:['/register?returnTo=%2Fjoin%2Finvite']})
+  const user=(await import('@testing-library/user-event')).default.setup()
+  render(<RouterProvider router={router}/>)
+  await user.type(screen.getByRole('textbox',{name:'가입 ID'}),'saved-user')
+  await user.click(screen.getByRole('button',{name:'서비스 이용약관'}))
+  expect(router.state.location.search).toContain('policy=terms')
+  expect(screen.getByRole('dialog',{name:'서비스 이용약관'})).toBeInTheDocument()
+  await act(async()=>{await router.navigate(-1)})
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'서비스 이용약관'})).not.toBeInTheDocument())
+  expect(router.state.location.search).toBe('?returnTo=%2Fjoin%2Finvite')
+  expect(screen.getByRole('textbox',{name:'가입 ID'})).toHaveValue('saved-user')
+  await user.click(screen.getByRole('button',{name:'개인정보 처리방침'}))
+  await user.click(screen.getByRole('button',{name:'확인하고 돌아가기'}))
+  expect(router.state.location.search).toBe('?returnTo=%2Fjoin%2Finvite')
 })

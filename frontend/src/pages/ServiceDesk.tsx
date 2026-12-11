@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ClipboardList, Megaphone, Shield } from 'lucide-react'
+import { useUnsaved } from '../hooks/useUnsaved'
+import { ArrowLeft, ClipboardList, Megaphone, Shield } from 'lucide-react'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
 import { Modal } from '../components/Modal'
@@ -63,8 +64,12 @@ export function SupportForm(){
  const groupQuery=supportGroupQuery(useLocation().search)
  const auth=useSupportCredentials(),nav=useNavigate(),client=useQueryClient()
  const [kind,setKind]=useState<'INQUIRY'|'PRIVACY'>(params.get('kind')==='privacy'?'PRIVACY':'INQUIRY'),[category,setCategory]=useState('OTHER'),[title,setTitle]=useState(''),[content,setContent]=useState('')
+ const [destination,setDestination]=useState<string|null>(null)
+ useUnsaved(!destination && (title.length>0 || content.length>0),
+   '작성 중인 문의 내용이 저장되지 않았습니다. 이동할까요?')
+ useEffect(()=>{if(destination)nav(destination,{replace:true})},[destination,nav])
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{kind,category:kind==='PRIVACY'?'PRIVACY':category,title:title.trim(),content:content.trim(),...(auth&&'groupId' in auth?{groupId:auth.groupId}:{})}}),
-   onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});nav('/support/'+t.id+('groupId' in (auth||{}) ? '?groupId='+(auth as Credentials).groupId : ''))}})
+   onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});setDestination('/support/'+t.id+('groupId' in (auth||{}) ? '?groupId='+(auth as Credentials).groupId : ''))}})
  return <><SupportCenter/>{createPortal(<Modal title="문의 작성" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal">
  <p className="muted">접수 후 내 문의 내역에서 처리 상태와 답변을 확인할 수 있습니다.</p>
  {kind==='PRIVACY'&&<p className="muted small-text">삭제·정정 대상의 파티명, 게시글/댓글/채팅 위치, 작성일과 삭제를 원하는 개인정보 종류를 알려 주세요. 본인 여부를 확인한 뒤 원칙적으로 접수일로부터 10일 이내에 처리 결과 또는 제한 사유와 이의제기 방법을 안내합니다. 회원 탈퇴 후에는 이메일(partysync2@gmail.com)로 문의할 수 있습니다.</p>}
@@ -83,10 +88,14 @@ export function SupportReportForm(){
  const auth=useSupportCredentials(),nav=useNavigate(),client=useQueryClient()
  const [category,setCategory]=useState<'ABUSE'|'CONTENT'>('ABUSE')
  const [title,setTitle]=useState(''),[content,setContent]=useState('')
+ const [destination,setDestination]=useState<string|null>(null)
+ useUnsaved(!destination && (title.length>0 || content.length>0),
+   '작성 중인 신고 내용이 저장되지 않았습니다. 이동할까요?')
+ useEffect(()=>{if(destination)nav(destination,{replace:true})},[destination,nav])
  const partyId=auth && 'groupId' in auth ? auth.groupId : null
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{
    kind:'REPORT',category,title:title.trim(),content:content.trim(),...(partyId!==null?{groupId:partyId}:{})
-  }}),onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});nav('/support/'+t.id+(partyId!==null?'?groupId='+partyId:''))}})
+  }}),onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});setDestination('/support/'+t.id+(partyId!==null?'?groupId='+partyId:''))}})
  return <><SupportCenter/>{createPortal(<Modal title="일반 신고" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal">
   <p className="muted">서비스 또는 파티 내 문제를 신고할 수 있습니다. 특정 게시글·댓글·채팅 메시지·파티원은 각 항목의 신고 버튼을 이용하세요.</p>
   {!auth?<div><p role="alert">신고하려면 계정 로그인 또는 참여 중인 파티의 인증정보가 필요합니다.</p><Link className="button" to="/login">로그인</Link></div>:
@@ -103,8 +112,9 @@ export function SupportReportForm(){
 }
 export function SupportDetail(){
  const {id}=useParams(),auth=useSupportCredentials()
+ const groupQuery=supportGroupQuery(useLocation().search)
  const q=useQuery({queryKey:['support','detail',id,auth?.token],queryFn:()=>request<Ticket>('/service/tickets/'+id,{auth}),enabled:!!auth && /^\d+$/.test(id||''),retry:false})
- return <section className="page service-desk-page"><SupportNav/><h1>문의·신고 상세</h1>{q.isPending?<Loading/>:q.error?<Feedback error={q.error} retry={()=>void q.refetch()}/>:q.data&&<article className="card desk-detail-view"><div className="desk-detail-head"><h2>{q.data.title}</h2><span className="desk-status">{statuses[q.data.status]||q.data.status}</span></div><p className="muted">{date(q.data.createdAt)}</p><p className="desk-content">{q.data.content}</p><h3>운영자 답변</h3><p className="desk-content">{q.data.response||'아직 답변이 등록되지 않았습니다.'}</p></article>}</section>
+ return <section className="page service-desk-page"><SupportNav/><Link className="back-link" to={'/support'+groupQuery}><ArrowLeft size={16}/>문의·신고 목록으로</Link><h1>문의·신고 상세</h1>{q.isPending?<Loading/>:q.error?<Feedback error={q.error} retry={()=>void q.refetch()}/>:q.data&&<article className="card desk-detail-view"><div className="desk-detail-head"><h2>{q.data.title}</h2><span className="desk-status">{statuses[q.data.status]||q.data.status}</span></div><p className="muted">{date(q.data.createdAt)}</p><p className="desk-content">{q.data.content}</p><h3>운영자 답변</h3><p className="desk-content">{q.data.response||'아직 답변이 등록되지 않았습니다.'}</p></article>}</section>
 }
 export function ReportPage(){
  const {groupId}=useParams(),[params]=useSearchParams(),nav=useNavigate()

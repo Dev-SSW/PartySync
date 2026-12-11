@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { RecruitmentCreateModal } from '../features/recruitment/Recruitment'
 import { DayAvailabilityPanel } from '../features/availability/DayAvailabilityPanel'
 
@@ -28,9 +29,8 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
  vi.stubGlobal('fetch',fetch)
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
  const onClose=vi.fn()
- render(<QueryClientProvider client={client}><MemoryRouter>
-   <RecruitmentCreateModal selectedDate="2030-01-01" onClose={onClose}/>
- </MemoryRouter></QueryClientProvider>)
+ const router=createMemoryRouter([{path:'/',element:<><UnsavedNavigationGuard/><RecruitmentCreateModal selectedDate="2030-01-01" onClose={onClose}/></>}],{initialEntries:['/']})
+ render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
  const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
  expect(await within(dialog).findByText('1월 1일 모임')).toBeInTheDocument()
  expect(fetch.mock.calls.some(([url])=>url.includes('date=2030-01-01'))).toBe(true)
@@ -68,9 +68,8 @@ it.each([
   url.includes('/recruitments/91') ? item : {content:[item],page:0,size:12,totalElements:1,hasNext:false}
  ),{status:200})))
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
- render(<QueryClientProvider client={client}><MemoryRouter>
-   <RecruitmentCreateModal selectedDate="2030-01-01" onClose={vi.fn()}/>
- </MemoryRouter></QueryClientProvider>)
+ const router=createMemoryRouter([{path:'/',element:<><UnsavedNavigationGuard/><RecruitmentCreateModal selectedDate="2030-01-01" onClose={vi.fn()}/></>}],{initialEntries:['/']})
+ render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
  await userEvent.click(await screen.findByRole('button',{name:/1월 1일 모임.*명/}))
  const detail=await screen.findByText('참여 확정자 (2명)')
  expect(detail).toBeInTheDocument()
@@ -89,4 +88,22 @@ it.each([
   expect(screen.getByRole('button',{name:'불참'})).toBeEnabled()
   expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()
  }
+})
+
+it('캘린더 모임 작성 모달은 미저장 입력이 있으면 뒤로 가기·닫기를 확인한다',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({content:[],page:0,size:12,totalElements:0,hasNext:false}),{status:200})))
+ const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+ const onClose=vi.fn(),confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+ const router=createMemoryRouter([{path:'/',element:<><UnsavedNavigationGuard/><RecruitmentCreateModal selectedDate="2030-01-01" onClose={onClose}/></>}],{initialEntries:['/']})
+ render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
+ const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
+ await userEvent.click(within(dialog).getByRole('button',{name:'새 모임 만들기'}))
+ await userEvent.type(within(dialog).getByRole('textbox',{name:'모임 제목'}),'작성 중인 모임')
+ await userEvent.click(within(dialog).getByRole('button',{name:'닫기'}))
+ expect(confirm).toHaveBeenCalledWith(expect.stringContaining('모임 모집 내용'))
+ expect(onClose).not.toHaveBeenCalled()
+ expect(within(dialog).getByRole('textbox',{name:'모임 제목'})).toHaveValue('작성 중인 모임')
+ confirm.mockReturnValue(true)
+ await userEvent.click(within(dialog).getByRole('button',{name:'닫기'}))
+ expect(onClose).toHaveBeenCalledOnce()
 })

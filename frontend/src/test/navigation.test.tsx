@@ -45,6 +45,8 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     if (path.endsWith('/invite')) return json({ groupId: 1, inviteCode: 'invite-code' })
     if (path.includes('availability')) return path.endsWith('weekly-availability') ? json({ slots: [] }) : json({ groupId: 1, days: [] })
     if (path.endsWith('/posts')) return json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false })
+    if (path.endsWith('/jukebox/playlists')) return json([])
+    if (path.endsWith('/push/preferences') || path.endsWith('/push/events')) return json([])
     if (path.endsWith('/categories')) return json([])
     if (path.includes('/push/')) return json({ enabled: false })
     if (init.method === 'DELETE') return new Response(null, { status: 204 })
@@ -58,6 +60,104 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   return { router, fetch }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('Android 설치형 PWA에서 주요 탭의 중간 방문 기록을 정리하고 캘린더로 돌아간다',async()=>{
+    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/144.0 Mobile')
+    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+    window.history.replaceState({idx:0},'')
+    const {router}=setup('/groups/1')
+    const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
+    await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
+    expect(router.state.location.pathname).toBe('/groups/1/posts')
+    expect(router.state.historyAction).toBe('PUSH')
+    window.history.replaceState({idx:1},'')
+    await userEvent.click(within(nav).getByRole('link',{name:'라운지'}))
+    expect(router.state.location.pathname).toBe('/groups/1/lounge')
+    expect(router.state.historyAction).toBe('REPLACE')
+    await userEvent.click(within(nav).getByRole('link',{name:'파티 관리'}))
+    expect(router.state.location.pathname).toBe('/groups/1/manage')
+    expect(router.state.historyAction).toBe('REPLACE')
+    await act(async()=>{await router.navigate(-1)})
+    window.history.replaceState({idx:0},'')
+    expect(router.state.location.pathname).toBe('/groups/1')
+    await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
+    window.history.replaceState({idx:1},'')
+    await userEvent.click(within(nav).getByRole('link',{name:'캘린더'}))
+    expect(router.state.location.pathname).toBe('/groups/1')
+    expect(router.state.historyAction).toBe('POP')
+    window.history.replaceState(null,'')
+  })
+  it('Android 설치형 PWA에서 알림 직접 진입 탭은 가짜 캘린더 기록을 만들지 않는다',async()=>{
+    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+    window.history.replaceState({idx:0},'')
+    const {router}=setup('/groups/1/posts?page=3')
+    const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
+    await userEvent.click(within(nav).getByRole('link',{name:'라운지'}))
+    expect(router.state.historyAction).toBe('PUSH')
+    window.history.replaceState({idx:1},'')
+    await userEvent.click(within(nav).getByRole('link',{name:'파티 관리'}))
+    expect(router.state.historyAction).toBe('REPLACE')
+    await act(async()=>{await router.navigate(-1)})
+    expect(router.state.location.pathname+router.state.location.search).toBe('/groups/1/posts?page=3')
+    window.history.replaceState(null,'')
+  })
+  it('Android PWA에서 게시글 상세를 거쳐 목록으로 PUSH한 뒤에는 캘린더 탭이 상세로 POP하지 않는다',async()=>{
+    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+    window.history.replaceState({idx:0},'')
+    const {router}=setup('/groups/1')
+    const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
+    await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
+    const oldState=router.state.location.state
+    expect((oldState as {partySyncPwaTabAnchor?:unknown}).partySyncPwaTabAnchor).toBeDefined()
+    await act(async()=>{await router.navigate('/groups/1/posts/19',{state:oldState})})
+    await act(async()=>{await router.navigate('/groups/1/posts',{state:oldState})})
+    window.history.replaceState({idx:3},'')
+    await userEvent.click(within(nav).getByRole('link',{name:'캘린더'}))
+    expect(router.state.location.pathname).toBe('/groups/1')
+    expect(router.state.historyAction).toBe('PUSH')
+    window.history.replaceState(null,'')
+  })
+  it.each([{agent:'Android Chrome/144',standalone:false},{agent:'iPhone Safari',standalone:true},{agent:'Windows Chrome',standalone:true}])(
+    '일반 모바일·iOS PWA·PC에서는 주요 탭을 방문 기록에 남긴다 (%s)',async({agent,standalone})=>{
+      vi.spyOn(navigator,'userAgent','get').mockReturnValue(agent)
+      vi.stubGlobal('matchMedia',(query:string)=>({matches:standalone&&query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+      const {router}=setup('/groups/1')
+      const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
+      await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
+      await userEvent.click(within(nav).getByRole('link',{name:'라운지'}))
+      expect(router.state.historyAction).toBe('PUSH')
+      await act(async()=>{await router.navigate(-1)})
+      expect(router.state.location.pathname).toBe('/groups/1/posts')
+    })
+
+  it('알림 이동 메시지를 기존 탭에서 처리하고 Router로 이동한다', async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator,'serviceWorker')
+    const handlers=new Set<(event: MessageEvent)=>void>()
+    const serviceWorker={
+      addEventListener:vi.fn((_type:string,callback:(event:MessageEvent)=>void)=>handlers.add(callback)),
+      removeEventListener:vi.fn((_type:string,callback:(event:MessageEvent)=>void)=>handlers.delete(callback))
+    }
+    Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:serviceWorker})
+    try {
+      const {router}=setup('/groups/1/help')
+      await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
+      expect(handlers.size).toBeGreaterThan(0)
+      const ack=vi.fn()
+      await act(async()=>{
+        handlers.forEach(handler=>handler({
+          data:{type:'partysync:notification-navigation',path:'/groups/1/posts'},
+          ports:[{postMessage:ack}]
+        } as unknown as MessageEvent))
+      })
+      await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/posts'))
+      expect(ack).toHaveBeenCalledWith('handled')
+    } finally {
+      if(original)Object.defineProperty(navigator,'serviceWorker',original)
+      else Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
+  })
+
   it('PC 메뉴 순서와 모바일 5탭을 유지하고 실제 관리 화면으로 이동한다', async () => {
     const { router } = setup()
     const desktop = await screen.findByRole('navigation', { name: '파티 메뉴' })

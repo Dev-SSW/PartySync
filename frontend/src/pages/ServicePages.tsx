@@ -1,4 +1,8 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { Modal } from '../components/Modal'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
 import { ShieldCheck, FileText, ScrollText, HelpCircle, ChevronRight } from 'lucide-react'
@@ -56,6 +60,49 @@ const documents: Record<DocumentKind, { title: string; description: string; sect
 const cards: { key: DocumentKind; icon: typeof ShieldCheck }[] = [
   { key: 'privacy', icon: ShieldCheck }, { key: 'terms', icon: FileText }, { key: 'community', icon: ScrollText }
 ]
+/** Internal policy disclosure: keep the parent signup/join form and its draft intact. */
+export function PolicyModalLink({kind, children}:{kind:'privacy'|'terms';children:ReactNode}) {
+  const [localOpen,setLocalOpen]=useState(false)
+  const [params,setParams]=useSearchParams()
+  const location=useLocation(),navigate=useNavigate()
+  const pwa=isAndroidStandalonePwa()
+  const open=pwa?params.get('policy')===kind:localOpen
+  const doc=documents[kind]
+  function showPolicy(){
+    if(!pwa){setLocalOpen(true);return}
+    const next=new URLSearchParams(params)
+    next.set('policy',kind)
+    const previous=location.state && typeof location.state==='object'?location.state:{}
+    setParams(next,{state:{...previous,partySyncPolicyModal:kind},preventScrollReset:true})
+  }
+  function hidePolicy(){
+    if(!pwa){setLocalOpen(false);return}
+    if((location.state as {partySyncPolicyModal?:unknown}|null)?.partySyncPolicyModal===kind){
+      navigate(-1);return
+    }
+    const next=new URLSearchParams(params)
+    next.delete('policy')
+    setParams(next,{replace:true,preventScrollReset:true})
+  }
+  return <>
+    <button type="button" className="policy-inline-link" aria-haspopup="dialog"
+      onClick={showPolicy}>{children}</button>
+    {open && createPortal(
+      <Modal title={doc.title} className="policy-preview-modal" onClose={hidePolicy}>
+        <p className="muted">{doc.description}</p>
+        <p className="policy-preview-version">버전 v1.0 · 시행일 2026년 12월 10일</p>
+        <div className="policy-preview-body">
+          {doc.sections.map((section,index)=><section key={index}>
+            <h3>{index+1}. {section.heading}</h3><p>{section.body}</p>
+          </section>)}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" className="button primary" onClick={hidePolicy}>확인하고 돌아가기</button>
+        </div>
+      </Modal>,document.body)}
+  </>
+}
+
 export function ServiceInfo() {
   const groupQuery=supportGroupQuery(useLocation().search)
   return <section className="page policy-page">

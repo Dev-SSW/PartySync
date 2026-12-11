@@ -50,3 +50,16 @@
 .policy-acceptance input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:#a65de6}
 .policy-acceptance a{color:#d9b4f9;text-decoration:underline}
 .policy-acceptance p{font-size:12px;color:#d8cfe7;line-height:1.65}
+
+/* Signup and guest-join policy disclosure keeps the form mounted on mobile browsers. */
+.policy-inline-link{display:inline;padding:0;margin:0;border:0;background:transparent;color:#d9b4f9;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.policy-inline-link:hover{color:#f0dbff}
+.policy-inline-link:focus-visible{outline:2px solid #d9b4f9;outline-offset:3px;border-radius:3px}
+.policy-preview-modal{width:min(700px,calc(100vw - 28px));max-height:calc(100dvh - 32px);display:flex;flex-direction:column;gap:12px}
+.policy-preview-modal .policy-preview-version{color:#d7c6e6;font-size:12px}
+.policy-preview-modal .policy-preview-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;max-height:60dvh;padding-right:8px}
+.policy-preview-modal .policy-preview-body section{padding:12px 0;border-bottom:1px solid #51405f}
+.policy-preview-modal .policy-preview-body h3{font-size:15px;margin:0 0 8px}
+.policy-preview-modal .policy-preview-body p{color:#d7cbe5;line-height:1.8;overflow-wrap:anywhere}
+.policy-preview-modal .dialog-actions{flex-shrink:0;justify-content:flex-end}
+@media(max-width:760px){.policy-preview-modal{max-height:calc(100dvh - 16px)}.policy-preview-modal .policy-preview-body{max-height:65dvh}}

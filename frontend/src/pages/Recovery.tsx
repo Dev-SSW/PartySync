@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Check, ClipboardCopy, Download, KeyRound, RefreshCcw } from 'lucide-react'
 import { accountApi, type RecoveryStatus } from '../api/account'
@@ -58,6 +59,8 @@ export function RecoveryIssued() {
   const [destination] = useState(() => (location.state as IssuedState)?.returnTo || '/account')
   const [initial] = useState(() => (location.state as IssuedState)?.initial === true)
   const [confirmed,setConfirmed] = useState(false), [copied,setCopied] = useState(false)
+  useUnsaved(codes.length>0 && !confirmed,
+    '복구 코드를 아직 저장하지 않았습니다. 지금 나가면 원본을 다시 확인할 수 없습니다. 나가시겠어요?')
   const [copyError,setCopyError] = useState(false)
   // Clears sensitive codes from browser history; local component state remains until leaving.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -118,6 +121,8 @@ export function RecoveryManager({ embedded = false }: { embedded?: boolean } = {
   const [reissue, setReissue] = useState(false)
   const [issuedCodes, setIssuedCodes] = useState<string[]>([])
   const [confirmed, setConfirmed] = useState(false)
+  useUnsaved(embedded && issuedCodes.length>0 && !confirmed,
+    '새 복구 코드를 아직 저장하지 않았습니다. 지금 나가면 원본을 다시 확인할 수 없습니다. 나가시겠어요?')
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState(false)
   const status = useQuery({
