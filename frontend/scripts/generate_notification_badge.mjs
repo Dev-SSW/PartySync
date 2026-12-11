@@ -4,6 +4,8 @@
  * node scripts/generate_notification_badge.mjs
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import { Buffer } from 'node:buffer'
+import console from 'node:console'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deflateSync, inflateSync } from 'node:zlib'
