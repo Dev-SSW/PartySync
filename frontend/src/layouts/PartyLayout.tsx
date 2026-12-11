@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { planAndroidPwaTab } from '../features/pwa/navigation'
+import { isAndroidStandalonePwa, planAndroidPwaTab } from '../features/pwa/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
@@ -66,18 +66,19 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
           active: location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' },
         { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
         { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
-      ]).map(({to,label,Icon,active}) => {
-        const action = planAndroidPwaTab(groupId, location, to)
-        return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}
-          replace={action.replace} state={action.state}
-          onClick={event => {
-            // Preserve standard new-tab, context-menu and keyboard link behavior.
-            if (action.back && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-              event.preventDefault()
-              navigate(-1)
-            }
-          }}><Icon size={21}/><span>{label}</span></Link>
-      })}
+      ]).map(({to,label,Icon,active}) => <Link key={to} to={to}
+        className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}
+        onClick={event => {
+          // Evaluate history.idx at click time, not before React Router finishes
+          // writing its browser history entry on the preceding navigation.
+          // Standard browser, iOS, modified-click and context-menu behavior stays intact.
+          if (!isAndroidStandalonePwa() || event.defaultPrevented || event.button !== 0 ||
+              event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          const action = planAndroidPwaTab(groupId, location, to)
+          event.preventDefault()
+          if (action.back) navigate(-1)
+          else navigate(to, { replace: action.replace, state: action.state })
+        }}><Icon size={21}/><span>{label}</span></Link>)}
     </nav>
   </div>
 }
