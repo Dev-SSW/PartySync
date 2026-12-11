@@ -388,7 +388,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <label className="recruitment-compact-field">
           <span className="recruitment-compact-label">
             <span>모임 제목 <span aria-hidden="true" className="recruitment-required">*</span></span>
-            <small>{title.length}/200</small>
+            <small aria-hidden="true">{title.length}/200</small>
           </span>
           <input required maxLength={200} value={title} disabled={submit.isPending}
             onChange={e => { setTitle(e.target.value); updateId() }} placeholder="예: 토요일 저녁 게임 모임"/>
@@ -396,7 +396,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <label className="recruitment-compact-field">
           <span className="recruitment-compact-label">
             <span>모임 안내 <span className="recruitment-optional">(선택)</span></span>
-            <small>{description.length}/2,000</small>
+            <small aria-hidden="true">{description.length}/2,000</small>
           </span>
           <textarea rows={3} maxLength={2000} value={description} disabled={submit.isPending}
             onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/>

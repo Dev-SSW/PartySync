@@ -122,5 +122,5 @@ it('응답 마감의 빠른 선택과 기타 1~30일 선택을 모두 지원한�
   expect(custom).toHaveValue('29')
   expect(screen.getByRole('button', {name:'기타'})).toHaveAttribute('aria-pressed','true')
   await userEvent.click(screen.getByRole('button', {name:'7일'}))
-  expect(screen.getByRole('combobox', {name:'기타 기간 (1~30일)'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', {name:'기타 기간 (1~30일)'})).not.toBeInTheDocument()
 })
