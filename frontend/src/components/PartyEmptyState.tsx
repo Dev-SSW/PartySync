@@ -13,7 +13,7 @@ export function PartyEmptyState({ kind }: { kind: 'create' | 'not-found' }) {
   return <section className="party-empty-layout" aria-labelledby="party-empty-title">
     <div className="party-empty-card">
       <div className="party-empty-symbol" aria-hidden="true">{creating ? <UsersRound size={35} /> : <SearchX size={35} />}</div>
-      <h1 id="party-empty-title">{creating ? <>파티를 만들려면<br/>로그인이 필요합니다</> : '페이지를 찾을 수 없어요'}</h1>
+      <h1 id="party-empty-title">{creating ? 파티를 만들려면 로그인이 필요합니다 : '페이지를 찾을 수 없어요'}</h1>
       <p className="party-empty-description">{creating
         ? <>파티 생성과 파티장 권한은 회원에게 제공됩니다.<br/>로그인한 뒤 파티를 만들고 초대 링크를 공유하세요.</>
         : <>요청한 페이지가 없거나 주소가 변경됐습니다.<br/>초대 링크라면 주소가 올바른지 확인해 주세요.</>}</p>

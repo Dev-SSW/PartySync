@@ -220,7 +220,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                 <div className="party-entry-code">
                   <label htmlFor="party-entry-invite">초대 코드 또는 링크 <span className="required">*</span></label>
                   <div className="party-entry-code-row">
-                    <input id="party-entry-invite" required maxLength={2048} value={code} onChange={e => setCode(e.target.value)}
+                    <input id="party-entry-invite" aria-label="초대 코드 또는 초대 링크" required maxLength={2048} value={code} onChange={e => setCode(e.target.value)}
                       autoComplete="off" spellCheck={false} readOnly={!!inviteCode}
                       placeholder="초대 코드 또는 링크를 입력하세요." />
                     <button type="button" className="button party-entry-preview" disabled={preview.isPending || mutation.isPending}
@@ -247,13 +247,13 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                   <>
                     <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">03</span><h2>계정 로그인</h2></div>
                     <label className="party-entry-field">로그인 ID <span className="required">*</span>
-                      <input required minLength={4} maxLength={32} autoComplete="username" value={loginId}
+                      <input aria-label="로그인 ID" required minLength={4} maxLength={32} autoComplete="username" value={loginId}
                         disabled={mutation.isPending} onChange={e => setLoginId(e.target.value)}
                         placeholder="아이디 (영문 소문자·숫자·밑줄)" />
                       <small>4~32자 · 첫 글자는 영문 또는 숫자</small>
                     </label>
                     <label className="party-entry-field">비밀번호 <span className="required">*</span>
-                      <input type="password" required minLength={12} maxLength={72} autoComplete="current-password"
+                      <input aria-label="비밀번호" type="password" required minLength={12} maxLength={72} autoComplete="current-password"
                         value={password} disabled={mutation.isPending} onChange={e => setPassword(e.target.value)}
                         placeholder="비밀번호 입력" />
                       <small>12자 이상 · UTF-8 72바이트 이하</small>
