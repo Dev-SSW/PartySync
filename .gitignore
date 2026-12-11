@@ -56,3 +56,5 @@ frontend/*.tsbuildinfo
 
 ### Local verification evidence (preserved, never shipped) ###
 /Verification/
+# Generated from the existing PartySync master at npm dev/test/build time.
+frontend/public/icons/notification-badge-96.png

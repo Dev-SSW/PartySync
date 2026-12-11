@@ -12,7 +12,10 @@
     "lint": "eslint .",
     "test": "vitest run",
     "build": "npm run typecheck && vite build",
-    "preview": "vite preview --host localhost"
+    "preview": "vite preview --host localhost",
+    "predev": "node scripts/generate_notification_badge.mjs",
+    "pretest": "node scripts/generate_notification_badge.mjs",
+    "prebuild": "node scripts/generate_notification_badge.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.107.1",
