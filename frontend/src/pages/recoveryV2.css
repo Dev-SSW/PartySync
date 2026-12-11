@@ -1,0 +1,72 @@
+/* PartySync approved account & recovery v2. Keep existing security flows intact. */
+.recovery-v2-scene {align-items:start;}
+.recovery-v2-scene .auth-form-panel {padding:31px 34px;min-width:0;background:linear-gradient(140deg,#201e38,#15192d);}
+.recovery-v2-eyebrow {font-size:11px;letter-spacing:.04em;color:#bfa4de;font-weight:700;margin-bottom:10px;}
+.recovery-v2-scene .auth-form-panel h1,.recovery-v2-closed-card h1 {font-size:25px;line-height:1.4;margin:0 0 11px;letter-spacing:-.7px;word-break:keep-all;overflow-wrap:break-word;}
+.recovery-v2-lead,.recovery-v2-closed-card>p:not(.recovery-v2-notice) {font-size:13px;line-height:1.75;color:#c1b6d0;margin:0 0 18px;word-break:keep-all;overflow-wrap:break-word;}
+.recovery-v2-success {display:grid;place-items:center;width:45px;height:45px;color:#f0d9ff;background:#594072;border:1px solid #8e6eac;border-radius:13px;margin-bottom:20px;}
+.recovery-v2-notice {font-size:12px;line-height:1.75;color:#cec1dd;background:#282338;border-left:3px solid #9569bc;border-radius:6px;padding:13px 14px;word-break:keep-all;overflow-wrap:break-word;margin:0 0 19px;}
+.recovery-v2-notice-warning {color:#e4c0d7;border-left-color:#c985bb;}
+.recovery-v2-main-action {width:100%!important;max-width:none!important;min-height:49px;display:flex!important;align-items:center;justify-content:center;gap:9px;font-size:13px;font-weight:750;text-align:center;white-space:normal;}
+.recovery-v2-main-action svg {flex:none;}
+.recovery-v2-quiet {text-align:center;color:#ada3bd;font-size:11px;line-height:1.7;margin:12px 0 0;word-break:keep-all;}
+.recovery-v2-closed-layout {display:grid;place-items:center;min-height:calc(100dvh - 182px);padding:30px 15px 48px;}
+.recovery-v2-closed-card {width:min(454px,100%);background:linear-gradient(140deg,#22203a,#15182d);border-color:#706080;padding:33px 31px 29px;border-radius:18px;text-align:left;}
+.recovery-v2-closed-card h1 {font-size:22px;}
+.recovery-v2-secondary-link {display:block;text-align:center;color:#d4a8f4;margin:17px auto 0;font-size:12px;line-height:1.5;width:max-content;max-width:100%;text-decoration:underline;text-underline-offset:3px;}
+.recovery-v2-issued .recovery-panel {margin-top:0;padding:0;gap:13px;}
+.recovery-v2-issued .recovery-v2-lead {margin-bottom:19px;}
+.recovery-v2-code-head {display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:7px;font-size:13px;margin:0;}
+.recovery-v2-code-head strong {font-size:13px;color:#eee3fa;}
+.recovery-v2-code-head span {font-size:11px;color:#aea2c0;}
+.recovery-code-grid,.recovery-auth-panel .recovery-code-grid,.account-recovery-aside .recovery-code-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:7px;}
+.recovery-code-grid .recovery-v2-code-row,.recovery-auth-panel .recovery-code-grid .recovery-v2-code-row,.account-recovery-aside .recovery-code-grid .recovery-v2-code-row {display:flex;align-items:center;gap:10px;min-width:0;padding:9px 11px;border:1px solid #675478;border-radius:9px;background:#241f37;}
+.recovery-code-grid .recovery-v2-code-number,.recovery-auth-panel .recovery-code-grid .recovery-v2-code-number,.account-recovery-aside .recovery-code-grid .recovery-v2-code-number {flex:none;display:grid;place-items:center;width:30px;height:27px;background:#51366c;color:#eddbff;border-radius:7px;font-size:11px;padding:0;}
+.recovery-code-grid .recovery-v2-code-row code,.recovery-auth-panel .recovery-code-grid .recovery-v2-code-row code,.account-recovery-aside .recovery-code-grid .recovery-v2-code-row code {flex:1;min-width:0;overflow-wrap:anywhere;word-break:normal;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.65;letter-spacing:.1px;color:#f4eaff;user-select:text;}
+.recovery-v2-issued .recovery-actions,.recovery-v2-manager .recovery-actions,.account-recovery-aside .recovery-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+.recovery-v2-issued .recovery-actions .button,.recovery-v2-manager .recovery-actions .button,.account-recovery-aside .recovery-actions .button {min-height:43px;min-width:0;gap:8px;padding:9px 8px;font-size:12px;white-space:normal;}
+.recovery-v2-safety {border-left:3px solid #b7869f;padding:9px 11px;background:#342334;color:#e2c1cf;border-radius:7px;font-size:12px;line-height:1.65;word-break:keep-all;margin:0;}
+.recovery-v2-issued .recovery-confirm,.recovery-v2-manager .recovery-confirm,.account-recovery-aside .recovery-confirm {font-size:12px;font-weight:500;line-height:1.65;display:flex;align-items:center;gap:9px;}
+.recovery-v2-issued .recovery-next,.recovery-v2-manager .recovery-next,.account-recovery-aside .recovery-next {margin:0;}
+.recovery-v2-manager .recovery-panel {gap:15px;}
+.recovery-v2-manager.account-recovery-aside {gap:13px;align-self:start;}
+.recovery-v2-manager .recovery-balance-banner {background:none;border:0;padding:0;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.recovery-v2-manager .recovery-balance-banner>span {font-size:13px;color:#d1c4dc;}
+.recovery-v2-manager .recovery-balance-banner strong {font-size:24px;color:#e8cbff;white-space:nowrap;line-height:1.2;}
+.recovery-v2-manager .recovery-balance-banner strong small {font-size:12px;font-weight:450;color:#aea2bc;}
+.recovery-v2-manager .recovery-v2-progress {height:7px;width:100%;background:#362b43;border-radius:99px;overflow:hidden;}
+.recovery-v2-manager .recovery-v2-progress>span {display:block;height:100%;max-width:100%;background:linear-gradient(90deg,#8d5ed0,#b387ea);border-radius:99px;}
+.recovery-v2-usage-heading {display:flex;align-items:baseline;justify-content:space-between;gap:9px;flex-wrap:wrap;}
+.recovery-v2-usage-heading>span {font-size:11px;color:#aca0bb;}
+.recovery-v2-manager .recovery-status-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+.recovery-v2-manager .recovery-status-code {min-width:0;padding:10px 11px;background:#242037;border-color:#5d4b70;gap:6px;}
+.recovery-v2-manager .recovery-status-code span,.recovery-v2-manager .recovery-status-code strong {font-size:11px;white-space:nowrap;}
+.recovery-v2-manager .recovery-status-code strong {color:#a3d5c2;}
+.recovery-v2-manager .recovery-status-code.used strong {color:#aca2b7;}
+.recovery-v2-reissue-note {font-size:12px;line-height:1.65;color:#debdce;background:#322436;border-left:3px solid #b0799c;padding:10px 12px;border-radius:6px;word-break:keep-all;margin:0;}
+.recovery-v2-manager .recovery-v2-bottom-link {font-size:12px;margin-top:2px;}
+.recovery-v2-reset .back-link {margin:0 0 14px;}
+.recovery-v2-reset .recovery-reset-form {gap:14px;margin-top:13px;}
+.recovery-v2-reset .recovery-reset-form .recovery-v2-lead {margin:0 0 3px;}
+.recovery-v2-reset .recovery-reset-form label {font-size:12px;gap:7px;font-weight:650;color:#dfd2eb;}
+.recovery-v2-reset .recovery-reset-form input {min-height:44px;background:#29253f;border:1px solid #79668b;border-radius:9px;padding:10px 12px;font-size:12px;}
+.recovery-v2-reset .recovery-reset-form .recovery-v2-notice {margin:1px 0 0;}
+.recovery-v2-reset .recovery-reset-form .recovery-help {display:flex;justify-content:center;align-items:center;text-align:center;min-height:38px;margin:auto;font-size:12px;}
+.recovery-v2-reset .recovery-reset-done {gap:15px;margin-top:19px;}
+@media(max-width:1050px){.recovery-v2-manager.account-recovery-aside .recovery-status-grid{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:760px){
+ .recovery-v2-scene .auth-form-panel{padding:25px 19px;}
+ .recovery-v2-scene .auth-form-panel h1{font-size:22px;}
+ .recovery-v2-closed-card{padding:28px 20px;}
+ .recovery-v2-closed-card h1{font-size:21px;}
+ .recovery-v2-closed-layout{min-height:calc(100dvh - 170px);padding:24px 13px 28px;}
+ .recovery-v2-manager .recovery-status-grid{grid-template-columns:minmax(0,1fr);}
+ .recovery-v2-manager .recovery-balance-banner strong{font-size:21px;}
+}
+@media(max-width:360px){
+ .recovery-v2-scene .auth-form-panel{padding:21px 13px;}
+ .recovery-code-grid .recovery-v2-code-row code,.recovery-auth-panel .recovery-code-grid .recovery-v2-code-row code,.account-recovery-aside .recovery-code-grid .recovery-v2-code-row code {font-size:10px;letter-spacing:0;}
+ .recovery-code-grid .recovery-v2-code-row,.recovery-auth-panel .recovery-code-grid .recovery-v2-code-row,.account-recovery-aside .recovery-code-grid .recovery-v2-code-row{padding:7px 8px;gap:7px;}
+ .recovery-v2-issued .recovery-actions .button,.recovery-v2-manager .recovery-actions .button,.account-recovery-aside .recovery-actions .button{font-size:11px;gap:4px;padding:9px 5px;}
+ .recovery-v2-closed-card{padding:24px 17px;}
+}

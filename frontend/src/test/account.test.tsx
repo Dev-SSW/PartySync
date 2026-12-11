@@ -194,7 +194,7 @@ describe('계정 등록과 로그인', () => {
     await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
     await screen.findByRole('heading', { name: '회원가입이 완료되었습니다' })
-    await userEvent.click(screen.getByRole('button', { name: '복구 코드 발급하기' }))
+    await userEvent.click(screen.getByRole('button', { name: /복구 코드 (확인|발급)하기/ }))
     await screen.findByRole('heading', { name: /복구 코드 발급/ })
     await userEvent.click(screen.getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
     await userEvent.click(screen.getByRole('button',{name:'확인했어요'}))
@@ -326,8 +326,8 @@ describe('비밀번호 변경과 초대 복원', () => {
     await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
     await screen.findByRole('heading',{name:'회원가입이 완료되었습니다'})
-    await userEvent.click(screen.getByRole('button',{name:'복구 코드 발급하기'}))
-    await screen.findByRole('heading',{name:/복구 코드 발급/})
+    await userEvent.click(screen.getByRole('button',{name:/복구 코드 (확인|발급)하기/}))
+    await screen.findByRole('heading',{name:/복구 코드 (보관|발급)/})
     expect(fetch.mock.calls.find(c=>c[0].includes('/auth/register'))![0]).toContain('rememberMe=false')
   })
   it('로그인 화면에서만 로그인 유지 선택을 요청에 반영한다', async () => {
@@ -348,8 +348,8 @@ describe('비밀번호 변경과 초대 복원', () => {
     await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
     await screen.findByRole('heading',{name:'회원가입이 완료되었습니다'})
-    await userEvent.click(screen.getByRole('button',{name:'복구 코드 발급하기'}))
-    await screen.findByRole('heading',{name:/복구 코드 발급/})
+    await userEvent.click(screen.getByRole('button',{name:/복구 코드 (확인|발급)하기/}))
+    await screen.findByRole('heading',{name:/복구 코드 (보관|발급)/})
     await userEvent.click(screen.getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
     await userEvent.click(screen.getByRole('button',{name:'확인했어요'}))
     await waitFor(()=>expect(router.state.location.pathname).toBe('/join/invitation'))
@@ -475,7 +475,7 @@ describe('복구 코드와 비밀번호 재설정 화면',()=>{
 
   it('회원가입 완료 경로를 직접 열어도 가입 성공으로 오인시키지 않는다',async()=>{
     setup('/account/recovery/welcome')
-    expect(await screen.findByRole('heading',{name:'회원가입 완료 화면이 종료되었습니다'})).toBeInTheDocument()
+    expect(await screen.findByRole('heading',{name:'가입 완료 화면이 종료되었습니다'})).toBeInTheDocument()
     expect(screen.queryByRole('heading',{name:'회원가입이 완료되었습니다'})).not.toBeInTheDocument()
   })
   it('복구 코드가 전부 소진되면 재발급 안내를 표시한다',async()=>{
