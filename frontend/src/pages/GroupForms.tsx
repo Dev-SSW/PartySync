@@ -1,6 +1,7 @@
 import { validPassword } from '../utils/accountInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
+import { PolicyModalLink } from './ServicePages'
 import { ArrowLeft, ArrowRight, Link2, ShieldCheck } from 'lucide-react'
 import { PartyEmptyState } from '../components/PartyEmptyState'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -246,8 +247,8 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
         </>}
         {!creating && guestMode && <div className="policy-acceptance">
           <label><input type="checkbox" checked={ageConfirmed} onChange={e=>setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다. (필수)</label>
-          <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
-          <p>비회원 정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>을 확인해 주세요.</p>
+          <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><PolicyModalLink kind="terms">서비스 이용약관</PolicyModalLink>에 동의합니다. (필수)</span></label>
+          <p>비회원 정보 처리는 <PolicyModalLink kind="privacy">개인정보 처리방침</PolicyModalLink>을 확인해 주세요.</p>
         </div>}
         {!creating && guestMode && <p className="feedback error" role="note">비회원은 로그인된 계정이 없는 일회용 사용자입니다. 참여 정보를 잃거나 다른 브라우저·설치한 앱에서 열면 다시 파티에 들어오지 못할 수 있습니다. 계속 이용하려면 계정을 만들거나 로그인한 뒤 파티를 연결해 주세요.</p>}
         {validation && (
@@ -291,7 +292,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
       </form>}
       {!creating && !account.ready && <p className="join-account-link"><span>계정이 없으신가요?</span>{' '}<Link to={(() => { try { return '/register?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/register?returnTo=%2Fjoin' } })()} onClick={event => { try { invitationReturnTo(code, nickname) } catch { event.preventDefault(); setValidation('회원가입 전에 올바른 초대 코드 또는 링크를 입력해 주세요.') } }}>회원가입하기</Link></p>}
       {!creating && !account.ready && <p className="join-account-link"><span>계정에 연결한</span>{' '}<Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>기존 파티로 로그인</Link></p>}
-      {!creating && <nav className="policy-links-auth" aria-label="파티 참여 전 정책 확인"><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link><Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link></nav>}
+      {!creating && <nav className="policy-links-auth" aria-label="파티 참여 전 정책 확인"><PolicyModalLink kind="terms">이용약관</PolicyModalLink><PolicyModalLink kind="privacy">개인정보 처리방침</PolicyModalLink></nav>}
       <p className="security-note">
         <ShieldCheck size={16} /> 이 브라우저에 참여 정보가 저장됩니다. 공용 기기 사용에 주의해
         주세요. 다른 브라우저에서 복구하려면 계정 연결이 필요할 수 있어요.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useUnsaved } from '../../hooks/useUnsaved'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
@@ -173,10 +174,19 @@ export function RecruitmentDetail() {
 
 /** Start a meeting vote directly from the selected calendar date. */
 
-export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate: string; onClose: () => void }) {
+export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged = false }: {
+  selectedDate: string; onClose: () => void; historyManaged?: boolean
+}) {
   const {session, me, key}=useGroupSession()
   const client=useQueryClient()
   const [tab,setTab]=useState<'list'|'create'>('list')
+  const [createDirty,setCreateDirty]=useState(false)
+  function leaveCreate(action: () => void) {
+    if (tab==='create' && createDirty &&
+        !window.confirm('작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?')) return
+    setCreateDirty(false)
+    action()
+  }
   const [page,setPage]=useState(0)
   const [selectedId,setSelectedId]=useState<number | null>(null)
   const datePolls=useQuery({
@@ -226,7 +236,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate
           <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
             <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
         </div>
-  return <Modal title={dayLabel+' 모임 투표'} onClose={onClose} className="recruitment-date-modal">
+  return <Modal title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
     {tab==='list'&&selectedId!==null&&<aside className="recruitment-date-sidebar" aria-label="선택 날짜 모임 목록"><h3>{dayLabel} 모임</h3>{dateList}</aside>}
     {selectedId!==null ? <div className="recruitment-modal-detail">
@@ -275,13 +285,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate
       </>}
     </div>:<>
       <div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
-        <button type="button" className={tab==='list'?'active':''} onClick={()=>setTab('list')}>이 날짜 모임</button>
+        <button type="button" className={tab==='list'?'active':''} onClick={()=>leaveCreate(()=>setTab('list'))}>이 날짜 모임</button>
         <button type="button" className={tab==='create'?'active':''} onClick={()=>{setSelectedId(null);setTab('create')}}>새 모임 만들기</button>
       </div>
       {tab==='create'
         ? <RecruitmentForm embedded initialDate={selectedDate}
-            onClose={()=>setTab('list')}
-            onCreated={id=>{setTab('list');setSelectedId(id)}}/>
+            onDraftChange={setCreateDirty}
+            onClose={()=>leaveCreate(()=>setTab('list'))}
+            onCreated={id=>{setCreateDirty(false);setTab('list');setSelectedId(id)}}/>
         : dateList}
     </>}
     </div>
@@ -304,9 +315,9 @@ function defaultRecruitmentTime(day: string | undefined, hour: number) {
   return Date.parse(result + ':00+09:00') > Date.now() + 60_000 ? result : ''
 }
 
-export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose, onCreated }: {
+export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose, onCreated, onDraftChange }: {
   editing?: boolean; embedded?: boolean; initialDate?: string; onClose?: () => void
-  onCreated?: (id: number) => void
+  onCreated?: (id: number) => void; onDraftChange?: (dirty: boolean) => void
 }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
@@ -318,6 +329,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const [capacity, setCapacity] = useState(5)
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const initialDraft = useRef({ startsAt, deadline, capacity, closingDays })
+  const [savedDestination, setSavedDestination] = useState<string | null>(null)
   const submittedInput = useRef<RecruitmentInput | null>(null)
   const detail = useQuery({
     queryKey: [...queryPrefix(key), 'detail', id],
@@ -344,10 +357,28 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       : recruitmentApi.create(session!, input, requestId),
     onSuccess: data => { void client.invalidateQueries({ queryKey: queryPrefix(key) });
       if (embedded && onCreated) onCreated(data.recruitmentId)
-      else { if (embedded) onClose?.()
-        navigate('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId, { replace: true }) } },
+      else if (embedded) onClose?.()
+      else setSavedDestination('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId) },
   })
   const base = '/groups/' + session!.groupId
+  const editingDirty = editing && !!detail.data && (
+    title !== detail.data.title || description !== detail.data.description ||
+    startsAt !== toLocalDateTime(detail.data.startsAt) ||
+    deadline !== toLocalDateTime(detail.data.responseDeadline) || capacity !== detail.data.capacity
+  )
+  const creatingDirty = !editing && (
+    title.length > 0 || description.length > 0 ||
+    startsAt !== initialDraft.current.startsAt || deadline !== initialDraft.current.deadline ||
+    capacity !== initialDraft.current.capacity || closingDays !== initialDraft.current.closingDays
+  )
+  useUnsaved(!savedDestination && !submit.isSuccess && (editingDirty || creatingDirty),
+    '작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?')
+  useEffect(() => {
+    if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
+  }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
+  useEffect(() => {
+    if (savedDestination) navigate(savedDestination, { replace: true })
+  }, [savedDestination, navigate])
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)

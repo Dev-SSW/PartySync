@@ -228,13 +228,19 @@ it('선택 저장이 차단되어도 나중에를 누르면 현재 화면에서 
 })
 
 type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string } }; waitUntil: (value: Promise<unknown>) => void }
-function worker() {
+function worker(windows: Array<{url:string;focus:()=>Promise<unknown>;navigate?: (url:string)=>Promise<unknown>;postMessage?: (payload:unknown, ports:unknown[])=>void}> = [], withChannel = false) {
   const listeners: Record<string, (event: WorkerEvent) => void> = {}
   const showNotification = vi.fn(async () => undefined)
   const openWindow = vi.fn(async () => undefined)
   const focus = vi.fn(async () => undefined)
-  const self = { addEventListener: (name: string, listener: (event: WorkerEvent) => void) => { listeners[name] = listener }, registration: { showNotification }, location: { origin: 'https://party.example' }, clients: { matchAll: async () => [], openWindow }, skipWaiting: vi.fn() }
-  runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, URL })
+  const self = { addEventListener: (name: string, listener: (event: WorkerEvent) => void) => { listeners[name] = listener }, registration: { showNotification }, location: { origin: 'https://party.example' }, clients: { matchAll: async () => windows, openWindow }, skipWaiting: vi.fn() }
+  class FakeMessageChannel {
+    port1:{onmessage:((event:{data:string})=>void)|null;close:()=>void} = {onmessage:null,close:()=>{}}
+    port2 = {close:()=>{},postMessage:(message:string)=>this.port1.onmessage?.({data:message})}
+  }
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), {
+    self, URL, ...(withChannel?{MessageChannel:FakeMessageChannel,setTimeout,clearTimeout}:{})
+  })
   return { listeners, showNotification, openWindow, focus }
 }
 it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을 열지 않는다', async () => {
@@ -276,6 +282,51 @@ it('알림을 누르면 해당 파티를 열고 손상된 데이터도 기본 �
   listeners.push({ data: { json: () => { throw new Error('bad payload') } }, waitUntil })
   await pending
   expect(showNotification).toHaveBeenCalledWith('PartySync 일정 알림', expect.objectContaining({ body: '파티원의 일정이 변경되었어요.' }))
+})
+
+
+it('다른 PartySync 화면이 이미 열려 있으면 새 탭 대신 기존 화면을 이동한다',async()=>{
+  const focus=vi.fn(async()=>undefined)
+  const navigate=vi.fn(async()=>undefined)
+  const client={url:'https://party.example/groups/42/posts',focus,navigate}
+  const {listeners,openWindow}=worker([client])
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42'}},waitUntil:promise=>{pending=promise}})
+  await pending
+  expect(focus).toHaveBeenCalledOnce()
+  expect(navigate).toHaveBeenCalledWith('https://party.example/groups/42')
+  expect(openWindow).not.toHaveBeenCalled()
+})
+it('새 탭을 열지 않고 기존 탭에 React Router 경로를 전달하며 전체 새로고침을 피한다',async()=>{
+  const focus=vi.fn(async()=>undefined)
+  const navigate=vi.fn(async()=>undefined)
+  const postMessage=vi.fn((_payload:unknown,ports:unknown[])=>{
+    (ports[0] as {postMessage:(message:string)=>void}).postMessage('handled')
+  })
+  const {listeners,openWindow}=worker([{url:'https://party.example/groups/42/posts',focus,navigate,postMessage}],true)
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42'}},waitUntil:promise=>{pending=promise}})
+  await pending
+  expect(postMessage).toHaveBeenCalledOnce()
+  const [payload, ports]=postMessage.mock.calls[0]
+  expect((payload as {type:string;path:string}).type).toBe('partysync:notification-navigation')
+  expect((payload as {type:string;path:string}).path).toBe('/groups/42')
+  expect(ports).toHaveLength(1)
+  expect(focus).toHaveBeenCalledOnce()
+  expect(navigate).not.toHaveBeenCalled()
+  expect(openWindow).not.toHaveBeenCalled()
+})
+
+it('기존 창의 목적지와 알림 URL이 같으면 다시 이동시키거나 새 창을 열지 않는다',async()=>{
+  const focus=vi.fn(async()=>undefined)
+  const navigate=vi.fn(async()=>undefined)
+  const {listeners,openWindow}=worker([{url:'https://party.example/groups/42',focus,navigate}])
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42'}},waitUntil:promise=>{pending=promise}})
+  await pending
+  expect(focus).toHaveBeenCalledOnce()
+  expect(navigate).not.toHaveBeenCalled()
+  expect(openWindow).not.toHaveBeenCalled()
 })
 
 it('설정 모음의 재사용 제어는 해당 파티 인증으로만 구독하고 진입 시 권한을 묻지 않는다', async () => {

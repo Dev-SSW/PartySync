@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { planAndroidPwaTab } from '../features/pwa/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
@@ -16,7 +17,7 @@ export function PartyLayout() {
   return <PartyFrame key={session!.groupId} groupId={session!.groupId} queryKey={key} />
 }
 function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly unknown[] }) {
-  const { session } = useGroupSession(), account = useAccount(), location = useLocation()
+  const { session } = useGroupSession(), account = useAccount(), location = useLocation(), navigate = useNavigate()
   const group = useQuery({ queryKey: [...queryKey, 'details'], queryFn: () => api.group(session!) })
   const defaults = useDefaultParty(account.account?.user.userId, !account.restoring && (!account.account || account.ready))
   const [switching, setSwitching] = useState(false), trigger = useRef<HTMLButtonElement>(null)
@@ -58,11 +59,25 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
       </main>
     </div>
     <nav className="party-bottom-nav" aria-label="모바일 파티 메뉴">
-      <NavLink to={base} end><CalendarDays size={21} /><span>캘린더</span></NavLink>
-      <NavLink to={base + '/schedule/weekly'}><Repeat2 size={21} /><span>일정 설정</span></NavLink>
-      <Link to={base + '/posts'} className={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'active' : ''} aria-current={location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' ? 'page' : undefined}><MessageSquare size={21} /><span>게시판</span></Link>
-      <NavLink to={base + '/lounge'}><Music2 size={21} /><span>라운지</span></NavLink>
-      <Link to={base + '/manage'} className={management ? 'active' : ''} aria-current={management ? 'page' : undefined}><UsersRound size={21} /><span>파티 관리</span></Link>
+      {([
+        { to: base, label: '캘린더', Icon: CalendarDays, active: location.pathname === base },
+        { to: base + '/schedule/weekly', label: '일정 설정', Icon: Repeat2, active: location.pathname === base + '/schedule/weekly' },
+        { to: base + '/posts', label: '게시판', Icon: MessageSquare,
+          active: location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' },
+        { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
+        { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
+      ]).map(({to,label,Icon,active}) => {
+        const action = planAndroidPwaTab(groupId, location, to)
+        return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}
+          replace={action.replace} state={action.state}
+          onClick={event => {
+            // Preserve standard new-tab, context-menu and keyboard link behavior.
+            if (action.back && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+              event.preventDefault()
+              navigate(-1)
+            }
+          }}><Icon size={21}/><span>{label}</span></Link>
+      })}
     </nav>
   </div>
 }

@@ -141,6 +141,7 @@ describe('고객지원 파티 인증 문맥',()=>{
  })
  it('일반 신고 모달을 닫아도 입력이 제출되지 않는다',async()=>{
   const user=userEvent.setup()
+  vi.spyOn(window,'confirm').mockReturnValue(true)
   const {fetchMock,router}=setup('/support?groupId=2')
   await user.click(screen.getByRole('link',{name:'신고하기'}))
   const dialog=await screen.findByRole('dialog',{name:'일반 신고'})
@@ -149,6 +150,22 @@ describe('고객지원 파티 인증 문맥',()=>{
   expect(router.state.location.pathname).toBe('/support')
   expect(fetchMock.mock.calls.some(([url,init])=>String(url).endsWith('/service/tickets')&&init?.method==='POST')).toBe(false)
  })
+ it('문의 작성 중 이탈 확인을 취소하면 입력값이 유지되며 저장을 누르면 정상 제출된다',async()=>{
+  const user=userEvent.setup(), confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+  const {router,fetchMock}=setup('/support?groupId=2')
+  await user.click(screen.getByRole('link',{name:'문의하기'}))
+  const dialog=await screen.findByRole('dialog',{name:'문의 작성'})
+  await user.type(within(dialog).getByRole('textbox',{name:'제목'}),'보존해야 하는 문의')
+  await user.type(within(dialog).getByRole('textbox',{name:'내용'}),'아직 제출되지 않은 문의 내용입니다.')
+  await user.click(within(dialog).getByRole('button',{name:'취소'}))
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('문의 내용'))
+  expect(router.state.location.pathname).toBe('/support/new')
+  expect(within(dialog).getByRole('textbox',{name:'제목'})).toHaveValue('보존해야 하는 문의')
+  expect(fetchMock.mock.calls.some(([url,options])=>String(url).endsWith('/service/tickets')&&options?.method==='POST')).toBe(false)
+  await user.click(within(dialog).getByRole('button',{name:'문의 접수'}))
+  await waitFor(()=>expect(router.state.location.pathname).toBe('/support/45'))
+ })
+
  it('파티원 목록에서 다른 멤버를 직접 신고할 수 있고 자신은 신고 버튼이 없다',async()=>{
   const user=userEvent.setup()
   const {router}=setup('/groups/2/members')

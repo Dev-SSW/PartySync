@@ -1,4 +1,5 @@
-import { Link, Outlet, useLocation, useMatches } from 'react-router-dom'
+import { Link, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
+import { useEffect } from 'react'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { AppHeader } from './AppHeader'
 import { useQuery } from '@tanstack/react-query'
@@ -8,7 +9,25 @@ import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
 import { AccountRestrictionGate } from '../pages/AdminModeration'
 export function Layout() {
   const matches = useMatches()
-  const location = useLocation()
+  const location = useLocation(), navigate = useNavigate()
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return
+    const worker = navigator.serviceWorker
+    if (typeof worker.addEventListener !== 'function') return
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; path?: unknown } | null
+      if (!data || data.type !== 'partysync:notification-navigation' || typeof data.path !== 'string') return
+      // Never let an untrusted message send an existing tab to an external origin.
+      if (!data.path.startsWith('/') || data.path.startsWith('//') || data.path.includes('\\')) return
+      const destination = new URL(data.path, window.location.origin)
+      if (destination.origin !== window.location.origin) return
+      // Existing route blockers still protect unsaved edits and one-time recovery codes.
+      navigate(data.path)
+      event.ports?.[0]?.postMessage('handled')
+    }
+    worker.addEventListener('message', onMessage)
+    return () => worker.removeEventListener('message', onMessage)
+  }, [navigate])
   const party = matches.some(match => (match.handle as { party?: boolean } | undefined)?.party)
   const groupId = party ? Number(matches.at(-1)?.params.groupId) : undefined
   const { sessions } = useAuth()

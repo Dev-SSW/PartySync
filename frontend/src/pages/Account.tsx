@@ -14,6 +14,7 @@ import { useAccount } from '../features/account/AccountAuth'
 import { useAuth } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { ConfirmationDialog } from '../components/ConfirmationDialog'
+import { PolicyModalLink } from './ServicePages'
 
 export function AccountForm({ registering = false }: { registering?: boolean }) {
   const [rememberLogin, setRememberLogin] = useState(true)
@@ -67,8 +68,8 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
       <Link className="board-text-link" to={'/recover?returnTo=' + encodeURIComponent(returnTo)}>비밀번호 재설정</Link></div>}
     {registering && <div className="policy-acceptance">
       <label><input type="checkbox" checked={ageConfirmed} onChange={e=>setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다. (필수)</label>
-      <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
-      <p>개인정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>에서 확인할 수 있습니다.</p>
+      <label><input type="checkbox" checked={termsAgreed} onChange={e=>setTermsAgreed(e.target.checked)}/><span><PolicyModalLink kind="terms">서비스 이용약관</PolicyModalLink>에 동의합니다. (필수)</span></label>
+      <p>개인정보 처리는 <PolicyModalLink kind="privacy">개인정보 처리방침</PolicyModalLink>에서 확인할 수 있습니다.</p>
     </div>}
     <Link className="auth-switch" to={`${registering ? '/login' : '/register'}${location.search}`}>{registering ? '이미 계정이 있나요? 로그인' : '계정이 없으신가요? 회원가입'}</Link><p className="auth-footnote muted small-text">초대 링크를 통해 접속했다면 완료 후 해당 파티 가입 화면으로 돌아갑니다. 비회원 참여는 초대 링크에서 선택할 수 있습니다.</p></form></section></div>
 }
