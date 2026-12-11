@@ -21,8 +21,7 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification(message.title || 'PartySync 일정 알림', {
     body: message.body || '파티원의 일정이 변경되었어요.',
     icon: '/icons/icon-192.png?v=approved-20261204',
-    // Android renders badge from its alpha channel; an opaque app tile becomes a white square.
-    badge: '/icons/notification-badge-96.png?v=monochrome-20261211',
+    badge: '/icons/icon-192.png?v=approved-20261204',
     tag: message.tag || 'partysync-schedule',
     data: { url },
   }))

@@ -237,24 +237,6 @@ function worker() {
   runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, URL })
   return { listeners, showNotification, openWindow, focus }
 }
-it('알림의 앱 아이콘과 Android용 투명 배지를 구분한다', async () => {
-  const badge = readFileSync('public/icons/notification-badge-96.png')
-  expect(badge.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
-  expect(badge.readUInt32BE(16)).toBe(96)
-  expect(badge.readUInt32BE(20)).toBe(96)
-  expect(badge[25]).toBe(6) // RGBA, unlike an opaque RGB app tile.
-
-  const { listeners, showNotification } = worker()
-  let pending: Promise<unknown> = Promise.resolve()
-  listeners.push({ data: { json: () => ({ title: 'PartySync', body: '새로운 모임입니다.' }) }, waitUntil: value => { pending = value } })
-  await pending
-  expect(showNotification).toHaveBeenCalledWith('PartySync', expect.objectContaining({
-    icon: '/icons/icon-192.png?v=approved-20261204',
-    badge: '/icons/notification-badge-96.png?v=monochrome-20261211',
-    body: '새로운 모임입니다.',
-  }))
-})
-
 it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을 열지 않는다', async () => {
   const { listeners, showNotification, openWindow } = worker()
   let pending: Promise<unknown> = Promise.resolve()

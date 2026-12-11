@@ -3,9 +3,9 @@ Requires Pillow. Run: python frontend/scripts/generate_icons.py
 """
 from pathlib import Path
 from collections import deque
-from math import hypot, sin, cos, pi
+from math import hypot
 import json
-from PIL import Image, ImageFilter, ImageDraw
+from PIL import Image, ImageFilter
 
 FRONTEND = Path(__file__).resolve().parents[1]
 MASTER = FRONTEND / 'branding/PartySync_AppIcon_Approved_Master.png'
@@ -56,30 +56,4 @@ maskable.save(OUT / 'icons/maskable-512.png',optimize=True)
 for size in [16,32]:
     square.resize((size,size),Image.Resampling.LANCZOS).save(OUT / ('favicon-'+str(size)+'.png'),optimize=True)
 square.save(OUT / 'favicon.ico',sizes=[(16,16),(32,32),(48,48)])
-# Android notification status badges are alpha-mask silhouettes, not app-tile thumbnails.
-# Keep the full-colour approved artwork for showNotification.icon.
-badge_scale = 4
-b = lambda value: round(value * badge_scale)
-badge = Image.new('RGBA', (96 * badge_scale, 96 * badge_scale), (0, 0, 0, 0))
-draw = ImageDraw.Draw(badge)
-white = (255, 255, 255, 255)
-draw.ellipse(tuple(b(v) for v in (14, 21, 39, 46)), fill=white)
-draw.ellipse(tuple(b(v) for v in (40, 16, 65, 41)), fill=white)
-draw.rounded_rectangle(tuple(b(v) for v in (11, 48, 43, 76)), radius=b(12), fill=white)
-draw.rounded_rectangle(tuple(b(v) for v in (35, 43, 68, 76)), radius=b(12), fill=white)
-shield = [(65, 47), (86, 53), (86, 67), (84, 75), (78, 83),
-          (72, 87), (65, 83), (58, 75), (56, 68), (56, 53)]
-draw.polygon([(b(x), b(y)) for x, y in shield], fill=white)
-inner = [(65, 53), (81, 57), (81, 67), (78, 75),
-         (72, 81), (65, 77), (61, 72), (61, 57)]
-draw.polygon([(b(x), b(y)) for x, y in inner], fill=(0, 0, 0, 0))
-star = []
-for i in range(10):
-    angle = -pi / 2 + i * pi / 5
-    radius = 9 if i % 2 == 0 else 4.4
-    star.append((b(71 + radius * cos(angle)), b(67 + radius * sin(angle))))
-draw.polygon(star, fill=white)
-badge.resize((96, 96), Image.Resampling.LANCZOS).save(
-    OUT / 'icons/notification-badge-96.png', optimize=True)
-
 print(json.dumps({'master':str(MASTER),'sourceSize':[w,h],'maskableArtworkSize':art_size,'safeRadius':204.8,'artworkRadiusWithMargin':round((radius+24)*scale,2),'cornerPixelsFilled':mask.histogram()[255]},indent=2))
