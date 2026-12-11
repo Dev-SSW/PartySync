@@ -74,7 +74,7 @@ describe('고객지원 파티 인증 문맥',()=>{
   const link=within(await screen.findByRole('navigation',{name:'서비스 안내'})).getByRole('link',{name:'문의·신고'})
   expect(link).toHaveAttribute('href','/support?groupId=2')
   await userEvent.click(link)
-  await screen.findByRole('heading',{name:'문의·신고'})
+  await screen.findByRole('heading',{name:'어떤 도움이 필요하신가요?'})
   expect(router.state.location.pathname+router.state.location.search).toBe('/support?groupId=2')
   await waitFor(()=>expect(fetchMock.mock.calls.some(([url])=>String(url).endsWith('/service/tickets'))).toBe(true))
   for(const [url,init] of fetchMock.mock.calls){
@@ -167,7 +167,7 @@ it('고객지원 홈에서 승인된 주요 문의·신고 카드와 개인정�
  setup('/support?groupId=2')
  expect(screen.getByRole('heading',{name:'어떤 도움이 필요하신가요?'})).toBeInTheDocument()
  expect(screen.getByRole('navigation',{name:'문의·신고 작성'})).toBeInTheDocument()
- expect(screen.getByRole('link',{name:'개인정보 정정·삭제 요청 관련 요청은 별도 유형으로 접수합니다. 요청 작성'})).toHaveAttribute('href','/support/new?groupId=2&kind=privacy')
+ expect(screen.getByRole('link',{name:/개인정보 정정·삭제 요청/})).toHaveAttribute('href','/support/new?groupId=2&kind=privacy')
  expect(screen.getByRole('heading',{name:'내 문의·신고 내역'})).toBeInTheDocument()
 })
 
@@ -186,7 +186,7 @@ it('일반 신고의 유형 카드를 변경하면 CONTENT 유형으로 전송�
 describe('개인정보 정정·삭제 요청 접수',()=>{
  it('파티 문맥을 유지하며 개인정보 유형으로 문의를 전송한다',async()=>{
    const {fetchMock}=setup('/support?groupId=2')
-   await userEvent.click(screen.getByRole('link',{name:'개인정보 정정·삭제 요청'}))
+   await userEvent.click(screen.getByRole('link',{name:/개인정보 정정·삭제 요청/}))
    const dialog=await screen.findByRole('dialog',{name:'문의 작성'})
    expect(within(dialog).getByRole('combobox',{name:'문의 구분'})).toHaveValue('PRIVACY')
    expect(within(dialog).getByText(/접수일로부터 10일 이내/)).toBeInTheDocument()
