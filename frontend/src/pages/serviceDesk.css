@@ -51,3 +51,105 @@
  .support-compose-modal .desk-actions .button {flex:1;min-width:90px;}
  .support-compose-modal .desk-form textarea {min-height:110px;}
 }
+
+/* Approved v2 customer-support UX. Other service/admin pages remain unchanged. */
+.service-desk-home{max-width:820px;padding-top:27px;}
+.service-desk-home .desk-breadcrumb{margin:0 0 13px;color:#b8a3d0;font-size:12px;letter-spacing:.02em;}
+.desk-home-intro h1{margin:0 0 8px;font-size:clamp(23px,2.3vw,29px);letter-spacing:-.04em;line-height:1.3;}
+.desk-home-intro p{margin:0;color:#bcb4ca;font-size:13px;line-height:1.65;}
+.desk-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0 12px;}
+.desk-choice{display:flex;flex-direction:column;align-items:flex-start;min-height:166px;min-width:0;gap:9px;padding:19px 20px 16px;border:1px solid #655376;border-radius:13px;background:linear-gradient(130deg,#28233e,#1b1d32);color:#f6f2ff;}
+.desk-choice-primary{border-color:#9974c5;}
+.desk-choice:hover{background:linear-gradient(125deg,#342a4b,#242038);border-color:#c29ce7;color:#fff;}
+.desk-choice:focus-visible,.desk-privacy-strip:focus-visible{outline:2px solid #c99bff;outline-offset:3px;}
+.desk-choice-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#57387d;color:#e7d6ff;}
+.desk-choice strong{font-size:17px;line-height:1.2;}
+.desk-choice-desc{font-size:13px;color:#c8c0d4;line-height:1.55;overflow-wrap:anywhere;}
+.desk-choice-link{display:flex;align-items:center;gap:5px;margin-top:auto;color:#dab5ff;font-size:12px;font-weight:700;}
+.desk-privacy-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;padding:14px 17px;border:1px solid #544665;border-radius:11px;background:#1a1b2e;color:#f4f0fb;}
+.desk-privacy-strip:hover{border-color:#b084dd;background:#25203a;color:#fff;}
+.desk-privacy-strip>span:first-child{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.desk-privacy-strip strong{font-size:13px;line-height:1.4;}
+.desk-privacy-strip small{font-size:12px;color:#b7afc6;overflow-wrap:anywhere;}
+.desk-privacy-link{display:flex;align-items:center;gap:4px;color:#deb7ff;white-space:nowrap;font-size:12px;font-weight:700;}
+.desk-history{margin-top:25px;}
+.desk-section-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+.desk-section-head h2{margin:0;font-size:18px;}
+.desk-section-head>span{color:#a9a0ba;font-size:12px;}
+.service-desk-home .card.desk-history-card{margin:12px 0 0;padding:7px 18px 6px;border-radius:13px;}
+.desk-history-card .desk-list{margin:0;}
+.desk-history-card .desk-list>li{border-bottom-color:#514762;}
+.desk-history-card .desk-list a{padding:15px 0;}
+.desk-history-card .desk-list a>div{min-width:0;overflow-wrap:anywhere;}
+.desk-history-card .desk-list strong{font-size:13px;}
+.desk-history-card .desk-list p{font-size:11px;}
+.desk-history-card .desk-empty-history{margin:12px 0;}
+.desk-help-links{display:flex;align-items:center;flex-wrap:wrap;gap:15px;margin-top:21px;}
+.desk-help-links a{font-size:12px;color:#cf9fff;font-weight:650;}
+.desk-help-links a:hover{text-decoration:underline;}
+.desk-email-area{margin-top:13px;padding-top:13px;border-top:1px solid #494056;}
+.desk-email-area>p{font-size:12px;color:#bcb2cc;margin:0 0 8px;}
+.desk-email-area .support-email-row{gap:8px;}
+.desk-email-area .support-email-row input{flex:0 1 260px;min-height:34px;font-size:12px;padding:7px 10px;}
+.desk-email-area .support-email-row .button{padding:7px 12px;font-size:11px;min-height:34px;}
+.desk-email-area .support-email-contact>p{font-size:11px;}
+.desk-notices{margin-top:18px;padding:13px 16px;border-radius:10px;border:1px solid #4c415c;background:#1a1b2e;}
+.desk-notices h2{font-size:13px;margin:0 0 7px;}
+.desk-notices .desk-detail{padding:10px 0;font-size:13px;}
+/* New compact inquiry/report modal; do not alter TargetReportDialog or admin forms. */
+.support-compose-modal.support-compose-v2{width:min(610px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;border-radius:15px;}
+.support-compose-v2>.section-head{margin-bottom:11px;}
+.support-compose-v2>.desk-compose-intro{margin:0 0 12px;font-size:13px;line-height:1.6;}
+.support-compose-v2>.desk-privacy-help{padding:10px 12px;margin-bottom:12px;border-radius:9px;border:1px solid #514361;background:#211f34;font-size:12px;line-height:1.65;}
+.support-compose-v2 .desk-compose-form{gap:12px;margin:0;}
+.support-compose-v2 .desk-compose-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.support-compose-v2 .desk-compose-form label:not(.desk-report-type){gap:7px;min-width:0;font-size:13px;}
+.support-compose-v2 .desk-field-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-weight:650;min-width:0;}
+.support-compose-v2 .desk-field-heading small{font-size:11px;font-weight:400;color:#aaa2bb;white-space:nowrap;}
+.support-compose-v2 .desk-required{color:#c9a4fc;}
+.support-compose-v2 .desk-form input:not([type=radio]),.support-compose-v2 .desk-form select{min-height:41px;padding:9px 11px;}
+.support-compose-v2 .desk-form textarea{min-height:126px;max-height:40dvh;padding:10px 12px;line-height:1.65;}
+.support-compose-v2 .desk-compose-note{margin:0;padding:10px 12px;background:#242135;border:1px solid #514361;border-radius:9px;color:#dfd7eb;font-size:12px;line-height:1.6;}
+.support-compose-v2 .desk-compose-footnote{margin:-3px 0 0;color:#a9a1b9;font-size:11px;line-height:1.6;}
+.support-compose-v2 .desk-compose-actions{display:flex;justify-content:flex-end;gap:9px;margin:3px 0 0;padding:12px 0 0;border-top:1px solid #524464;}
+.support-compose-v2 .desk-compose-actions .button{min-width:95px;}
+.support-compose-v2 .desk-report-context{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border:1px solid #5b4a6b;border-radius:9px;background:#242037;min-width:0;}
+.support-compose-v2 .desk-report-context strong{font-size:12px;}
+.support-compose-v2 .desk-report-context small{font-size:11px;color:#c0b7cb;text-align:right;}
+.support-compose-v2 .desk-report-types{margin:0;padding:0;border:0;min-width:0;}
+.support-compose-v2 .desk-report-types legend{margin:0 0 8px;padding:0;font-size:13px;font-weight:700;color:#e2d9f1;}
+.support-compose-v2 .desk-report-type-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+.support-compose-v2 .desk-report-type{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:11px;border:1px solid #5e5070;border-radius:9px;background:#28243b;color:#ece6f9;cursor:pointer;min-width:0;font-size:12px;}
+.support-compose-v2 .desk-report-type.selected{border-color:#bd92f5;background:#403055;}
+.support-compose-v2 .desk-report-type:focus-within{outline:2px solid #caa2f6;outline-offset:2px;}
+.support-compose-v2 .desk-report-type input{flex:0 0 16px;width:16px;height:16px;margin:0;accent-color:#b985f5;}
+.support-compose-v2 .desk-report-type span{min-width:0;overflow-wrap:anywhere;}
+@media(max-width:760px){
+ .service-desk-home{padding:21px 0 32px;}
+ .desk-home-intro h1{font-size:23px;}
+ .desk-choice-grid{gap:9px;margin-top:18px;}
+ .desk-choice{min-height:151px;padding:13px 12px 12px;gap:8px;}
+ .desk-choice-icon{width:32px;height:32px;}
+ .desk-choice strong{font-size:15px;}
+ .desk-choice-desc{font-size:11px;}
+ .desk-privacy-strip{padding:12px 11px;gap:8px;}
+ .desk-privacy-strip strong{font-size:12px;}
+ .desk-privacy-strip small,.desk-privacy-link{font-size:11px;}
+ .service-desk-home .card.desk-history-card{padding:6px 13px;}
+ .desk-history-card .desk-list a{gap:7px;}
+ .desk-email-area .support-email-row input{flex:1 1 150px;}
+ .support-compose-v2 .desk-compose-grid{gap:9px;}
+ .support-compose-v2 .desk-report-type-choices{gap:7px;}
+ .support-compose-v2 .desk-report-type{padding:10px 8px;font-size:11px;}
+ .support-compose-v2 .desk-report-context{align-items:flex-start;flex-direction:column;gap:4px;}
+ .support-compose-v2 .desk-report-context small{text-align:left;}
+ .support-compose-v2 .desk-compose-actions>*{flex:1;min-width:0;}
+}
+@media(max-width:370px){
+ .desk-choice-grid{grid-template-columns:minmax(0,1fr);}
+ .desk-choice{min-height:114px;}
+ .desk-choice-desc{font-size:12px;}
+ .desk-privacy-strip{align-items:flex-start;}
+ .desk-privacy-link{flex-shrink:0;}
+ .support-compose-v2 .desk-compose-grid{grid-template-columns:1fr;}
+}
