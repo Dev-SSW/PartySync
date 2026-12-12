@@ -73,4 +73,45 @@ describe('압축형 시간 선택', () => {
     expect(screen.getByRole('group', { name: '일요일 23:00~24:00' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '표시 시간대' })).toBeNull()
   })
+  it('모바일의 일곱 요일 격자를 유지하고 확대 후에도 선택 상태가 보존된다', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const Harness = () => {
+      const [cells, setCells] = useState(() => Array.from({ length: 7 }, emptyCells))
+      return <WeeklySlotEditor cells={cells} onChange={setCells} />
+    }
+    render(<Harness />)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(7 * 24)
+    const monday = screen.getByRole('checkbox', { name: '월요일 19:00~20:00' })
+    const sunday = screen.getByRole('checkbox', { name: '일요일 19:00~20:00' })
+    await userEvent.click(monday)
+    expect(monday).toHaveAttribute('aria-checked', 'true')
+    expect(sunday).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText('1시간 선택')).toBeInTheDocument()
+    const zoom = screen.getByRole('button', { name: '확대 편집' })
+    await userEvent.click(zoom)
+    expect(screen.getByRole('button', { name: '기본 보기' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('region', { name: '가능 시간 선택' }).parentElement).toHaveClass('is-zoomed')
+    await userEvent.click(sunday)
+    expect(monday).toHaveAttribute('aria-checked', 'true')
+    expect(sunday).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(screen.getByRole('button', { name: '기본 보기' }))
+    expect(screen.getByRole('button', { name: '확대 편집' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('2시간 선택')).toBeInTheDocument()
+  })
+  it('모바일 바로 이동 버튼은 시간표 내부 스크롤만 이동시키고 일정은 변경하지 않는다', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return Number(this.dataset.hour || 0) * 44
+    })
+    render(<WeeklySlotEditor cells={Array.from({ length: 7 }, emptyCells)} onChange={vi.fn()} />)
+    const region = screen.getByRole('region', { name: '가능 시간 선택' })
+    expect(region.scrollTop).toBe(18 * 44)
+    await userEvent.click(screen.getByRole('button', { name: '09시' }))
+    expect(region.scrollTop).toBe(9 * 44)
+    await userEvent.click(screen.getByRole('button', { name: '18시' }))
+    expect(region.scrollTop).toBe(18 * 44)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(7 * 24)
+    expect(screen.getByRole('checkbox', { name: '월요일 18:00~19:00' })).toHaveAttribute('aria-checked', 'false')
+  })
+
 })
