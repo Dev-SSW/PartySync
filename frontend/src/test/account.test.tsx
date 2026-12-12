@@ -450,6 +450,40 @@ describe('회원 탈퇴',()=>{
   })
 })
 
+
+describe('내 파티 목록 2차 UI/UX', () => {
+  it('회원 파티에서 기본 지정과 세션 로그아웃 메뉴를 구분한다', async () => {
+    seedAccount()
+    writeSessions([{ groupId: 1, name: '원래 파티', token: memberToken, revision: 'member-one', accountUserId: 1 }])
+    setup('/account/groups')
+    await screen.findByText('원래 파티')
+    expect(screen.getByRole('button', { name: '파티 입장' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '기본 파티로 설정' }))
+    expect(screen.getByText('기본 파티')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '기본 파티 해제' })).toBeInTheDocument()
+    const more = screen.getByRole('button', { name: '원래 파티 추가 작업' })
+    await userEvent.click(more)
+    const menu = screen.getByRole('group', { name: '원래 파티 추가 작업' })
+    expect(within(menu).getByRole('button', { name: '그룹 세션 로그아웃' })).toBeInTheDocument()
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
+    expect(more).toHaveFocus()
+  })
+  it('비회원 파티는 입장 버튼을 유지하고 로그인 전 계정 연결을 차단한다', async () => {
+    writeSessions([guest])
+    setup('/account/groups')
+    await screen.findByText('원래 파티')
+    expect(screen.getByRole('button', { name: '파티 입장' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '계정에 연결하기' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: '원래 파티 추가 작업' }))
+    const menu = screen.getByRole('group', { name: '원래 파티 추가 작업' })
+    await userEvent.click(within(menu).getByRole('button', { name: '기본 파티로 설정' }))
+    expect(screen.getByText('기본 파티')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
+  })
+})
+
 describe('복구 코드와 비밀번호 재설정 화면',()=>{
   it('내 계정 오른쪽 복구 패널에서 재발급 확인 모달을 열고 새 코드 8개를 확인한다',async()=>{
     seedAccount()
