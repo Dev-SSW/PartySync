@@ -239,6 +239,8 @@
  .weekly-page .schedule-week-editor .schedule-refined-grid.is-zoomed .time-grid {
    width:max-content;min-width:max-content;grid-template-columns:39px repeat(7,64px) !important;
  }
+ /* Allow sideways touch panning in expanded mode without changing the click-to-edit policy. */
+ .weekly-page .schedule-refined-grid.is-zoomed .selection-cell { touch-action:pan-x pan-y; }
  .weekly-page .schedule-refined-grid.is-zoomed .grid-time { position:sticky;left:0;z-index:3;background:#19172e; }
  .weekly-page .schedule-refined-grid.is-zoomed .grid-corner { position:sticky;left:0;z-index:8; }
  .weekly-page .schedule-refined-grid.is-zoomed .grid-heading { z-index:5; }
