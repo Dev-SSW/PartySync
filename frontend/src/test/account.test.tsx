@@ -469,6 +469,11 @@ describe('내 파티 목록 2차 UI/UX', () => {
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('group', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
     expect(more).toHaveFocus()
+    await userEvent.click(more)
+    await userEvent.click(within(screen.getByRole('group', { name: '원래 파티 추가 작업' }))
+      .getByRole('button', { name: '그룹 세션 로그아웃' }))
+    await waitFor(() => expect(readSessions()).toHaveLength(0))
+    expect(screen.getByRole('heading', { name: '내 파티' })).toBeInTheDocument()
   })
   it('비회원 파티는 입장 버튼을 유지하고 로그인 전 계정 연결을 차단한다', async () => {
     writeSessions([guest])
