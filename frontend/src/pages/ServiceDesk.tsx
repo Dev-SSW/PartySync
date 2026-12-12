@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ClipboardList, Flag, Mail, Megaphone, Shield } from 'lucide-react'
+import { ArrowRight, ChevronDown, ClipboardList, Flag, Mail, Megaphone, Shield } from 'lucide-react'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
 import { Modal } from '../components/Modal'
@@ -10,8 +10,10 @@ import { TargetReportDialog, type ReportTargetType } from '../features/support/T
 import { request, type AccountCredentials, type Credentials } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
 import { useAuth } from '../features/member/Auth'
+import { useMobile } from '../hooks/useMobile'
 import { Feedback, Loading } from '../components/Feedback'
 import './serviceDesk.css'
+import './adminMobileV1.css'
 
 type Ticket = { id:number; kind:'INQUIRY'|'REPORT'|'PRIVACY'; category:string; title:string; content:string; status:string; groupId:number|null; targetType:string|null; targetId:number|null; response:string|null; createdAt:string; updatedAt:string }
 type Notice = { id:number; title:string; content:string; published:boolean; createdAt:string }
@@ -163,7 +165,56 @@ export function ReportPage(){
   <TargetReportDialog targetType={targetType as ReportTargetType} targetId={targetId} onClose={close}/>}
  </section>
 }
-export function AdminNav(){return <nav className="service-desk-tabs" aria-label="관리자 메뉴"><Link to="/admin">대시보드</Link><Link to="/admin/tickets">문의·신고</Link><Link to="/admin/members">회원 관리</Link><Link to="/admin/notices">전체 공지</Link><Link to="/admin/audit">조치 기록</Link></nav>}
+const adminRoutes=[
+  { to:'/admin', label:'대시보드' },
+  { to:'/admin/tickets', label:'문의·신고' },
+  { to:'/admin/members', label:'회원 관리' },
+  { to:'/admin/notices', label:'전체 공지' },
+  { to:'/admin/audit', label:'조치 기록' },
+] as const
+export function AdminNav(){
+  const location=useLocation(), mobile=useMobile()
+  const [expanded,setExpanded]=useState(false)
+  const trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLElement>(null)
+  const activePath=location.pathname==='/admin/appeals'?'/admin/members':location.pathname
+  const active=adminRoutes.find(row=>row.to===activePath)??adminRoutes[0]
+  const currentLabel=location.pathname==='/admin/appeals'?'회원 관리 / 이의제기':active.label
+  useEffect(()=>setExpanded(false),[location.pathname,mobile])
+  useEffect(()=>{
+    if(!expanded)return
+    function onPointer(event:PointerEvent){
+      if(event.target instanceof Node && !trigger.current?.contains(event.target) && !menu.current?.contains(event.target))
+        setExpanded(false)
+    }
+    function onKey(event:KeyboardEvent){
+      if(event.key!=='Escape')return
+      event.preventDefault()
+      setExpanded(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown',onPointer)
+    document.addEventListener('keydown',onKey)
+    return ()=>{
+      document.removeEventListener('pointerdown',onPointer)
+      document.removeEventListener('keydown',onKey)
+    }
+  },[expanded])
+  if(!mobile)return <nav className="service-desk-tabs admin-v1-desktop-nav" aria-label="관리자 메뉴">
+    {adminRoutes.map(row=><Link key={row.to} to={row.to} aria-current={activePath===row.to?'page':undefined}>{row.label}</Link>)}
+  </nav>
+  return <div className="admin-v1-mobile-nav">
+    <button ref={trigger} type="button" className="admin-v1-menu-trigger"
+      aria-label="관리자 메뉴 열기" aria-expanded={expanded} aria-controls="admin-v1-menu"
+      onClick={()=>setExpanded(value=>!value)}>
+      <span><small>관리 메뉴 · 현재 화면</small><strong>{currentLabel}</strong></span>
+      <ChevronDown size={19} aria-hidden="true"/>
+    </button>
+    {expanded&&<nav id="admin-v1-menu" ref={menu} className="admin-v1-menu" aria-label="관리자 메뉴">
+      {adminRoutes.map(row=><Link key={row.to} to={row.to} aria-current={activePath===row.to?'page':undefined}
+        onClick={()=>setExpanded(false)}>{row.label}<span aria-hidden="true">{activePath===row.to?'✓':'›'}</span></Link>)}
+    </nav>}
+  </div>
+}
 function useAdminStatus(){
  const account=useAccount()
  return useQuery({queryKey:['service','admin',account.account?.user.userId],queryFn:()=>request<{isAdmin:boolean}>('/service/admin/me',{auth:account.credentials}),enabled:account.ready,retry:false,staleTime:60000})
@@ -182,7 +233,7 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
  if(!account.ready)return <section className="page service-desk-page"><h1>관리자 설정</h1><p>계정 로그인 후 접근할 수 있습니다.</p></section>
  if(admin.isPending)return <Loading/>
  if(admin.error||!admin.data?.isAdmin)return <section className="page service-desk-page"><h1>접근 권한 없음</h1><p>등록된 서비스 관리자 계정만 접근할 수 있습니다.</p><Link to="/" className="button">홈으로</Link></section>
- return <section className="page service-desk-page"><div className="eyebrow">PARTYSYNC · ADMIN</div><h1>관리자 설정</h1><p className="muted">운영 문의·신고·공지를 관리합니다. 중요 조치는 서버에 기록됩니다.</p><AdminNav/>
+ return <section className="page service-desk-page admin-v1-page"><div className="eyebrow">PARTYSYNC · ADMIN</div><h1>관리자 설정</h1><p className="muted">운영 문의·신고·공지를 관리합니다. 중요 조치는 서버에 기록됩니다.</p><AdminNav/>
  {['dashboard','tickets'].includes(tab)&& <div className="card"><h2>{tab==='dashboard'?'최근 문의·신고':'문의·신고 관리'}</h2>
  {tickets.isPending?<Loading/>:tickets.error?<Feedback error={tickets.error}/>:<ul className="desk-list">{tickets.data?.map(t=><li key={t.id}><button type="button" onClick={()=>{setSelected(t);setStatus(t.status);setAnswer(t.response||'')}}><div><strong>#{t.id} {t.title}</strong><p className="muted">{ticketKinds[t.kind]} · {date(t.createdAt)}{t.groupId?' · 파티 #'+t.groupId:''}{t.kind==='PRIVACY'&&['RECEIVED','REVIEWING'].includes(t.status)?' · 결과 통지 기준일 '+privacyDue(t.createdAt):''}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></button></li>)}{!tickets.data?.length&&<li>접수된 항목이 없습니다.</li>}</ul>}</div>}
  {selected&&<div className="card desk-form desk-edit-panel" role="region" aria-label="문의 처리"><h2>#{selected.id} {selected.title}</h2><p className="muted small-text">{ticketKinds[selected.kind]}{selected.groupId?' · 파티 #'+selected.groupId:''}{selected.targetType&&selected.targetId?' · '+(reportedTargets[selected.targetType]||selected.targetType)+' #'+selected.targetId:''}</p><p className="desk-content">{selected.content}</p>{selected.kind==='PRIVACY'&&<p className="muted small-text">접수 시각: {date(selected.createdAt)} · 결과 통지 기준일: {privacyDue(selected.createdAt)}. 신원·대상·실제 삭제 및 잔존 데이터 확인 후 완료 처리하세요. 반려할 때는 법적 근거, 사유, 이의제기 방법을 답변에 포함해야 합니다.</p>}<label>상태<select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(statuses).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label><label>답변<textarea rows={5} maxLength={4000} value={answer} onChange={e=>setAnswer(e.target.value)}/></label>{reply.error&&<Feedback error={reply.error}/>}<div className="desk-actions"><button className="button" onClick={()=>setSelected(null)}>닫기</button><button className="button primary" disabled={reply.isPending||(selected.kind==='PRIVACY'&&['RESOLVED','REJECTED'].includes(status)&&!answer.trim())} onClick={()=>reply.mutate()}>처리 저장</button></div></div>}

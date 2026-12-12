@@ -1,11 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
-import { ShieldAlert } from 'lucide-react'
+import { ShieldAlert, X } from 'lucide-react'
 import { request } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
 import { Feedback, Loading } from '../components/Feedback'
 import { AdminNav } from './ServiceDesk'
+import { useMobile } from '../hooks/useMobile'
 import './serviceDesk.css'
 import './adminModeration.css'
 
@@ -25,12 +26,47 @@ function useAllowedAdmin() {
   return {account,q}
 }
 function AdminShell({children}:{children:ReactNode}){
-  return <section className="page service-desk-page"><div className="eyebrow">PARTYSYNC · ADMIN</div>
+  return <section className="page service-desk-page admin-v1-page"><div className="eyebrow">PARTYSYNC · ADMIN</div>
     <h1>관리자 설정</h1><p className="muted">회원 이용 제한과 이의제기를 관리합니다. 모든 주요 조치는 감사 기록에 남습니다.</p>
     <AdminNav/>{children}</section>
 }
 function ModerationNav(){
- return <div className="service-desk-tabs" aria-label="회원 관리 기능"><Link to="/admin/members">회원 관리</Link><Link to="/admin/appeals">이의제기 내역</Link></div>
+ const path=useLocation().pathname
+ return <nav className="service-desk-tabs admin-v1-subnav" aria-label="회원 관리 기능">
+   <Link to="/admin/members" aria-current={path==='/admin/members'?'page':undefined}>회원 관리</Link>
+   <Link to="/admin/appeals" aria-current={path==='/admin/appeals'?'page':undefined}>이의제기 내역</Link>
+ </nav>
+}
+
+/** Reuse existing desktop detail content as a mobile bottom sheet; actions remain unchanged. */
+function AdminDetailPanel({title,open,onClose,children}:{title:string;open:boolean;onClose:()=>void;children:ReactNode}){
+ const mobile=useMobile(),closeRef=useRef<HTMLButtonElement>(null)
+ const closeHandler=useRef(onClose)
+ closeHandler.current=onClose
+ useEffect(()=>{
+   if(!mobile||!open)return
+   closeRef.current?.focus()
+   const keydown=(event:KeyboardEvent)=>{
+     if(event.key!=='Escape'||document.querySelector('.desk-moderation-modal'))return
+     event.preventDefault()
+     closeHandler.current()
+   }
+   document.addEventListener('keydown',keydown)
+   return ()=>document.removeEventListener('keydown',keydown)
+ },[mobile,open])
+ return <div className={open?'admin-v1-detail-frame is-open':'admin-v1-detail-frame'}>
+   {mobile&&open&&<button type="button" className="admin-v1-detail-backdrop" aria-label="상세 패널 닫기"
+     onClick={()=>onClose()} tabIndex={-1}/>}
+   <section className="card admin-v1-detail-card" role={mobile&&open?'dialog':undefined}
+     aria-modal={mobile&&open?true:undefined} aria-label={mobile&&open?title:undefined}>
+     <div className="admin-v1-detail-heading"><h2>{title}</h2>
+       {mobile&&open&&<button ref={closeRef} type="button" className="admin-v1-detail-close" aria-label="닫기" onClick={()=>onClose()}>
+         <X size={20} aria-hidden="true"/>
+       </button>}
+     </div>
+     {children}
+   </section>
+ </div>
 }
 export function AdminMembers(){
   const {account,q:admin}=useAllowedAdmin(),client=useQueryClient()
@@ -38,6 +74,11 @@ export function AdminMembers(){
   const [chosen,setChosen]=useState<Member|null>(null),[action,setAction]=useState<FormAction|null>(null)
   const [reason,setReason]=useState('ABUSE'),[days,setDays]=useState('7'),[detail,setDetail]=useState('')
   const [confirm,setConfirm]=useState(false)
+  const closeMember=()=>{
+    const previous=chosen?.userId
+    setChosen(null)
+    if(previous) document.querySelector<HTMLButtonElement>('[data-admin-member="'+previous+'"]')?.focus()
+  }
   const members=useQuery({queryKey:['moderation','members',search,filter],
     queryFn:()=>request<Member[]>('/service/admin/members?query='+encodeURIComponent(search)+'&status='+filter,{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true,retry:false})
@@ -67,14 +108,13 @@ export function AdminMembers(){
           <button key={v} type="button" aria-pressed={v===filter} onClick={()=>{setFilter(v);setChosen(null)}}>{n}</button>)}</div>
         {members.isPending?<Loading/>:members.error?<Feedback error={members.error}/>:!members.data?.length?<p className="muted">검색 결과가 없습니다.</p>:
           <ul className="desk-members-list">{members.data.map(m=><li key={m.userId}>
-            <button type="button" aria-current={m.userId===chosen?.userId?'true':undefined} onClick={()=>setChosen(m)}>
+            <button type="button" data-admin-member={m.userId} aria-current={m.userId===chosen?.userId?'true':undefined} onClick={()=>setChosen(m)}>
               <span><strong>{m.loginId}</strong><small>#{m.userId} · 파티 {m.groups}개 · {localDate(m.createdAt)}</small></span>
               <span className={'desk-member-status '+(m.restricted?'limited':'')}>{m.restricted?'이용 제한':'정상 이용'}</span>
             </button></li>)}</ul>}
         <p className="muted small-text">검색 결과는 최대 50명까지 표시합니다.</p>
       </div>
-      <div className="card">
-        <h2>회원 상세</h2>
+      <AdminDetailPanel title="회원 상세" open={!!chosen} onClose={closeMember}>
         {!chosen?<p className="muted">왼쪽 목록에서 회원을 선택해 주세요.</p>:<>
           <h3>{chosen.loginId} <small>#{chosen.userId}</small></h3>
           <p>가입일: {localDate(chosen.createdAt)}</p><p>최근 로그인: {chosen.lastLoginAt?localDate(chosen.lastLoginAt):"기록 없음"}</p>
@@ -95,7 +135,7 @@ export function AdminMembers(){
           </li>)}</ul>}
           <Link to="/admin/appeals" className="button">이의제기 내역 보기</Link>
         </>}
-      </div>
+      </AdminDetailPanel>
     </div>
     {action&&chosen&&<div className="desk-modal-backdrop" role="presentation">
       <section className="desk-moderation-modal card" role="dialog" aria-modal="true" aria-labelledby="moderation-modal-title">
@@ -121,6 +161,11 @@ export function AdminAppeals(){
   const {account,q:admin}=useAllowedAdmin(),client=useQueryClient()
   const [selected,setSelected]=useState<Appeal|null>(null),[action,setAction]=useState<DecisionAction>('MAINTAIN')
   const [days,setDays]=useState('7'),[reason,setReason]=useState(''),[confirm,setConfirm]=useState(false)
+  const closeAppeal=()=>{
+    const previous=selected?.ticketId
+    setSelected(null)
+    if(previous) document.querySelector<HTMLButtonElement>('[data-admin-appeal="'+previous+'"]')?.focus()
+  }
   const appeals=useQuery({queryKey:['moderation','appeals'],queryFn:()=>request<Appeal[]>('/service/admin/appeals',{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true,retry:false})
   const mutation=useMutation({mutationFn:()=>request<Appeal>('/service/admin/appeals/'+selected!.ticketId+'/decision',
@@ -133,11 +178,11 @@ export function AdminAppeals(){
     <div className="card"><h2>이의제기 내역</h2>
       {appeals.isPending?<Loading/>:appeals.error?<Feedback error={appeals.error}/>:
       !appeals.data?.length?<p className="muted">접수된 이의제기가 없습니다.</p>:<ul className="desk-members-list">{appeals.data.map(a=>
-        <li key={a.ticketId}><button type="button" onClick={()=>{setSelected(a);setReason('');setConfirm(false);setAction('MAINTAIN')}} aria-current={selected?.ticketId===a.ticketId?'true':undefined}>
+        <li key={a.ticketId}><button type="button" data-admin-appeal={a.ticketId} onClick={()=>{setSelected(a);setReason('');setConfirm(false);setAction('MAINTAIN')}} aria-current={selected?.ticketId===a.ticketId?'true':undefined}>
           <span><strong>#{a.ticketId} {a.loginId}</strong><small>{localDate(a.createdAt)} · 제재 #{a.restrictionId}</small></span>
           <span className="desk-member-status">{a.status==='RESOLVED'?'처리 완료':'검토 중'}</span></button></li>)}</ul>}
     </div>
-    <div className="card"><h2>이의제기 상세</h2>{!selected?<p className="muted">왼쪽에서 접수 내역을 선택해 주세요.</p>:<>
+    <AdminDetailPanel title="이의제기 상세" open={!!selected} onClose={closeAppeal}>{!selected?<p className="muted">왼쪽에서 접수 내역을 선택해 주세요.</p>:<>
       <p><strong>#{selected.ticketId}</strong> · {selected.loginId} (회원 #{selected.userId})</p>
       <p className="muted">접수일: {localDate(selected.createdAt)}</p>
       <div className="desk-appeal-content">{selected.content}</div>
@@ -158,7 +203,7 @@ export function AdminAppeals(){
           <button className="button primary" disabled={reason.trim().length<10||mutation.isPending} onClick={()=>confirm?mutation.mutate():setConfirm(true)}>
           {confirm?'결과 확정':'처리 확인'}</button></div>
       </>}
-    </>}</div>
+    </>}</AdminDetailPanel>
   </div></AdminShell>
 }
 type MyRestriction = {restricted:boolean;restriction?:Restriction}

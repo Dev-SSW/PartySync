@@ -1,0 +1,95 @@
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { AdminNav } from '../pages/ServiceDesk'
+import { AdminAppeals, AdminMembers } from '../pages/AdminModeration'
+
+vi.mock('../features/account/AccountAuth',()=>({
+  useAccount:()=>({
+    ready:true,restoring:false,
+    account:{user:{userId:1,loginId:'admin',createdAt:'2026-12-01T00:00:00Z'}},
+    credentials:{token:'u_'+'K'.repeat(43)},
+  }),
+}))
+const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status})
+const member={userId:7,loginId:'game_member02',createdAt:'2026-11-01T00:00:00Z',
+  lastLoginAt:'2026-12-12T00:00:00Z',restricted:true,restrictionId:29,reason:'ABUSE',endsAt:null,groups:2}
+const appeal={ticketId:139,restrictionId:29,userId:7,loginId:'game_member02',content:'이용 제한 조치에 대해 재검토를 요청합니다.',
+ status:'REVIEWING',response:null,createdAt:'2026-12-11T00:00:00Z'}
+function mobile(value=true){
+  vi.stubGlobal('matchMedia',()=>({matches:value,addEventListener:vi.fn(),removeEventListener:vi.fn()}))
+}
+function setup(path:string){
+  const fetchMock=vi.fn(async(url:string,init?:RequestInit)=>{
+    if(url.endsWith('/service/admin/me'))return json({isAdmin:true})
+    if(url.includes('/service/admin/members?'))return json([member])
+    if(url.endsWith('/service/admin/members/7/restrictions'))return json([])
+    if(url.endsWith('/service/admin/appeals'))return json([appeal])
+    if(url.endsWith('/service/admin/appeals/139/decision')&&init?.method==='POST')return json({...appeal,status:'RESOLVED',response:'처리되었습니다.'})
+    return json({},404)
+  })
+  vi.stubGlobal('fetch',fetchMock)
+  const router=createMemoryRouter([
+    {path:'/admin/members',element:<AdminMembers/>},
+    {path:'/admin/appeals',element:<AdminAppeals/>},
+  ],{initialEntries:[path]})
+  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
+  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
+  return {router,fetchMock}
+}
+
+describe('관리자 모바일 1차 UI',()=>{
+  it('모바일에서는 현재 메뉴 선택 버튼만 표시하고 펼친 메뉴에서 다른 화면으로 이동한다',async()=>{
+    mobile()
+    render(<MemoryRouter initialEntries={['/admin/appeals']}><AdminNav/></MemoryRouter>)
+    const trigger=screen.getByRole('button',{name:'관리자 메뉴 열기'})
+    expect(trigger).toHaveTextContent('회원 관리 / 이의제기')
+    expect(screen.queryByRole('navigation',{name:'관리자 메뉴'})).not.toBeInTheDocument()
+    await userEvent.click(trigger)
+    const menu=screen.getByRole('navigation',{name:'관리자 메뉴'})
+    expect(within(menu).getAllByRole('link')).toHaveLength(5)
+    expect(within(menu).getByRole('link',{name:/회원 관리/})).toHaveAttribute('aria-current','page')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('navigation',{name:'관리자 메뉴'})).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    await userEvent.click(trigger)
+    await userEvent.click(within(screen.getByRole('navigation',{name:'관리자 메뉴'})).getByRole('link',{name:/전체 공지/}))
+    expect(trigger).toHaveTextContent('전체 공지')
+    expect(trigger).toHaveAttribute('aria-expanded','false')
+  })
+  it('PC에는 기존 다섯 개 탭을 남기고 모바일 선택 메뉴는 제거한다',()=>{
+    mobile(false)
+    render(<MemoryRouter initialEntries={['/admin/members']}><AdminNav/></MemoryRouter>)
+    expect(screen.queryByRole('button',{name:'관리자 메뉴 열기'})).not.toBeInTheDocument()
+    const nav=screen.getByRole('navigation',{name:'관리자 메뉴'})
+    expect(within(nav).getAllByRole('link')).toHaveLength(5)
+    expect(within(nav).getByRole('link',{name:'회원 관리'})).toHaveAttribute('aria-current','page')
+  })
+  it('모바일 회원 목록에서 상세 하단 패널을 열고 닫아도 제재 조작은 실행하지 않는다',async()=>{
+    mobile()
+    const {fetchMock}=setup('/admin/members')
+    const select=await screen.findByRole('button',{name:/game_member02/})
+    await userEvent.click(select)
+    const detail=screen.getByRole('dialog',{name:'회원 상세'})
+    expect(within(detail).getByText(/참여 중인 파티/)).toHaveTextContent('2개')
+    expect(within(detail).getByRole('button',{name:'제재 해제'})).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog',{name:'회원 상세'})).not.toBeInTheDocument()
+    expect(select).toHaveFocus()
+    expect(fetchMock.mock.calls.filter(([url,init])=>String(url).includes('/service/admin/restrictions/')&&init?.method==='POST')).toHaveLength(0)
+  })
+  it('모바일 이의제기는 상세 패널에서 기존 결정·확인 폼을 유지한다',async()=>{
+    mobile()
+    setup('/admin/appeals')
+    await userEvent.click(await screen.findByRole('button',{name:/#139 game_member02/}))
+    const detail=screen.getByRole('dialog',{name:'이의제기 상세'})
+    expect(within(detail).getByRole('combobox',{name:'결정'})).toHaveValue('MAINTAIN')
+    await userEvent.type(within(detail).getByRole('textbox',{name:'검토 결과 및 안내'}),'검토 후 기존 조치가 유지됩니다.')
+    await userEvent.click(within(detail).getByRole('button',{name:'처리 확인'}))
+    expect(within(detail).getByRole('button',{name:'결과 확정'})).toBeEnabled()
+    await userEvent.click(within(detail).getByRole('button',{name:'닫기'}))
+    expect(screen.queryByRole('dialog',{name:'이의제기 상세'})).not.toBeInTheDocument()
+  })
+})
