@@ -45,14 +45,32 @@ function AdminDetailPanel({title,open,onClose,children}:{title:string;open:boole
  closeHandler.current=onClose
  useEffect(()=>{
    if(!mobile||!open)return
+   const previousOverflow=document.body.style.overflow
+   document.body.style.overflow='hidden'
    closeRef.current?.focus()
    const keydown=(event:KeyboardEvent)=>{
-     if(event.key!=='Escape'||document.querySelector('.desk-moderation-modal'))return
-     event.preventDefault()
-     closeHandler.current()
+     // Existing confirmation dialog takes precedence over the detail sheet.
+     if(document.querySelector('.desk-moderation-modal'))return
+     if(event.key==='Escape'){
+       event.preventDefault()
+       closeHandler.current()
+       return
+     }
+     if(event.key!=='Tab')return
+     const dialog=closeRef.current?.closest<HTMLElement>('[role="dialog"]')
+     const controls=dialog?.querySelectorAll<HTMLElement>(
+       'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled)'
+     )
+     if(!controls?.length)return
+     const first=controls[0],last=controls[controls.length-1]
+     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
+     else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
    }
    document.addEventListener('keydown',keydown)
-   return ()=>document.removeEventListener('keydown',keydown)
+   return ()=>{
+     document.removeEventListener('keydown',keydown)
+     document.body.style.overflow=previousOverflow
+   }
  },[mobile,open])
  return <div className={open?'admin-v1-detail-frame is-open':'admin-v1-detail-frame'}>
    {mobile&&open&&<button type="button" className="admin-v1-detail-backdrop" aria-label="상세 패널 닫기"
