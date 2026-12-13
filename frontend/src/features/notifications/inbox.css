@@ -29,5 +29,5 @@
   .inbox-v2 .inbox-list>li{padding:10px 5px;gap:7px}
   .inbox-v2 .inbox-party-heading h2{font-size:15px}
   .inbox-v2 .inbox-meta-line time{font-size:10px}
-  .inbox-v2 .inbox-body-preview{-webkit-line-clamp:1;line-clamp:1}
+  .inbox-v2 .inbox-body-preview{-webkit-line-clamp:2;line-clamp:2}
 }

@@ -78,7 +78,7 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
     <div className="inbox-toolbar">
       <div className="inbox-party-heading"><h2>{party.name}</h2>{typeof unreadCount.data?.count==='number' && unreadCount.data.count>0 &&
         <span className="inbox-unread-count">미읽음 {unreadCount.data.count}</span>}</div>
-      <button type="button" className="button small" disabled={all.isPending||!unreadCount.data?.count} onClick={() => all.mutate()}>모두 읽음</button>
+      <button type="button" className="button small" disabled={all.isPending||(!unreadCount.data?.count&&!query.data?.content.some(item=>!item.readAt))} onClick={() => all.mutate()}>모두 읽음</button>
     </div>
     <div className="inbox-filter-tabs" role="group" aria-label={party.name+' 알림 보기'}>
       <button type="button" aria-pressed={!unreadOnly} onClick={()=>{setUnreadOnly(false);setPage(0)}}>전체</button>
