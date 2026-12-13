@@ -19,7 +19,14 @@ function setup({ mobile = false, empty = false, fail = false, deny = false, dele
   const groupId = (init.headers as Record<string, string>)?.Authorization === 'Bearer ' + 'H'.repeat(43) ? 2 : 1
   if (p === '/api/members/me') return json({ groupId, memberId: groupId * 10, nickname: '테스트', role: 'OWNER' })
   if (p === '/api/members/me/notifications/unread-count') return json({ count: rows.filter(r => !r.readAt).length })
-  if (p === '/api/members/me/notifications') { if (failing) return json({}, 503); return json({ content: rows.map(r => ({ ...r, groupId })), page: 0, size: 20, totalElements: rows.length, hasNext: false }) }
+  if (p === '/api/members/me/notifications') {
+    if (failing) return json({}, 503)
+    const params=new URL(url,'https://test.invalid').searchParams
+    const page=Number(params.get('page')||0),size=Number(params.get('size')||20)
+    const filtered=params.get('unreadOnly')==='true'?rows.filter(row=>!row.readAt):rows
+    return json({content:filtered.slice(page*size,(page+1)*size).map(r=>({...r,groupId})),
+      page,size,totalElements:filtered.length,hasNext:(page+1)*size<filtered.length})
+  }
   if (p.endsWith('/read-all')) rows = rows.map(r => ({ ...r, readAt: '2026-12-04T02:00:00Z' }))
   if (/notifications\/\d+\/read$/.test(p)) rows = rows.map(r => r.notificationId === Number(p.split('/').at(-2)) ? { ...r, readAt: '2026-12-04T02:00:00Z' } : r)
   if (init.method === 'PATCH') return new Response(null, { status: 204 })
@@ -60,6 +67,22 @@ describe('인앱 알림함', () => {
   await userEvent.click(screen.getByRole('button', { name: '모두 읽음' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: '읽음 처리' })).not.toBeInTheDocument())
   expect(screen.getByText('새 댓글')).toBeInTheDocument()
+ })
+ it('미읽음 탭은 API에 전체 데이터 기준 필터를 요청하고 읽음 후 즉시 목록을 갱신한다', async () => {
+  const {fetch}=setup({path:'/groups/1/notifications'})
+  await screen.findAllByRole('button',{name:'읽음 처리'})
+  await userEvent.click(screen.getByRole('button',{name:'미읽음'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([url])=>String(url).includes('unreadOnly=true'))).toBe(true))
+  expect(screen.getByRole('button',{name:'미읽음'})).toHaveAttribute('aria-pressed','true')
+  expect(screen.getAllByRole('button',{name:'읽음 처리'})).toHaveLength(3)
+  await userEvent.click(screen.getAllByRole('button',{name:'읽음 처리'})[0])
+  await waitFor(()=>expect(screen.getAllByRole('button',{name:'읽음 처리'})).toHaveLength(2))
+  expect(screen.getByText('미읽음 2')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button',{name:'모두 읽음'}))
+  expect(await screen.findByText('읽지 않은 알림이 없어요')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button',{name:'전체'}))
+  expect(await screen.findByText('새 댓글')).toBeInTheDocument()
+  expect(screen.queryByText('읽지 않은 알림이 없어요')).not.toBeInTheDocument()
  })
  it('일정 알림은 날짜가 포함된 캘린더로 이동', async () => {
   const { router } = setup({ path: '/groups/1/notifications' })

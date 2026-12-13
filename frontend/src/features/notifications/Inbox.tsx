@@ -17,7 +17,8 @@ export interface NotificationItem { notificationId: number; groupId: number; typ
 interface NotificationPage { content: NotificationItem[]; page: number; size: number; totalElements: number; hasNext: boolean }
 const base = '/members/me/notifications'
 export const notificationApi = {
- list: (auth: Credentials, page = 0, size = 20) => request<NotificationPage>(base + '?page=' + page + '&size=' + size, { auth }),
+ list: (auth: Credentials, page = 0, size = 20, unreadOnly = false) =>
+  request<NotificationPage>(base + '?page=' + page + '&size=' + size + (unreadOnly ? '&unreadOnly=true' : ''), { auth }),
  count: (auth: Credentials) => request<{ count: number }>(base + '/unread-count', { auth }),
  read: (auth: Credentials, id: number) => request<void>(base + '/' + id + '/read', { auth, method: 'PATCH' }),
  readAll: (auth: Credentials) => request<void>(base + '/read-all', { auth, method: 'PATCH' }),
@@ -45,12 +46,20 @@ const icons = { SCHEDULE: CalendarDays, COMMENT: MessageSquare, NOTICE: Pin, REC
 export function NotificationList({ party, compact = false, onNavigate }: { party: Party; compact?: boolean; onNavigate?: () => void }) {
  const { credentials, key } = useInboxAccess(party), client = useQueryClient(), enter = usePartyEntry(), navigate = useNavigate()
  const [page, setPage] = useState(0)
- const query = useQuery({ queryKey: [...key, 'list', compact ? 'recent' : page], queryFn: async () => notificationApi.list(await credentials(), compact ? 0 : page, compact ? 5 : 20), retry: false, refetchInterval: 30000 })
+ const [unreadOnly, setUnreadOnly] = useState(false)
+ const unreadCount=useQuery({
+  queryKey:[...key,'count'], enabled:!compact,
+  queryFn:async()=>notificationApi.count(await credentials()), retry:false, refetchInterval:30000,
+ })
+ const query = useQuery({ queryKey: [...key, 'list', compact ? 'recent' : page, unreadOnly ? 'unread' : 'all'],
+  queryFn: async () => notificationApi.list(await credentials(), compact ? 0 : page, compact ? 5 : 20, !compact && unreadOnly),
+  retry: false, refetchInterval: 30000 })
  const refresh = () => client.invalidateQueries({ predicate: query => query.queryKey.includes('inbox') && (
   (query.queryKey[0] === 'group' && query.queryKey[1] === party.groupId) ||
   (query.queryKey[0] === 'account' && query.queryKey[3] === party.groupId)
  ) })
- const read = useMutation({ mutationFn: async (id: number) => notificationApi.read(await credentials(), id), onSuccess: refresh })
+ const read = useMutation({ mutationFn: async (id: number) => notificationApi.read(await credentials(), id),
+  onSuccess:()=>{ if (unreadOnly) setPage(0); void refresh() } })
  const all = useMutation({ mutationFn: async () => notificationApi.readAll(await credentials()), onSuccess: refresh })
  const open = useMutation({ mutationFn: async (item: NotificationItem) => {
   await enter(party)
@@ -64,15 +73,32 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
       : groupPath
   onNavigate?.(); navigate(path)
  } })
- return <div className="inbox-section">
-  {!compact && <div className="inbox-toolbar"><h2>{party.name}</h2><button className="button small" disabled={all.isPending || !query.data?.content.length} onClick={() => all.mutate()}>모두 읽음</button></div>}
+ return <div className="inbox-section inbox-v2">
+  {!compact && <>
+    <div className="inbox-toolbar">
+      <div className="inbox-party-heading"><h2>{party.name}</h2>{typeof unreadCount.data?.count==='number' && unreadCount.data.count>0 &&
+        <span className="inbox-unread-count">미읽음 {unreadCount.data.count}</span>}</div>
+      <button type="button" className="button small" disabled={all.isPending||!unreadCount.data?.count} onClick={() => all.mutate()}>모두 읽음</button>
+    </div>
+    <div className="inbox-filter-tabs" role="group" aria-label={party.name+' 알림 보기'}>
+      <button type="button" aria-pressed={!unreadOnly} onClick={()=>{setUnreadOnly(false);setPage(0)}}>전체</button>
+      <button type="button" aria-pressed={unreadOnly} onClick={()=>{setUnreadOnly(true);setPage(0)}}>미읽음</button>
+    </div>
+  </>}
   {query.isPending && <Loading />}
   {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
   {(read.error || all.error || open.error) && <Feedback error={read.error || all.error || open.error} />}
-  {query.data && !query.data.content.length && <div className="inbox-empty"><Bell size={32} /><strong>아직 알림이 없어요</strong><p className="muted">새로운 일정 변경, 댓글, 공지를 여기서 확인하세요.</p></div>}
+  {query.data && !query.data.content.length && <div className="inbox-empty"><Bell size={28} />
+    <strong>{unreadOnly ? '읽지 않은 알림이 없어요' : '아직 알림이 없어요'}</strong>
+    <p className="muted">{unreadOnly ? '전체에서 이전 알림을 확인할 수 있습니다.' : '새로운 일정 변경, 댓글, 공지를 여기서 확인하세요.'}</p>
+  </div>}
   <ul className="inbox-list">{query.data?.content.map(item => { const Icon = icons[item.type]; return <li key={item.notificationId} className={item.readAt ? 'is-read' : 'is-unread'}>
    <Icon className="inbox-type-icon" size={21} aria-hidden="true" /><div className="inbox-item-content">
-    <button className="inbox-target" disabled={open.isPending} onClick={() => open.mutate(item)}><span className="inbox-meta">{labels[item.type]}{!item.readAt && <span className="inbox-dot" aria-label="읽지 않음" />}</span><strong>{item.title}</strong><span>{item.body}</span><time dateTime={item.latestEventAt ?? item.createdAt}>{new Date(item.latestEventAt ?? item.createdAt).toLocaleString('ko-KR')}</time></button>
+    <button className="inbox-target" disabled={open.isPending} onClick={() => open.mutate(item)}>
+      <span className="inbox-meta-line"><span className="inbox-meta">{labels[item.type]}{!item.readAt && <span className="inbox-dot" aria-label="읽지 않음" />}</span>
+      <time dateTime={item.latestEventAt ?? item.createdAt}>{new Date(item.latestEventAt ?? item.createdAt).toLocaleString('ko-KR')}</time></span>
+      <strong>{item.title}</strong><span className="inbox-body-preview">{item.body}</span>
+    </button>
     {!compact && !item.readAt && <button className="button small" disabled={read.isPending} onClick={() => read.mutate(item.notificationId)}>읽음 처리</button>}
    </div></li> })}</ul>
   {!compact && query.data && <div className="actions inbox-pagination"><button className="button small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>이전</button><span>{page + 1} 페이지 · {query.data.totalElements}개</span><button className="button small" disabled={!query.data.hasNext} onClick={() => setPage(p => p + 1)}>다음</button></div>}

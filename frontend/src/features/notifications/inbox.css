@@ -1,3 +1,33 @@
 .header-bell{position:relative}.inbox-count{position:absolute;top:0;right:0;min-width:17px;border-radius:12px;background:#7950c4;color:white;font-size:10px;padding:2px 4px;line-height:1.2}.inbox-page{max-width:1000px;margin:auto;padding-bottom:30px}.inbox-page-heading,.inbox-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.inbox-page .card{margin-top:20px}.inbox-list{list-style:none;margin:0;padding:0}.inbox-list>li{display:flex;align-items:flex-start;gap:12px;padding:18px 14px;border-bottom:1px solid #39334f;border-radius:8px;min-width:0}.inbox-list .is-unread{background:#302345}.inbox-type-icon{flex:none;color:#b99aff;margin-top:5px}.inbox-item-content{min-width:0;flex:1}.inbox-target{border:0;background:none;text-align:left;display:flex;flex-direction:column;gap:6px;width:100%;padding:0;color:inherit;cursor:pointer;overflow-wrap:anywhere}.inbox-target strong{font-size:15px}.inbox-target>span:not(.inbox-meta){line-height:1.6}.inbox-target time,.inbox-meta{font-size:12px;color:#b6adc9}.inbox-dot{display:inline-block;width:6px;height:6px;margin-left:7px;background:#b99aff;border-radius:50%}.inbox-item-content>.button{margin-top:9px}.inbox-empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 14px;gap:12px}.inbox-empty p{margin:0}.inbox-popover-scroll{max-height:min(55vh,490px);overflow-y:auto;overscroll-behavior:contain}.inbox-full-link{display:flex;margin:12px 0 0;justify-content:center}.inbox-pagination{margin-top:18px;justify-content:center;flex-wrap:wrap}.inbox-section h2{overflow-wrap:anywhere}.inbox-page .card{min-width:0}@media(max-width:760px){.inbox-page{padding-bottom:calc(90px + env(safe-area-inset-bottom))}.inbox-list>li{padding:14px 8px}.inbox-page-heading .button{font-size:12px}}
 
 .inbox-target:hover strong{color:#d5b8ff}.inbox-target:focus-visible{border-radius:4px}.inbox-list .is-unread{box-shadow:inset 3px 0 #b99aff}.inbox-toolbar{margin-bottom:14px}.inbox-page h1{margin-top:10px}.inbox-page>.muted{margin:12px 0}.inbox-page>.card{padding:20px}@media(max-width:760px){.inbox-page>.card{padding:14px}.inbox-toolbar h2{font-size:16px}}
+
+/* Approved notification inbox v2: dense rows with a server-backed all/unread toggle. */
+.inbox-v2 .inbox-toolbar{gap:10px;margin-bottom:8px}
+.inbox-v2 .inbox-party-heading{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.inbox-v2 .inbox-party-heading h2{margin:0;font-size:17px;line-height:1.4}
+.inbox-v2 .inbox-unread-count{display:inline-flex;align-items:center;padding:3px 8px;
+  color:#e1c4fa;background:#4d3268;border:1px solid #8861b3;border-radius:30px;font-size:11px;white-space:nowrap}
+.inbox-v2 .inbox-filter-tabs{display:flex;gap:6px;align-items:center;margin:0 0 7px}
+.inbox-v2 .inbox-filter-tabs button{min-width:63px;min-height:33px;padding:6px 11px;background:#251f37;
+  color:#c9bed9;border:1px solid #554763;border-radius:9px;font-size:12px;cursor:pointer}
+.inbox-v2 .inbox-filter-tabs button[aria-pressed=true]{background:#60398b;border-color:#ac7bde;color:#fff;font-weight:700}
+.inbox-v2 .inbox-filter-tabs button:focus-visible{outline:2px solid #d8b2ff;outline-offset:2px}
+.inbox-v2 .inbox-list>li{padding:11px 10px;gap:10px;border-radius:7px}
+.inbox-v2 .inbox-type-icon{margin-top:18px;width:18px;height:18px}
+.inbox-v2 .inbox-target{gap:4px;min-width:0}
+.inbox-v2 .inbox-target strong{font-size:13px;line-height:1.4}
+.inbox-v2 .inbox-meta-line{display:flex;gap:7px;align-items:center;justify-content:space-between;min-width:0}
+.inbox-v2 .inbox-meta-line time{color:#aaa3bd;font-size:10px;text-align:right;white-space:nowrap}
+.inbox-v2 .inbox-meta{font-size:11px;color:#cbb1e7;white-space:nowrap}
+.inbox-v2 .inbox-body-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
+  overflow:hidden;color:#bcb2cc;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.inbox-v2 .inbox-item-content>.button{margin-top:6px;min-height:29px;font-size:11px;padding:5px 10px}
+.inbox-v2 .inbox-empty{padding:26px 12px}
+.inbox-v2 .inbox-pagination{margin-top:12px;font-size:12px}
+@media(max-width:760px){
+  .inbox-v2 .inbox-list>li{padding:10px 5px;gap:7px}
+  .inbox-v2 .inbox-party-heading h2{font-size:15px}
+  .inbox-v2 .inbox-meta-line time{font-size:10px}
+  .inbox-v2 .inbox-body-preview{-webkit-line-clamp:1;line-clamp:1}
+}
