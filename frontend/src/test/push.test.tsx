@@ -68,6 +68,7 @@ function makeSubscription() {
 it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
   const category=await screen.findByRole('switch',{name:'모임'})
+  await userEvent.click(screen.getByRole('button',{name:/모임.*6종/}))
   const event=await screen.findByRole('switch',{name:'새 모임 모집'})
   expect(category).toBeChecked()
   expect(event).toBeChecked()
@@ -83,6 +84,8 @@ it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자
 
 it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르면 한 번에 반영한다', async () => {
   const { fetch } = setup()
+  await screen.findByText('22:00 ~ 08:00')
+  await userEvent.click(screen.getByRole('button',{name:'시간 변경'}))
   const start=await screen.findByLabelText('시작') as HTMLInputElement
   const save=screen.getByRole('button',{name:'시간 저장'})
   expect(save).toBeDisabled()
@@ -95,6 +98,51 @@ it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르�
     url.endsWith('/quiet-hours')&&opts.method==='PUT'&&JSON.parse(opts.body as string).start==='21:30')).toBe(true))
 })
 
+it('조용한 시간 편집 중 수신 스위치를 전환해도 미저장 시간은 저장되거나 삭제되지 않는다', async () => {
+  const {fetch}=setup()
+  await screen.findByText('22:00 ~ 08:00')
+  await userEvent.click(screen.getByRole('button',{name:'시간 변경'}))
+  fireEvent.change(screen.getByLabelText('시작'),{target:{value:'21:30'}})
+  await userEvent.click(screen.getByRole('switch',{name:'조용한 시간 사용'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>
+    url.endsWith('/quiet-hours') && options?.method==='PUT')).toBe(true))
+  const saved = fetch.mock.calls.find(([url,options])=>url.endsWith('/quiet-hours')&&options?.method==='PUT')!
+  expect(JSON.parse(saved[1].body as string)).toEqual({enabled:false,start:'22:00',end:'08:00'})
+  expect(screen.getByLabelText('시작')).toHaveValue('21:30')
+  expect(screen.getByRole('button',{name:'시간 저장'})).toBeEnabled()
+})
+it('2차 축약에서 그룹 전체 스위치와 세부 펼침은 독립이며 세부 설정이 보존된다', async () => {
+  const {fetch,requestPermission}=setup()
+  const group=await screen.findByRole('switch',{name:'모임'})
+  expect(screen.queryByRole('switch',{name:'새 모임 모집'})).not.toBeInTheDocument()
+  const expand=screen.getByRole('button',{name:/모임.*6종/})
+  await userEvent.click(expand)
+  expect(expand).toHaveAttribute('aria-expanded','true')
+  const event=await screen.findByRole('switch',{name:'새 모임 모집'})
+  expect(event).toBeChecked()
+  await userEvent.click(expand)
+  expect(screen.queryByRole('switch',{name:'새 모임 모집'})).not.toBeInTheDocument()
+  expect(group).toBeChecked()
+  expect(fetch.mock.calls.some(([url,options])=>url.includes('/preferences/RECRUITMENT')&&options.method==='PUT')).toBe(false)
+  await userEvent.click(group)
+  await waitFor(()=>expect(group).not.toBeChecked())
+  await userEvent.click(expand)
+  expect(screen.getByRole('switch',{name:'새 모임 모집'})).toBeChecked()
+  expect(screen.getByRole('switch',{name:'새 모임 모집'})).toBeDisabled()
+  expect(requestPermission).not.toHaveBeenCalled()
+})
+it('조용한 시간의 축약 요약·편집 취소가 저장 요청을 보내지 않는다', async () => {
+  const {fetch}=setup()
+  await screen.findByText('22:00 ~ 08:00')
+  expect(screen.queryByLabelText('시작')).not.toBeInTheDocument()
+  const edit=screen.getByRole('button',{name:'시간 변경'})
+  await userEvent.click(edit)
+  fireEvent.change(screen.getByLabelText('시작'),{target:{value:'21:00'}})
+  await userEvent.click(screen.getByRole('button',{name:'취소'}))
+  expect(screen.queryByLabelText('시작')).not.toBeInTheDocument()
+  expect(screen.getByText('22:00 ~ 08:00')).toBeInTheDocument()
+  expect(fetch.mock.calls.some(([url,options])=>url.endsWith('/quiet-hours')&&options.method==='PUT')).toBe(false)
+})
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {
   const { fetch, requestPermission, subscribe } = setup()
   const button = await screen.findByRole('button', { name: '이 파티 알림 켜기' })
@@ -132,6 +180,7 @@ it('서버 저장 실패 시 켜짐으로 표시하지 않고 재시도할 수 �
 it('서버 키가 준비되지 않았으면 권한 요청 없이 준비 중 안내를 표시한다', async () => {
   const { requestPermission } = setup({ configured: false })
   await screen.findByText('아직 알림 서비스를 준비 중입니다.')
+  expect(screen.getByText('푸시 서비스 준비 중')).toBeInTheDocument()
   expect(requestPermission).not.toHaveBeenCalled()
 })
 it('설치하지 않은 환경은 홈 화면 앱에서 알림을 켜도록 안내한다', () => {

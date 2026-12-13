@@ -63,3 +63,47 @@
 .policy-preview-modal .policy-preview-body p{color:#d7cbe5;line-height:1.8;overflow-wrap:anywhere}
 .policy-preview-modal .dialog-actions{flex-shrink:0;justify-content:flex-end}
 @media(max-width:760px){.policy-preview-modal{max-height:calc(100dvh - 16px)}.policy-preview-modal .policy-preview-body{max-height:65dvh}}
+
+/* Approved mobile policy document v1: collapse only the table of contents; preserve every policy section. */
+.policy-document-v1 .policy-pill-short,.policy-document-v1 .policy-mobile-toc { display:none; }
+@media (max-width:760px) {
+  .policy-document-v1 { min-width:0; }
+  .policy-document-v1 .policy-breadcrumb { margin-bottom:15px;gap:6px;flex-wrap:wrap;min-width:0;word-break:keep-all; }
+  .policy-document-v1 h1 { margin-top:4px;font-size:clamp(22px,6vw,26px);line-height:1.35;letter-spacing:-.04em; }
+  .policy-document-v1>.muted { font-size:12px;line-height:1.6;margin-bottom:10px;word-break:keep-all; }
+  .policy-document-v1>.policy-note { padding:9px 11px;margin:11px 0 14px;border-radius:8px;background:#242036;border-color:#544464;font-size:11px;line-height:1.5; }
+  .policy-document-v1 .policy-pills { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px; }
+  .policy-document-v1 .policy-pills a { display:grid;place-items:center;min-width:0;min-height:41px;white-space:nowrap;padding:9px 3px;text-align:center;font-size:11px;font-weight:650;border-radius:8px; }
+  .policy-document-v1 .policy-pill-long { display:none; }
+  .policy-document-v1 .policy-pill-short { display:inline; }
+  .policy-document-v1 .policy-mobile-toc { display:block;position:sticky;top:calc(68px + env(safe-area-inset-top,0px));z-index:25;
+    min-width:0;margin-bottom:11px;border:1px solid #7c5d97;border-radius:10px;background:#29213d;box-shadow:0 5px 15px #0003; }
+  .policy-document-v1 .policy-mobile-toc summary { display:flex;align-items:center;gap:7px;min-height:44px;padding:11px 12px;
+    cursor:pointer;color:#f1e6fc;font-size:13px;font-weight:700;list-style:none;user-select:none; }
+  .policy-document-v1 .policy-mobile-toc summary::-webkit-details-marker { display:none; }
+  .policy-document-v1 .policy-mobile-toc summary small { flex:1;text-align:right;font-size:11px;font-weight:450;color:#beaacf; }
+  .policy-document-v1 .policy-mobile-toc summary>svg { flex:none;transition:transform .16s; }
+  .policy-document-v1 .policy-mobile-toc[open] summary>svg { transform:rotate(180deg); }
+  .policy-document-v1 .policy-mobile-toc summary:focus-visible { outline:2px solid #d1a5fa;outline-offset:2px;border-radius:9px; }
+  .policy-document-v1 .policy-mobile-toc nav { display:grid;gap:2px;padding:5px 7px 9px;border-top:1px solid #514063;
+    max-height:min(56dvh,430px);overflow-y:auto;overscroll-behavior:contain; }
+  .policy-document-v1 .policy-mobile-toc nav a { display:block;min-height:38px;padding:9px 10px;border-radius:7px;color:#e2d7ef;
+    font-size:12px;line-height:1.5;overflow-wrap:anywhere; }
+  .policy-document-v1 .policy-mobile-toc nav a:hover,
+  .policy-document-v1 .policy-mobile-toc nav a:focus-visible { background:#503668;color:#fff;outline:none; }
+  .policy-document-v1 .policy-toc { display:none; }
+  .policy-document-v1 .policy-document-layout { display:block;min-width:0; }
+  .policy-document-v1 .policy-body { padding:15px 14px;border-radius:12px;min-width:0; }
+  .policy-document-v1 .policy-body section { scroll-margin-top:135px;padding-bottom:17px;margin-bottom:19px; }
+  .policy-document-v1 .policy-body h2 { display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.45;margin-bottom:9px;word-break:keep-all; }
+  .policy-document-v1 .policy-body h2 span { width:26px;height:26px;border-radius:6px;font-size:12px; }
+  .policy-document-v1 .policy-body p { font-size:13px;line-height:1.85;word-break:keep-all;overflow-wrap:anywhere; }
+  .policy-document-v1 .policy-bottom { display:flex;flex-wrap:wrap;gap:8px; }
+  .policy-document-v1 .policy-bottom .button { min-width:0;font-size:12px;white-space:normal;text-align:center;justify-content:center; }
+}
+@media(max-width:360px) {
+  .policy-document-v1 .policy-pills { gap:4px; }
+  .policy-document-v1 .policy-pills a { font-size:10px; }
+  .policy-document-v1 .policy-body { padding:13px 11px; }
+  .policy-document-v1 .policy-body h2 { font-size:14px; }
+}

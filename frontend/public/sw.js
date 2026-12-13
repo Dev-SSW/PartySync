@@ -21,7 +21,9 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification(message.title || 'PartySync 일정 알림', {
     body: message.body || '파티원의 일정이 변경되었어요.',
     icon: '/icons/icon-192.png?v=approved-20261204',
-    badge: '/icons/icon-192.png?v=approved-20261204',
+    // Android displays the small badge as a monochrome silhouette, not an opaque square.
+    // Generated directly from the existing approved PartySync icon during the frontend build.
+    badge: '/icons/notification-badge-96.png?v=approved-20261211',
     tag: message.tag || 'partysync-schedule',
     data: { url },
   }))

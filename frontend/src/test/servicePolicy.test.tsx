@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { PolicyDocument, PolicyModalLink, ServiceInfo } from '../pages/ServicePages'
 
@@ -60,4 +61,44 @@ it('Android 설치형 PWA의 약관 모달은 시스템 뒤로 가기로 닫히�
   await user.click(screen.getByRole('button',{name:'개인정보 처리방침'}))
   await user.click(screen.getByRole('button',{name:'확인하고 돌아가기'}))
   expect(router.state.location.search).toBe('?returnTo=%2Fjoin%2Finvite')
+})
+
+describe('운영 정책 문서 모바일 목차 UI/UX', () => {
+  it.each([
+    ['privacy',10],
+    ['terms',10],
+    ['community',7],
+  ] as const)('%s 정책의 모바일 접이식 목차와 PC 목차는 같은 본문 항목을 가리킨다', async (kind,count) => {
+    render(<MemoryRouter initialEntries={['/legal/'+kind]}><PolicyDocument kind={kind}/></MemoryRouter>)
+    const toc = document.querySelector('details.policy-mobile-toc') as HTMLDetailsElement
+    expect(toc).toBeInTheDocument()
+    expect(toc).not.toHaveAttribute('open')
+    expect(within(toc).getByText('전체 '+count+'개 항목')).toBeInTheDocument()
+    await userEvent.click(within(toc).getByText('목차'))
+    expect(toc).toHaveAttribute('open')
+    const mobileLinks=within(toc).getAllByRole('link')
+    const desktopLinks=within(screen.getByRole('navigation',{name:'목차'})).getAllByRole('link')
+    expect(mobileLinks).toHaveLength(count)
+    expect(desktopLinks).toHaveLength(count)
+    expect(document.querySelectorAll('.policy-body section')).toHaveLength(count)
+    mobileLinks.forEach((link,i)=>{
+      expect(link).toHaveAttribute('href','#policy-'+i)
+      expect(desktopLinks[i]).toHaveAttribute('href','#policy-'+i)
+    })
+    await userEvent.click(mobileLinks[0])
+    expect(toc).not.toHaveAttribute('open')
+    expect(document.getElementById('policy-0')).toBeInTheDocument()
+  })
+  it('모바일 정책 종류 축약 문구를 써도 접근성 이름과 파티 문맥을 유지한다',()=>{
+    render(<MemoryRouter initialEntries={['/legal/privacy?groupId=3']}><PolicyDocument kind="privacy"/></MemoryRouter>)
+    const nav=screen.getByRole('navigation',{name:'정책 종류'})
+    const links=within(nav).getAllByRole('link')
+    expect(links).toHaveLength(3)
+    expect(links[0]).toHaveAttribute('aria-current','page')
+    expect(links[0]).toHaveAttribute('aria-label','개인정보 처리방침')
+    expect(links[1]).toHaveAttribute('href','/legal/terms?groupId=3')
+    expect(links[2]).toHaveAttribute('href','/legal/community?groupId=3')
+    expect(screen.getByText('버전 v1.0 · 시행일 2026년 12월 10일')).toBeInTheDocument()
+    expect(screen.getByRole('link',{name:'개인정보 정정·삭제 요청'})).toHaveAttribute('href','/support/new?groupId=3&kind=privacy')
+  })
 })

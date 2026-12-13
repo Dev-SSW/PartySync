@@ -33,7 +33,7 @@ it('복구 코드 보관 확인 후에는 안내 없이 지정한 화면으로 �
   await waitFor(()=>expect(router.state.location.state).toBeNull())
   const box=screen.getByRole('checkbox',{name:'복구 코드를 안전한 곳에 저장했습니다.'})
   await act(async()=>{box.click()})
-  await act(async()=>{screen.getByRole('button',{name:'확인했어요'}).click()})
+  await act(async()=>{screen.getByRole('button',{name:'저장 확인 후 계속'}).click()})
   await waitFor(()=>expect(router.state.location.pathname).toBe('/account'))
   expect(confirm).not.toHaveBeenCalled()
 })

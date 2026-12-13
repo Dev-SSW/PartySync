@@ -43,6 +43,8 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.endsWith('/account/invite/session')) return options.resume ? json(membership) : json({ code: 'MEMBERSHIP_NOT_FOUND' }, 404)
     if (url.endsWith('/push/configuration')) return json({ enabled: true, publicKey: btoa(String.fromCharCode(4) + '\0'.repeat(64)).replace(/=/g, '') })
     if (url.endsWith('/push/status')) return json({ subscribed: pushSubscribed })
+    if (url.endsWith('/push/preferences') || url.endsWith('/push/events')) return json([])
+    if (url.endsWith('/push/quiet-hours')) return json({enabled:false,start:'22:00',end:'08:00'})
     if (url.endsWith('/push/subscription') && init.method === 'PUT') { pushSubscribed = true; return new Response(null, { status: 204 }) }
     if (url.endsWith('/account/groups/join')) { joinAttempts++; return options.joinConflictOnce && joinAttempts === 1 ? json({ code: 'NICKNAME_CONFLICT' }, 409) : json(membership, 201) }
     if (url.endsWith('/memberships/claim')) { if (options.failClaim) return json({ code: 'MEMBERSHIP_CONFLICT' }, 409); claimed = true; return json(membership) }
@@ -127,6 +129,17 @@ describe('계정 등록과 로그인', () => {
     expect(fetch.mock.calls.filter(c => c[0].includes('/auth/login'))).toHaveLength(1)
     expect(fetch.mock.calls.filter(c => c[0].endsWith('/account/groups/join'))).toHaveLength(2)
   })
+  it('파티 가입은 초대 정보, 참여 방식, 로그인 정보를 단계별로 표시한다', async () => {
+    setup('/join/invitation')
+    expect(await screen.findByRole('heading', { name: '초대 정보' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '참여 방식' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '계정 로그인' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: '참여 방식 선택' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '회원' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: '비회원' }))
+    expect(screen.getByRole('heading', { name: '비회원 참여 확인' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '계정 로그인' })).not.toBeInTheDocument()
+  })
   it('비회원 참여는 별도로 선택해야 하며 복구 불가 경고를 표시한다', async () => {
     setup('/join/invitation')
     expect(await screen.findByLabelText('로그인 ID')).toBeInTheDocument()
@@ -183,10 +196,10 @@ describe('계정 등록과 로그인', () => {
     await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
     await screen.findByRole('heading', { name: '회원가입이 완료되었습니다' })
-    await userEvent.click(screen.getByRole('button', { name: '복구 코드 발급하기' }))
-    await screen.findByRole('heading', { name: /복구 코드 발급/ })
+    await userEvent.click(screen.getByRole('button', { name: /복구 코드 (확인|발급)하기/ }))
+    await screen.findByRole('heading', { name: /복구 코드 보관/ })
     await userEvent.click(screen.getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
-    await userEvent.click(screen.getByRole('button',{name:'확인했어요'}))
+    await userEvent.click(screen.getByRole('button',{name:'저장 확인 후 계속'}))
     await screen.findByRole('heading', { name: '내 파티' })
     expect(router.state.location.pathname).toBe('/account/groups')
     expect(await screen.findByRole('button', { name: '계정에 연결하기' })).toBeInTheDocument()
@@ -201,7 +214,7 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호'), 'safe-password-123')
     await userEvent.click(screen.getByRole('button', { name: '로그인' }))
-    await screen.findByText('원래 닉네임 · 파티장')
+    await screen.findByText('닉네임 원래 닉네임')
   })
   it('로그인 실패 시 계정을 저장하지 않고 아이디를 보존한다', async () => {
     setup('/login', { failLogin: true })
@@ -236,7 +249,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     expect(readSessions()).toHaveLength(1)
     expect(localStorage.getItem(STORAGE_KEY)).not.toContain(guestToken)
     expect(JSON.parse(fetch.mock.calls.find(c => c[0].endsWith('/memberships/claim'))![1].body)).toEqual({ memberAccessToken: guestToken })
-    expect(await screen.findByText('원래 닉네임 · 파티장')).toBeInTheDocument()
+    expect(await screen.findByText('닉네임 원래 닉네임')).toBeInTheDocument()
   })
   it('연결 실패 시 기존 비회원 참여 정보를 유지하고 재시도할 수 있다', async () => {
     seedAccount(); writeSessions([guest]); setup('/account/groups', { failClaim: true, groupsEmpty: true })
@@ -284,7 +297,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
   it('로그인 상태의 새 파티는 계정 인증으로 생성하고 추가 연결을 요구하지 않는다', async () => {
     seedAccount(); const { fetch } = setup('/groups/new')
     await waitFor(() => expect(fetch.mock.calls.some(c => c[0].endsWith('/account/me'))).toBe(true))
-    await userEvent.type(await screen.findByLabelText(/그룹 이름/), '새 파티')
+    await userEvent.type(await screen.findByLabelText(/파티 이름/), '새 파티')
     await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
     await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
     await screen.findByRole('heading', { name: '원래 파티' })
@@ -294,7 +307,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
   })
   it('회원 파티 생성은 과거의 비회원 자동 연결 실패 조건에 영향받지 않는다', async () => {
     seedAccount(); const {fetch}=setup('/groups/new', { failClaim: true })
-    await userEvent.type(await screen.findByLabelText(/그룹 이름/), '새 파티')
+    await userEvent.type(await screen.findByLabelText(/파티 이름/), '새 파티')
     await userEvent.type(screen.getByLabelText(/내 닉네임/), '파티장')
     await userEvent.click(screen.getByRole('button', { name: '파티 만들기' }))
     await screen.findByRole('heading', { name: '원래 파티' })
@@ -315,8 +328,8 @@ describe('비밀번호 변경과 초대 복원', () => {
     await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
     await screen.findByRole('heading',{name:'회원가입이 완료되었습니다'})
-    await userEvent.click(screen.getByRole('button',{name:'복구 코드 발급하기'}))
-    await screen.findByRole('heading',{name:/복구 코드 발급/})
+    await userEvent.click(screen.getByRole('button',{name:/복구 코드 (확인|발급)하기/}))
+    await screen.findByRole('heading',{name:/복구 코드 (보관|발급)/})
     expect(fetch.mock.calls.find(c=>c[0].includes('/auth/register'))![0]).toContain('rememberMe=false')
   })
   it('로그인 화면에서만 로그인 유지 선택을 요청에 반영한다', async () => {
@@ -337,10 +350,10 @@ describe('비밀번호 변경과 초대 복원', () => {
     await acceptNecessaryPolicy()
     await userEvent.click(screen.getByRole('button',{name:'회원가입'}))
     await screen.findByRole('heading',{name:'회원가입이 완료되었습니다'})
-    await userEvent.click(screen.getByRole('button',{name:'복구 코드 발급하기'}))
-    await screen.findByRole('heading',{name:/복구 코드 발급/})
+    await userEvent.click(screen.getByRole('button',{name:/복구 코드 (확인|발급)하기/}))
+    await screen.findByRole('heading',{name:/복구 코드 (보관|발급)/})
     await userEvent.click(screen.getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
-    await userEvent.click(screen.getByRole('button',{name:'확인했어요'}))
+    await userEvent.click(screen.getByRole('button',{name:'저장 확인 후 계속'}))
     await waitFor(()=>expect(router.state.location.pathname).toBe('/join/invitation'))
     expect(await screen.findByLabelText(/내 닉네임/)).toHaveValue('기존닉네임')
     expect(screen.queryByLabelText('로그인 ID')).not.toBeInTheDocument()
@@ -439,6 +452,45 @@ describe('회원 탈퇴',()=>{
   })
 })
 
+
+describe('내 파티 목록 2차 UI/UX', () => {
+  it('회원 파티에서 기본 지정과 세션 로그아웃 메뉴를 구분한다', async () => {
+    seedAccount()
+    writeSessions([{ groupId: 1, name: '원래 파티', token: memberToken, revision: 'member-one', accountUserId: 1 }])
+    setup('/account/groups')
+    await screen.findByText('원래 파티')
+    expect(screen.getByRole('button', { name: '파티 입장' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '기본 파티로 설정' }))
+    expect(screen.getByText('기본 파티')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '기본 파티 해제' })).toBeInTheDocument()
+    const more = screen.getByRole('button', { name: '원래 파티 추가 작업' })
+    await userEvent.click(more)
+    const menu = screen.getByRole('group', { name: '원래 파티 추가 작업' })
+    expect(within(menu).getByRole('button', { name: '그룹 세션 로그아웃' })).toBeInTheDocument()
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
+    expect(more).toHaveFocus()
+    await userEvent.click(more)
+    await userEvent.click(within(screen.getByRole('group', { name: '원래 파티 추가 작업' }))
+      .getByRole('button', { name: '그룹 세션 로그아웃' }))
+    await waitFor(() => expect(readSessions()).toHaveLength(0))
+    expect(screen.getByRole('heading', { name: '내 파티' })).toBeInTheDocument()
+  })
+  it('비회원 파티는 입장 버튼을 유지하고 로그인 전 계정 연결을 차단한다', async () => {
+    writeSessions([guest])
+    setup('/account/groups')
+    await screen.findByText('원래 파티')
+    expect(screen.getByRole('button', { name: '파티 입장' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '계정에 연결하기' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: '원래 파티 추가 작업' }))
+    const menu = screen.getByRole('group', { name: '원래 파티 추가 작업' })
+    await userEvent.click(within(menu).getByRole('button', { name: '기본 파티로 설정' }))
+    expect(screen.getByText('기본 파티')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
+  })
+})
+
 describe('복구 코드와 비밀번호 재설정 화면',()=>{
   it('내 계정 오른쪽 복구 패널에서 재발급 확인 모달을 열고 새 코드 8개를 확인한다',async()=>{
     seedAccount()
@@ -455,16 +507,16 @@ describe('복구 코드와 비밀번호 재설정 화면',()=>{
     await userEvent.type(within(dialog).getByLabelText('현재 비밀번호'),'safe-password-123')
     await userEvent.click(within(dialog).getByRole('button',{name:'새 코드 발급'}))
     expect(await within(panel).findByRole('list',{name:'이번에 발급한 복구 코드'})).toHaveTextContent('0000-0000')
-    expect(within(panel).getByRole('button',{name:'확인했어요'})).toBeDisabled()
+    expect(within(panel).getByRole('button',{name:'저장 확인 후 계속'})).toBeDisabled()
     await userEvent.click(within(panel).getByLabelText('복구 코드를 안전한 곳에 저장했습니다.'))
-    await userEvent.click(within(panel).getByRole('button',{name:'확인했어요'}))
+    await userEvent.click(within(panel).getByRole('button',{name:'저장 확인 후 계속'}))
     expect(await within(panel).findByRole('button',{name:'새 복구 코드 발급'})).toBeInTheDocument()
   })
 
 
   it('회원가입 완료 경로를 직접 열어도 가입 성공으로 오인시키지 않는다',async()=>{
     setup('/account/recovery/welcome')
-    expect(await screen.findByRole('heading',{name:'회원가입 완료 화면이 종료되었습니다'})).toBeInTheDocument()
+    expect(await screen.findByRole('heading',{name:'가입 완료 화면이 종료되었습니다'})).toBeInTheDocument()
     expect(screen.queryByRole('heading',{name:'회원가입이 완료되었습니다'})).not.toBeInTheDocument()
   })
   it('복구 코드가 전부 소진되면 재발급 안내를 표시한다',async()=>{
