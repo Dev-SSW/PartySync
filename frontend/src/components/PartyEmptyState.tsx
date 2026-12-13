@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Home, SearchX, ShieldCheck, UserRoundPlus, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Home, SearchX, ShieldCheck, UsersRound } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import './partyEmptyState.css'
 
