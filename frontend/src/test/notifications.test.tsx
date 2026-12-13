@@ -155,7 +155,7 @@ it('PC 최근 알림에서 설정으로 바로 이동하며 첫 입장 모달을
 it('모바일 알림 설정은 파티 안내를 접어 두고 필요할 때 안내와 설정에 접근한다', async () => {
  const {router,fetch}=setup({path:'/notification-settings',mobile:true})
  await screen.findByRole('heading',{name:'파티별 푸시 알림'})
- expect(screen.getByRole('button',{name:'테스트 파티 알림 설정'})).toBeInTheDocument()
+ expect(await screen.findByRole('button',{name:'테스트 파티 알림 설정'})).toBeInTheDocument()
  expect(screen.queryByRole('region',{name:'파티 푸시 알림'})).not.toBeInTheDocument()
  const help=document.querySelector('.settings-v2-mobile-help') as HTMLDetailsElement
  expect(help).toBeInTheDocument()

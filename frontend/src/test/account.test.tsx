@@ -43,6 +43,8 @@ function setup(path: string, options: { restore?: boolean; restoreFailure?: numb
     if (url.endsWith('/account/invite/session')) return options.resume ? json(membership) : json({ code: 'MEMBERSHIP_NOT_FOUND' }, 404)
     if (url.endsWith('/push/configuration')) return json({ enabled: true, publicKey: btoa(String.fromCharCode(4) + '\0'.repeat(64)).replace(/=/g, '') })
     if (url.endsWith('/push/status')) return json({ subscribed: pushSubscribed })
+    if (url.endsWith('/push/preferences') || url.endsWith('/push/events')) return json([])
+    if (url.endsWith('/push/quiet-hours')) return json({enabled:false,start:'22:00',end:'08:00'})
     if (url.endsWith('/push/subscription') && init.method === 'PUT') { pushSubscribed = true; return new Response(null, { status: 204 }) }
     if (url.endsWith('/account/groups/join')) { joinAttempts++; return options.joinConflictOnce && joinAttempts === 1 ? json({ code: 'NICKNAME_CONFLICT' }, 409) : json(membership, 201) }
     if (url.endsWith('/memberships/claim')) { if (options.failClaim) return json({ code: 'MEMBERSHIP_CONFLICT' }, 409); claimed = true; return json(membership) }
@@ -212,7 +214,7 @@ describe('계정 등록과 로그인', () => {
     await userEvent.type(await screen.findByLabelText('로그인 ID'), 'raidmaster')
     await userEvent.type(screen.getByLabelText('비밀번호'), 'safe-password-123')
     await userEvent.click(screen.getByRole('button', { name: '로그인' }))
-    await screen.findByText('원래 닉네임 · 파티장')
+    await screen.findByText('닉네임 원래 닉네임')
   })
   it('로그인 실패 시 계정을 저장하지 않고 아이디를 보존한다', async () => {
     setup('/login', { failLogin: true })
@@ -247,7 +249,7 @@ describe('계정 그룹 복구와 안전한 토큰 전환', () => {
     expect(readSessions()).toHaveLength(1)
     expect(localStorage.getItem(STORAGE_KEY)).not.toContain(guestToken)
     expect(JSON.parse(fetch.mock.calls.find(c => c[0].endsWith('/memberships/claim'))![1].body)).toEqual({ memberAccessToken: guestToken })
-    expect(await screen.findByText('원래 닉네임 · 파티장')).toBeInTheDocument()
+    expect(await screen.findByText('닉네임 원래 닉네임')).toBeInTheDocument()
   })
   it('연결 실패 시 기존 비회원 참여 정보를 유지하고 재시도할 수 있다', async () => {
     seedAccount(); writeSessions([guest]); setup('/account/groups', { failClaim: true, groupsEmpty: true })
