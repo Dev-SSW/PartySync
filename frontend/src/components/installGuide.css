@@ -73,3 +73,13 @@
  .install-mini-app {font-size:10px;}.install-footer-note {font-size:11px;}
  .kakao-entry-actions {grid-template-columns:1fr;}.kakao-entry-card{padding:14px;}
 }
+
+/* Unify the visible secondary install actions without changing platform-specific guidance. */
+.install-modal {background:#201a34;border-color:#795f9b}
+.install-hint .button:not(.primary),.install-modal .button:not(.primary) {
+  background:#38264e;border-color:#8260a3;color:#f4e7ff;
+}
+.install-hint .button:not(.primary):hover,.install-modal .button:not(.primary):hover {
+  background:#51356a;border-color:#c08fe8;
+}
+.install-step {background:linear-gradient(140deg,#362749,#261e3b);border-color:#795e9c}

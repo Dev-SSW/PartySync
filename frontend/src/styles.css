@@ -1,13 +1,22 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-party: #a593ff;
+  --color-party: #bd8afa;
+  --ps-app-bg: #0d1020;
+  --ps-card-bg: #1d1b32;
+  --ps-muted-card-bg: #242038;
+  --ps-field-bg: #17182c;
+  --ps-button-bg: #34254d;
+  --ps-button-hover: #50356b;
+  --ps-border: #625178;
+  --ps-focus: #caacff;
+  --ps-primary: #a35bef;
   --font-sans: 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
 }
 :root {
   font-family: var(--font-sans);
   color: #edf0f8;
-  background: #11131b;
+  background: var(--ps-app-bg);
   font-synthesis: none;
   color-scheme: dark;
   font-size: 14px;
@@ -153,8 +162,9 @@ nav,
   gap: 9px;
   min-height: 43px;
   padding: 11px 17px;
-  border: 1px solid #383b4e;
-  background: #222531;
+  border: 1px solid #755b92;
+  background: var(--ps-button-bg);
+  color: #f4ecff;
   border-radius: 8px;
   font-weight: 600;
   line-height: 1.4;
@@ -163,17 +173,17 @@ nav,
     border-color 0.15s;
 }
 .button:hover:not(:disabled) {
-  background: #2e3242;
-  border-color: #73718b;
+  background: var(--ps-button-hover);
+  border-color: #b78ae2;
 }
 .button.primary {
-  background: #9177ee;
-  border-color: #a28bf5;
-  color: #100d20;
-  box-shadow: 0 4px 18px #8265df16;
+  background: linear-gradient(105deg, #aa66f5, #8438d7);
+  border-color: #c291ff;
+  color: #fff;
+  box-shadow: 0 4px 18px #8b41e12c;
 }
 .button.primary:hover:not(:disabled) {
-  background: #ad96ff;
+  background: linear-gradient(105deg, #ba7aff, #9950e7);
 }
 .button.small {
   min-height: 35px;
@@ -185,12 +195,13 @@ nav,
   height: 33px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid #343847;
-  background: #20232e;
+  border: 1px solid #6a527e;
+  background: #322642;
+  color: #f0e5fb;
   border-radius: 7px;
 }
 .icon-button:hover {
-  background: #34354c;
+  background: #53366a;
 }
 .full {
   width: 100%;
@@ -324,8 +335,8 @@ nav,
   color: #827899;
 }
 .card {
-  background: #1a1d28;
-  border: 1px solid #303342;
+  background: var(--ps-card-bg);
+  border: 1px solid var(--ps-border);
   border-radius: 12px;
 }
 .feature-grid {
@@ -468,8 +479,9 @@ textarea,
 select {
   min-width: 0;
   width: 100%;
-  background: #12151f;
-  color: #edf0f8;
+  background: var(--ps-field-bg);
+  color: #f4efff;
+  border-color: #6c587d;
   border-radius: 7px;
   padding: 12px;
   line-height: 1.5;
@@ -494,8 +506,8 @@ textarea {
   margin-top: 3px;
 }
 .feedback {
-  border: 1px solid #3b4054;
-  background: #252938;
+  border: 1px solid #5e4c73;
+  background: #29233d;
   padding: 14px;
   border-radius: 8px;
   display: flex;
@@ -915,8 +927,8 @@ textarea {
   width: min(700px, 100%);
   max-height: calc(100dvh - 44px);
   overflow-y: auto;
-  background: #1b1e2b;
-  border: 1px solid #4d455f;
+  background: #201b34;
+  border: 1px solid #76608f;
   border-radius: 14px;
   padding: 25px;
   box-shadow: 0 25px 90px #0008;

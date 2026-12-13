@@ -290,3 +290,99 @@
   .board-composer .board-poll-option-row { gap:6px; }
   .board-composer .board-composer-option-number { width:17px; flex-basis:17px; }
 }
+
+/* Theme consistency and approved board writer layout (PC left editor / right poll settings). */
+.board-page .board-list,.board-page .post-detail,.board-page .comments,
+.board-page .category-list,.board-page .post-form:not(.board-composer) {
+  background:linear-gradient(145deg,#201b36,#19192c);
+  border-color:#68517f;
+}
+.board-page .post-list a:hover,.board-page .latest-post-list a:hover {
+  background:#392a52;
+}
+.board-page .category-tabs button:not(.active){background:#2c2342;border-color:#755b90;color:#e6d6f6}
+.board-page .post-list>li:not(.active-poll-post):not(.pinned-post):not(.closed-poll-post) {
+  border-color:#493c60;
+}
+.board-page .post-list .closed-poll-post { background:#282337; border-color:#514363; }
+.board-page .post-detail .button:not(.primary):not(.danger),
+.board-page .comments .button:not(.primary):not(.danger) {
+  background:#352648;border-color:#785a92;color:#eee0fa;
+}
+.board-page .post-detail .button:not(.primary):hover,
+.board-page .comments .button:not(.primary):hover {
+  background:#503669;border-color:#ba8fe5;
+}
+.post-form.post-editor-form.board-composer {
+  background:linear-gradient(145deg,#252038,#201b35 54%,#191a2f);
+  border-color:#8266a0;
+}
+.board-composer .board-composer-choice,
+.board-composer .board-composer-field>input,
+.board-composer .board-composer-field>select,
+.board-composer .board-poll-option-row input,
+.board-composer .board-poll-deadline input {
+  background:#19172f;border-color:#77618f;color:#f2ebff;
+}
+.board-composer .board-composer-choice.selected {background:#48305f;border-color:#bf8ef4}
+.board-composer .board-poll-presets .button:not(.active) {background:#302744;border-color:#72588a;color:#eee0f7}
+.board-composer .post-form-actions>.button:not(.primary) {background:#322541;border-color:#785e90;color:#f0e2fa}
+@media(min-width:1000px) {
+  .board-page .post-form.post-editor-form.board-composer.post-poll-create-form {
+    display:grid;
+    grid-template-columns:minmax(0,1.65fr) minmax(285px,1fr);
+    gap:0 18px;
+    align-items:start;
+  }
+  .board-composer.post-poll-create-form>.board-composer-field:has(#board-title) {
+    grid-column:1 / -1;
+    grid-row:1;
+  }
+  .board-composer.post-poll-create-form>.post-body-field {
+    grid-column:1;grid-row:2;align-self:stretch;min-width:0;
+    padding:20px 0 14px;
+    border-bottom:0;
+  }
+  .board-composer.post-poll-create-form>.board-poll-editor {
+    display:contents;
+  }
+  .board-composer.post-poll-create-form .board-poll-options-editor {
+    grid-column:1;grid-row:3;
+    border:1px solid #6b5687;
+    background:#231c39;
+    border-radius:11px;
+    padding:16px 14px;
+    align-self:start;
+  }
+  .board-composer.post-poll-create-form .board-composer-settings {
+    grid-column:2;grid-row:2 / span 2;
+    background:#231c39;
+    border:1px solid #6b5687;
+    border-radius:11px;
+    padding:16px 13px;
+    align-self:stretch;
+  }
+  .board-composer.post-poll-create-form .board-composer-notice {
+    grid-column:1 / -1;grid-row:4;
+    margin-top:18px;
+  }
+  .board-composer.post-poll-create-form>.post-form-actions {
+    grid-column:1 / -1;grid-row:5;
+  }
+  .board-composer.post-poll-create-form .board-composer-choice {
+    padding:12px 9px;gap:7px;
+  }
+  .board-composer.post-poll-create-form .board-composer-choice strong {font-size:12px}
+  .board-composer.post-poll-create-form .board-composer-choice small {font-size:10px}
+  .board-composer.post-poll-create-form .board-poll-presets {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .board-composer.post-poll-create-form .format-editor textarea,
+  .board-composer.post-poll-create-form .editor-preview {min-height:215px;height:245px}
+}
+@media(max-width:999px) {
+  .board-composer.post-poll-create-form .board-poll-options-editor,
+  .board-composer.post-poll-create-form .board-composer-settings {
+    padding:17px 0;
+  }
+}

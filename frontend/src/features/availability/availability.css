@@ -258,3 +258,13 @@
  .weekly-page .schedule-refined-controls>.button { font-size:10px; }
  .weekly-page .schedule-refined-controls>.schedule-refined-zoom { min-width:86px; }
 }
+
+/* Schedule settings: violet cards, navigation and secondary actions; preserve hour-state semantics. */
+.weekly-page .editor-card,
+.weekly-page .weekly-guidance {background:linear-gradient(145deg,#261f3b,#1b1b30);border-color:#70598e}
+.weekly-page .schedule-mode-tabs button:not(.active) {background:#322541;border-color:#73568e;color:#eadcf9}
+.weekly-page .schedule-mode-tabs button.active {background:#7140a9;border-color:#c18af5;color:#fff}
+.weekly-page .schedule-week-navigation .button:not(.primary),
+.weekly-page .editor-card .button:not(.primary) {background:#38284d;border-color:#775b95;color:#eee1fc}
+.weekly-page .schedule-week-navigation .button:not(.primary):hover,
+.weekly-page .editor-card .button:not(.primary):hover {background:#503667;border-color:#b88adf}

@@ -31,3 +31,19 @@
   .inbox-v2 .inbox-meta-line time{font-size:10px}
   .inbox-v2 .inbox-body-preview{-webkit-line-clamp:2;line-clamp:2}
 }
+
+/* Inbox navigation/read actions and neutral surfaces follow the violet theme. */
+.inbox-page>.card {background:linear-gradient(145deg,#251f3c,#1b1a30);border-color:#70568a}
+.inbox-page-heading .button:not(.primary),
+.inbox-page .inbox-toolbar .button,
+.inbox-page .inbox-pagination .button {
+  background:#3b2854;border-color:#825fa4;color:#efe0fe;
+}
+.inbox-page-heading .button:not(.primary):hover,
+.inbox-page .inbox-toolbar .button:hover:not(:disabled),
+.inbox-page .inbox-pagination .button:hover:not(:disabled) {background:#583771;border-color:#c08aeb}
+.inbox-full-link.button {background:#683fa0;border-color:#b489e5;color:#fff;min-height:42px}
+.inbox-full-link.button:hover:not(:disabled) {background:#8251b6;border-color:#d3a9ff}
+.inbox-v2 .inbox-list>li.is-read {background:#211c31}
+.inbox-v2 .inbox-list>li.is-unread {background:#382747;border-color:#65507c}
+.inbox-settings-link {color:#d9b9f7}

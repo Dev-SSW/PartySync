@@ -41,3 +41,15 @@
 .ladder-all>summary { min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #a271ce;border-radius:10px; }
 .game-ladder-editor h3 { margin:0; }
 @media(max-width:900px) { .ladder-labels button { font-size:11px; } }
+
+/* Game input and history panels use the same violet family as the party lounge. */
+.party-games .game-editor.card,
+.party-games .game-visual.card,
+.party-games .game-history.card {background:linear-gradient(145deg,#251e3b,#1c1b31);border-color:#6a5384}
+.party-games .games-mode button:not(.active) {background:#322444;border-color:#72568d;color:#eee0fb}
+.party-games .games-mode button.active {background:#7542ae;border-color:#c58ff8;color:#fff}
+.party-games .game-history li {background:#332642;border:1px solid #644e7e}
+.party-games .ladder-labels button:not(.active),
+.party-games .ladder-labels span {background:#312540;border-color:#71598e;color:#f0e1fb}
+.party-games .ladder-labels button.active {background:#6e3fa0;border-color:#c294eb}
+.party-games .ladder-labels.results span {background:#42304d}
