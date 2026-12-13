@@ -134,7 +134,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 푸시 알림">
     <div className="push-v2-subscription-head">
       <div><h2><Bell size={18} /> 파티 알림</h2>
-        <p className="small-text muted">{query.data?.enabled ? query.data.subscribed ? '이 기기에서 수신 중' : '이 기기에서 수신 꺼짐' : '푸시 수신 상태 확인 중'}</p>
+        <p className="small-text muted">{support!=='ready' ? '기기에서 설정 필요' : query.isPending ? '푸시 수신 상태 확인 중' : !query.data?.enabled ? '푸시 서비스 준비 중' : query.data.subscribed ? '이 기기에서 수신 중' : '이 기기에서 수신 꺼짐'}</p>
       </div>
     </div>
     <details className="push-v2-help">

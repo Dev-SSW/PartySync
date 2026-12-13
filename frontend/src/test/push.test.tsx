@@ -167,6 +167,7 @@ it('서버 저장 실패 시 켜짐으로 표시하지 않고 재시도할 수 �
 it('서버 키가 준비되지 않았으면 권한 요청 없이 준비 중 안내를 표시한다', async () => {
   const { requestPermission } = setup({ configured: false })
   await screen.findByText('아직 알림 서비스를 준비 중입니다.')
+  expect(screen.getByText('푸시 서비스 준비 중')).toBeInTheDocument()
   expect(requestPermission).not.toHaveBeenCalled()
 })
 it('설치하지 않은 환경은 홈 화면 앱에서 알림을 켜도록 안내한다', () => {
