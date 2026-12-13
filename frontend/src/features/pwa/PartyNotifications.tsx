@@ -68,11 +68,12 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     onSuccess:()=>client.invalidateQueries({queryKey:[...key,'push-event-preferences']})})
   const quiet=useQuery({queryKey:[...key,'push-quiet-hours'],enabled:support==='ready'&&!promptOnly,
     queryFn:()=>pushApi.quietHours(session!),retry:false})
-  const changeQuiet=useMutation({mutationFn:(next:QuietHours)=>pushApi.setQuietHours(session!,next),
-    onSuccess:async()=>{
+  const changeQuiet=useMutation({
+    mutationFn:({hours}:{hours:QuietHours;finishEdit:boolean})=>pushApi.setQuietHours(session!,hours),
+    onSuccess:async(_result,request)=>{
       await client.invalidateQueries({queryKey:[...key,'push-quiet-hours']})
-      setQuietDraft(null)
-      setQuietEditing(false)
+      // Changing the enable switch never silently commits or discards an unsaved time draft.
+      if(request.finishEdit){setQuietDraft(null);setQuietEditing(false)}
     }})
   const quietStart=quietDraft?.start??quiet.data?.start??'22:00'
   const quietEnd=quietDraft?.end??quiet.data?.end??'08:00'
@@ -199,7 +200,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
           <label className="push-v2-group-toggle"><span>조용한 시간 사용</span>
             <input type="checkbox" role="switch" checked={quiet.data?.enabled??false}
               disabled={!quiet.data||changeQuiet.isPending}
-              onChange={e=>changeQuiet.mutate({enabled:e.target.checked,start:quietStart,end:quietEnd})}/>
+              onChange={e=>changeQuiet.mutate({hours:{enabled:e.target.checked,start:quiet.data!.start,end:quiet.data!.end},finishEdit:false})}/>
           </label>
         </div>
         {quiet.data && <button type="button" className="push-v2-edit-quiet"
@@ -215,7 +216,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
             <button type="button" className="button small" disabled={changeQuiet.isPending}
               onClick={()=>{setQuietDraft(null);setQuietEditing(false)}}>취소</button>
             <button type="button" className="button small" disabled={changeQuiet.isPending||!quietDirty||!quietValid}
-              onClick={()=>changeQuiet.mutate({enabled:quiet.data!.enabled,start:quietStart,end:quietEnd})}>시간 저장</button>
+              onClick={()=>changeQuiet.mutate({hours:{enabled:quiet.data!.enabled,start:quietStart,end:quietEnd},finishEdit:true})}>시간 저장</button>
           </div>
         </div>}
       </div>

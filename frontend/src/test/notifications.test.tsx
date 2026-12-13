@@ -8,10 +8,12 @@ import { writeSessions } from '../features/member/storage'
 import type { NotificationItem } from '../features/notifications/Inbox'
 const token = 'G'.repeat(43)
 const initial: NotificationItem[] = ['SCHEDULE', 'COMMENT', 'NOTICE'].map((type, i) => ({ notificationId: i + 1, groupId: 1, type: type as NotificationItem['type'], title: ['일정 변경', '새 댓글', '새 공지'][i], body: '안전한 표시 <script>alert(1)</script>', targetId: type === 'SCHEDULE' ? null : 20, commentId: type === 'COMMENT' ? 30 : null, targetDate: type === 'SCHEDULE' ? '2026-12-10' : null, createdAt: '2026-12-04T01:00:00Z', readAt: null }))
-function setup({ mobile = false, empty = false, fail = false, deny = false, deleted = false, secondParty = false, path = '/groups/1/help' } = {}) {
+function setup({ mobile = false, empty = false, fail = false, failRead = false, many = false, deny = false, deleted = false, secondParty = false, path = '/groups/1/help' } = {}) {
  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
  writeSessions([{ groupId: 1, token, name: '테스트 파티', revision: 'one' }, ...(secondParty ? [{ groupId: 2, token: 'H'.repeat(43), name: '다른 파티', revision: 'two' }] : [])])
- let rows = empty ? [] : structuredClone(initial), failing = fail
+ let rows = empty ? [] : many
+  ? Array.from({length:21},(_,i)=>({...initial[0],notificationId:i+1,title:'일정 알림 '+(i+1)}))
+  : structuredClone(initial), failing = fail
  const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
   const p = new URL(url, 'https://test.invalid').pathname
   const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
@@ -28,6 +30,7 @@ function setup({ mobile = false, empty = false, fail = false, deny = false, dele
       page,size,totalElements:filtered.length,hasNext:(page+1)*size<filtered.length})
   }
   if (p.endsWith('/read-all')) rows = rows.map(r => ({ ...r, readAt: '2026-12-04T02:00:00Z' }))
+  if (failRead && /notifications\/\d+\/read$/.test(p)) return json({code:'SERVICE_UNAVAILABLE'},503)
   if (/notifications\/\d+\/read$/.test(p)) rows = rows.map(r => r.notificationId === Number(p.split('/').at(-2)) ? { ...r, readAt: '2026-12-04T02:00:00Z' } : r)
   if (init.method === 'PATCH') return new Response(null, { status: 204 })
   if (p === '/api/groups/1/posts/20') return deleted ? json({}, 404) : json({ postId: 20, groupId: 1, categoryId: 1, categoryName: '일반', authorId: 10, authorNickname: '테스트', title: '대상 게시글', content: '본문', contentFormat: 'PLAIN', pinned: false, createdAt: '2026-12-04T01:00:00', updatedAt: '2026-12-04T01:00:00' })
@@ -83,6 +86,22 @@ describe('인앱 알림함', () => {
   await userEvent.click(screen.getByRole('button',{name:'전체'}))
   expect(await screen.findByText('새 댓글')).toBeInTheDocument()
   expect(screen.queryByText('읽지 않은 알림이 없어요')).not.toBeInTheDocument()
+ })
+ it('읽음 요청 실패 시에도 입장 권한이 유효하면 알림의 대상 화면으로 이동한다', async () => {
+  const { router, fetch } = setup({ path:'/groups/1/notifications', failRead:true })
+  await userEvent.click(await screen.findByRole('button', { name:/새 공지/ }))
+  await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/posts/20'))
+  expect(fetch.mock.calls.some(([url, options])=>String(url).endsWith('/notifications/3/read')&&options?.method==='PATCH')).toBe(true)
+ })
+ it('미읽음 필터의 다음 페이지에서도 모두 읽음 후 첫 페이지로 돌아온다', async () => {
+  setup({path:'/groups/1/notifications', many:true})
+  await screen.findByText('1 페이지 · 21개')
+  await userEvent.click(screen.getByRole('button',{name:'미읽음'}))
+  await userEvent.click(screen.getByRole('button',{name:'다음'}))
+  await screen.findByText('2 페이지 · 21개')
+  await userEvent.click(screen.getByRole('button',{name:'모두 읽음'}))
+  expect(await screen.findByText('읽지 않은 알림이 없어요')).toBeInTheDocument()
+  expect(screen.getByText('1 페이지 · 0개')).toBeInTheDocument()
  })
  it('일정 알림은 날짜가 포함된 캘린더로 이동', async () => {
   const { router } = setup({ path: '/groups/1/notifications' })

@@ -60,11 +60,14 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
  ) })
  const read = useMutation({ mutationFn: async (id: number) => notificationApi.read(await credentials(), id),
   onSuccess:()=>{ if (unreadOnly) setPage(0); void refresh() } })
- const all = useMutation({ mutationFn: async () => notificationApi.readAll(await credentials()), onSuccess: refresh })
+ const all = useMutation({ mutationFn: async () => notificationApi.readAll(await credentials()),
+  onSuccess:()=>{ if (unreadOnly) setPage(0); void refresh() } })
  const open = useMutation({ mutationFn: async (item: NotificationItem) => {
   await enter(party)
-  await notificationApi.read(await credentials(), item.notificationId)
-  await refresh()
+  // Valid party entry is required, but a temporary read-receipt failure must not block opening the target.
+  try { await notificationApi.read(await credentials(), item.notificationId) }
+  catch { /* Keep the notification unread if the read request failed. */ }
+  void refresh()
   const groupPath = '/groups/' + item.groupId
   const path = item.type === 'SCHEDULE' ? groupPath + (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '')
     : item.type === 'RECRUITMENT' && item.targetId ? groupPath + '/recruitments/' + item.targetId

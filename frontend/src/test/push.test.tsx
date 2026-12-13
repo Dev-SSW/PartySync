@@ -98,6 +98,19 @@ it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르�
     url.endsWith('/quiet-hours')&&opts.method==='PUT'&&JSON.parse(opts.body as string).start==='21:30')).toBe(true))
 })
 
+it('조용한 시간 편집 중 수신 스위치를 전환해도 미저장 시간은 저장되거나 삭제되지 않는다', async () => {
+  const {fetch}=setup()
+  await screen.findByText('22:00 ~ 08:00')
+  await userEvent.click(screen.getByRole('button',{name:'시간 변경'}))
+  fireEvent.change(screen.getByLabelText('시작'),{target:{value:'21:30'}})
+  await userEvent.click(screen.getByRole('switch',{name:'조용한 시간 사용'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>
+    url.endsWith('/quiet-hours') && options?.method==='PUT')).toBe(true))
+  const saved = fetch.mock.calls.find(([url,options])=>url.endsWith('/quiet-hours')&&options?.method==='PUT')!
+  expect(JSON.parse(saved[1].body as string)).toEqual({enabled:false,start:'22:00',end:'08:00'})
+  expect(screen.getByLabelText('시작')).toHaveValue('21:30')
+  expect(screen.getByRole('button',{name:'시간 저장'})).toBeEnabled()
+})
 it('2차 축약에서 그룹 전체 스위치와 세부 펼침은 독립이며 세부 설정이 보존된다', async () => {
   const {fetch,requestPermission}=setup()
   const group=await screen.findByRole('switch',{name:'모임'})
