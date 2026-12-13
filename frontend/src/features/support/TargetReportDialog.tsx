@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal'
 import { Feedback } from '../../components/Feedback'
 import { request } from '../../api/client'
 import { useGroupSession } from '../member/Auth'
+import { useUnsaved } from '../../hooks/useUnsaved'
 
 export type ReportTargetType = 'POST' | 'COMMENT' | 'CHAT' | 'MEMBER'
 const targetNames: Record<ReportTargetType,string> = {
@@ -24,6 +25,15 @@ export function TargetReportDialog({ targetType, targetId, targetLabel, onClose 
   const navigate = useNavigate()
   const [title,setTitle] = useState('')
   const [content,setContent] = useState('')
+  const [destination,setDestination] = useState<string | null>(null)
+  const message = '작성 중인 대상 신고 내용이 저장되지 않았습니다. 이동할까요?'
+  const dirty = !destination && (title.length > 0 || content.length > 0)
+  useUnsaved(dirty, message)
+  useEffect(() => {
+    if (!destination) return
+    onClose()
+    navigate(destination)
+  }, [destination, navigate, onClose])
   const mutation = useMutation({
     mutationFn: () => request<{id:number}>('/service/tickets', {
       auth: session!,
@@ -32,11 +42,15 @@ export function TargetReportDialog({ targetType, targetId, targetLabel, onClose 
     }),
     onSuccess: ticket => {
       void client.invalidateQueries({queryKey:['support','mine']})
-      onClose()
-      navigate('/support/'+ticket.id+'?groupId='+groupId)
+      // Disable the navigation blocker before unmounting a submitted draft.
+      setDestination('/support/'+ticket.id+'?groupId='+groupId)
     }
   })
-  const close = () => { if (!mutation.isPending) onClose() }
+  const close = () => {
+    if (mutation.isPending || destination) return
+    if (dirty && !window.confirm(message)) return
+    onClose()
+  }
   return createPortal(
     <Modal title={targetNames[targetType]+' 신고'} onClose={close} className="support-compose-modal">
       <p className="muted">신고 대상: <strong>{targetLabel || targetNames[targetType]+' #'+targetId}</strong></p>

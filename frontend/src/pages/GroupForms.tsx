@@ -1,6 +1,7 @@
 import { validPassword } from '../utils/accountInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
+import { PolicyModalLink } from './ServicePages'
 import { ArrowLeft, ArrowRight, Link2, ShieldCheck } from 'lucide-react'
 import { PartyEmptyState } from '../components/PartyEmptyState'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -266,8 +267,8 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                     <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">03</span><h2>비회원 참여 확인</h2></div>
                     <div className="policy-acceptance party-entry-policy">
                       <label><input type="checkbox" checked={ageConfirmed} onChange={e => setAgeConfirmed(e.target.checked)} />만 14세 이상입니다. (필수)</label>
-                      <label><input type="checkbox" checked={termsAgreed} onChange={e => setTermsAgreed(e.target.checked)} /><span><Link to="/legal/terms" target="_blank" rel="noopener noreferrer">서비스 이용약관</Link>에 동의합니다. (필수)</span></label>
-                      <p>비회원 정보 처리는 <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>을 확인해 주세요.</p>
+                      <label><input type="checkbox" checked={termsAgreed} onChange={e => setTermsAgreed(e.target.checked)} /><span><PolicyModalLink kind="terms">서비스 이용약관</PolicyModalLink>에 동의합니다. (필수)</span></label>
+                      <p>비회원 정보 처리는 <PolicyModalLink kind="privacy">개인정보 처리방침</PolicyModalLink>을 확인해 주세요.</p>
                     </div>
                     <p className="party-entry-guest-note" role="note">비회원은 일회용 사용자로 참여 정보가 이 브라우저에 저장됩니다. 데이터 삭제·기기 변경 시 다시 파티에 들어오지 못할 수 있습니다.</p>
                   </>
@@ -303,8 +304,8 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
         )}
         {!creating && (
           <nav className="party-entry-utility" aria-label="파티 참여 전 정책 확인">
-            <Link to="/legal/terms" target="_blank" rel="noopener noreferrer">이용약관</Link>
-            <Link to="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</Link>
+            <PolicyModalLink kind="terms">이용약관</PolicyModalLink>
+            <PolicyModalLink kind="privacy">개인정보 처리방침</PolicyModalLink>
             {!account.ready && <Link to={(() => { try { return '/login?returnTo=' + encodeURIComponent(invitationReturnTo(code, nickname)) } catch { return '/login?returnTo=%2Fjoin' } })()}>기존 파티로 로그인</Link>}
           </nav>
         )}
