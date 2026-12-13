@@ -111,11 +111,11 @@ const missingStates = [
  {id:'G-06-join-direct-guest',url:'/join/CAPTURE-CODE',mode:'public',ready:'.policy-acceptance',action:'join-guest',expectedInputValue:'CAPTURE-CODE',expectedText:'비회원으로 파티 참여하기'},
  // React Router history.state.usr에 가짜 일회성 이동 데이터를 제공한다.
  // 운영 코드에는 캡처 전용 전역 변수·인증 우회를 추가하지 않는다.
- {id:'A-04-signup-complete',url:'/account/recovery/welcome',mode:'owner',ready:'.recovery-signup-success',historySeed:'signup-complete',expectedText:'회원가입이 완료되었습니다'},
- {id:'A-04-signup-complete-expired',url:'/account/recovery/welcome',mode:'public',ready:'.page.narrow h1',expectedText:'회원가입 완료 화면이 종료되었습니다'},
- {id:'A-05-recovery-issued-registration',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-registration',expectedText:'이 화면에서만 원본 복구 코드를 확인할 수 있습니다'},
- {id:'A-05-recovery-issued-account',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-account',expectedText:'비밀번호를 잊었을 때 사용하는 일회용 복구 코드입니다'},
- {id:'A-05-recovery-issued-expired',url:'/account/recovery/issued',mode:'public',ready:'.page.narrow h1',expectedText:'복구 코드 표시가 종료되었습니다'},
+ {id:'A-04-signup-complete',url:'/account/recovery/welcome',mode:'owner',ready:'.recovery-v2-signup',historySeed:'signup-complete',expectedText:'회원가입이 완료되었습니다'},
+ {id:'A-04-signup-complete-expired',url:'/account/recovery/welcome',mode:'public',ready:'.recovery-v2-closed-card h1',expectedText:'가입 완료 화면이 종료되었습니다'},
+ {id:'A-05-recovery-issued-registration',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-registration',expectedText:'발급된 복구 코드 8개를 안전한 장소에 저장하세요'},
+ {id:'A-05-recovery-issued-account',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-account',expectedText:'일회용 복구 코드 8개를 보관하세요'},
+ {id:'A-05-recovery-issued-expired',url:'/account/recovery/issued',mode:'public',ready:'.recovery-v2-closed-card h1',expectedText:'복구 코드 표시가 종료되었습니다'},
 ];
 
 const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios,...policyScreens,...adminScreens,...missingStates];
@@ -235,6 +235,40 @@ async function capture(browser,viewport,scenario){
     if(actual!==scenario.expectedInputValue){visible=false;warnings.add('INVITE_CODE_NOT_PREFILLED');}
   }
   await tab.waitForTimeout(350);
+  // Capture the real React/CSS layout and flag the prior PC poll-composer regression.
+  if (scenario.id==='B-03-new-poll') {
+    const layout=await tab.evaluate(()=>{
+      const form=document.querySelector('.board-composer.post-poll-create-form');
+      const body=form?.querySelector('.post-body-field');
+      const options=form?.querySelector('.board-poll-options-editor');
+      const settings=form?.querySelector('.board-composer-settings');
+      if(!form||!body||!options||!settings)return null;
+      const rect=element=>{
+        const r=element.getBoundingClientRect();
+        return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};
+      };
+      return {display:getComputedStyle(form).display,
+        body:rect(body),options:rect(options),settings:rect(settings)};
+    });
+    entry.layout=layout;
+    if (!layout) {visible=false;warnings.add('POLL_COMPOSER_LAYOUT_MISSING');}
+    else if(viewport.width>=1000){
+      if(layout.display!=='grid'||layout.settings.left<layout.body.right-4||
+         layout.options.top<layout.body.top||
+         Math.abs(layout.settings.top-layout.body.top)>80){
+        visible=false;
+        warnings.add('POLL_PC_LAYOUT_NOT_LEFT_EDITOR_RIGHT_SETTINGS');
+      }
+    } else if(layout.settings.top<layout.options.top){
+      visible=false;
+      warnings.add('POLL_MOBILE_LAYOUT_NOT_STACKED');
+    }
+  }
+  if (/^(B-0[1-4]|L-0[12]|S-01|N-0[1-4]|I-install)/.test(scenario.id)) {
+    const overflow=await tab.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+    entry.horizontalOverflow=overflow;
+    if(overflow>2){warnings.add('VIEWPORT_HORIZONTAL_OVERFLOW: '+overflow+'px');}
+  }
   entry.finalPath=new URL(tab.url()).pathname;
   entry.warnings=[...warnings];
   entry.status=!visible?'failed':warnings.size?'partial':'ok';
