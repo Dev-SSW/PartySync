@@ -1,7 +1,7 @@
 import type { Session } from '../member/storage'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell } from 'lucide-react'
+import { Bell, ChevronDown } from 'lucide-react'
 import { pushApi, type PushCategory, type PushEvent, type QuietHours } from '../../api/push'
 import { useGroupSession } from '../member/Auth'
 import { applicationServerKey, pushSupport, readyServiceWorker } from './push'
@@ -24,6 +24,8 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const client = useQueryClient()
   const [message, setMessage] = useState('')
   const [quietDraft,setQuietDraft] = useState<{start:string;end:string}|null>(null)
+  const [quietEditing,setQuietEditing] = useState(false)
+  const [expandedGroups,setExpandedGroups] = useState<Record<string,boolean>>({})
   const [choice, setChoice] = useState(() => readNotificationChoice(memberId))
   const [installGuide, setInstallGuide] = useState(false)
   function choose(value: NotificationChoice) {
@@ -70,6 +72,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     onSuccess:async()=>{
       await client.invalidateQueries({queryKey:[...key,'push-quiet-hours']})
       setQuietDraft(null)
+      setQuietEditing(false)
     }})
   const quietStart=quietDraft?.start??quiet.data?.start??'22:00'
   const quietEnd=quietDraft?.end??quiet.data?.end??'08:00'
@@ -129,10 +132,18 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     {action.error && <p className="feedback error" role="alert">알림을 설정하지 못했어요. 연결과 기기의 알림 권한을 확인한 뒤 다시 시도해 주세요.</p>}
   </>
   return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 푸시 알림">
-    <h2><Bell size={18} /> 파티 알림</h2>
-    <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
-    <p className="muted small-text">파티원의 일정 변경, 모임 모집·시작 안내, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
-    <p className="muted small-text">알림을 켜면 기기에 따라 Google·Apple·Mozilla·Microsoft 등의 푸시 중계 서버로 구독 정보와 암호화된 알림이 전달됩니다. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 확인해 주세요.</p>
+    <div className="push-v2-subscription-head">
+      <div><h2><Bell size={18} /> 파티 알림</h2>
+        <p className="small-text muted">{query.data?.enabled ? query.data.subscribed ? '이 기기에서 수신 중' : '이 기기에서 수신 꺼짐' : '푸시 수신 상태 확인 중'}</p>
+      </div>
+    </div>
+    <details className="push-v2-help">
+      <summary>푸시 수신·개인정보 안내 <ChevronDown size={15} aria-hidden="true"/></summary>
+      <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
+      <p className="muted small-text">파티원의 일정 변경, 모임 모집·시작 안내, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
+      <p className="muted small-text">알림을 켜면 기기에 따라 Google·Apple·Mozilla·Microsoft 등의 푸시 중계 서버로 구독 정보와 암호화된 알림이 전달됩니다. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 확인해 주세요.</p>
+      <p className="small-text muted">게시판 투표 생성은 대화방 시스템 메시지로, 일반 대화는 미읽음 숫자로 알려드립니다.</p>
+    </details>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
       : support === 'unsupported' ? <p className="muted small-text">이 환경에서는 푸시 알림을 지원하지 않습니다. 최신 브라우저에서 앱을 설치해 주세요.</p>
         : query.isPending ? <p className="muted small-text">알림 설정 확인 중…</p>
@@ -142,21 +153,31 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     {!asking && feedback}
     <div className="party-push-categories" aria-label="알림 종류별 설정">
       <h3>알림 종류별 푸시 설정</h3>
-      <p className="small-text muted">기기 알림이 켜져 있어야 푸시를 받을 수 있습니다. 인앱 알림 기록은 별도로 유지됩니다.</p>
+      <p className="small-text muted">항목을 펼쳐 세부 알림을 설정할 수 있습니다. 인앱 기록은 별도로 유지됩니다.</p>
       {support === 'ready' && preferences.isPending && <p className="small-text muted">알림 설정 확인 중…</p>}
       {support === 'ready' && preferences.error && <p className="feedback error">알림 종류별 설정을 불러오지 못했어요.</p>}
       {support !== 'ready' && <p className="small-text muted">지원되는 기기·브라우저에서만 종류별 푸시를 설정할 수 있습니다.</p>}
       {groups.map(group=>{
         const entries=preferences.data?.filter(p=>group.categories.includes(p.category)) || []
-        const categoryOn=entries.length>0 && entries.every(p=>p.enabled)
-        return <div key={group.label} className="push-category-group">
-          <label className="push-category-master">
-            <span>{group.label}</span>
-            <input type="checkbox" role="switch" checked={categoryOn}
-              disabled={changePreference.isPending||!preferences.data}
-              onChange={event=>changePreference.mutate({categories:group.categories,enabled:event.target.checked})}/>
-          </label>
-          <div className="push-category-events">
+        const categoryOn=entries.length===group.categories.length && entries.every(p=>p.enabled)
+        const isExpanded=!!expandedGroups[group.label]
+        const enabledEvents=group.events.filter(event=>eventSettings.data?.some(p=>p.event===event&&p.enabled)).length
+        const eventId='push-v2-events-'+memberId+'-'+group.label
+        return <div key={group.label} className="push-category-group push-v2-category">
+          <div className="push-v2-group-head">
+            <button type="button" className="push-v2-expand" aria-expanded={isExpanded} aria-controls={eventId}
+              onClick={()=>setExpandedGroups(value=>({...value,[group.label]:!value[group.label]}))}>
+              <strong>{group.label}</strong>
+              <small>{eventSettings.data ? enabledEvents+' / '+group.events.length+'종 선택' : group.events.length+'종 알림'}</small>
+              <ChevronDown size={17} aria-hidden="true"/>
+            </button>
+            <label className="push-v2-group-toggle"><span>{group.label}</span>
+              <input type="checkbox" role="switch" checked={categoryOn}
+                disabled={changePreference.isPending||!preferences.data}
+                onChange={event=>changePreference.mutate({categories:group.categories,enabled:event.target.checked})}/>
+            </label>
+          </div>
+          {isExpanded && <div id={eventId} className="push-category-events">
             {group.events.map(event=>{
               const current=eventSettings.data?.find(p=>p.event===event)
               const categoryEnabled=entries.some(p=>p.category===eventCategory[event]&&p.enabled)
@@ -167,28 +188,36 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
                   onChange={e=>changeEvent.mutate({event,enabled:e.target.checked})}/>
               </label>
             })}
-          </div>
+          </div>}
         </div>
       })}
-      <p className="small-text muted">게시판 투표 생성은 대화방 시스템 메시지로, 일반 대화는 미읽음 숫자로 알려드립니다.</p>
-      <div className="push-category-group">
-        <h4>조용한 시간</h4>
-        {quiet.data && <>
-          <label className="push-category-option"><span>조용한 시간 사용</span>
-            <input type="checkbox" role="switch" checked={quiet.data.enabled} disabled={changeQuiet.isPending}
-              onChange={e=>changeQuiet.mutate({enabled:e.target.checked,start:quietStart,end:quietEnd})}/></label>
-          <div className="push-quiet-inputs">
-            <label>시작 <input type="time" value={quietStart} disabled={changeQuiet.isPending}
-              onChange={e=>setQuietDraft({start:e.target.value,end:quietEnd})}/></label>
-            <label>종료 <input type="time" value={quietEnd} disabled={changeQuiet.isPending}
-              onChange={e=>setQuietDraft({start:quietStart,end:e.target.value})}/></label>
-            <button type="button" className="button small"
-              disabled={changeQuiet.isPending||!quietDirty||!quietValid}
-              onClick={()=>changeQuiet.mutate({enabled:quiet.data!.enabled,start:quietStart,end:quietEnd})}>
-              시간 저장
-            </button>
+      <div className="push-category-group push-v2-quiet">
+        <div className="push-v2-group-head">
+          <div className="push-v2-quiet-summary"><h4>조용한 시간</h4>
+            <small>{quiet.data ? quiet.data.enabled ? quiet.data.start+' ~ '+quiet.data.end : '사용 안 함' : '설정 확인 중'}</small>
           </div>
-        </>}
+          <label className="push-v2-group-toggle"><span>조용한 시간 사용</span>
+            <input type="checkbox" role="switch" checked={quiet.data?.enabled??false}
+              disabled={!quiet.data||changeQuiet.isPending}
+              onChange={e=>changeQuiet.mutate({enabled:e.target.checked,start:quietStart,end:quietEnd})}/>
+          </label>
+        </div>
+        {quiet.data && <button type="button" className="push-v2-edit-quiet"
+          aria-expanded={quietEditing} onClick={()=>setQuietEditing(value=>!value)}>
+          {quietEditing?'시간 편집 접기':'시간 변경'} <ChevronDown size={14} aria-hidden="true"/>
+        </button>}
+        {quietEditing&&quiet.data && <div className="push-quiet-inputs">
+          <label>시작 <input type="time" value={quietStart} disabled={changeQuiet.isPending}
+            onChange={e=>setQuietDraft({start:e.target.value,end:quietEnd})}/></label>
+          <label>종료 <input type="time" value={quietEnd} disabled={changeQuiet.isPending}
+            onChange={e=>setQuietDraft({start:quietStart,end:e.target.value})}/></label>
+          <div className="push-v2-quiet-actions">
+            <button type="button" className="button small" disabled={changeQuiet.isPending}
+              onClick={()=>{setQuietDraft(null);setQuietEditing(false)}}>취소</button>
+            <button type="button" className="button small" disabled={changeQuiet.isPending||!quietDirty||!quietValid}
+              onClick={()=>changeQuiet.mutate({enabled:quiet.data!.enabled,start:quietStart,end:quietEnd})}>시간 저장</button>
+          </div>
+        </div>}
       </div>
       {(changePreference.error||changeEvent.error||changeQuiet.error)&&<p className="feedback error">설정을 저장하지 못했어요.</p>}
     </div>
