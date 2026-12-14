@@ -421,10 +421,11 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   if (editing && (!Number.isSafeInteger(id) || id < 1)) return <p role="alert">잘못된 모집 주소입니다.</p>
   // An initial GET error must be actionable, even when no edit baseline exists.
   // Later background-refetch failures must not unmount an already edited form.
-  if (editing && !editBaseline && detail.error)
+  const hasCurrentEditBaseline = !!editBaseline &&
+    initializedEdit.current === String(session?.groupId) + ':' + id
+  if (editing && !hasCurrentEditBaseline && detail.error)
     return <div className="page"><Feedback error={detail.error} retry={() => void detail.refetch()}/></div>
-  if (editing && (!editBaseline || initializedEdit.current !== String(session?.groupId) + ':' + id))
-    return <Loading />
+  if (editing && !hasCurrentEditBaseline) return <Loading />
   if (editing && editBaseline!.authorMemberId !== me.data!.memberId)
     return <p role="alert">작성자만 수정할 수 있습니다.</p>
   return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
