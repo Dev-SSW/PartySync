@@ -75,4 +75,5 @@
   .admin-v1-page .desk-list button p {white-space:normal;overflow-wrap:anywhere;}
   .admin-v1-page .admin-v1-detail-card .desk-actions {flex-wrap:wrap;}
   .admin-v1-page .admin-v1-detail-card .desk-actions .button {white-space:nowrap;}
+  .admin-v1-page .admin-v1-detail-card button.button {white-space:nowrap;}
 }
