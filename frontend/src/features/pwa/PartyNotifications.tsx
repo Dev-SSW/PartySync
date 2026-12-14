@@ -143,9 +143,9 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     <details className="push-v2-help">
       <summary>푸시 수신·개인정보 안내 <ChevronDown size={15} aria-hidden="true"/></summary>
       <p className="small-text muted">브라우저 권한: {typeof Notification === 'undefined' ? '미지원' : Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단' : '선택 전'}</p>
-      <p className="muted small-text">파티원의 일정 변경, 모임 모집·시작 안내, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
+      <p className="muted small-text">파티원의 일정 변경, 모임 모집·마감, 게시판 투표, 공지·댓글을 이 기기로 알려드립니다. 알림 종류와 조용한 시간은 아래에서 변경할 수 있습니다.</p>
       <p className="muted small-text">알림을 켜면 기기에 따라 Google·Apple·Mozilla·Microsoft 등의 푸시 중계 서버로 구독 정보와 암호화된 알림이 전달됩니다. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 확인해 주세요.</p>
-      <p className="small-text muted">게시판 투표 생성은 대화방 시스템 메시지로, 일반 대화는 미읽음 숫자로 알려드립니다.</p>
+      <p className="small-text muted">게시판 투표 생성은 푸시와 대화방 시스템 메시지로 안내합니다. 채팅 메시지는 미읽음 숫자로 확인하며 채팅 푸시는 현재 지원하지 않습니다.</p>
     </details>
     {support === 'install' ? <p className="muted small-text">앱을 홈 화면에 설치한 뒤 PartySync 아이콘으로 실행해 알림을 켜 주세요. iPhone은 iOS 16.4 이상에서 지원합니다.</p>
       : support === 'unsupported' ? <p className="muted small-text">이 환경에서는 푸시 알림을 지원하지 않습니다. 최신 브라우저에서 앱을 설치해 주세요.</p>

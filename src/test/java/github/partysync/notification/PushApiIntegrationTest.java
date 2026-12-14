@@ -136,16 +136,16 @@ class PushApiIntegrationTest {
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
     }
 
-    @Test void disabledByDefaultEventsAndQuietWindowRespectUserChoices() throws Exception {
+    @Test void closeNotificationsDefaultOnAndExplicitOptOutRespectUserChoices() throws Exception {
         long memberId=member.member().memberId();
-        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isFalse();
-        assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_CLOSED")).isFalse();
+        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isTrue();
+        assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_CLOSED")).isTrue();
         assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_START")).isTrue();
         mvc.perform(put("/api/members/me/push/events/BOARD_POLL_CLOSED")
                 .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
-                .contentType("application/json").content("{\"enabled\":true}"))
+                .contentType("application/json").content("{\"enabled\":false}"))
             .andExpect(status().isNoContent());
-        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isTrue();
+        assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isFalse();
         mvc.perform(put("/api/members/me/push/quiet-hours")
                 .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
                 .contentType("application/json")

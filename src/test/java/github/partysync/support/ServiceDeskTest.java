@@ -39,6 +39,19 @@ class ServiceDeskTest {
         assertThrows(ApiException.class,()->desk.adminTicketsPage(
             new AccountPrincipal(33L,2L,"member"),0,50));
     }
+    @Test void noticeMutationRequiresAdminAndMissingRowsFail() {
+        ServiceDesk desk=new ServiceDesk(jdbc,"77");
+        var admin=new AccountPrincipal(77L,2L,"operator");
+        var normal=new AccountPrincipal(12L,2L,"member");
+        var input=new ServiceDesk.NoticeInput("변경 공지","내용을 수정합니다",true);
+        assertThrows(ApiException.class,()->desk.updateNotice(normal,12L,input));
+        assertThrows(ApiException.class,()->desk.deleteNotice(normal,12L));
+        verifyNoInteractions(jdbc);
+        assertThrows(ApiException.class,()->desk.updateNotice(admin,12L,input));
+        assertThrows(ApiException.class,()->desk.deleteNotice(admin,12L));
+        when(jdbc.update(eq("DELETE FROM service_notice WHERE id=?"),eq(12L))).thenReturn(1);
+        assertDoesNotThrow(()->desk.deleteNotice(admin,12L));
+    }
     @Test void adminIsAllowlistedByAccountIdOnly() {
         ServiceDesk desk=new ServiceDesk(jdbc,"22,77");
         assertTrue(desk.admin(new AccountPrincipal(22L,1L,"somebody")));

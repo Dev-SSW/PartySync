@@ -35,10 +35,10 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
     if (url.endsWith('/events')) return json([
       {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
       {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
-      {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
+      {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:true},
       {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
       {event:'NOTICE_NEW',enabled:true},{event:'COMMENT_NEW',enabled:true},
-      {event:'BOARD_POLL_CREATED',enabled:true},{event:'BOARD_POLL_CLOSED',enabled:false},
+      {event:'BOARD_POLL_CREATED',enabled:true},{event:'BOARD_POLL_CLOSED',enabled:true},
     ])
     if (url.endsWith('/quiet-hours')) return json({enabled:true,start:'22:00',end:'08:00'})
     if (url.includes('/events/') && options.method === 'PUT')

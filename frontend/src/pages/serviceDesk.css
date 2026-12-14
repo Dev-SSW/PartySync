@@ -163,7 +163,7 @@
 .desk-notices-featured .desk-detail summary small{font-weight:400;color:#bcb0cf;font-size:11px}
 .desk-notices-featured .desk-detail .desk-content{padding:9px 2px 2px;margin:0;color:#ded4ea}
 .desk-notice-publish{background:#29233e;border:1px solid #6b5584;border-radius:10px;padding:12px 14px}
-.desk-form .desk-notice-publish-option{display:flex;flex-direction:row;align-items:center;gap:9px;cursor:pointer;font-weight:650}
+.desk-form label.desk-notice-publish-option:not(.desk-check){display:flex;flex-direction:row;align-items:center;gap:9px;cursor:pointer;font-weight:650}
 .desk-notice-publish-option input{appearance:auto;width:18px;height:18px;margin:0;accent-color:#aa7af4;flex:none}
 .desk-notice-publish p{margin:6px 0 0 27px;line-height:1.55}
 .desk-admin-notice-editor .desk-actions{margin:0;gap:9px}
