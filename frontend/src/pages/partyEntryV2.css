@@ -66,3 +66,7 @@
  .party-entry-code-row .party-entry-preview{font-size:10px;}
  .party-entry-method button{font-size:12px;}
 }
+
+/* Keep required indicators and optional hints attached to their field names. */
+.party-entry-field-title { display:inline-flex; align-items:baseline; flex-wrap:wrap; column-gap:5px; line-height:1.5; }
+.party-entry-field-title>.required { flex:none; }
