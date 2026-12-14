@@ -147,19 +147,18 @@ class BoardPollIntegrationTest {
             .isEqualTo("탈퇴한 사용자");
     }
 
-    @Test void anonymousResultsStayHiddenFromAuthorUntilDeadlineAndNeverExposeNames() throws Exception {
+    @Test void anonymousResultsShowAggregateCountsBeforeDeadlineButNeverExposeNames() throws Exception {
         long id=create(owner,poll("ANONYMOUS","MULTIPLE",List.of("Friday","Saturday","Sunday")));
         JsonNode original=detail(first,id);
         long a=option(original,0),b=option(original,1),c=option(original,2);
         assertThat(vote(first,id,a,b)).isEqualTo(200);
         assertThat(vote(second,id,c)).isEqualTo(200);
         JsonNode authorView=detail(owner,id);
-        assertThat(authorView.get("resultsVisible").asBoolean()).isFalse();
-        assertThat(authorView.get("ballotCount").isNull()).isTrue();
-        for(JsonNode item:authorView.get("options")) {
-            assertThat(item.get("voteCount").isNull()).isTrue();
-            assertThat(item.get("voters").size()).isZero();
-        }
+        assertThat(authorView.get("resultsVisible").asBoolean()).isTrue();
+        assertThat(authorView.get("ballotCount").asInt()).isEqualTo(2);
+        assertThat(authorView.get("options").get(0).get("voteCount").asInt()).isEqualTo(1);
+        assertThat(authorView.get("options").get(1).get("voteCount").asInt()).isEqualTo(1);
+        for(JsonNode item:authorView.get("options")) assertThat(item.get("voters").size()).isZero();
         assertThat(authorView.get("myOptionIds").size()).isZero();
         assertThat(detail(first,id).get("myOptionIds").size()).isEqualTo(2);
         assertThat(vote(first,id,a,c)).isEqualTo(200);
@@ -174,6 +173,28 @@ class BoardPollIntegrationTest {
         polls.notifyExpiredPolls();polls.notifyExpiredPolls();
         assertThat(jdbc.queryForObject("select count(*) from in_app_notification where event_key=?",
             Integer.class,"board-poll-closed:"+id)).isEqualTo(3);
+    }
+
+    @Test void onlyAuthorOrOwnerMayManuallyClosePollAndNotifyOnce() throws Exception {
+        long id=create(first,poll("ANONYMOUS","SINGLE",List.of("Yes","No")));
+        long choice=option(detail(first,id),0);
+        assertThat(vote(second,id,choice)).isEqualTo(200);
+        mvc.perform(auth(patch(path(first,id)+"/close"),second))
+            .andExpect(status().isForbidden());
+        assertThat(detail(owner,id).get("closed").asBoolean()).isFalse();
+        mvc.perform(auth(patch(path(first,id)+"/close"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.closed").value(true))
+            .andExpect(jsonPath("$.ballotCount").value(1))
+            .andExpect(jsonPath("$.options[0].voters").isEmpty());
+        assertThat(vote(second,id,choice)).isEqualTo(409);
+        mvc.perform(auth(patch(path(first,id)+"/close"),first))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.closed").value(true));
+        polls.notifyExpiredPolls();
+        assertThat(jdbc.queryForObject("select count(*) from in_app_notification where event_key=?",
+            Integer.class,"board-poll-closed:"+id)).isEqualTo(2);
+        mvc.perform(auth(patch(path(foreign,id)+"/close"),foreign))
+            .andExpect(status().isNotFound());
     }
 
     @Test void invalidChoicesAndGroupSpoofingAreRejectedWithoutUpdatingVote() throws Exception {

@@ -6,16 +6,18 @@ import type { PollResult } from '../features/board/pollApi'
 
 const session = { groupId: 1, token: 'A'.repeat(43), name: 'Party', revision: 'board-poll' }
 vi.mock('../features/member/Auth', () => ({
-  useGroupSession: () => ({ session, key: ['group',1,'board-poll'] }),
+  useGroupSession: () => ({
+    session, key: ['group',1,'board-poll'], me: { data: { memberId: 1, role: 'OWNER' } },
+  }),
 }))
 
 const base: PollResult = {
-  postId: 42, visibility: 'ANONYMOUS', selectionMode: 'MULTIPLE',
-  closesAt: '2030-01-01T10:00:00Z', closed: false, resultsVisible: false,
-  ballotCount: null, myOptionIds: [],
+  postId: 42, authorMemberId: 1, visibility: 'ANONYMOUS', selectionMode: 'MULTIPLE',
+  closesAt: '2030-01-01T10:00:00Z', closed: false, resultsVisible: true,
+  ballotCount: 0, myOptionIds: [],
   options: [
-    { optionId: 10, label: '금요일', voteCount: null, voters: [] },
-    { optionId: 11, label: '토요일', voteCount: null, voters: [] },
+    { optionId: 10, label: '금요일', voteCount: 0, voters: [] },
+    { optionId: 11, label: '토요일', voteCount: 0, voters: [] },
   ],
 }
 function setup(poll: PollResult) {
@@ -24,6 +26,10 @@ function setup(poll: PollResult) {
     const path = new URL(url, 'https://test.invalid').pathname
     if (path === '/api/groups/1/posts/42/poll' && (!init.method || init.method === 'GET'))
       return new Response(JSON.stringify(current), { status: 200 })
+    if (path === '/api/groups/1/posts/42/poll/close' && init.method === 'PATCH') {
+      current = { ...current, closed: true, closesAt: new Date().toISOString() }
+      return new Response(JSON.stringify(current), { status: 200 })
+    }
     if (path === '/api/groups/1/posts/42/poll/my-vote' && init.method === 'PUT') {
       const data = JSON.parse(init.body as string) as { optionIds: number[] }
       current = { ...current, myOptionIds: data.optionIds }
@@ -37,18 +43,18 @@ function setup(poll: PollResult) {
   return { fetch, client }
 }
 
-it('익명 투표는 진행 중 집계와 응답자 이름을 숨기고 내 응답만 저장한다', async () => {
+it('익명 투표는 진행 중 집계만 공개하고 응답자 신원을 숨기며 내 응답을 저장한다', async () => {
   const { fetch } = setup(base)
   await screen.findByRole('heading', { name: '선택지 투표' })
-  expect(screen.getByText(/익명 투표 결과는 마감 시각 이후 공개/)).toBeInTheDocument()
-  expect(screen.queryByText(/총 [0-9]+명 응답/)).not.toBeInTheDocument()
+  expect(screen.getByText(/익명 투표는 득표수만 공개/)).toBeInTheDocument()
+  expect(screen.getByText('총 0명 응답')).toBeInTheDocument()
   expect(screen.queryByText(/응답자:/)).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('checkbox', { name: '금요일' }))
-  await userEvent.click(screen.getByRole('checkbox', { name: '토요일' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: /금요일/ }))
+  await userEvent.click(screen.getByRole('checkbox', { name: /토요일/ }))
   await userEvent.click(screen.getByRole('button', { name: '투표하기' }))
   await screen.findByRole('status')
-  expect(screen.getByRole('checkbox', { name: '금요일' })).toBeChecked()
-  expect(screen.getByRole('checkbox', { name: '토요일' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: /금요일/ })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: /토요일/ })).toBeChecked()
   const sent = fetch.mock.calls.find(([,opts]) => opts?.method === 'PUT')!
   expect(JSON.parse(sent[1]?.body as string)).toEqual({ optionIds: [10,11] })
   expect(screen.queryByText(/응답자:/)).not.toBeInTheDocument()
@@ -91,4 +97,18 @@ it('서버 투표 응답 후 UI에 새로운 내 선택이 반영된다', async 
   await userEvent.click(screen.getByRole('radio', { name: /토요일/ }))
   await userEvent.click(screen.getByRole('button', { name: '투표하기' }))
   await waitFor(() => expect(screen.getByRole('radio', { name: /토요일/ })).toBeChecked())
+})
+
+it('투표 작성자·파티장이 수동 종료하면 수정 버튼이 사라지고 결과가 유지된다', async () => {
+  const { fetch } = setup({ ...base, ballotCount: 1,
+    options: [{ optionId: 10, label: '금요일', voteCount: 1, voters: [] },
+      { optionId: 11, label: '토요일', voteCount: 0, voters: [] }] })
+  const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await screen.findByRole('heading', { name: '선택지 투표' })
+  await userEvent.click(screen.getByRole('button', { name: '투표 종료하기' }))
+  await waitFor(() => expect(screen.getByText(/투표가 마감되어/)).toBeInTheDocument())
+  expect(confirmation).toHaveBeenCalled()
+  expect(fetch.mock.calls.some(([,options]) => options?.method === 'PATCH')).toBe(true)
+  expect(screen.getByText('총 1명 응답')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '투표하기' })).not.toBeInTheDocument()
 })

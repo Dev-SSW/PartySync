@@ -12,7 +12,7 @@ const date = (value: string) => new Date(value).toLocaleString('ko-KR', {
 })
 
 export function PollPanel({ postId }: { postId: number }) {
-  const { session, key } = useGroupSession()
+  const { session, key, me } = useGroupSession()
   const client = useQueryClient()
   const pollKey = [...key, 'board', 'poll', postId]
   const query = useQuery({ queryKey: pollKey, queryFn: () => pollApi.get(session!, postId) })
@@ -24,6 +24,13 @@ export function PollPanel({ postId }: { postId: number }) {
     mutationFn: (optionIds: number[]) => pollApi.vote(session!, postId, optionIds),
     onSuccess: result => { client.setQueryData(pollKey, result) },
   })
+  const close = useMutation({
+    mutationFn: () => pollApi.close(session!,postId),
+    onSuccess: result => {
+      client.setQueryData(pollKey,result)
+      void client.invalidateQueries({queryKey:[...key,'board','posts']})
+    },
+  })
   if (query.isPending) return null
   if (query.error) return <div className="card board-poll"><Feedback error={query.error} retry={() => void query.refetch()}/></div>
   if (!query.data) return null
@@ -32,6 +39,7 @@ export function PollPanel({ postId }: { postId: number }) {
   const anonymous = poll.visibility === 'ANONYMOUS'
   const same = selected.length === poll.myOptionIds.length && selected.every(id => poll.myOptionIds.includes(id))
   const ballotTotal = poll.ballotCount || 0
+  const canClose = me.data?.role === 'OWNER' || me.data?.memberId === poll.authorMemberId
   function toggle(id: number) {
     if (vote.isPending || poll.closed) return
     setSelected(previous => single ? [id] : previous.includes(id) ? previous.filter(x => x !== id) : [...previous, id])
@@ -70,15 +78,19 @@ export function PollPanel({ postId }: { postId: number }) {
         </div>
       })}
     </div>
-    {!poll.resultsVisible && <p className="muted small-text">
-      익명 투표 결과는 마감 시각 이후 공개됩니다. 다른 응답자의 선택은 공개되지 않습니다.
-    </p>}
+    {anonymous && <p className="muted small-text">익명 투표는 득표수만 공개되며 응답자의 닉네임과 개별 선택은 공개되지 않습니다.</p>}
     {poll.resultsVisible && <p className="muted small-text">총 {ballotTotal}명 응답</p>}
     {!poll.closed &&
       <button type="button" className="button primary" disabled={vote.isPending || !selected.length || same}
         onClick={() => vote.mutate([...selected])}>
         {vote.isPending ? '저장 중…' : poll.myOptionIds.length ? '선택 변경 저장' : '투표하기'}
       </button>}
+    {!poll.closed && canClose &&
+      <button type="button" className="button" disabled={close.isPending}
+        onClick={() => { if (window.confirm('이 게시판 투표를 종료할까요? 종료 후에는 투표를 변경할 수 없습니다.')) close.mutate() }}>
+        {close.isPending ? '종료 중…' : '투표 종료하기'}
+      </button>}
+    {close.error && <Feedback error={close.error}/>}
     {poll.closed && <p className="feedback">투표가 마감되어 더 이상 응답할 수 없습니다.</p>}
     {vote.isSuccess && !vote.isPending && <p className="feedback success" role="status">투표 응답이 저장되었습니다.</p>}
     {vote.error && <Feedback error={vote.error} retry={() => selected.length && vote.mutate([...selected])}/>}

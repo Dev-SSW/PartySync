@@ -266,7 +266,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                 </p>}
             </fieldset>
           </div>
-          <p className="board-composer-notice">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
+          <p className="board-composer-notice">익명 투표는 진행 중에도 선택지별 득표수가 표시되지만, 마감 후에도 응답자 이름은 공개하지 않습니다.
             투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
         </>}
         {validation && <p role="alert" className="feedback error">{validation}</p>}
