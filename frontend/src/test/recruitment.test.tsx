@@ -185,7 +185,7 @@ it('모임 수정 중 배경 재조회 503은 작성값을 지우거나 폼을 �
   await act(async()=>{await client.invalidateQueries({queryKey:['group',1,'test','recruitments','detail',100]})})
   expect(screen.getByRole('textbox',{name:/모임 제목/})).toHaveValue('보존해야 할 임시 제목')
   expect(screen.getByRole('button',{name:'수정 저장'})).toBeEnabled()
-  expect(screen.getByRole('alert')).toBeInTheDocument()
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
 })
 
 it('모임 수정 중 충돌 409를 받아도 작성 내용이 유지되고 원래 편집 버전이 전송된다',async()=>{
