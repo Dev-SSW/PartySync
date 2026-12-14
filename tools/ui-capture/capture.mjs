@@ -258,6 +258,31 @@ async function capture(browser,viewport,scenario){
     if(actual!==scenario.expectedInputValue){visible=false;warnings.add('INVITE_CODE_NOT_PREFILLED');}
   }
   await tab.waitForTimeout(350);
+  // Required stars must share the same text line in auth and party forms.
+  if(/^(A-0[12]|G-03-create-party-member|G-04-join|G-05-join-direct-link)$/.test(scenario.id)) {
+    const misplaced=await tab.evaluate(()=>[...document.querySelectorAll(
+      '.auth-field-title, .party-entry-field-title, .party-entry-code>label'
+    )].filter(element=>{
+      const mark=element.querySelector('.required');
+      const text=[...element.childNodes].find(node=>node.nodeType===Node.TEXT_NODE && node.textContent?.trim());
+      if(!mark||!text)return false;
+      const textRange=document.createRange();
+      textRange.selectNodeContents(text);
+      return Math.abs(textRange.getBoundingClientRect().top-mark.getBoundingClientRect().top)>8;
+    }).map(element=>element.textContent?.trim()).slice(0,6));
+    entry.requiredMarkMisalignment=misplaced;
+    if(misplaced.length){visible=false;warnings.add('REQUIRED_MARK_NOT_INLINE: '+misplaced.join(', '));}
+  }
+  // Validate action labels are single-line and do not spill out of their own button.
+  const buttonOverflows=await tab.evaluate(()=>[...document.querySelectorAll(
+    'button.button, a.button, .party-entry-method button, .install-device-tabs button'
+  )].filter(element=>{
+    const rect=element.getBoundingClientRect();
+    return rect.width>0&&rect.height>0&&getComputedStyle(element).visibility!=='hidden'
+      &&(element.scrollWidth>element.clientWidth+3 || getComputedStyle(element).whiteSpace!=='nowrap');
+  }).map(element=>element.textContent?.trim().slice(0,60)||element.getAttribute('aria-label')||'button').slice(0,8));
+  entry.actionButtonOverflows=buttonOverflows;
+  if(buttonOverflows.length){warnings.add('ACTION_BUTTON_LINE_WRAP_OR_OVERFLOW: '+buttonOverflows.join(', '));}
   // The ordinary post writer must remain one aligned column at every breakpoint.
   if (scenario.id==='B-02-new-post') {
     const layout=await tab.evaluate(()=>{
