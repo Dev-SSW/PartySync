@@ -64,5 +64,6 @@ body:has(.home) { background: radial-gradient(ellipse at 70% 15%,#20104488,trans
 @media(max-width:760px) { .home .saved-parties > .section-head { flex-direction:row; }.home .home-all-parties { margin-left:auto; } }
 
 @media(max-width:360px) {
-  .home .home-hero-actions { grid-template-columns:minmax(0,1fr); }
+  .home .home-hero-actions,
+  .home .home-party .actions { grid-template-columns:minmax(0,1fr); }
 }
