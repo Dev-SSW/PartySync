@@ -49,7 +49,7 @@ function setup(path='/groups/1', full=false, scenario: {
     if(p==='/api/groups/1/recruitments/100') {
       detailGets++
       if((detailGets===1 && scenario.initialGetFails) ||
-        (detailGets===2 && scenario.backgroundGetFails))
+        (detailGets>1 && scenario.backgroundGetFails))
         return reply({code:'TEMPORARY_UNAVAILABLE'},503)
       return reply(item)
     }
