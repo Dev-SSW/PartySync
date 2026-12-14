@@ -90,11 +90,11 @@ const policyScreens = [
  {id:'O-03-privacy',url:'/legal/privacy',mode:'public',ready:'.policy-page h1',expectedText:'개인정보 처리방침'},
  {id:'O-04-community',url:'/legal/community',mode:'public',ready:'.policy-page h1',expectedText:'커뮤니티 운영정책'},
  {id:'O-05-help',url:'/help',mode:'public',ready:'.faq-list',expectedText:'도움말'},
- {id:'O-06-support-public',url:'/support',mode:'public',ready:'.service-desk-page',expectedText:'로그인 또는 파티 참여가 필요합니다'},
+ {id:'O-06-support-public',url:'/support',mode:'public',ready:'.service-desk-page',expectedText:'인증정보가 있어야 내역을 확인할 수 있습니다'},
  {id:'O-07-support-member',url:'/support',mode:'owner',ready:'.desk-list',expectedText:'파티 이용 문의'},
  {id:'O-08-support-compose',url:'/support/new',mode:'owner',ready:'.support-compose-modal',expectedText:'문의 작성'},
  {id:'O-09-support-privacy',url:'/support/new?kind=privacy',mode:'owner',ready:'.support-compose-modal',expectedText:'개인정보 요청'},
- {id:'O-10-support-report',url:'/support/report',mode:'owner',ready:'.support-compose-modal',expectedText:'일반 신고'},
+ {id:'O-10-support-report',url:'/support/report',mode:'owner',ready:'.support-compose-modal',expectedText:'신고 작성'},
  {id:'O-11-support-detail',url:'/support/1',mode:'owner',ready:'.desk-detail-view',expectedText:'파티 이용 문의'},
  {id:'O-12-restricted-normal',url:'/restricted',mode:'owner',ready:'.service-desk-page .card',expectedText:'현재 이용 제한이 없습니다'},
  {id:'O-13-restricted-active',url:'/restricted',mode:'restricted',ready:'.desk-restriction-alert',expectedText:'서비스 이용이 제한되었습니다'},
@@ -105,7 +105,7 @@ const policyScreens = [
 ];
 const adminScreens = [
  {id:'AD-00-access-denied',url:'/admin',mode:'owner',ready:'.service-desk-page',expectedText:'접근 권한 없음'},
- {id:'AD-01-dashboard',url:'/admin',mode:'admin',ready:'.desk-dashboard-shortcuts',expectedText:'관리자 설정'},
+ {id:'AD-01-dashboard',url:'/admin',mode:'admin',ready:'.admin-v1-page .desk-list',expectedText:'관리자 설정'},
  {id:'AD-02-tickets',url:'/admin/tickets',mode:'admin',ready:'.desk-list',expectedText:'파티 이용 문의'},
  {id:'AD-03-notices',url:'/admin/notices',mode:'admin',ready:'.desk-form',expectedText:'전체 공지 작성'},
  {id:'AD-04-audit',url:'/admin/audit',mode:'admin',ready:'.desk-audit',expectedText:'문의 처리 상태를 검토했습니다'},
