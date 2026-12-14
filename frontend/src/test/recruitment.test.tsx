@@ -17,9 +17,12 @@ const base={recruitmentId:100,groupId:1,authorMemberId:10,authorNickname:'Owner'
   startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
   capacity:2,participatingCount:0,availableSeats:2,status:'OPEN',myResponse:null,
   participants:[],version:0,createdAt:'2026-12-06T09:00:00Z',updatedAt:'2026-12-06T09:00:00Z'}
-function setup(path='/groups/1', full=false) {
+function setup(path='/groups/1', full=false, scenario: {
+  initialGetFails?: boolean; backgroundGetFails?: boolean; conflictOnEdit?: boolean
+} = {}) {
   let item={...base,myResponse:null as null | string,status:full?'FULL':'OPEN'}
   let lastKey=''
+  let detailGets=0
   const fetch=vi.fn(async (url:string,options:RequestInit={})=>{
     const u=new URL(url,'https://example.test'),p=u.pathname
     const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status})
@@ -37,7 +40,19 @@ function setup(path='/groups/1', full=false) {
         availableSeats:selected==='PARTICIPATING'?1:2}
       return reply(item)
     }
-    if(p==='/api/groups/1/recruitments/100')return reply(item)
+    if(p==='/api/groups/1/recruitments/100' && options.method==='PATCH') {
+      const payload=JSON.parse(options.body as string) as {version:number;title:string}
+      if(scenario.conflictOnEdit) return reply({code:'VERSION_CONFLICT'},409)
+      item={...item,title:payload.title,version:item.version+1}
+      return reply(item)
+    }
+    if(p==='/api/groups/1/recruitments/100') {
+      detailGets++
+      if((detailGets===1 && scenario.initialGetFails) ||
+        (detailGets===2 && scenario.backgroundGetFails))
+        return reply({code:'TEMPORARY_UNAVAILABLE'},503)
+      return reply(item)
+    }
     throw new Error('Unexpected '+url)
   })
   vi.stubGlobal('fetch',fetch)
@@ -50,7 +65,8 @@ function setup(path='/groups/1', full=false) {
     {path:'/groups/:groupId/recruitments/:id/edit',element:<><UnsavedNavigationGuard/><RecruitmentForm editing/></>}
   ],{initialEntries:[path]})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
-  return {fetch,getLastKey:()=>lastKey,client,changeRemote:(updates:Partial<typeof item>)=>{item={...item,...updates}}}
+  return {fetch,getLastKey:()=>lastKey,client,detailGets:()=>detailGets,
+    changeRemote:(updates:Partial<typeof item>)=>{item={...item,...updates}}}
 }
 
 it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 수 있다',async()=>{
@@ -149,4 +165,40 @@ it('모임 수정 중 다른 파티원의 응답 재조회가 제목 초안을 �
   const payload=JSON.parse(sent![1]?.body as string) as {version:number;title:string}
   expect(payload.version).toBe(0)
   expect(payload.title).toBe('내가 입력한 제목')
+})
+
+it('모임 수정 최초 상세 GET 503 오류는 로딩 대신 재시도를 제공하고 성공 시 편집을 시작한다',async()=>{
+  const {detailGets}=setup('/groups/1/recruitments/100/edit',false,{initialGetFails:true})
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.queryByRole('status',{name:/불러오는/})).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox',{name:/모임 제목/})).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button',{name:'다시 시도'}))
+  expect(await screen.findByRole('textbox',{name:/모임 제목/})).toHaveValue('토요일 저녁 게임')
+  expect(detailGets()).toBe(2)
+})
+
+it('모임 수정 중 배경 재조회 503은 작성값을 지우거나 폼을 가리지 않는다',async()=>{
+  const {client}=setup('/groups/1/recruitments/100/edit',false,{backgroundGetFails:true})
+  const title=await screen.findByRole('textbox',{name:/모임 제목/})
+  await userEvent.clear(title)
+  await userEvent.type(title,'보존해야 할 임시 제목')
+  await act(async()=>{await client.invalidateQueries({queryKey:['group',1,'test','recruitments','detail',100]})})
+  expect(screen.getByRole('textbox',{name:/모임 제목/})).toHaveValue('보존해야 할 임시 제목')
+  expect(screen.getByRole('button',{name:'수정 저장'})).toBeEnabled()
+  expect(screen.getByRole('alert')).toBeInTheDocument()
+})
+
+it('모임 수정 중 충돌 409를 받아도 작성 내용이 유지되고 원래 편집 버전이 전송된다',async()=>{
+  const {fetch}=setup('/groups/1/recruitments/100/edit',false,{conflictOnEdit:true})
+  const title=await screen.findByRole('textbox',{name:/모임 제목/})
+  await userEvent.clear(title)
+  await userEvent.type(title,'충돌 후에도 지킬 제목')
+  await userEvent.click(screen.getByRole('button',{name:'수정 저장'}))
+  await screen.findByRole('alert')
+  expect(screen.getByRole('textbox',{name:/모임 제목/})).toHaveValue('충돌 후에도 지킬 제목')
+  const patch=fetch.mock.calls.find(([,options])=>options?.method==='PATCH')
+  expect(patch).toBeDefined()
+  const input=JSON.parse(patch![1]?.body as string) as {version:number;title:string}
+  expect(input).toMatchObject({version:0,title:'충돌 후에도 지킬 제목'})
+  expect(screen.getByRole('button',{name:'수정 저장'})).toBeEnabled()
 })
