@@ -123,8 +123,10 @@ it('응답 마감의 빠른 선택과 30일 이내 직접 날짜·시간 입력�
   await userEvent.click(screen.getByRole('button', {name:'직접 선택'}))
   expect(screen.getByRole('button', {name:'직접 선택'})).toHaveAttribute('aria-pressed','true')
   expect(screen.getAllByLabelText('날짜')).toHaveLength(2)
-  fireEvent.change(screen.getAllByLabelText('날짜')[1], {target:{value:'2026-12-22'}})
-  expect(screen.getAllByLabelText('시간')[1]).toHaveValue('19:00')
+  const deadlineTimeBeforeChange=(screen.getAllByLabelText('시간')[1] as HTMLInputElement).value
+  const withinThirtyDays=new Date(Date.now()+8*86_400_000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
+  fireEvent.change(screen.getAllByLabelText('날짜')[1], {target:{value:withinThirtyDays}})
+  expect(screen.getAllByLabelText('시간')[1]).toHaveValue(deadlineTimeBeforeChange)
   fireEvent.change(screen.getAllByLabelText('시간')[1], {target:{value:'20:00'}})
   expect(screen.getAllByLabelText('시간')[1]).toHaveValue('20:00')
   await userEvent.click(screen.getByRole('button', {name:'7일'}))
