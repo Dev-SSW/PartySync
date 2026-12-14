@@ -99,7 +99,7 @@
   .policy-document-v1 .policy-body h2 span { width:26px;height:26px;border-radius:6px;font-size:12px; }
   .policy-document-v1 .policy-body p { font-size:13px;line-height:1.85;word-break:keep-all;overflow-wrap:anywhere; }
   .policy-document-v1 .policy-bottom { display:flex;flex-wrap:wrap;gap:8px; }
-  .policy-document-v1 .policy-bottom .button { min-width:0;font-size:12px;white-space:normal;text-align:center;justify-content:center; }
+  .policy-document-v1 .policy-bottom .button { min-width:0;font-size:12px;white-space:nowrap;text-align:center;justify-content:center; }
 }
 @media(max-width:360px) {
   .policy-document-v1 .policy-pills { gap:4px; }
