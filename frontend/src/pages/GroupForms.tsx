@@ -201,7 +201,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
             {creating ? (
               <>
                 <div className="party-entry-step"><span aria-hidden="true">01</span><h2>파티 정보</h2></div>
-                <label className="party-entry-field"><span className="party-entry-field-title">파티 이름 <span className="required">*</span></span>
+                <label className="party-entry-field"><span className="party-entry-field-title">파티 이름 <span className="required" aria-hidden="true">*</span></span>
                   <input autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)}
                     placeholder="예: 금요일 저녁 레이드" />
                 </label>
@@ -210,7 +210,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                     placeholder="주로 하는 게임이나 파티 성격을 알려주세요." />
                 </label>
                 <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">02</span><h2>파티장 정보</h2></div>
-                <label className="party-entry-field"><span className="party-entry-field-title">내 닉네임 <span className="required">*</span></span>
+                <label className="party-entry-field"><span className="party-entry-field-title">내 닉네임 <span className="required" aria-hidden="true">*</span></span>
                   <input required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
                     autoComplete="nickname" placeholder="파티에서 사용할 이름" />
                 </label>
@@ -219,7 +219,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
               <>
                 <div className="party-entry-step"><span aria-hidden="true">01</span><h2>초대 정보</h2></div>
                 <div className="party-entry-code">
-                  <label htmlFor="party-entry-invite">초대 코드 또는 링크 <span className="required">*</span></label>
+                  <label htmlFor="party-entry-invite">초대 코드 또는 링크 <span className="required" aria-hidden="true">*</span></label>
                   <div className="party-entry-code-row">
                     <input id="party-entry-invite" aria-label="초대 코드 또는 초대 링크" required maxLength={2048} value={code} onChange={e => setCode(e.target.value)}
                       autoComplete="off" spellCheck={false} readOnly={!!inviteCode}
@@ -240,20 +240,20 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                   <button type="button" aria-pressed={guestMode} disabled={mutation.isPending || !!unsaved}
                     onClick={() => { setGuestMode(true); setPassword(''); setValidation(''); mutation.reset() }}>비회원</button>
                 </div>
-                <label className="party-entry-field"><span className="party-entry-field-title">내 닉네임 <span className="required">*</span></span>
+                <label className="party-entry-field"><span className="party-entry-field-title">내 닉네임 <span className="required" aria-hidden="true">*</span></span>
                   <input required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
                     autoComplete="nickname" placeholder="파티원에게 표시할 이름" />
                 </label>
                 {!guestMode && !account.ready && (
                   <>
                     <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">03</span><h2>계정 로그인</h2></div>
-                    <label className="party-entry-field"><span className="party-entry-field-title">로그인 ID <span className="required">*</span></span>
+                    <label className="party-entry-field"><span className="party-entry-field-title">로그인 ID <span className="required" aria-hidden="true">*</span></span>
                       <input aria-label="로그인 ID" required minLength={4} maxLength={32} autoComplete="username" value={loginId}
                         disabled={mutation.isPending} onChange={e => setLoginId(e.target.value)}
                         placeholder="아이디 (영문 소문자·숫자·밑줄)" />
                       <small>4~32자 · 첫 글자는 영문 또는 숫자</small>
                     </label>
-                    <label className="party-entry-field"><span className="party-entry-field-title">비밀번호 <span className="required">*</span></span>
+                    <label className="party-entry-field"><span className="party-entry-field-title">비밀번호 <span className="required" aria-hidden="true">*</span></span>
                       <input aria-label="비밀번호" type="password" required minLength={12} maxLength={72} autoComplete="current-password"
                         value={password} disabled={mutation.isPending} onChange={e => setPassword(e.target.value)}
                         placeholder="비밀번호 입력" />
