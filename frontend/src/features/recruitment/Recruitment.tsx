@@ -419,9 +419,14 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     }
   }
   if (editing && (!Number.isSafeInteger(id) || id < 1)) return <p role="alert">잘못된 모집 주소입니다.</p>
-  if (editing && (detail.isPending || !editBaseline || initializedEdit.current !== String(session?.groupId) + ':' + id)) return <Loading />
-  if (editing && detail.error) return <div className="page"><Feedback error={detail.error} retry={() => void detail.refetch()}/></div>
-  if (editing && detail.data!.authorMemberId !== me.data!.memberId) return <p role="alert">작성자만 수정할 수 있습니다.</p>
+  // An initial GET error must be actionable, even when no edit baseline exists.
+  // Later background-refetch failures must not unmount an already edited form.
+  if (editing && !editBaseline && detail.error)
+    return <div className="page"><Feedback error={detail.error} retry={() => void detail.refetch()}/></div>
+  if (editing && (!editBaseline || initializedEdit.current !== String(session?.groupId) + ':' + id))
+    return <Loading />
+  if (editing && editBaseline!.authorMemberId !== me.data!.memberId)
+    return <p role="alert">작성자만 수정할 수 있습니다.</p>
   return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
     {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
       <ArrowLeft size={17}/>모임으로 돌아가기</Link>}
@@ -503,6 +508,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
           </fieldset>}
       {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
+      {editing && detail.error && editBaseline && <Feedback error={detail.error} retry={() => void detail.refetch()}/>}
       {submit.error && <Feedback error={submit.error}/>}
       <div className="recruitment-form-actions">
         {embedded ? <button type="button" className="button" onClick={onClose} disabled={submit.isPending}>취소</button> :
