@@ -12,6 +12,8 @@ const setups = [
  {id:'desktop',width:1440,height:900},
  {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true},
  {id:'desktop-1000',width:1000,height:900,focusOnly:focusedScreens},
+ {id:'desktop-999',width:999,height:900,focusOnly:focusedScreens},
+ {id:'desktop-761',width:761,height:900,focusOnly:focusedScreens},
  {id:'mobile-760',width:760,height:900,isMobile:true,hasTouch:true,focusOnly:focusedScreens},
  {id:'mobile-320',width:320,height:800,isMobile:true,hasTouch:true,focusOnly:focusedScreens}
 ];
