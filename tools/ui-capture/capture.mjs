@@ -39,6 +39,8 @@ const pages = [
  ['B-06-categories','/groups/1/categories','owner','h1'],
  ['L-01-jukebox','/groups/1/lounge','owner','h1'],
  ['L-02-games','/groups/1/lounge?tab=games','owner','h1'],
+ ['L-03-team-balancer','/groups/1/lounge?tab=games','owner','.team-player-editor','', 'team-balancer'],
+ ['L-04-team-result','/groups/1/lounge?tab=games','owner','.team-results','', 'team-result'],
  ['M-01-management','/groups/1/manage','owner','.management-page'],
  ['M-02-members','/groups/1/members','owner','.management-page'],
  ['M-03-invite','/groups/1/invite','owner','.management-page'],
@@ -118,7 +120,7 @@ const missingStates = [
  {id:'A-05-recovery-issued-expired',url:'/account/recovery/issued',mode:'public',ready:'.recovery-v2-closed-card h1',expectedText:'복구 코드 표시가 종료되었습니다'},
 ];
 
-const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios,...policyScreens,...adminScreens,...missingStates];
+const cases = [...pages.map(([id,url,mode,ready,empty,action])=>({id,url,mode,ready,empty:!!empty,action})),...overlays,...installScenarios,...policyScreens,...adminScreens,...missingStates];
 const results = [];
 function seed(mode){
   const account={token:'u_'+'a'.repeat(43),user,revision:'ui-capture',expiresAt:exp};
@@ -163,6 +165,14 @@ async function interact(page,scenario){
   case 'recruitment':
    await page.locator('.month-date:not(.outside-month)').first().click();
    if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   break;
+  case 'team-balancer':
+  case 'team-result':
+   await page.getByRole('button',{name:'팀 밸런서',exact:true}).click();
+   if(scenario.action==='team-result') {
+    await page.getByRole('button',{name:'예시 입력'}).click();
+    await page.getByRole('button',{name:'팀 자동 구성하기'}).click();
+   }
    break;
   case 'week':
    await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
@@ -264,7 +274,7 @@ async function capture(browser,viewport,scenario){
       warnings.add('POLL_MOBILE_LAYOUT_NOT_STACKED');
     }
   }
-  if (/^(B-0[1-4]|L-0[12]|S-01|N-0[1-4]|I-install)/.test(scenario.id)) {
+  if (/^(B-0[1-4]|L-0[1-4]|P-01|R-0[1-4]|S-01|N-0[1-4]|I-install)/.test(scenario.id)) {
     const overflow=await tab.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     entry.horizontalOverflow=overflow;
     if(overflow>2){warnings.add('VIEWPORT_HORIZONTAL_OVERFLOW: '+overflow+'px');}
