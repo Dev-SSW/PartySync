@@ -36,10 +36,22 @@ export function PartyChat() {
   const visible = useVisibility()
   const trigger = useRef<HTMLButtonElement>(null)
   const draftRef = useRef('')
+  const localOpenedAt = useRef<string | null>(null)
   const client = useQueryClient()
+  // Close the non-standalone panel only after an actual router location change.
+  // A blocked navigation leaves location unchanged, so the panel and draft remain.
+  useEffect(() => {
+    if (!androidPwa && localOpen && localOpenedAt.current !== null &&
+        localOpenedAt.current !== location.pathname + location.search) {
+      setLocalOpen(false)
+      localOpenedAt.current = null
+      draftRef.current = ''
+    }
+  }, [androidPwa, localOpen, location.pathname, location.search])
   const countKey = [...key, 'chat', 'unread']
   function openChat() {
     if (!androidPwa) {
+      localOpenedAt.current = location.pathname + location.search
       setLocalOpen(true)
       return
     }
@@ -57,6 +69,7 @@ export function PartyChat() {
     if (!androidPwa) {
       if (draftRef.current.trim() && !window.confirm('작성 중인 채팅 메시지가 삭제됩니다. 닫을까요?')) return
       setLocalOpen(false)
+      localOpenedAt.current = null
       draftRef.current = ''
     } else {
       const state = location.state as { partySyncChatAnchor?: { path: string; index: number } | null } | null
