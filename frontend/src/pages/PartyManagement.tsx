@@ -3,11 +3,12 @@ import { InboxPage } from '../features/notifications/Inbox'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, CircleHelp, Copy, Crown, LogOut, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
+import { ArrowLeft, Check, CircleHelp, Copy, Crown, LogOut, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { useAccount } from '../features/account/AccountAuth'
 import { useDefaultParty } from '../features/party/defaultPartyStorage'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { Feedback, Loading } from '../components/Feedback'
 import { ConfirmationDialog } from '../components/ConfirmationDialog'
 import { TargetReportDialog } from '../features/support/TargetReportDialog'
@@ -17,6 +18,13 @@ import '../features/party/management.css'
 
 const dateLabel = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value)) : '—'
 
+/** Explicit parent route for iOS standalone and direct links, without history.back(). */
+function ManagementBackLink() {
+  const { session } = useGroupSession()
+  return <Link className="back-link" to={'/groups/'+session!.groupId+'/manage'}>
+    <ArrowLeft size={16}/>파티 관리로
+  </Link>
+}
 export function PartyManagement() {
   const { session } = useGroupSession()
   const base = `/groups/${session!.groupId}`
@@ -46,14 +54,14 @@ export function PartyMembers() {
   const transfer = useMutation({ mutationFn: (id: number) => api.transferOwner(session!, id),
     onSuccess: async () => { setTransferDoneName(nextOwner?.nickname || '새 파티장'); setNextOwner(null); await refresh() } })
   const normalized = nickname.trim().normalize('NFC')
-  if (transfer.isSuccess) return <section className="page management-page"><h1><UsersRound size={28}/>멤버 관리</h1>
+  if (transfer.isSuccess) return <section className="page management-page"><ManagementBackLink/><h1><UsersRound size={28}/>멤버 관리</h1>
     <div className="card approval-success-card approval-success-owner" role="status"><span className="approval-success-icon"><Check size={27}/></span>
       <h2>파티장 권한을 위임했습니다</h2>
       <p className="muted">새 파티장: {transferDoneName} · 내 역할: 일반 멤버</p>
       <div className="approval-success-actions"><Link className="button" to={'/groups/'+session!.groupId+'/settings'}>파티 설정으로 이동</Link>
         <button className="button primary" onClick={()=>{setTransferDoneName('');transfer.reset()}}>멤버 목록 확인</button></div>
     </div></section>
-  return <section className="page management-page"><h1><UsersRound size={28} />멤버 관리</h1><p className="muted">파티원과 역할을 확인하고, 내 닉네임을 변경하세요.</p>
+  return <section className="page management-page"><ManagementBackLink/><h1><UsersRound size={28} />멤버 관리</h1><p className="muted">파티원과 역할을 확인하고, 내 닉네임을 변경하세요.</p>
     <div className="management-grid"><div className="card member-card"><h2>파티 멤버 <span className="badge">{members.data?.length ?? '—'}명</span></h2>
       {members.isPending ? <Loading /> : !members.data ? <Feedback error={members.error} retry={() => void members.refetch()} /> : <>
         {members.error && <Feedback error={members.error} retry={() => void members.refetch()} />}
@@ -108,7 +116,7 @@ export function PartyInvite() {
     try { await navigator.clipboard.writeText(value); setCopied(label); setFailed(false) }
     catch { setFailed(true) }
   }
-  return <section className="page management-page"><h1><MailPlus size={28} />초대하기</h1>
+  return <section className="page management-page"><ManagementBackLink/><h1><MailPlus size={28} />초대하기</h1>
     {!owner ? <div className="card"><p>초대 링크와 코드는 파티장만 확인할 수 있습니다.</p><p className="muted">파티장에게 초대를 요청해 주세요.</p></div>
       : invite.isPending ? <Loading /> : !invite.data ? <Feedback error={invite.error} retry={() => void invite.refetch()} /> : <div className="card form-card">
         {invite.error && <Feedback error={invite.error} retry={() => void invite.refetch()} />}
@@ -144,8 +152,9 @@ export function PartySettings() {
   const leave = useMutation({ mutationFn: () => api.leaveGroup(session!),
     onSuccess: () => { if (defaults.id === session!.groupId) defaults.set(null); notifyPartyChange({ groupId: session!.groupId, left: true }); navigate('/account/groups?left=1', { replace: true }) } })
   const dirty = !!group.data && (name !== group.data.name || description !== (group.data.description || ''))
+  useUnsaved(editing && dirty && !save.isSuccess, '저장하지 않은 파티 설정이 있습니다. 이동할까요?')
   const canSave = dirty && !!name.trim() && name.length <= 100 && description.length <= 2000 && !save.isPending
-  return <section className="page management-page"><h1><Settings size={28} />파티 설정</h1><p className="muted">파티 정보와 기본 파티를 관리하세요.</p>
+  return <section className="page management-page"><ManagementBackLink/><h1><Settings size={28} />파티 설정</h1><p className="muted">파티 정보와 기본 파티를 관리하세요.</p>
     {group.isPending ? <Loading /> : !group.data ? <Feedback error={group.error} retry={() => void group.refetch()} /> : <div className="management-grid settings-grid">
       <div className="card party-information"><div className="section-head"><h2>파티 정보</h2>{owner && !editing && <button className="button" onClick={() => { setName(group.data.name); setDescription(group.data.description || ''); save.reset(); setEditing(true) }}>수정하기</button>}</div>
         {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
@@ -195,7 +204,7 @@ export function PartySettings() {
   </section>
 }
 export function PartyHelp() {
-  return <section className="page management-page"><h1>도움말</h1><div className="card help-copy">
+  return <section className="page management-page"><ManagementBackLink/><h1>도움말</h1><div className="card help-copy">
     <h2>함께할 시간 찾기</h2><p>반복 일정 설정에서 매주 가능한 시간을 저장하세요. 날짜별로 다른 일정은 캘린더의 내 일정 수정에서 설정할 수 있습니다.</p>
     <p>화면은 1시간 단위로 수정하며, 수정하지 않은 기존 30분 일정은 유지됩니다. 날짜별 예외는 해당 날짜의 반복 일정보다 우선합니다.</p>
     <h2>파티와 참여 정보</h2><p>상단 파티 이름을 눌러 다른 파티로 이동할 수 있습니다. 파티를 전환해도 기본 파티는 바뀌지 않습니다.</p>

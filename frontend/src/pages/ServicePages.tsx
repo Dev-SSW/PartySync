@@ -1,7 +1,11 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { Modal } from '../components/Modal'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
-import { ShieldCheck, FileText, ScrollText, HelpCircle, ChevronRight } from 'lucide-react'
+import { ShieldCheck, FileText, ScrollText, HelpCircle, ChevronRight, ChevronDown } from 'lucide-react'
 import './servicePages.css'
 
 type DocumentKind = 'privacy' | 'terms' | 'community'
@@ -56,6 +60,54 @@ const documents: Record<DocumentKind, { title: string; description: string; sect
 const cards: { key: DocumentKind; icon: typeof ShieldCheck }[] = [
   { key: 'privacy', icon: ShieldCheck }, { key: 'terms', icon: FileText }, { key: 'community', icon: ScrollText }
 ]
+const mobilePolicyLabels: Record<DocumentKind, string> = {
+  privacy: '개인정보',
+  terms: '이용약관',
+  community: '운영정책',
+}
+/** Internal policy disclosure: keep the parent signup/join form and its draft intact. */
+export function PolicyModalLink({kind, children}:{kind:'privacy'|'terms';children:ReactNode}) {
+  const [localOpen,setLocalOpen]=useState(false)
+  const [params,setParams]=useSearchParams()
+  const location=useLocation(),navigate=useNavigate()
+  const pwa=isAndroidStandalonePwa()
+  const open=pwa?params.get('policy')===kind:localOpen
+  const doc=documents[kind]
+  function showPolicy(){
+    if(!pwa){setLocalOpen(true);return}
+    const next=new URLSearchParams(params)
+    next.set('policy',kind)
+    const previous=location.state && typeof location.state==='object'?location.state:{}
+    setParams(next,{state:{...previous,partySyncPolicyModal:kind},preventScrollReset:true})
+  }
+  function hidePolicy(){
+    if(!pwa){setLocalOpen(false);return}
+    if((location.state as {partySyncPolicyModal?:unknown}|null)?.partySyncPolicyModal===kind){
+      navigate(-1);return
+    }
+    const next=new URLSearchParams(params)
+    next.delete('policy')
+    setParams(next,{replace:true,preventScrollReset:true})
+  }
+  return <>
+    <button type="button" className="policy-inline-link" aria-haspopup="dialog"
+      onClick={showPolicy}>{children}</button>
+    {open && createPortal(
+      <Modal title={doc.title} className="policy-preview-modal" onClose={hidePolicy}>
+        <p className="muted">{doc.description}</p>
+        <p className="policy-preview-version">버전 v1.0 · 시행일 2026년 12월 10일</p>
+        <div className="policy-preview-body">
+          {doc.sections.map((section,index)=><section key={index}>
+            <h3>{index+1}. {section.heading}</h3><p>{section.body}</p>
+          </section>)}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" className="button primary" onClick={hidePolicy}>확인하고 돌아가기</button>
+        </div>
+      </Modal>,document.body)}
+  </>
+}
+
 export function ServiceInfo() {
   const groupQuery=supportGroupQuery(useLocation().search)
   return <section className="page policy-page">
@@ -74,14 +126,25 @@ export function ServiceInfo() {
 export function PolicyDocument({ kind }: { kind: DocumentKind }) {
   const groupQuery=supportGroupQuery(useLocation().search)
   const doc = documents[kind]
-  return <article className="page policy-page">
+  return <article className="page policy-page policy-document-v1">
     <nav className="policy-breadcrumb"><Link to={'/service-info'+groupQuery}>서비스 정보</Link><ChevronRight size={15}/><span>{doc.title}</span></nav>
     <h1>{doc.title}</h1>
     <p className="muted">{doc.description}</p>
     <div className="policy-note" role="note">버전 v1.0 · 시행일 2026년 12월 10일</div>
     <nav className="policy-pills" aria-label="정책 종류">
-      {cards.map(({key})=><Link key={key} to={'/legal/'+key+groupQuery} aria-current={key===kind?'page':undefined}>{documents[key].title}</Link>)}
+      {cards.map(({key})=><Link key={key} to={'/legal/'+key+groupQuery} aria-current={key===kind?'page':undefined}
+        aria-label={documents[key].title}>
+        <span className="policy-pill-long">{documents[key].title}</span>
+        <span className="policy-pill-short" aria-hidden="true">{mobilePolicyLabels[key]}</span>
+      </Link>)}
     </nav>
+    <details className="policy-mobile-toc">
+      <summary><span>목차</span><small>전체 {doc.sections.length}개 항목</small><ChevronDown size={17} aria-hidden="true"/></summary>
+      <nav aria-label="모바일 목차">
+        {doc.sections.map((s,i)=><a key={i} href={'#policy-'+i}
+          onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>{i+1}. {s.heading}</a>)}
+      </nav>
+    </details>
     <div className="policy-document-layout">
       <nav className="policy-toc card" aria-label="목차"><h2>목차</h2>{doc.sections.map((s,i)=><a key={i} href={'#policy-'+i}>{i+1}. {s.heading}</a>)}</nav>
       <div className="policy-body card">{doc.sections.map((s,i)=><section key={i} id={'policy-'+i}><h2><span>{i+1}</span>{s.heading}</h2><p>{s.body}</p></section>)}

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ClipboardList, Megaphone, Shield } from 'lucide-react'
+import { useUnsaved } from '../hooks/useUnsaved'
+import { ArrowLeft, ArrowRight, ChevronDown, ClipboardList, Flag, Mail, Megaphone, Shield } from 'lucide-react'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
 import { Modal } from '../components/Modal'
@@ -10,8 +11,10 @@ import { TargetReportDialog, type ReportTargetType } from '../features/support/T
 import { request, type AccountCredentials, type Credentials } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
 import { useAuth } from '../features/member/Auth'
+import { useMobile } from '../hooks/useMobile'
 import { Feedback, Loading } from '../components/Feedback'
 import './serviceDesk.css'
+import './adminMobileV1.css'
 
 type Ticket = { id:number; kind:'INQUIRY'|'REPORT'|'PRIVACY'; category:string; title:string; content:string; status:string; groupId:number|null; targetType:string|null; targetId:number|null; response:string|null; createdAt:string; updatedAt:string }
 type Notice = { id:number; title:string; content:string; published:boolean; createdAt:string }
@@ -50,12 +53,38 @@ export function SupportCenter(){
  const groupQuery=supportGroupQuery(useLocation().search)
  const auth=useSupportCredentials(),list=useQuery({queryKey:['support','mine',auth?.token],queryFn:()=>request<Ticket[]>('/service/tickets',{auth}),enabled:!!auth,retry:false})
  const notices=useQuery({queryKey:['service','notices'],queryFn:()=>request<Notice[]>('/service/notices'),retry:false})
- return <section className="page service-desk-page"><div className="eyebrow">SUPPORT</div><h1>문의·신고</h1><p className="muted">서비스 이용 관련 문의와 신고 내역을 확인합니다.</p><SupportNav/>
- {notices.data?.length ? <section className="card"><h2>서비스 공지</h2>{notices.data.map(n=><details key={n.id} className="desk-detail"><summary>{n.title}</summary><p>{n.content}</p></details>)}</section>:null}
- <div className="desk-actions"><Link className="button primary" to={'/support/new'+groupQuery}>문의하기</Link><Link className="button" to={'/support/report'+groupQuery}>신고하기</Link><Link className="button" to={'/support/new'+(groupQuery?groupQuery+'&kind=privacy':'?kind=privacy')}>개인정보 정정·삭제 요청</Link><Link className="button" to={'/help'+groupQuery}>자주 묻는 질문</Link></div>
- <div className="card"><h2>이메일 문의</h2><p className="muted">로그인할 수 없거나 서비스 내 문의를 이용하기 어려운 경우 이메일로 연락할 수 있습니다.</p><SupportEmail/></div>
- {!auth?<div className="card"><h2>로그인 또는 파티 참여가 필요합니다</h2><p className="muted">회원은 로그인하고, 비회원은 참여 중인 파티의 인증정보를 보유해야 문의를 작성하고 답변을 조회할 수 있습니다.</p><Link className="button" to="/login">로그인</Link></div>:
- <div className="card"><h2>내 문의·신고 내역</h2>{list.isPending?<Loading/>:list.error?<Feedback error={list.error} retry={()=>void list.refetch()}/>:list.data?.length?<ul className="desk-list">{list.data.map(t=><li key={t.id}><Link to={'/support/'+t.id+groupQuery}><div><strong>{t.title}</strong><p className="muted">{ticketKinds[t.kind]} · {date(t.createdAt)}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></Link></li>)}</ul>:<p className="muted">등록된 내역이 없습니다.</p>}</div>}
+ return <section className="page service-desk-page service-desk-home">
+  <p className="desk-breadcrumb">고객지원 / 문의·신고</p>
+  <header className="desk-home-intro"><h1>어떤 도움이 필요하신가요?</h1><p>접수한 내용과 처리 결과는 아래에서 확인할 수 있습니다.</p></header>
+  <nav className="desk-choice-grid" aria-label="문의·신고 작성">
+   <Link className="desk-choice desk-choice-primary" aria-label="문의하기" to={'/support/new'+groupQuery}>
+    <span className="desk-choice-icon" aria-hidden="true"><Mail size={21}/></span>
+    <strong>문의하기</strong><span className="desk-choice-desc">계정·파티·서비스 이용에 관한 질문</span>
+    <span className="desk-choice-link">문의 작성 <ArrowRight size={15}/></span>
+   </Link>
+   <Link className="desk-choice" aria-label="신고하기" to={'/support/report'+groupQuery}>
+    <span className="desk-choice-icon" aria-hidden="true"><Flag size={21}/></span>
+    <strong>신고하기</strong><span className="desk-choice-desc">부정 이용이나 콘텐츠 관련 문제 신고</span>
+    <span className="desk-choice-link">신고 작성 <ArrowRight size={15}/></span>
+   </Link>
+  </nav>
+  <Link className="desk-privacy-strip" to={'/support/new'+(groupQuery?groupQuery+'&kind=privacy':'?kind=privacy')}>
+   <span><strong>개인정보 정정·삭제 요청</strong><small>관련 요청은 별도 유형으로 접수합니다.</small></span>
+   <span className="desk-privacy-link">요청 작성 <ArrowRight size={15}/></span>
+  </Link>
+  <section className="desk-history" aria-labelledby="desk-history-heading">
+   <div className="desk-section-head"><h2 id="desk-history-heading">내 문의·신고 내역</h2><span>최근 접수 순</span></div>
+   {!auth?<div className="card desk-history-card"><p className="muted">로그인 또는 참여 중인 파티의 인증정보가 있어야 내역을 확인할 수 있습니다.</p><Link className="button small" to="/login">로그인</Link></div>:
+    <div className="card desk-history-card">{list.isPending?<Loading/>:list.error?<Feedback error={list.error} retry={()=>void list.refetch()}/>:list.data?.length?
+     <ul className="desk-list">{list.data.map(t=><li key={t.id}><Link to={'/support/'+t.id+groupQuery}><div><strong>{t.title}</strong><p className="muted">{ticketKinds[t.kind]} · {date(t.createdAt)}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></Link></li>)}</ul>
+     :<p className="muted desk-empty-history">등록된 문의·신고 내역이 없습니다.</p>}</div>}
+  </section>
+  <div className="desk-help-links"><Link to={'/help'+groupQuery}>자주 묻는 질문</Link><Link to={'/service-info'+groupQuery}>서비스 정보</Link></div>
+  <section className="desk-email-area" aria-label="이메일 고객지원">
+   <p>로그인이 어렵거나 서비스 내 문의를 이용할 수 없다면 이메일로 연락하세요.</p>
+   <SupportEmail/>
+  </section>
+  {notices.data?.length ? <section className="desk-notices" aria-label="서비스 공지"><h2>서비스 공지</h2>{notices.data.map(n=><details key={n.id} className="desk-detail"><summary>{n.title}</summary><p>{n.content}</p></details>)}</section>:null}
  </section>
 }
 export function SupportForm(){
@@ -63,19 +92,29 @@ export function SupportForm(){
  const groupQuery=supportGroupQuery(useLocation().search)
  const auth=useSupportCredentials(),nav=useNavigate(),client=useQueryClient()
  const [kind,setKind]=useState<'INQUIRY'|'PRIVACY'>(params.get('kind')==='privacy'?'PRIVACY':'INQUIRY'),[category,setCategory]=useState('OTHER'),[title,setTitle]=useState(''),[content,setContent]=useState('')
+ const [destination,setDestination]=useState<string|null>(null)
+ useUnsaved(!destination && (title.length>0 || content.length>0),
+   '작성 중인 문의 내용이 저장되지 않았습니다. 이동할까요?')
+ useEffect(()=>{if(destination)nav(destination,{replace:true})},[destination,nav])
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{kind,category:kind==='PRIVACY'?'PRIVACY':category,title:title.trim(),content:content.trim(),...(auth&&'groupId' in auth?{groupId:auth.groupId}:{})}}),
-   onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});nav('/support/'+t.id+('groupId' in (auth||{}) ? '?groupId='+(auth as Credentials).groupId : ''))}})
- return <><SupportCenter/>{createPortal(<Modal title="문의 작성" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal">
- <p className="muted">접수 후 내 문의 내역에서 처리 상태와 답변을 확인할 수 있습니다.</p>
- {kind==='PRIVACY'&&<p className="muted small-text">삭제·정정 대상의 파티명, 게시글/댓글/채팅 위치, 작성일과 삭제를 원하는 개인정보 종류를 알려 주세요. 본인 여부를 확인한 뒤 원칙적으로 접수일로부터 10일 이내에 처리 결과 또는 제한 사유와 이의제기 방법을 안내합니다. 회원 탈퇴 후에는 이메일(partysync2@gmail.com)로 문의할 수 있습니다.</p>}
+   onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});setDestination('/support/'+t.id+('groupId' in (auth||{}) ? '?groupId='+(auth as Credentials).groupId : ''))}})
+ return <><SupportCenter/>{createPortal(<Modal title="문의 작성" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal support-compose-v2">
+ <p className="muted desk-compose-intro">문의 내용과 처리 결과는 내 문의·신고 내역에서 확인합니다.</p>
+ {kind==='PRIVACY'&&<p className="muted small-text desk-privacy-help">삭제·정정 대상의 파티명, 게시글/댓글/채팅 위치, 작성일과 삭제를 원하는 개인정보 종류를 알려 주세요. 본인 여부를 확인한 뒤 원칙적으로 접수일로부터 10일 이내에 처리 결과 또는 제한 사유와 이의제기 방법을 안내합니다. 회원 탈퇴 후에는 이메일(partysync2@gmail.com)로 문의할 수 있습니다.</p>}
  {!auth?<p className="feedback error">계정 로그인 또는 기존 파티 참여 인증정보가 필요합니다.</p>:
- <form className="desk-form" onSubmit={(e:FormEvent)=>{e.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
- <label>문의 구분<select value={kind} onChange={e=>setKind(e.target.value as 'INQUIRY'|'PRIVACY')}>{kinds.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
- {kind==='INQUIRY'&&<label>문의 유형<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(([v])=>v!=='ABUSE').map(([v,n])=><option value={v} key={v}>{n}</option>)}</select></label>}
- <label>제목<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="문의 제목"/></label>
- <label>내용<textarea required rows={8} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)} placeholder="문제 발생 상황과 필요한 도움을 적어 주세요. 비밀번호와 복구 코드는 포함하지 마세요."/></label>
- <p className="muted small-text">비밀번호, 복구 코드, 인증 토큰 등 민감한 인증정보를 입력하지 마세요. 파일 첨부는 지원하지 않습니다.</p>
- {mutation.error&&<Feedback error={mutation.error}/>}<div className="desk-actions"><button className="button" type="button" disabled={mutation.isPending} onClick={()=>nav('/support'+groupQuery)}>취소</button><button className="button primary" disabled={!title.trim()||!content.trim()||mutation.isPending}>{mutation.isPending?'접수 중…':'문의 접수'}</button></div></form>}
+ <form className="desk-form desk-compose-form" onSubmit={(e:FormEvent)=>{e.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
+  <div className="desk-compose-grid">
+   <label>문의 구분<select value={kind} onChange={e=>setKind(e.target.value as 'INQUIRY'|'PRIVACY')} disabled={mutation.isPending}>{kinds.map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+   {kind==='INQUIRY'&&<label>문의 유형<select value={category} onChange={e=>setCategory(e.target.value)} disabled={mutation.isPending}>{categories.filter(([v])=>v!=='ABUSE').map(([v,n])=><option value={v} key={v}>{n}</option>)}</select></label>}
+  </div>
+  <label className="desk-compose-field"><span className="desk-field-heading"><span>제목 <span className="desk-required" aria-hidden="true">*</span></span><small aria-hidden="true">{title.length}/120</small></span>
+   <input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} disabled={mutation.isPending} placeholder="문의 내용을 간단히 입력하세요"/></label>
+  <label className="desk-compose-field"><span className="desk-field-heading"><span>내용 <span className="desk-required" aria-hidden="true">*</span></span><small aria-hidden="true">{content.length}/4,000</small></span>
+   <textarea required rows={5} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)} disabled={mutation.isPending} placeholder="문제 상황과 필요한 도움을 작성하세요."/></label>
+  <p className="desk-compose-note">보안을 위해 비밀번호·복구 코드·인증 토큰은 입력하지 마세요.</p>
+  <p className="desk-compose-footnote">파일 첨부는 지원하지 않습니다.</p>
+  {mutation.error&&<Feedback error={mutation.error}/>}<div className="desk-actions desk-compose-actions"><button className="button" type="button" disabled={mutation.isPending} onClick={()=>nav('/support'+groupQuery)}>취소</button><button className="button primary" disabled={!title.trim()||!content.trim()||mutation.isPending}>{mutation.isPending?'접수 중…':'문의 접수'}</button></div>
+ </form>}
  </Modal>,document.body)}</>
 }
 export function SupportReportForm(){
@@ -83,28 +122,48 @@ export function SupportReportForm(){
  const auth=useSupportCredentials(),nav=useNavigate(),client=useQueryClient()
  const [category,setCategory]=useState<'ABUSE'|'CONTENT'>('ABUSE')
  const [title,setTitle]=useState(''),[content,setContent]=useState('')
+ const [destination,setDestination]=useState<string|null>(null)
+ useUnsaved(!destination && (title.length>0 || content.length>0),
+   '작성 중인 신고 내용이 저장되지 않았습니다. 이동할까요?')
+ useEffect(()=>{if(destination)nav(destination,{replace:true})},[destination,nav])
  const partyId=auth && 'groupId' in auth ? auth.groupId : null
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{
    kind:'REPORT',category,title:title.trim(),content:content.trim(),...(partyId!==null?{groupId:partyId}:{})
-  }}),onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});nav('/support/'+t.id+(partyId!==null?'?groupId='+partyId:''))}})
- return <><SupportCenter/>{createPortal(<Modal title="일반 신고" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal">
-  <p className="muted">서비스 또는 파티 내 문제를 신고할 수 있습니다. 특정 게시글·댓글·채팅 메시지·파티원은 각 항목의 신고 버튼을 이용하세요.</p>
+  }}),onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});setDestination('/support/'+t.id+(partyId!==null?'?groupId='+partyId:''))}})
+ return <><SupportCenter/>{createPortal(<Modal title="신고 작성" onClose={()=>nav('/support'+groupQuery)} className="support-compose-modal support-compose-v2">
+  <p className="muted desk-compose-intro">서비스 또는 파티 내 문제를 신고합니다.</p>
   {!auth?<div><p role="alert">신고하려면 계정 로그인 또는 참여 중인 파티의 인증정보가 필요합니다.</p><Link className="button" to="/login">로그인</Link></div>:
-  <form className="desk-form" onSubmit={e=>{e.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
-    {partyId!==null&&<p className="muted small-text">현재 파티의 신고로 접수되며, 다른 파티의 이용 내역과 분리됩니다.</p>}
-    <label>신고 유형<select value={category} onChange={e=>setCategory(e.target.value as 'ABUSE'|'CONTENT')}><option value="ABUSE">운영정책 위반·부정 이용</option><option value="CONTENT">콘텐츠 관련 문제</option></select></label>
-    <label>신고 제목<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="신고 내용을 요약해 주세요."/></label>
-    <label>신고 사유 및 설명<textarea required rows={8} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)} placeholder="발생한 상황, 관련 시간, 파티 정보 등을 적어 주세요. 비밀번호·토큰은 적지 마세요."/></label>
-    <p className="muted small-text">신고는 운영자가 검토하며 접수만으로 자동 제재되거나 콘텐츠가 삭제되지는 않습니다. 증거 파일 첨부는 지원하지 않습니다.</p>
+  <form className="desk-form desk-compose-form" onSubmit={e=>{e.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
+    {partyId!==null&&<div className="desk-report-context"><strong>파티 내 문제 신고</strong><small>선택한 파티의 신고로 접수됩니다.</small></div>}
+    <fieldset className="desk-report-types">
+      <legend>신고 유형</legend>
+      <div className="desk-report-type-choices">
+        <label className={'desk-report-type'+(category==='ABUSE'?' selected':'')}>
+          <input type="radio" name="support-report-category" value="ABUSE" checked={category==='ABUSE'} disabled={mutation.isPending} onChange={()=>setCategory('ABUSE')}/>
+          <span>운영정책 위반·부정 이용</span>
+        </label>
+        <label className={'desk-report-type'+(category==='CONTENT'?' selected':'')}>
+          <input type="radio" name="support-report-category" value="CONTENT" checked={category==='CONTENT'} disabled={mutation.isPending} onChange={()=>setCategory('CONTENT')}/>
+          <span>콘텐츠 관련 문제</span>
+        </label>
+      </div>
+    </fieldset>
+    <label className="desk-compose-field"><span className="desk-field-heading"><span>신고 제목 <span className="desk-required" aria-hidden="true">*</span></span><small aria-hidden="true">{title.length}/120</small></span>
+      <input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} disabled={mutation.isPending} placeholder="문제를 간단히 요약하세요."/></label>
+    <label className="desk-compose-field"><span className="desk-field-heading"><span>신고 사유 및 설명 <span className="desk-required" aria-hidden="true">*</span></span><small aria-hidden="true">{content.length}/4,000</small></span>
+      <textarea required rows={5} maxLength={4000} value={content} onChange={e=>setContent(e.target.value)} disabled={mutation.isPending} placeholder="발생 상황과 관련 시간·위치를 구체적으로 적어 주세요."/></label>
+    <p className="desk-compose-note">신고는 운영자가 검토하며 접수만으로 자동 제재되거나 콘텐츠가 삭제되지는 않습니다.</p>
+    <p className="desk-compose-footnote">특정 게시글·댓글·채팅 메시지·파티원은 해당 항목의 신고 버튼을 이용하세요. 파일 첨부는 지원하지 않습니다. 비밀번호·인증 토큰은 적지 마세요.</p>
     {mutation.error&&<Feedback error={mutation.error}/>}
-    <div className="desk-actions"><button className="button" type="button" disabled={mutation.isPending} onClick={()=>nav('/support'+groupQuery)}>취소</button><button className="button primary" disabled={mutation.isPending||!title.trim()||!content.trim()}>{mutation.isPending?'접수 중…':'신고 제출'}</button></div>
+    <div className="desk-actions desk-compose-actions"><button className="button" type="button" disabled={mutation.isPending} onClick={()=>nav('/support'+groupQuery)}>취소</button><button className="button primary" disabled={mutation.isPending||!title.trim()||!content.trim()}>{mutation.isPending?'접수 중…':'신고 제출'}</button></div>
   </form>}
  </Modal>,document.body)}</>
 }
 export function SupportDetail(){
  const {id}=useParams(),auth=useSupportCredentials()
+ const groupQuery=supportGroupQuery(useLocation().search)
  const q=useQuery({queryKey:['support','detail',id,auth?.token],queryFn:()=>request<Ticket>('/service/tickets/'+id,{auth}),enabled:!!auth && /^\d+$/.test(id||''),retry:false})
- return <section className="page service-desk-page"><SupportNav/><h1>문의·신고 상세</h1>{q.isPending?<Loading/>:q.error?<Feedback error={q.error} retry={()=>void q.refetch()}/>:q.data&&<article className="card desk-detail-view"><div className="desk-detail-head"><h2>{q.data.title}</h2><span className="desk-status">{statuses[q.data.status]||q.data.status}</span></div><p className="muted">{date(q.data.createdAt)}</p><p className="desk-content">{q.data.content}</p><h3>운영자 답변</h3><p className="desk-content">{q.data.response||'아직 답변이 등록되지 않았습니다.'}</p></article>}</section>
+ return <section className="page service-desk-page"><SupportNav/><Link className="back-link" to={'/support'+groupQuery}><ArrowLeft size={16}/>문의·신고 목록으로</Link><h1>문의·신고 상세</h1>{q.isPending?<Loading/>:q.error?<Feedback error={q.error} retry={()=>void q.refetch()}/>:q.data&&<article className="card desk-detail-view"><div className="desk-detail-head"><h2>{q.data.title}</h2><span className="desk-status">{statuses[q.data.status]||q.data.status}</span></div><p className="muted">{date(q.data.createdAt)}</p><p className="desk-content">{q.data.content}</p><h3>운영자 답변</h3><p className="desk-content">{q.data.response||'아직 답변이 등록되지 않았습니다.'}</p></article>}</section>
 }
 export function ReportPage(){
  const {groupId}=useParams(),[params]=useSearchParams(),nav=useNavigate()
@@ -116,7 +175,56 @@ export function ReportPage(){
   <TargetReportDialog targetType={targetType as ReportTargetType} targetId={targetId} onClose={close}/>}
  </section>
 }
-export function AdminNav(){return <nav className="service-desk-tabs" aria-label="관리자 메뉴"><Link to="/admin">대시보드</Link><Link to="/admin/tickets">문의·신고</Link><Link to="/admin/members">회원 관리</Link><Link to="/admin/notices">전체 공지</Link><Link to="/admin/audit">조치 기록</Link></nav>}
+const adminRoutes=[
+  { to:'/admin', label:'대시보드' },
+  { to:'/admin/tickets', label:'문의·신고' },
+  { to:'/admin/members', label:'회원 관리' },
+  { to:'/admin/notices', label:'전체 공지' },
+  { to:'/admin/audit', label:'조치 기록' },
+] as const
+export function AdminNav(){
+  const location=useLocation(), mobile=useMobile()
+  const [expanded,setExpanded]=useState(false)
+  const trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLElement>(null)
+  const activePath=location.pathname==='/admin/appeals'?'/admin/members':location.pathname
+  const active=adminRoutes.find(row=>row.to===activePath)??adminRoutes[0]
+  const currentLabel=location.pathname==='/admin/appeals'?'회원 관리 / 이의제기':active.label
+  useEffect(()=>setExpanded(false),[location.pathname,mobile])
+  useEffect(()=>{
+    if(!expanded)return
+    function onPointer(event:PointerEvent){
+      if(event.target instanceof Node && !trigger.current?.contains(event.target) && !menu.current?.contains(event.target))
+        setExpanded(false)
+    }
+    function onKey(event:KeyboardEvent){
+      if(event.key!=='Escape')return
+      event.preventDefault()
+      setExpanded(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown',onPointer)
+    document.addEventListener('keydown',onKey)
+    return ()=>{
+      document.removeEventListener('pointerdown',onPointer)
+      document.removeEventListener('keydown',onKey)
+    }
+  },[expanded])
+  if(!mobile)return <nav className="service-desk-tabs admin-v1-desktop-nav" aria-label="관리자 메뉴">
+    {adminRoutes.map(row=><Link key={row.to} to={row.to} aria-current={activePath===row.to?'page':undefined}>{row.label}</Link>)}
+  </nav>
+  return <div className="admin-v1-mobile-nav">
+    <button ref={trigger} type="button" className="admin-v1-menu-trigger"
+      aria-label="관리자 메뉴 열기" aria-expanded={expanded} aria-controls="admin-v1-menu"
+      onClick={()=>setExpanded(value=>!value)}>
+      <span><small>관리 메뉴 · 현재 화면</small><strong>{currentLabel}</strong></span>
+      <ChevronDown size={19} aria-hidden="true"/>
+    </button>
+    {expanded&&<nav id="admin-v1-menu" ref={menu} className="admin-v1-menu" aria-label="관리자 메뉴">
+      {adminRoutes.map(row=><Link key={row.to} to={row.to} aria-current={activePath===row.to?'page':undefined}
+        onClick={()=>setExpanded(false)}>{row.label}<span aria-hidden="true">{activePath===row.to?'✓':'›'}</span></Link>)}
+    </nav>}
+  </div>
+}
 function useAdminStatus(){
  const account=useAccount()
  return useQuery({queryKey:['service','admin',account.account?.user.userId],queryFn:()=>request<{isAdmin:boolean}>('/service/admin/me',{auth:account.credentials}),enabled:account.ready,retry:false,staleTime:60000})
@@ -135,7 +243,7 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
  if(!account.ready)return <section className="page service-desk-page"><h1>관리자 설정</h1><p>계정 로그인 후 접근할 수 있습니다.</p></section>
  if(admin.isPending)return <Loading/>
  if(admin.error||!admin.data?.isAdmin)return <section className="page service-desk-page"><h1>접근 권한 없음</h1><p>등록된 서비스 관리자 계정만 접근할 수 있습니다.</p><Link to="/" className="button">홈으로</Link></section>
- return <section className="page service-desk-page"><div className="eyebrow">PARTYSYNC · ADMIN</div><h1>관리자 설정</h1><p className="muted">운영 문의·신고·공지를 관리합니다. 중요 조치는 서버에 기록됩니다.</p><AdminNav/>
+ return <section className="page service-desk-page admin-v1-page"><div className="eyebrow">PARTYSYNC · ADMIN</div><h1>관리자 설정</h1><p className="muted">운영 문의·신고·공지를 관리합니다. 중요 조치는 서버에 기록됩니다.</p><AdminNav/>
  {['dashboard','tickets'].includes(tab)&& <div className="card"><h2>{tab==='dashboard'?'최근 문의·신고':'문의·신고 관리'}</h2>
  {tickets.isPending?<Loading/>:tickets.error?<Feedback error={tickets.error}/>:<ul className="desk-list">{tickets.data?.map(t=><li key={t.id}><button type="button" onClick={()=>{setSelected(t);setStatus(t.status);setAnswer(t.response||'')}}><div><strong>#{t.id} {t.title}</strong><p className="muted">{ticketKinds[t.kind]} · {date(t.createdAt)}{t.groupId?' · 파티 #'+t.groupId:''}{t.kind==='PRIVACY'&&['RECEIVED','REVIEWING'].includes(t.status)?' · 결과 통지 기준일 '+privacyDue(t.createdAt):''}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></button></li>)}{!tickets.data?.length&&<li>접수된 항목이 없습니다.</li>}</ul>}</div>}
  {selected&&<div className="card desk-form desk-edit-panel" role="region" aria-label="문의 처리"><h2>#{selected.id} {selected.title}</h2><p className="muted small-text">{ticketKinds[selected.kind]}{selected.groupId?' · 파티 #'+selected.groupId:''}{selected.targetType&&selected.targetId?' · '+(reportedTargets[selected.targetType]||selected.targetType)+' #'+selected.targetId:''}</p><p className="desk-content">{selected.content}</p>{selected.kind==='PRIVACY'&&<p className="muted small-text">접수 시각: {date(selected.createdAt)} · 결과 통지 기준일: {privacyDue(selected.createdAt)}. 신원·대상·실제 삭제 및 잔존 데이터 확인 후 완료 처리하세요. 반려할 때는 법적 근거, 사유, 이의제기 방법을 답변에 포함해야 합니다.</p>}<label>상태<select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(statuses).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label><label>답변<textarea rows={5} maxLength={4000} value={answer} onChange={e=>setAnswer(e.target.value)}/></label>{reply.error&&<Feedback error={reply.error}/>}<div className="desk-actions"><button className="button" onClick={()=>setSelected(null)}>닫기</button><button className="button primary" disabled={reply.isPending||(selected.kind==='PRIVACY'&&['RESOLVED','REJECTED'].includes(status)&&!answer.trim())} onClick={()=>reply.mutate()}>처리 저장</button></div></div>}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { LogOut } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
@@ -12,10 +13,11 @@ import { RecruitmentList } from '../features/recruitment/Recruitment'
 
 export function Dashboard() {
   const { session, me, key } = useGroupSession()
+  const location = useLocation()
   const { forget } = useAuth(), navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const recruitmentView = params.get('view') === 'recruitment'
-  function showView(recruitment: boolean) { const updated = new URLSearchParams(params); if (recruitment) updated.set('view','recruitment'); else updated.delete('view'); setParams(updated) }
+  function showView(recruitment: boolean) { const updated = new URLSearchParams(params); if (recruitment) updated.set('view','recruitment'); else updated.delete('view'); setParams(updated, { replace: isAndroidStandalonePwa(), state: location.state }) }
   const [calendarBusy, setCalendarBusy] = useState(false)
   const [forgetting, setForgetting] = useState(false), [forgetError, setForgetError] = useState(false)
   const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })

@@ -83,7 +83,7 @@ describe('파티 관리 3B', () => {
     expect(screen.getByRole('list', { name: '파티 멤버' })).toHaveTextContent('새 닉네임')
     expect(writes(fetch, 'PATCH')[0][1]?.body).toBe(JSON.stringify({ nickname: '새 닉네임' }))
     await act(async () => { await router.navigate('/account/groups') })
-    await screen.findByText(new RegExp('새 닉네임 · '))
+    await screen.findByText('닉네임 새 닉네임')
   })
   it('닉네임 중복 오류 후 입력값을 보존한다', async () => {
     setup()

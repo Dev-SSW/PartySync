@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyChat } from '../features/chat/PartyChat'
 import type { ChatMessage } from '../features/chat/api'
@@ -59,8 +60,11 @@ function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
   })
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/groups/1']}><PartyChat /></MemoryRouter></QueryClientProvider>)
-  return { fetch, client, getMessages: () => stored, getRead: () => read }
+  // TargetReportDialog uses React Router's data-router navigation blocker.
+  // Keep the chat fixture mounted across navigations to assert multiple report payloads.
+  const router=createMemoryRouter([{path:'*',element:<><UnsavedNavigationGuard/><PartyChat/></>}],{initialEntries:['/groups/1']})
+  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
+  return { fetch, client, router, getMessages: () => stored, getRead: () => read }
 }
 function message(messageId: number, authorMemberId = 20, content = '채팅 '+messageId): ChatMessage {
   return { messageId, groupId: 1, authorMemberId, authorNickname: authorMemberId===10?'현재 멤버':'다른 멤버',
@@ -288,14 +292,14 @@ it('읽음 요청 중 패널을 닫으면 취소하고 재진입 시 최신 커�
 
 it('채팅 닉네임에서 사용자 신고와 해당 메시지 신고를 명확히 구분한다',async()=>{
  const user=userEvent.setup()
- const {fetch}=setup({messages:[message(41,20,'신고 대상 내용'),message(42,10,'내가 보낸 메시지')]})
+ const {fetch,router}=setup({messages:[message(41,20,'신고 대상 내용'),message(42,10,'내가 보낸 메시지')]})
  await user.click(await screen.findByRole('button',{name:/파티 대화방/}))
  const panel=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
  await within(panel).findByText('신고 대상 내용')
  expect(within(panel).queryByRole('button',{name:'현재 멤버 신고 메뉴'})).not.toBeInTheDocument()
  const author=within(panel).getByRole('button',{name:'다른 멤버 신고 메뉴'})
  await user.click(author)
- const choices=within(panel).getByRole('group',{name:'다른 멤버 신고 항목'})
+ const choices=await within(panel).findByRole('group',{name:'다른 멤버 신고 항목'})
  await user.click(within(choices).getByRole('button',{name:'이 사용자 신고'}))
  let dialog=await screen.findByRole('dialog',{name:'파티원 신고'})
  await user.type(within(dialog).getByRole('textbox',{name:'신고 제목'}),'사용자 신고')
@@ -304,8 +308,15 @@ it('채팅 닉네임에서 사용자 신고와 해당 메시지 신고를 명확
  await waitFor(()=>expect(fetch.mock.calls.some(([url,opts])=>url.includes('/service/tickets')&&opts?.method==='POST')).toBe(true))
  let submissions=fetch.mock.calls.filter(([url,opts])=>url.includes('/service/tickets')&&opts?.method==='POST')
  expect(JSON.parse(submissions[0][1]?.body as string)).toMatchObject({targetType:'MEMBER',targetId:20,groupId:1})
- await user.click(within(panel).getByRole('button',{name:'다른 멤버 신고 메뉴'}))
- await user.click(within(within(panel).getByRole('group',{name:'다른 멤버 신고 항목'})).getByRole('button',{name:'이 메시지 신고'}))
+ // A successful report navigates to support. The chat panel must close on that route change.
+ await waitFor(()=>expect(router.state.location.pathname).toBe('/support/51'))
+ await waitFor(()=>expect(screen.queryByRole('dialog',{name:'파티 공용 대화방'})).not.toBeInTheDocument())
+ await act(async()=>{await router.navigate('/groups/1')})
+ await user.click(await screen.findByRole('button',{name:/파티 대화방/}))
+ const reopened=await screen.findByRole('dialog',{name:'파티 공용 대화방'})
+ await within(reopened).findByText('신고 대상 내용')
+ await user.click(within(reopened).getByRole('button',{name:'다른 멤버 신고 메뉴'}))
+ await user.click(within(await within(reopened).findByRole('group',{name:'다른 멤버 신고 항목'})).getByRole('button',{name:'이 메시지 신고'}))
  dialog=await screen.findByRole('dialog',{name:'채팅 메시지 신고'})
  await user.type(within(dialog).getByRole('textbox',{name:'신고 제목'}),'메시지 신고')
  await user.type(within(dialog).getByRole('textbox',{name:'신고 사유 및 설명'}),'문제가 되는 채팅 메시지')

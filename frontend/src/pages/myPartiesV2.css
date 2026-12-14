@@ -1,0 +1,79 @@
+
+/* 승인된 내 파티 목록 UI/UX v2. 관련 없는 홈/파티 관리 화면에는 적용하지 않습니다. */
+.my-parties-v2>.section-head{align-items:end;gap:14px;margin-bottom:0}
+.my-parties-v2>.section-head p{font-size:13px;word-break:keep-all}
+.my-parties-v2>.section-head>.actions{gap:9px}
+.my-parties-v2>.section-head>.actions .button{font-size:12px;min-height:41px}
+.my-parties-v2 .my-parties-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;margin-top:22px;align-items:start}
+.my-parties-v2 .my-parties-grid .card{padding:20px;background:linear-gradient(145deg,#201e36,#17192c);border:1px solid #5e4c70;border-radius:14px}
+.my-parties-v2 .linked-parties{min-height:0}
+.my-parties-v2-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.my-parties-v2 .my-parties-v2-section-head h2{font-size:17px;letter-spacing:-.3px;margin:0}
+.my-parties-v2-count{flex:none;font-size:11px;font-weight:650;color:#e1c8f1;background:#3e2e54;border:1px solid #70547d;border-radius:999px;padding:3px 10px}
+.my-parties-v2-desc{margin:6px 0 15px;font-size:12px;color:#b5aac5;line-height:1.65;word-break:keep-all}
+.my-parties-v2 .my-party-scroll{display:grid;gap:10px;max-height:none;overflow:visible;flex:none;list-style:none}
+.my-parties-v2 .my-party-card-v2{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:0;position:relative;margin:0;padding:14px;background:#252039;border:1px solid #605075;border-radius:11px;min-width:0}
+.my-parties-v2 .my-party-v2-info{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.my-parties-v2 .my-party-v2-info>.party-icon{flex:none;display:grid;place-items:center;width:38px;height:40px;background:#4a3564;border:1px solid #6c5184;border-radius:9px;color:#d9b9f4}
+.my-parties-v2 .my-party-copy{min-width:0;flex:1;overflow-wrap:anywhere}
+.my-parties-v2 .my-party-v2-role{display:block;color:#b5a4c5;font-size:11px;line-height:1.45;margin:0 0 3px}
+.my-parties-v2 .my-party-v2-title{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;min-width:0}
+.my-parties-v2 .my-party-v2-title>strong{font-size:14px;font-weight:750;color:#f3effb;line-height:1.5;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.my-parties-v2 .my-party-v2-title .default-badge{display:inline-flex;align-items:center;gap:4px;margin:0;padding:2px 7px;font-size:10px;border:1px solid #7b5b90;border-radius:99px;color:#e2c1f9;background:#473058;white-space:nowrap}
+.my-parties-v2 .my-party-v2-nickname{font-size:12px;line-height:1.55;color:#c4b7d1;margin:4px 0 0;word-break:keep-all;overflow-wrap:anywhere}
+.my-parties-v2 .my-party-v2-actions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.95fr) 38px;gap:8px;width:100%;margin-top:12px;align-items:stretch}
+.my-parties-v2 .my-party-v2-actions>.button{display:inline-flex;min-width:0;width:100%;min-height:41px;padding:8px 5px;font-size:12px;font-weight:750;gap:5px;white-space:nowrap;border-radius:8px}
+.my-parties-v2 .my-party-v2-actions>.button.primary{color:#fff;background:linear-gradient(110deg,#aa59ea,#8740dc);border-color:#b883f1}
+.my-parties-v2 .my-party-v2-actions>.button.primary:hover:not(:disabled){background:linear-gradient(110deg,#bd72f0,#9853e5)}
+.my-parties-v2 .my-party-v2-actions>.my-party-v2-more{width:38px;min-width:38px;padding:0;background:#342a48;border-color:#6d5983}
+.my-parties-v2 .my-party-v2-more[aria-expanded=true]{border-color:#bd95e0;background:#4b365e}
+.my-parties-v2 .my-party-v2-actions svg{flex:none}
+.my-parties-v2 .my-party-v2-menu{position:absolute;right:12px;top:calc(100% - 2px);width:min(224px,calc(100% - 24px));z-index:25;padding:6px;border:1px solid #9475af;border-radius:10px;background:#2e2544;box-shadow:0 15px 32px #0008;min-width:0}
+.my-parties-v2 .my-party-v2-menu button{display:flex;align-items:center;gap:8px;text-align:left;width:100%;min-height:38px;padding:8px 10px;background:transparent;border:0;border-radius:7px;color:#ecddf7;font-size:12px;line-height:1.5;word-break:keep-all}
+.my-parties-v2 .my-party-v2-menu button:hover:not(:disabled),.my-parties-v2 .my-party-v2-menu button:focus-visible{background:#4b3962}
+.my-parties-v2 .my-party-v2-menu-note{color:#bdb1cb;font-size:11px;line-height:1.6;padding:4px 10px 9px;word-break:keep-all;margin:0}
+.my-parties-v2 .my-parties-v2-empty{display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center;text-align:center;margin:0;padding:24px 12px;background:#221f36;border:1px dashed #5d4c6e;border-radius:10px;color:#bcaed0;font-size:12px;line-height:1.75;word-break:keep-all}
+.my-parties-v2 .my-parties-v2-empty .button{margin-top:4px;font-size:12px}
+.my-parties-v2-bottom-note{font-size:11px;color:#b1a5c0;line-height:1.65;margin-top:11px;word-break:keep-all}
+.my-parties-v2-bottom-note a{color:#ddaafa;text-decoration:underline;text-underline-offset:3px}
+.my-parties-v2-tips{display:grid;gap:10px;padding:14px 15px;border:1px solid #50415f;border-radius:10px;color:#c7b9d3;background:#211d30;font-size:12px;line-height:1.65}
+.my-parties-v2-tips p{display:flex;align-items:flex-start;gap:9px;line-height:1.65;word-break:keep-all}
+.my-parties-v2-tips svg{flex:none;margin-top:3px;color:#c99ee8}
+.my-parties-v2-session-note{border:1px solid #554665;background:#241f35;color:#c5b9d1;font-size:12px;line-height:1.7;border-radius:10px;padding:13px 15px;margin:15px 0 0;word-break:keep-all}
+.my-parties-v2-session-note strong{color:#e4c7ff}
+.my-parties-left-v2 .approval-success-card{width:min(520px,100%);padding:30px 24px;gap:12px;margin-top:22px}
+.my-parties-left-v2 .approval-success-card h1{font-size:24px}
+.my-parties-left-v2 .approval-success-card .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:min(280px,100%);min-width:0}
+@media(max-width:1000px){
+.my-parties-v2 .my-parties-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+.my-parties-v2 .my-parties-grid .card{padding:18px}
+.my-parties-v2 .my-party-scroll{overflow:visible;max-height:none}
+}
+@media(max-width:760px){
+.my-parties-v2>.section-head{align-items:stretch;gap:14px}
+.my-parties-v2>.section-head .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
+.my-parties-v2>.section-head .actions>.button{font-size:12px;min-width:0;padding:9px 5px;min-height:42px;white-space:nowrap}
+.my-parties-v2 .my-parties-grid{margin-top:18px}
+.my-parties-v2 .my-parties-grid .card{padding:15px}
+.my-parties-v2 .my-party-card-v2{padding:12px}
+.my-parties-v2 .my-party-v2-actions{grid-template-columns:minmax(0,1.15fr) minmax(0,.95fr) 36px;gap:6px;margin-top:11px}
+.my-parties-v2 .my-party-v2-actions>.button{font-size:11px;min-height:42px;padding:8px 4px}
+.my-parties-v2 .my-party-v2-actions>.my-party-v2-more{width:36px;min-width:36px}
+.my-parties-v2 .my-party-v2-info>.party-icon{width:34px;height:36px}
+.my-parties-v2 .my-party-v2-title>strong{font-size:13px}
+.my-parties-v2 .my-party-v2-role{font-size:10px}
+.my-parties-v2 .my-party-v2-nickname{font-size:11px}
+.my-parties-v2-tips{font-size:11px}
+.my-parties-v2-session-note{font-size:11px}
+}
+@media(max-width:360px){
+.my-parties-v2 .my-parties-grid .card{padding:11px}
+.my-parties-v2 .my-party-card-v2{padding:9px}
+.my-parties-v2 .my-party-v2-actions{grid-template-columns:minmax(0,1.12fr) minmax(0,.95fr) 31px;gap:5px}
+.my-parties-v2 .my-party-v2-actions>.button{font-size:10px;min-height:41px;padding:7px 2px;gap:3px}
+.my-parties-v2 .my-party-v2-actions>.my-party-v2-more{width:31px;min-width:31px}
+.my-parties-v2 .my-party-v2-info>.party-icon{width:32px;height:34px}
+.my-parties-v2 .my-party-v2-title>strong{font-size:12px}
+.my-parties-v2 .my-party-v2-nickname{font-size:10px}
+.my-parties-v2>.section-head .actions>.button{font-size:11px;gap:4px}
+}

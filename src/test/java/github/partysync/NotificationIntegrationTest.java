@@ -61,6 +61,34 @@ class NotificationIntegrationTest {
     github.partysync.groupmember.auth.MemberPrincipal principal(Access a) {return new github.partysync.groupmember.auth.MemberPrincipal(a.memberId,a.groupId,"Actor",github.partysync.groupmember.GroupRole.MEMBER);}
     void hours(Access a,int hour)throws Exception {mvc.perform(body(auth(patch("/api/members/me/availability-overrides/2026-12-10/available-hours"),a),Map.of("hours",List.of(hour)))).andExpect(status().isOk());}
     void pin(boolean value)throws Exception {mvc.perform(body(auth(patch(postPath()+"/pin"),owner),Map.of("pinned",value))).andExpect(status().isOk());}
+    @Test void unreadInboxPaginationCountsOnlyUnreadAcrossAllPages() throws Exception {
+        for (int i=1;i<=3;i++)
+            jdbc.update("""
+                insert into in_app_notification(recipient_id,group_id,type,title,body,event_key)
+                values (?,?,'NOTICE',?,?,?)
+                """,owner.memberId,owner.groupId,"테스트 알림 "+i,"알림 본문","unread-filter:"+i);
+        var readId=jdbc.queryForObject("""
+            select id from in_app_notification where recipient_id=? and event_key='unread-filter:2'
+            """, Long.class, owner.memberId);
+        mvc.perform(auth(patch(inboxPath+"/"+readId+"/read"),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(inboxPath).param("unreadOnly","true").param("page","0").param("size","1"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(2))
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].readAt").isEmpty())
+            .andExpect(jsonPath("$.hasNext").value(true));
+        mvc.perform(auth(get(inboxPath).param("unreadOnly","true").param("page","1").param("size","1"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(2))
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.hasNext").value(false));
+        mvc.perform(auth(get(inboxPath).param("page","0").param("size","10"),owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(3));
+        mvc.perform(auth(get(inboxPath).param("unreadOnly","true"),foreign))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(0));
+    }
     @Test void scheduleWithoutPushAndRetry()throws Exception {
         hours(author,9); hours(author,9);
         assertThat(count(author)).isZero(); assertThat(count(owner)).isEqualTo(1); assertThat(count(other)).isEqualTo(1); assertThat(count(foreign)).isZero();

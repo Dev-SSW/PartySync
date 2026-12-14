@@ -1,13 +1,22 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-party: #a593ff;
+  --color-party: #bd8afa;
+  --ps-app-bg: #0d1020;
+  --ps-card-bg: #1d1b32;
+  --ps-muted-card-bg: #242038;
+  --ps-field-bg: #17182c;
+  --ps-button-bg: #34254d;
+  --ps-button-hover: #50356b;
+  --ps-border: #625178;
+  --ps-focus: #caacff;
+  --ps-primary: #a35bef;
   --font-sans: 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
 }
 :root {
   font-family: var(--font-sans);
   color: #edf0f8;
-  background: #11131b;
+  background: var(--ps-app-bg);
   font-synthesis: none;
   color-scheme: dark;
   font-size: 14px;
@@ -153,8 +162,9 @@ nav,
   gap: 9px;
   min-height: 43px;
   padding: 11px 17px;
-  border: 1px solid #383b4e;
-  background: #222531;
+  border: 1px solid #755b92;
+  background: var(--ps-button-bg);
+  color: #f4ecff;
   border-radius: 8px;
   font-weight: 600;
   line-height: 1.4;
@@ -163,17 +173,17 @@ nav,
     border-color 0.15s;
 }
 .button:hover:not(:disabled) {
-  background: #2e3242;
-  border-color: #73718b;
+  background: var(--ps-button-hover);
+  border-color: #b78ae2;
 }
 .button.primary {
-  background: #9177ee;
-  border-color: #a28bf5;
-  color: #100d20;
-  box-shadow: 0 4px 18px #8265df16;
+  background: linear-gradient(105deg, #aa66f5, #8438d7);
+  border-color: #c291ff;
+  color: #fff;
+  box-shadow: 0 4px 18px #8b41e12c;
 }
 .button.primary:hover:not(:disabled) {
-  background: #ad96ff;
+  background: linear-gradient(105deg, #ba7aff, #9950e7);
 }
 .button.small {
   min-height: 35px;
@@ -185,12 +195,13 @@ nav,
   height: 33px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid #343847;
-  background: #20232e;
+  border: 1px solid #6a527e;
+  background: #322642;
+  color: #f0e5fb;
   border-radius: 7px;
 }
 .icon-button:hover {
-  background: #34354c;
+  background: #53366a;
 }
 .full {
   width: 100%;
@@ -324,8 +335,8 @@ nav,
   color: #827899;
 }
 .card {
-  background: #1a1d28;
-  border: 1px solid #303342;
+  background: var(--ps-card-bg);
+  border: 1px solid var(--ps-border);
   border-radius: 12px;
 }
 .feature-grid {
@@ -383,7 +394,7 @@ nav,
 .home-party-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .home-party-heading h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .home-party > p { margin: 12px 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.home-party .actions > button { min-height: 44px; white-space: normal; }
+.home-party .actions > button { min-height: 44px; white-space: nowrap; }
 .home-party-hint { margin-top: 14px; line-height: 1.7; }
 .install-hint { margin-top: 10px; }
 .app-update-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
@@ -461,15 +472,17 @@ label {
 }
 label .required {
   color: #b7a4ff;
-  display: contents;
+  display: inline;
+  white-space: nowrap;
 }
 input,
 textarea,
 select {
   min-width: 0;
   width: 100%;
-  background: #12151f;
-  color: #edf0f8;
+  background: var(--ps-field-bg);
+  color: #f4efff;
+  border-color: #6c587d;
   border-radius: 7px;
   padding: 12px;
   line-height: 1.5;
@@ -494,8 +507,8 @@ textarea {
   margin-top: 3px;
 }
 .feedback {
-  border: 1px solid #3b4054;
-  background: #252938;
+  border: 1px solid #5e4c73;
+  background: #29233d;
   padding: 14px;
   border-radius: 8px;
   display: flex;
@@ -675,8 +688,8 @@ textarea {
 .calendar-notice {
   margin: 0 23px 14px;
   padding: 9px 12px;
-  background: #252737;
-  border: 1px solid #393d51;
+  background: var(--ps-muted-card-bg);
+  border: 1px solid var(--ps-border);
   border-radius: 6px;
   color: #b3b8c9;
   font-size: 10px;
@@ -696,7 +709,7 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #202330;
+  background: var(--ps-muted-card-bg);
   border: 0;
   border-bottom: 1px solid #373b4c;
   border-left: 1px solid #323644;
@@ -734,7 +747,7 @@ textarea {
   border: 0;
   border-left: 1px solid #313542;
   border-bottom: 1px solid #303443;
-  background: #1c1f2a;
+  background: var(--ps-card-bg);
   height: 29px;
   display: flex;
   gap: 5px;
@@ -843,7 +856,7 @@ textarea {
 }
 .guide-card {
   padding: 22px 20px;
-  background: linear-gradient(140deg, #242132, #1a1d28);
+  background: linear-gradient(140deg, var(--ps-muted-card-bg), var(--ps-card-bg));
 }
 .guide-card .eyebrow {
   font-size: 9px;
@@ -915,8 +928,8 @@ textarea {
   width: min(700px, 100%);
   max-height: calc(100dvh - 44px);
   overflow-y: auto;
-  background: #1b1e2b;
-  border: 1px solid #4d455f;
+  background: #201b34;
+  border: 1px solid #76608f;
   border-radius: 14px;
   padding: 25px;
   box-shadow: 0 25px 90px #0008;
@@ -1295,8 +1308,8 @@ textarea {
   flex-wrap: wrap;
 }
 .time-periods button {
-  background: #202431;
-  border: 1px solid #41465b;
+  background: var(--ps-muted-card-bg);
+  border: 1px solid var(--ps-border);
   color: #b8bfd0;
   border-radius: 7px;
   padding: 8px 12px;
@@ -1423,7 +1436,7 @@ textarea {
   min-width: 0;
   padding: 10px 1px;
   border-radius: 6px;
-  background: #242838;
+  background: var(--ps-muted-card-bg);
   color: #c2c8da;
   font-size: 10px;
 }
@@ -1448,7 +1461,7 @@ textarea {
 }
 .segmented button {
   padding: 9px 13px;
-  background: #232737;
+  background: var(--ps-muted-card-bg);
   border: 0;
   font-size: 12px;
 }
@@ -1927,14 +1940,14 @@ label.remember-login input { width: 1rem; height: 1rem; }
 .mobile-week-summary { padding: 10px 8px; border-bottom: 1px solid #353a4b; }
 .recommended-times { padding: 12px; border-top: 1px solid #353a4b; }
 .mobile-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-.mobile-week-days button { min-width: 0; min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 1px; border: 1px solid #41465b; border-radius: 7px; background: #232737; color: #b8bfd0; font-size: 13px; line-height: 1.2; }
+.mobile-week-days button { min-width: 0; min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 1px; border: 1px solid var(--ps-border); border-radius: 7px; background: var(--ps-muted-card-bg); color: #b8bfd0; font-size: 13px; line-height: 1.2; }
 .mobile-week-days button strong { font-size: 14px; }
 .mobile-week-days .some { background: #30283f; color: #ded0f6; }
 .mobile-week-days .all { background: #49355f; color: #f0e4ff; }
 .mobile-week-days button[aria-pressed='true'] { border-color: #c5a5ff; box-shadow: inset 0 0 0 1px #c5a5ff; }
 .day-peak { font-size: 12px; font-variant-numeric: tabular-nums; }
 .recommended-times ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
-.recommended-times button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 9px 10px; border: 1px solid #454055; border-radius: 7px; background: #252333; text-align: left; font-size: 13px; }
+.recommended-times button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 9px 10px; border: 1px solid var(--ps-border); border-radius: 7px; background: var(--ps-muted-card-bg); text-align: left; font-size: 13px; }
 .recommended-times button > span:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .recommended-times button > span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .recommended-times button strong { font-size: 13px; }
@@ -1950,7 +1963,7 @@ label.remember-login input { width: 1rem; height: 1rem; }
 .mobile-day-hours.time-grid .hour-cell .calendar-cell { min-height: 44px; height: auto; padding: 10px 12px; justify-content: flex-start; font-size: 14px; gap: 10px; color: #d4c9e5; background: linear-gradient(90deg, #65507e var(--participation), #202431 var(--participation)); }
 .mobile-day-hours.time-grid .hour-cell .calendar-cell.all { background: #c5a5ef; color: #251832; }
 .mobile-day-hours .grid-time { font-size: 13px; }
-.mobile-day-schedule > .button { min-height: 46px; margin-top: 12px; white-space: normal; }
+.mobile-day-schedule > .button { min-height: 46px; margin-top: 12px; white-space: nowrap; }
 .mobile-week-days button:focus-visible, .recommended-times button:focus-visible, .mobile-period-toggle:focus-visible { outline: 2px solid #d5bdff; outline-offset: 2px; }
 @media (max-width: 760px) {
   .mobile-day-schedule .editing-toolbar { padding: 12px 0; margin: 0; }
@@ -1968,3 +1981,28 @@ label.remember-login input { width: 1rem; height: 1rem; }
   .app-header nav { width: 100%; justify-content: flex-end; }
   .app-header nav .button { white-space: nowrap; }
 }
+
+
+/* Shared date/time picker for board polls and meeting recruitment. */
+.ps-datetime-fields { display:flex;flex-direction:column;gap:11px;min-width:0; }
+.ps-datetime-grid { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:12px;min-width:0; }
+.ps-datetime-grid label,.ps-datetime-locked { display:flex;flex-direction:column;gap:7px;min-width:0;font-size:12px;font-weight:600;color:#daccf0; }
+.ps-datetime-grid input,.ps-datetime-locked strong {
+  width:100%;min-width:0;min-height:44px;padding:9px 12px;
+  border:1px solid var(--ps-border);border-radius:9px;
+  background:var(--ps-field-bg);color:#f3eafb;font:inherit;
+}
+.ps-datetime-grid input:focus-visible { outline:2px solid var(--ps-focus);outline-offset:2px; }
+.ps-datetime-grid input:disabled { opacity:.65;cursor:not-allowed; }
+.ps-datetime-locked strong { display:flex;align-items:center;font-size:13px;font-weight:700; }
+.ps-datetime-quick-times { display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0; }
+.ps-datetime-quick-times>span { font-size:12px;color:#c8b9de;margin-right:4px; }
+.ps-datetime-quick-times .ps-datetime-quick { min-height:36px;padding:6px 10px;background:var(--ps-button-bg);border-color:var(--ps-border);color:#eadcf8; }
+.ps-datetime-quick-times .ps-datetime-quick[aria-pressed="true"] { background:#7042a6;border-color:#c496f4;color:#fff; }
+.ps-datetime-summary { margin:0;font-size:12px;color:#d6c4eb;line-height:1.5;overflow-wrap:anywhere; }
+@media(max-width:360px) { .ps-datetime-grid {grid-template-columns:minmax(0,1fr)} }
+
+/* Action buttons remain single-line. Rows wrap buttons as units, not text inside buttons. */
+button, .button, [role="button"] { white-space:nowrap; word-break:keep-all; }
+button svg, .button svg, [role="button"] svg { flex-shrink:0; }
+.actions { flex-wrap:wrap; min-width:0; }

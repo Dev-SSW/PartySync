@@ -15,15 +15,27 @@ export function TimeGrid({
   label,
   hiddenNote,
   fullDay = false,
+  compactMobile = false,
+  selectedHours = 0,
 }: {
   columns: TimeColumn[]
   renderCell: (column: number, slot: number) => ReactNode
   label: string
   hiddenNote?: (column: number) => string | undefined
   fullDay?: boolean
+  /** Only the weekly/repeating schedule editor uses this mobile refinement. */
+  compactMobile?: boolean
+  selectedHours?: number
 }) {
   const [expanded, setExpanded] = useState(false)
+  const [zoomed, setZoomed] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
+  const jumpToHour = (hour: number) => {
+    const container = scroll.current
+    const first = container?.querySelector<HTMLElement>('.grid-time[data-hour="0"]')
+    const target = container?.querySelector<HTMLElement>(`.grid-time[data-hour="${hour}"]`)
+    if (container && target && first) container.scrollTop = target.offsetTop - first.offsetTop
+  }
   useLayoutEffect(() => {
     if (!fullDay || !scroll.current) return
     const row = scroll.current.querySelector<HTMLElement>('[data-hour="18"]')
@@ -43,7 +55,23 @@ export function TimeGrid({
     return text ? [`${column.label}: ${text}`] : []
   })
   return (
-    <div className={`time-grid-container ${fullDay ? 'full-day-grid' : ''}`}>
+    <div className={`time-grid-container ${fullDay ? 'full-day-grid' : ''} ${compactMobile && fullDay ? 'schedule-refined-grid' : ''} ${compactMobile && fullDay && mobile && zoomed ? 'is-zoomed' : ''}`.trim()}>
+      {compactMobile && fullDay && mobile && <div className="schedule-refined-toolbar">
+        <div className="schedule-refined-legend" aria-label="시간표 선택 범례">
+          <span><i className="schedule-refined-swatch is-selected" aria-hidden="true"/>가능</span>
+          <span><i className="schedule-refined-swatch" aria-hidden="true"/>미선택</span>
+          <span className="schedule-refined-total">{selectedHours}시간 선택</span>
+        </div>
+        <div className="schedule-refined-controls">
+          <button type="button" className="button small" onClick={() => jumpToHour(9)}>09시</button>
+          <button type="button" className="button small" onClick={() => jumpToHour(18)}>18시</button>
+          <button type="button" className="button small schedule-refined-zoom"
+            aria-pressed={zoomed} onClick={() => setZoomed(value => !value)}>
+            {zoomed ? '기본 보기' : '확대 편집'}
+          </button>
+        </div>
+        {zoomed && <p className="schedule-refined-hint">칸을 넓혔습니다. 표 안에서 좌우로 이동하며 일곱 요일을 편집하세요.</p>}
+      </div>}
       {mobile && !fullDay && columns.length > 1 && (
         <div className="mobile-days" role="group" aria-label="표시 요일">
           {columns.map((column, index) => (

@@ -77,11 +77,17 @@ public class InAppNotifications {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page list(MemberPrincipal p, int page, int size) {
+        return list(p,page,size,false);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page list(MemberPrincipal p, int page, int size, boolean unreadOnly) {
         active(p);
         if (page < 0 || size < 1 || size > 50 || (long) page*size > Integer.MAX_VALUE)
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "조회 범위를 확인하세요.");
         var rows = jdbc.query("""
             select * from in_app_notification where recipient_id=? and group_id=?
+              and (? = false or read_at is null)
             order by latest_event_at desc,id desc limit ? offset ?
             """, (r,i) -> new Item(
                 r.getLong("id"), r.getLong("group_id"), r.getString("type"),
@@ -91,10 +97,11 @@ public class InAppNotifications {
                 r.getTimestamp("created_at").toInstant(),
                 r.getTimestamp("read_at") == null ? null : r.getTimestamp("read_at").toInstant(),
                 r.getInt("event_count"), r.getTimestamp("latest_event_at").toInstant()
-            ), p.groupMemberId(), p.groupId(), size, (long)page*size);
+            ), p.groupMemberId(), p.groupId(), unreadOnly, size, (long)page*size);
         long total = jdbc.queryForObject("""
             select count(*) from in_app_notification where recipient_id=? and group_id=?
-            """, Long.class, p.groupMemberId(), p.groupId());
+              and (? = false or read_at is null)
+            """, Long.class, p.groupMemberId(), p.groupId(), unreadOnly);
         return new Page(rows, page, size, total, ((long)page+1)*size < total);
     }
 

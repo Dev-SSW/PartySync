@@ -6,6 +6,7 @@ import { Layout } from './layouts/Layout'
 import { Home } from './pages/Home'
 import { GroupForm } from './pages/GroupForms'
 import { PartyEmptyState } from './components/PartyEmptyState'
+import { RouteErrorState } from './components/RouteErrorState'
 import { RequireMember } from './features/member/Auth'
 import { Dashboard } from './pages/Dashboard'
 import { Weekly } from './pages/Weekly'
@@ -24,15 +25,7 @@ import { PartyPushSettings, Notifications, PartyHelp, PartyInvite, PartyManageme
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
-    errorElement: (
-      <div className="page narrow">
-        <h1>화면을 불러오지 못했어요</h1>
-        <p>새로고침 후 다시 시도해 주세요.</p>
-        <a className="button" href="/">
-          처음으로
-        </a>
-      </div>
-    ),
+    errorElement: <RouteErrorState />,
     children: [
       { path: '/', element: <Home /> },
       { path: '/launch', element: <Launch /> },

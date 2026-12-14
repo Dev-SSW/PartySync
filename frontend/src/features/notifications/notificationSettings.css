@@ -13,3 +13,44 @@
 @media(max-width:760px) { .notification-settings-page > h1 { font-size:25px; }.notification-settings-grid { grid-template-columns:minmax(0,1fr);gap:14px;margin-top:20px; }.notification-settings-grid .card { padding:17px; }.notification-settings-grid h2 { font-size:17px; }.settings-guidance { gap:14px; }.settings-party { padding:12px; }.settings-party-heading { gap:8px; }.settings-party-heading strong { font-size:14px; }.settings-party-heading .small-text { font-size:10px; }.notification-settings-page { padding-bottom:30px; } }
 
 .settings-parties .settings-party:not(.active) .party-push-control > h2, .settings-parties .settings-party:not(.active) .party-push-control > p:nth-of-type(2) { display:none; }
+
+/* Approved notification settings v2: global party overview and a single optional help disclosure on mobile. */
+.notification-settings-v2 .settings-intro{font-size:13px}
+.notification-settings-v2 .notification-settings-grid{margin-top:19px}
+.notification-settings-v2 .settings-party-list{margin:14px 0 12px;gap:8px}
+.notification-settings-v2 .settings-party{padding:10px 12px;background:#28233d;border-radius:10px}
+.notification-settings-v2 .settings-party-icon{width:33px;height:35px;border-radius:8px}
+.notification-settings-v2 .settings-party-heading{gap:9px;min-height:38px}
+.notification-settings-v2 .settings-party-heading strong{font-size:13px}
+.notification-settings-v2 .settings-party-heading .button{min-height:36px}
+.notification-settings-v2 .settings-party .party-push-control{margin-top:11px;padding-top:12px}
+.notification-settings-v2 .settings-v2-mobile-help{display:none}
+@media(max-width:760px){
+ .notification-settings-v2>h1{font-size:23px}
+ .notification-settings-v2 .settings-intro{font-size:12px}
+ .notification-settings-v2 .notification-settings-grid{margin-top:14px;gap:11px}
+ .notification-settings-v2 .notification-settings-grid .card{padding:13px}
+ .notification-settings-v2 .settings-party{padding:10px;background:#28233d}
+ .notification-settings-v2 .settings-party .party-push-control{padding:13px 0 0}
+ .notification-settings-v2 .settings-parties>h2{font-size:16px;margin-bottom:6px}
+ .notification-settings-v2 .settings-parties>.muted{font-size:11px;line-height:1.5}
+ .notification-settings-v2 .settings-party-heading .button{font-size:11px}
+ .notification-settings-v2 .settings-v2-mobile-help{display:block;background:#242037;border:1px solid #68547b;border-radius:10px;overflow:hidden}
+ .notification-settings-v2 .settings-v2-mobile-help summary{display:flex;align-items:center;justify-content:space-between;
+   gap:8px;min-height:44px;padding:10px 13px;font-size:12px;color:#dfc8f2;cursor:pointer;list-style:none}
+ .notification-settings-v2 .settings-v2-mobile-help summary::-webkit-details-marker{display:none}
+ .notification-settings-v2 .settings-v2-mobile-help[open] summary svg{transform:rotate(180deg)}
+ .notification-settings-v2 .settings-v2-help-content{display:grid;gap:9px;padding:2px 10px 11px}
+ .notification-settings-v2 .settings-v2-help-content>.card{margin:0;padding:12px;border-radius:9px}
+ .notification-settings-v2 .settings-v2-help-content h2{font-size:13px}
+ .notification-settings-v2 .settings-v2-help-content p{font-size:11px}
+}
+
+/* Secondary navigation and help links use violet rather than generic slate. */
+.notification-settings-page .settings-party-heading .button:not(.primary) {
+  background:#402a5a;border-color:#8e66b1;color:#f3e5ff;
+}
+.notification-settings-page .settings-party-heading .button:not(.primary):hover {
+  background:#5a3a76;border-color:#c696e9;
+}
+.notification-settings-page .settings-guidance .board-text-link {color:#ddaefd}

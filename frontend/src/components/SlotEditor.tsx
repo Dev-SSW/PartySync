@@ -74,6 +74,9 @@ function SelectionGrid({
   return (
     <TimeGrid
       fullDay={fullDay}
+      compactMobile={fullDay}
+      selectedHours={fullDay ? days.reduce((sum, day) =>
+        sum + Array.from({ length: 24 }, (_, hour) => hourState(day, hour) === 'full').filter(Boolean).length, 0) : 0}
       label="가능 시간 선택"
       hiddenNote={(col) => (days[col].slice(4, 16).some(Boolean) ? '선택 있음' : undefined)}
       columns={labels.map((label, index) => ({ id: label, label, header: fullDay ? (headings?.[index] ?? DAY_LABELS[index]) : undefined }))}

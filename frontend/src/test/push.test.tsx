@@ -68,6 +68,7 @@ function makeSubscription() {
 it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
   const category=await screen.findByRole('switch',{name:'모임'})
+  await userEvent.click(screen.getByRole('button',{name:/모임.*6종/}))
   const event=await screen.findByRole('switch',{name:'새 모임 모집'})
   expect(category).toBeChecked()
   expect(event).toBeChecked()
@@ -83,6 +84,8 @@ it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자
 
 it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르면 한 번에 반영한다', async () => {
   const { fetch } = setup()
+  await screen.findByText('22:00 ~ 08:00')
+  await userEvent.click(screen.getByRole('button',{name:'시간 변경'}))
   const start=await screen.findByLabelText('시작') as HTMLInputElement
   const save=screen.getByRole('button',{name:'시간 저장'})
   expect(save).toBeDisabled()
@@ -95,6 +98,51 @@ it('조용한 시간은 입력 중 저장하지 않고 시간 저장을 누르�
     url.endsWith('/quiet-hours')&&opts.method==='PUT'&&JSON.parse(opts.body as string).start==='21:30')).toBe(true))
 })
 
+it('조용한 시간 편집 중 수신 스위치를 전환해도 미저장 시간은 저장되거나 삭제되지 않는다', async () => {
+  const {fetch}=setup()
+  await screen.findByText('22:00 ~ 08:00')
+  await userEvent.click(screen.getByRole('button',{name:'시간 변경'}))
+  fireEvent.change(screen.getByLabelText('시작'),{target:{value:'21:30'}})
+  await userEvent.click(screen.getByRole('switch',{name:'조용한 시간 사용'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>
+    url.endsWith('/quiet-hours') && options?.method==='PUT')).toBe(true))
+  const saved = fetch.mock.calls.find(([url,options])=>url.endsWith('/quiet-hours')&&options?.method==='PUT')!
+  expect(JSON.parse(saved[1].body as string)).toEqual({enabled:false,start:'22:00',end:'08:00'})
+  expect(screen.getByLabelText('시작')).toHaveValue('21:30')
+  expect(screen.getByRole('button',{name:'시간 저장'})).toBeEnabled()
+})
+it('2차 축약에서 그룹 전체 스위치와 세부 펼침은 독립이며 세부 설정이 보존된다', async () => {
+  const {fetch,requestPermission}=setup()
+  const group=await screen.findByRole('switch',{name:'모임'})
+  expect(screen.queryByRole('switch',{name:'새 모임 모집'})).not.toBeInTheDocument()
+  const expand=screen.getByRole('button',{name:/모임.*6종/})
+  await userEvent.click(expand)
+  expect(expand).toHaveAttribute('aria-expanded','true')
+  const event=await screen.findByRole('switch',{name:'새 모임 모집'})
+  expect(event).toBeChecked()
+  await userEvent.click(expand)
+  expect(screen.queryByRole('switch',{name:'새 모임 모집'})).not.toBeInTheDocument()
+  expect(group).toBeChecked()
+  expect(fetch.mock.calls.some(([url,options])=>url.includes('/preferences/RECRUITMENT')&&options.method==='PUT')).toBe(false)
+  await userEvent.click(group)
+  await waitFor(()=>expect(group).not.toBeChecked())
+  await userEvent.click(expand)
+  expect(screen.getByRole('switch',{name:'새 모임 모집'})).toBeChecked()
+  expect(screen.getByRole('switch',{name:'새 모임 모집'})).toBeDisabled()
+  expect(requestPermission).not.toHaveBeenCalled()
+})
+it('조용한 시간의 축약 요약·편집 취소가 저장 요청을 보내지 않는다', async () => {
+  const {fetch}=setup()
+  await screen.findByText('22:00 ~ 08:00')
+  expect(screen.queryByLabelText('시작')).not.toBeInTheDocument()
+  const edit=screen.getByRole('button',{name:'시간 변경'})
+  await userEvent.click(edit)
+  fireEvent.change(screen.getByLabelText('시작'),{target:{value:'21:00'}})
+  await userEvent.click(screen.getByRole('button',{name:'취소'}))
+  expect(screen.queryByLabelText('시작')).not.toBeInTheDocument()
+  expect(screen.getByText('22:00 ~ 08:00')).toBeInTheDocument()
+  expect(fetch.mock.calls.some(([url,options])=>url.endsWith('/quiet-hours')&&options.method==='PUT')).toBe(false)
+})
 it('설정 화면을 보는 것만으로 알림 권한을 요청하지 않고 버튼을 누르면 구독한다', async () => {
   const { fetch, requestPermission, subscribe } = setup()
   const button = await screen.findByRole('button', { name: '이 파티 알림 켜기' })
@@ -132,6 +180,7 @@ it('서버 저장 실패 시 켜짐으로 표시하지 않고 재시도할 수 �
 it('서버 키가 준비되지 않았으면 권한 요청 없이 준비 중 안내를 표시한다', async () => {
   const { requestPermission } = setup({ configured: false })
   await screen.findByText('아직 알림 서비스를 준비 중입니다.')
+  expect(screen.getByText('푸시 서비스 준비 중')).toBeInTheDocument()
   expect(requestPermission).not.toHaveBeenCalled()
 })
 it('설치하지 않은 환경은 홈 화면 앱에서 알림을 켜도록 안내한다', () => {
@@ -228,13 +277,19 @@ it('선택 저장이 차단되어도 나중에를 누르면 현재 화면에서 
 })
 
 type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string } }; waitUntil: (value: Promise<unknown>) => void }
-function worker() {
+function worker(windows: Array<{url:string;focus:()=>Promise<unknown>;navigate?: (url:string)=>Promise<unknown>;postMessage?: (payload:unknown, ports:unknown[])=>void}> = [], withChannel = false) {
   const listeners: Record<string, (event: WorkerEvent) => void> = {}
   const showNotification = vi.fn(async () => undefined)
   const openWindow = vi.fn(async () => undefined)
   const focus = vi.fn(async () => undefined)
-  const self = { addEventListener: (name: string, listener: (event: WorkerEvent) => void) => { listeners[name] = listener }, registration: { showNotification }, location: { origin: 'https://party.example' }, clients: { matchAll: async () => [], openWindow }, skipWaiting: vi.fn() }
-  runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, URL })
+  const self = { addEventListener: (name: string, listener: (event: WorkerEvent) => void) => { listeners[name] = listener }, registration: { showNotification }, location: { origin: 'https://party.example' }, clients: { matchAll: async () => windows, openWindow }, skipWaiting: vi.fn() }
+  class FakeMessageChannel {
+    port1:{onmessage:((event:{data:string})=>void)|null;close:()=>void} = {onmessage:null,close:()=>{}}
+    port2 = {close:()=>{},postMessage:(message:string)=>this.port1.onmessage?.({data:message})}
+  }
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), {
+    self, URL, ...(withChannel?{MessageChannel:FakeMessageChannel,setTimeout,clearTimeout}:{})
+  })
   return { listeners, showNotification, openWindow, focus }
 }
 it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을 열지 않는다', async () => {
@@ -276,6 +331,51 @@ it('알림을 누르면 해당 파티를 열고 손상된 데이터도 기본 �
   listeners.push({ data: { json: () => { throw new Error('bad payload') } }, waitUntil })
   await pending
   expect(showNotification).toHaveBeenCalledWith('PartySync 일정 알림', expect.objectContaining({ body: '파티원의 일정이 변경되었어요.' }))
+})
+
+
+it('다른 PartySync 화면이 이미 열려 있으면 새 탭 대신 기존 화면을 이동한다',async()=>{
+  const focus=vi.fn(async()=>undefined)
+  const navigate=vi.fn(async()=>undefined)
+  const client={url:'https://party.example/groups/42/posts',focus,navigate}
+  const {listeners,openWindow}=worker([client])
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42'}},waitUntil:promise=>{pending=promise}})
+  await pending
+  expect(focus).toHaveBeenCalledOnce()
+  expect(navigate).toHaveBeenCalledWith('https://party.example/groups/42')
+  expect(openWindow).not.toHaveBeenCalled()
+})
+it('새 탭을 열지 않고 기존 탭에 React Router 경로를 전달하며 전체 새로고침을 피한다',async()=>{
+  const focus=vi.fn(async()=>undefined)
+  const navigate=vi.fn(async()=>undefined)
+  const postMessage=vi.fn((_payload:unknown,ports:unknown[])=>{
+    (ports[0] as {postMessage:(message:string)=>void}).postMessage('handled')
+  })
+  const {listeners,openWindow}=worker([{url:'https://party.example/groups/42/posts',focus,navigate,postMessage}],true)
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42'}},waitUntil:promise=>{pending=promise}})
+  await pending
+  expect(postMessage).toHaveBeenCalledOnce()
+  const [payload, ports]=postMessage.mock.calls[0]
+  expect((payload as {type:string;path:string}).type).toBe('partysync:notification-navigation')
+  expect((payload as {type:string;path:string}).path).toBe('/groups/42')
+  expect(ports).toHaveLength(1)
+  expect(focus).toHaveBeenCalledOnce()
+  expect(navigate).not.toHaveBeenCalled()
+  expect(openWindow).not.toHaveBeenCalled()
+})
+
+it('기존 창의 목적지와 알림 URL이 같으면 다시 이동시키거나 새 창을 열지 않는다',async()=>{
+  const focus=vi.fn(async()=>undefined)
+  const navigate=vi.fn(async()=>undefined)
+  const {listeners,openWindow}=worker([{url:'https://party.example/groups/42',focus,navigate}])
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42'}},waitUntil:promise=>{pending=promise}})
+  await pending
+  expect(focus).toHaveBeenCalledOnce()
+  expect(navigate).not.toHaveBeenCalled()
+  expect(openWindow).not.toHaveBeenCalled()
 })
 
 it('설정 모음의 재사용 제어는 해당 파티 인증으로만 구독하고 진입 시 권한을 묻지 않는다', async () => {

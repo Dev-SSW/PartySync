@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useUnsaved } from '../../hooks/useUnsaved'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
+import { DateTimeFields, todayInSeoul } from '../../components/DateTimeFields'
 import './recruitment.css'
 
 const dateLabel = (value: string) =>
@@ -142,11 +144,13 @@ export function RecruitmentDetail() {
       {locked ? <RecruitmentResults item={item}/> : <div className="recruitment-vote-actions">
         {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).map(value =>
           <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}
-            key={value} disabled={locked || vote.isPending ||
+            key={value} aria-pressed={item.myResponse === value}
+            aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
+            disabled={locked || vote.isPending ||
               (value === 'PARTICIPATING' && item.status === 'FULL' && item.myResponse !== 'PARTICIPATING')}
             onClick={() => vote.mutate(value)}>
             {value === 'PARTICIPATING' ? <CheckCircle2 size={19}/> : value === 'DECLINED' ? <XCircle size={19}/> : <HelpCircle size={19}/>}
-            {responseLabel[value]}{item.myResponse === value && ' · 선택됨'}
+            {responseLabel[value]}
           </button>)}
       </div>}
       {vote.error && <Feedback error={vote.error} />}
@@ -173,10 +177,19 @@ export function RecruitmentDetail() {
 
 /** Start a meeting vote directly from the selected calendar date. */
 
-export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate: string; onClose: () => void }) {
+export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged = false }: {
+  selectedDate: string; onClose: () => void; historyManaged?: boolean
+}) {
   const {session, me, key}=useGroupSession()
   const client=useQueryClient()
   const [tab,setTab]=useState<'list'|'create'>('list')
+  const [createDirty,setCreateDirty]=useState(false)
+  function leaveCreate(action: () => void) {
+    if (tab==='create' && createDirty &&
+        !window.confirm('작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?')) return
+    setCreateDirty(false)
+    action()
+  }
   const [page,setPage]=useState(0)
   const [selectedId,setSelectedId]=useState<number | null>(null)
   const datePolls=useQuery({
@@ -226,7 +239,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate
           <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
             <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
         </div>
-  return <Modal title={dayLabel+' 모임 투표'} onClose={onClose} className="recruitment-date-modal">
+  return <Modal title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
     {tab==='list'&&selectedId!==null&&<aside className="recruitment-date-sidebar" aria-label="선택 날짜 모임 목록"><h3>{dayLabel} 모임</h3>{dateList}</aside>}
     {selectedId!==null ? <div className="recruitment-modal-detail">
@@ -275,13 +288,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose }: { selectedDate
       </>}
     </div>:<>
       <div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
-        <button type="button" className={tab==='list'?'active':''} onClick={()=>setTab('list')}>이 날짜 모임</button>
+        <button type="button" className={tab==='list'?'active':''} onClick={()=>leaveCreate(()=>setTab('list'))}>이 날짜 모임</button>
         <button type="button" className={tab==='create'?'active':''} onClick={()=>{setSelectedId(null);setTab('create')}}>새 모임 만들기</button>
       </div>
       {tab==='create'
         ? <RecruitmentForm embedded initialDate={selectedDate}
-            onClose={()=>setTab('list')}
-            onCreated={id=>{setTab('list');setSelectedId(id)}}/>
+            onDraftChange={setCreateDirty}
+            onClose={()=>leaveCreate(()=>setTab('list'))}
+            onCreated={id=>{setCreateDirty(false);setTab('list');setSelectedId(id)}}/>
         : dateList}
     </>}
     </div>
@@ -304,9 +318,9 @@ function defaultRecruitmentTime(day: string | undefined, hour: number) {
   return Date.parse(result + ':00+09:00') > Date.now() + 60_000 ? result : ''
 }
 
-export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose, onCreated }: {
+export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose, onCreated, onDraftChange }: {
   editing?: boolean; embedded?: boolean; initialDate?: string; onClose?: () => void
-  onCreated?: (id: number) => void
+  onCreated?: (id: number) => void; onDraftChange?: (dirty: boolean) => void
 }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
@@ -315,10 +329,18 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
   const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
   const [closingDays, setClosingDays] = useState(7)
+  const [customDeadline, setCustomDeadline] = useState(false)
+  const quickClosingDays = [1, 3, 7, 14, 30] as const
   const [capacity, setCapacity] = useState(5)
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const initialDraft = useRef({ startsAt, deadline, capacity, closingDays, customDeadline })
+  const [savedDestination, setSavedDestination] = useState<string | null>(null)
   const submittedInput = useRef<RecruitmentInput | null>(null)
+  // Keep the first loaded version as the edit baseline; background refetches must
+  // never replace user input or silently advance optimistic concurrency.
+  const [editBaseline, setEditBaseline] = useState<Recruitment | null>(null)
+  const initializedEdit = useRef<string | null>(null)
   const detail = useQuery({
     queryKey: [...queryPrefix(key), 'detail', id],
     queryFn: () => recruitmentApi.get(session!, id),
@@ -326,12 +348,16 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   })
   useEffect(() => {
     if (!editing || !detail.data) return
+    const editKey = String(session?.groupId) + ':' + id
+    if (initializedEdit.current === editKey) return
+    initializedEdit.current = editKey
+    setEditBaseline(detail.data)
     setTitle(detail.data.title)
     setDescription(detail.data.description)
     setStartsAt(toLocalDateTime(detail.data.startsAt))
     setDeadline(toLocalDateTime(detail.data.responseDeadline))
     setCapacity(detail.data.capacity)
-  }, [editing, detail.data])
+  }, [editing, detail.data, id, session?.groupId])
   const updateId = () => {
     if (!editing) {
       setRequestId(crypto.randomUUID())
@@ -340,23 +366,43 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   }
   const submit = useMutation({
     mutationFn: (input: RecruitmentInput) => editing
-      ? recruitmentApi.edit(session!, id, input, detail.data!.version)
+      ? recruitmentApi.edit(session!, id, input, editBaseline!.version)
       : recruitmentApi.create(session!, input, requestId),
     onSuccess: data => { void client.invalidateQueries({ queryKey: queryPrefix(key) });
       if (embedded && onCreated) onCreated(data.recruitmentId)
-      else { if (embedded) onClose?.()
-        navigate('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId, { replace: true }) } },
+      else if (embedded) onClose?.()
+      else setSavedDestination('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId) },
   })
   const base = '/groups/' + session!.groupId
+  const editingDirty = editing && !!editBaseline && (
+    title !== editBaseline.title || description !== editBaseline.description ||
+    startsAt !== toLocalDateTime(editBaseline.startsAt) ||
+    deadline !== toLocalDateTime(editBaseline.responseDeadline) || capacity !== editBaseline.capacity
+  )
+  const creatingDirty = !editing && (
+    title.length > 0 || description.length > 0 ||
+    startsAt !== initialDraft.current.startsAt || deadline !== initialDraft.current.deadline ||
+    capacity !== initialDraft.current.capacity || closingDays !== initialDraft.current.closingDays ||
+    customDeadline !== initialDraft.current.customDeadline
+  )
+  useUnsaved(!savedDestination && !submit.isSuccess && (editingDirty || creatingDirty),
+    '작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?')
+  useEffect(() => {
+    if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
+  }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
+  useEffect(() => {
+    if (savedDestination) navigate(savedDestination, { replace: true })
+  }, [savedDestination, navigate])
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)
-    const end = editing ? toIso(deadline)
+    const end = editing || customDeadline ? toIso(deadline)
       : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt,closingDays))
     if (!title.trim() || title.trim().length > 200 || description.length > 2000 ||
       capacity < 1 || capacity > 100 || !Number.isSafeInteger(capacity) ||
       !start || !end || Date.parse(start) <= Date.now() || Date.parse(end) <= Date.now() ||
-      Date.parse(end) > Date.parse(start)) {
+      Date.parse(end) > Date.parse(start) ||
+      (!editing && customDeadline && Date.parse(end) > Date.now() + 30 * 86_400_000)) {
       setError('제목·정원·모임 시작·마감 시각을 확인해 주세요. 모두 미래 시각이어야 합니다.')
       return
     }
@@ -373,52 +419,97 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     }
   }
   if (editing && (!Number.isSafeInteger(id) || id < 1)) return <p role="alert">잘못된 모집 주소입니다.</p>
-  if (editing && detail.isPending) return <Loading />
-  if (editing && detail.error) return <div className="page"><Feedback error={detail.error} retry={() => void detail.refetch()}/></div>
-  if (editing && detail.data!.authorMemberId !== me.data!.memberId) return <p role="alert">작성자만 수정할 수 있습니다.</p>
+  // An initial GET error must be actionable, even when no edit baseline exists.
+  // Later background-refetch failures must not unmount an already edited form.
+  const hasCurrentEditBaseline = !!editBaseline &&
+    initializedEdit.current === String(session?.groupId) + ':' + id
+  if (editing && !hasCurrentEditBaseline && detail.error)
+    return <div className="page"><Feedback error={detail.error} retry={() => void detail.refetch()}/></div>
+  if (editing && !hasCurrentEditBaseline) return <Loading />
+  if (editing && editBaseline!.authorMemberId !== me.data!.memberId)
+    return <p role="alert">작성자만 수정할 수 있습니다.</p>
   return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
     {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
       <ArrowLeft size={17}/>모임으로 돌아가기</Link>}
     {!embedded && <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>}
-    <p className="muted">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
-    <form className="card recruitment-form" onSubmit={save}>
-      <label>모임 제목<input required maxLength={200} value={title} disabled={submit.isPending}
-        onChange={e => { setTitle(e.target.value); updateId() }} placeholder="예: 토요일 저녁 게임 모임"/></label>
-      <label>모임 안내<textarea rows={4} maxLength={2000} value={description} disabled={submit.isPending}
-        onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/></label>
-      <div className="recruitment-form-grid">
-        {embedded && initialDate && !editing
-          ? <label>모임 시작 시간 (한국시간)<span className="muted small-text">선택 날짜: {initialDate}</span>
-              <input required type="time" value={startsAt.slice(11,16)} disabled={submit.isPending}
-                onChange={e => {
-                  const next = initialDate + 'T' + e.target.value
-                  setStartsAt(next); setDeadline(proposedDeadline(next,closingDays)); updateId()
-                }}/>
-            </label>
-          : <label>모임 시작 날짜·시간 (한국시간)<input required type="datetime-local" value={startsAt}
-              disabled={submit.isPending} onChange={e => {
-                setStartsAt(e.target.value)
-                if (!editing) setDeadline(proposedDeadline(e.target.value,closingDays))
-                updateId()
-              }}/></label>}
-        {editing
-          ? <label>응답 마감 날짜·시간 (한국시간)<input required type="datetime-local" value={deadline}
-              disabled={submit.isPending} onChange={e => {setDeadline(e.target.value); updateId()}}/></label>
-          : <label>응답 마감 기간 (기본 7일)<select value={closingDays} disabled={submit.isPending}
-              onChange={e => {
-                const days = Number(e.target.value)
-                setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId()
-              }}>
-              {Array.from({length:30},(_,i)=>i+1).map(days=>
-                <option key={days} value={days}>{days}일{days===7?' (기본값)':''}</option>)}
-            </select>
-            <span className="muted small-text">실제 마감: {deadline ? deadline.replace('T',' ') : '모임 시작 시간 선택 필요'} · 모임 시작 전에 마감됩니다.</span>
-          </label>}
+    <p className="muted recruitment-form-intro">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
+    <form className="card recruitment-form recruitment-form-compact" onSubmit={save}>
+      <div className="recruitment-compact-information">
+        <label className="recruitment-compact-field">
+          <span className="recruitment-compact-label">
+            <span>모임 제목 <span aria-hidden="true" className="recruitment-required">*</span></span>
+            <small aria-hidden="true">{title.length}/200</small>
+          </span>
+          <input required maxLength={200} value={title} disabled={submit.isPending}
+            onChange={e => { setTitle(e.target.value); updateId() }} placeholder="예: 토요일 저녁 게임 모임"/>
+        </label>
+        <label className="recruitment-compact-field">
+          <span className="recruitment-compact-label">
+            <span>모임 안내 <span className="recruitment-optional">(선택)</span></span>
+            <small aria-hidden="true">{description.length}/2,000</small>
+          </span>
+          <textarea rows={3} maxLength={2000} value={description} disabled={submit.isPending}
+            onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/>
+        </label>
       </div>
-      <label>모집 정원 (1~100명)<input required type="number" min={1} max={100} value={capacity}
-        disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/></label>
-      {!editing && <p className="muted small-text">모집자는 자동으로 참여 처리되지 않습니다. 생성 후 참여 버튼으로 응답할 수 있습니다.</p>}
+      <div className="recruitment-compact-core">
+        <div className="recruitment-compact-field">
+          <span>모임 시작 날짜·시간 (한국시간) <span className="recruitment-required" aria-hidden="true">*</span></span>
+          <DateTimeFields value={startsAt} disabled={submit.isPending}
+            fixedDate={embedded && initialDate && !editing ? initialDate : undefined}
+            minDate={todayInSeoul()} quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
+            summaryLabel="모임 시작"
+            onChange={next => {
+              setStartsAt(next)
+              if (!editing && !customDeadline) setDeadline(proposedDeadline(next,closingDays))
+              updateId()
+            }} />
+        </div>
+        <label className="recruitment-compact-field recruitment-capacity-field">모집 정원 (1~100명)
+          <span className="recruitment-capacity-input">
+            <input required type="number" min={1} max={100} value={capacity}
+              disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/>
+            <span aria-hidden="true">명</span>
+          </span>
+        </label>
+      </div>
+      {editing
+        ? <div className="recruitment-compact-field recruitment-edit-deadline">
+            <span>응답 마감 날짜·시간 (한국시간)</span>
+            <DateTimeFields value={deadline} disabled={submit.isPending} minDate={todayInSeoul()}
+              maxDate={startsAt.slice(0,10) || undefined} summaryLabel="응답 마감"
+              quickTimes={['18:00', '20:00', '23:00', '23:59']}
+              onChange={next => { setDeadline(next); updateId() }} />
+          </div>
+        : <fieldset className="recruitment-compact-deadline">
+            <legend>응답 마감 기간 <span className="recruitment-required" aria-hidden="true">*</span></legend>
+            <div className="recruitment-compact-presets" role="group" aria-label="응답 마감 기간">
+              {quickClosingDays.map(days =>
+                <button type="button" key={days} className={'button' + (!customDeadline && closingDays === days ? ' active' : '')}
+                  aria-pressed={!customDeadline && closingDays === days} disabled={submit.isPending}
+                  onClick={() => {
+                    setCustomDeadline(false); setClosingDays(days)
+                    setDeadline(proposedDeadline(startsAt,days)); updateId()
+                  }}>
+                  {days}일
+                </button>)}
+              <button type="button" className={'button' + (customDeadline ? ' active' : '')}
+                aria-pressed={customDeadline} disabled={submit.isPending}
+                onClick={() => { setCustomDeadline(true); updateId() }}>직접 선택</button>
+            </div>
+            {customDeadline ? <DateTimeFields value={deadline} disabled={submit.isPending}
+              minDate={todayInSeoul()} maxDate={todayInSeoul(30)}
+              quickTimes={['18:00', '20:00', '23:00', '23:59']} summaryLabel="응답 마감"
+              onChange={next => { setDeadline(next); updateId() }} /> :
+              <p className="muted recruitment-compact-deadline-help" aria-live="polite">
+                {deadline ? '마감 예정: ' + deadline.replace('T', ' ') + ' (한국시간)' :
+                  '모임 시작 시각을 선택하면 마감 일시를 계산합니다.'}
+              </p>}
+            <p className="muted recruitment-compact-deadline-help">마감은 모임 시작 전이어야 하며, 직접 선택은 30일 이내로 설정합니다.</p>
+          </fieldset>}
+      {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
+      {editing && detail.error && editBaseline && <Feedback error={detail.error} retry={() => void detail.refetch()}/>}
       {submit.error && <Feedback error={submit.error}/>}
       <div className="recruitment-form-actions">
         {embedded ? <button type="button" className="button" onClick={onClose} disabled={submit.isPending}>취소</button> :
