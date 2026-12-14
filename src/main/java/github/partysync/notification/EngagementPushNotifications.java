@@ -177,7 +177,7 @@ public class EngagementPushNotifications {
             FROM queued JOIN recipients ON recipients.subscription_id=queued.subscription_id
             ON CONFLICT DO NOTHING
             """,category,preference,groupId,key,
-            !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),
+            true,
             kind,deliveryKey,kind);
     }
 
@@ -311,7 +311,7 @@ public class EngagementPushNotifications {
             case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
             default -> throw new IllegalStateException("Unexpected push kind");
         };
-        if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
+        if(!rules.mayDeliver(job.memberId()) || !rules.enabled(job.memberId(),event)) {complete(job);return;}
         if(job.kind().equals("WEEKLY") &&
             Boolean.TRUE.equals(db.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)

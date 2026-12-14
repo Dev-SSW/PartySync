@@ -217,6 +217,22 @@ public class ServiceDesk {
             admin.userId(),"NOTICE_CREATE","공지 ID: "+id);
         return db.query("select * from service_notice where id=?",this::notice,id).getFirst();
     }
+    @Transactional
+    public Notice updateNotice(Object principal,long id,@Valid NoticeInput input) {
+        AccountPrincipal admin=requireAdmin(principal);
+        if(db.update("UPDATE service_notice SET title=?,content=?,published=? WHERE id=?",
+            input.title().strip(),input.content().strip(),input.published(),id)==0)throw missing();
+        db.update("insert into service_audit_log(admin_user_id,action,detail) values(?,?,?)",
+            admin.userId(),"NOTICE_UPDATE","공지 ID: "+id);
+        return db.query("select * from service_notice where id=?",this::notice,id).getFirst();
+    }
+    @Transactional
+    public void deleteNotice(Object principal,long id) {
+        AccountPrincipal admin=requireAdmin(principal);
+        if(db.update("DELETE FROM service_notice WHERE id=?",id)==0)throw missing();
+        db.update("insert into service_audit_log(admin_user_id,action,detail) values(?,?,?)",
+            admin.userId(),"NOTICE_DELETE","공지 ID: "+id);
+    }
     @Transactional(readOnly=true)
     public List<Audit> audit(Object principal) {
         requireAdmin(principal);

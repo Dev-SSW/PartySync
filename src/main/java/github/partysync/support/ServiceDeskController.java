@@ -59,6 +59,16 @@ public class ServiceDeskController {
         @Valid @RequestBody ServiceDesk.NoticeInput request) {
         return ResponseEntity.status(201).body(desk.saveNotice(principal,request));
     }
+    @PatchMapping("/admin/notices/{id}")
+    public ServiceDesk.Notice updateNotice(@AuthenticationPrincipal Object principal,@PathVariable long id,
+        @Valid @RequestBody ServiceDesk.NoticeInput input) {
+        return desk.updateNotice(principal,id,input);
+    }
+    @DeleteMapping("/admin/notices/{id}")
+    public ResponseEntity<Void> deleteNotice(@AuthenticationPrincipal Object principal,@PathVariable long id) {
+        desk.deleteNotice(principal,id);
+        return ResponseEntity.noContent().build();
+    }
     @GetMapping("/admin/audit")
     public List<ServiceDesk.Audit> audit(@AuthenticationPrincipal Object principal) {
         return desk.audit(principal);
