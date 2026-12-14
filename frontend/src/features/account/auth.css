@@ -44,5 +44,5 @@
 .auth-login-extras .board-text-link {font-size:13px;}
 
 /* Account sign-in and registration use the same inline required indicator as party forms. */
-.auth-field-title { display:inline-flex; align-items:baseline; gap:5px; }
+.auth-field-title { display:inline-flex; align-items:baseline; gap:5px; white-space:nowrap; }
 .auth-field-title>.required { display:inline; flex:none; }
