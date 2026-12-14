@@ -94,7 +94,11 @@
 .recruitment-date-modal .recruitment-facts span { overflow-wrap:anywhere;font-size:13px; }
 .recruitment-vote-button.selected { background:linear-gradient(110deg,#af65ff,#7c2cf3);border-color:#c795f2;color:white; }
 .recruitment-results { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px; }
-.recruitment-results>div { padding:14px 6px;background:#30243f;border:1px solid #716080;border-radius:9px;text-align:center;font-size:13px; }
+.recruitment-response-overview { min-width:0;margin-top:14px; }
+.recruitment-response-overview>h3 { margin:0 0 12px;font-size:16px; }
+.recruitment-results>.recruitment-response-section { min-width:0;padding:14px 10px;background:#30243f;border:1px solid #716080;border-radius:9px;display:flex;flex-direction:column;gap:10px;font-size:13px; }
+.recruitment-response-section>.recruitment-participants { display:flex;flex-wrap:wrap;gap:6px; }
+.recruitment-response-section .recruitment-person { max-width:100%;overflow-wrap:anywhere; }
 .recruitment-capacity { display:flex;flex-direction:column;gap:8px;font-size:12px; }
 .recruitment-capacity progress { width:100%;height:12px;accent-color:#ac66ec; }
 .recruitment-date-sidebar .recruitment-status { width:auto!important; }
@@ -107,7 +111,8 @@
  .recruitment-date-modal .recruitment-facts>div { flex-direction:row;justify-content:space-between;gap:10px; }
  .recruitment-date-modal .recruitment-facts span { text-align:right; }
  .recruitment-date-modal .recruitment-detail-head>span:last-child { font-size:12px; }
- .recruitment-results>div { font-size:12px; }
+ .recruitment-results { grid-template-columns:minmax(0,1fr); }
+ .recruitment-results>.recruitment-response-section { font-size:12px; }
 }
 
 .recruitment-capacity progress { appearance:none;border:0;border-radius:8px;overflow:hidden;background:#43314f; }

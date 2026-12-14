@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useUnsaved } from '../../hooks/useUnsaved'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
+import { api } from '../../api/client'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
@@ -42,10 +43,21 @@ function cardStatus(item: Recruitment) {
   return <span className={'recruitment-status ' + item.status.toLowerCase()}>{recruitmentStatusText(item)}</span>
 }
 function RecruitmentResults({item}: {item: Recruitment}) {
-  return <div className="recruitment-results" aria-label="모임 최종 결과">
-    {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=><div key={value}>
-      {responseLabel[value]} <strong>{item.responseCounts?.[value] ?? (value==='PARTICIPATING'?item.participatingCount:'—')}명</strong>
-    </div>)}
+  return <div className="recruitment-response-overview" aria-label="모임 응답 현황">
+    <h3>파티원 응답 현황</h3>
+    <div className="recruitment-results">
+      {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>{
+        const members = item.responseMembers?.[value] ?? (value==='PARTICIPATING'?item.participants:[])
+        const count = item.responseCounts?.[value] ?? (value==='PARTICIPATING'?item.participatingCount:0)
+        return <section className="recruitment-response-section" key={value}>
+          <strong>{responseLabel[value]} · {count}명</strong>
+          <div className="recruitment-participants">
+            {members.length ? members.map(member=><span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)
+              : <span className="muted small-text">응답한 파티원이 없습니다.</span>}
+          </div>
+        </section>
+      })}
+    </div>
   </div>
 }
 function summary(item: Recruitment) {
@@ -102,8 +114,12 @@ export function RecruitmentList() {
 export function RecruitmentDetail() {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
-  const client = useQueryClient(), navigate = useNavigate()
+  const client = useQueryClient(), navigate = useNavigate(), location = useLocation()
   const base = '/groups/' + session!.groupId
+  const fromBoard = (location.state as {fromBoard?:boolean} | null)?.fromBoard===true
+  const boardListSearch = (location.state as {postListSearch?:unknown} | null)?.postListSearch
+  const boardBack = base+'/posts'+(typeof boardListSearch==='string' && boardListSearch.startsWith('?') &&
+    boardListSearch.length<1000 ? boardListSearch : '')
   const listKey = queryPrefix(key), itemKey = [...listKey, 'detail', id]
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
@@ -129,7 +145,7 @@ export function RecruitmentDetail() {
   const own = item.authorMemberId === me.data!.memberId
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={base + '?view=recruitment'}><ArrowLeft size={17}/>모임 목록</Link>
+    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
     <article className="card recruitment-detail-card">
       <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
       <h1>{item.title}</h1>
@@ -141,7 +157,7 @@ export function RecruitmentDetail() {
       </div>
       <h2>{locked?'최종 결과':'참여 여부 선택'}</h2>
       <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>
-      {locked ? <RecruitmentResults item={item}/> : <div className="recruitment-vote-actions">
+      {!locked && <div className="recruitment-vote-actions">
         {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).map(value =>
           <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}
             key={value} aria-pressed={item.myResponse === value}
@@ -156,11 +172,7 @@ export function RecruitmentDetail() {
       {vote.error && <Feedback error={vote.error} />}
       {vote.isSuccess && <p className="feedback success" role="status">응답이 저장되었습니다.</p>}
       {locked && <p className="feedback">응답 기간이 종료됐습니다.</p>}
-      <h2>참여 확정자 <span className="recruitment-muted">{item.participatingCount}명</span></h2>
-      <div className="recruitment-participants">
-        {item.participants.length ? item.participants.map(member => <span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)
-          : <p className="muted">아직 참여 확정자가 없습니다.</p>}
-      </div>
+      <RecruitmentResults item={item}/>
       <div className="recruitment-manage-actions">
         {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
@@ -236,6 +248,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
               <button type="button" className="button small" disabled={!datePolls.data.hasNext} onClick={()=>setPage(v=>v+1)}>다음</button>
             </div>}
           </>}
+          <Link className="button" to={'/groups/'+session!.groupId+'?view=recruitment'}>전체 모임 목록 보기</Link>
           <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
             <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
         </div>
@@ -251,6 +264,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
       {item&&<>
         <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
         <h3>{item.title}</h3>
+        <Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
           <div><strong>시작</strong><span>{dateLabel(item.startsAt)}</span></div>
@@ -258,7 +272,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           <div><strong>참여 현황</strong><span>{item.participatingCount}/{item.capacity}명</span></div>
         </div>
         <h4>{item.status==='CLOSED'?'최종 결과':'내 참여 여부'}</h4>
-        {item.status==='CLOSED' ? <RecruitmentResults item={item}/> : <div className="recruitment-vote-actions">
+        {item.status!=='CLOSED' && <div className="recruitment-vote-actions">
           {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>
             <button type="button" key={value}
               className={'recruitment-vote-button '+(item.myResponse===value?'selected':'')}
@@ -274,12 +288,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         {response.error&&<Feedback error={response.error}/>}
         {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
         <div className="recruitment-capacity"><span>참여 현황 {item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span><progress aria-label="모임 참여 정원" max={item.capacity} value={item.participatingCount}/></div>
-        <h4>참여 확정자 ({item.participatingCount}명)</h4>
-        <div className="recruitment-participants">
-          {item.participants.length?item.participants.map(member=>
-            <span className="recruitment-person" key={member.memberId}>{member.nickname}</span>):
-            <p className="muted">아직 참여 확정자가 없습니다.</p>}
-        </div>
+        <RecruitmentResults item={item}/>
         {canManage&&item.status!=='CLOSED'&&<button type="button" className="button danger"
           disabled={finish.isPending} onClick={()=>{
             if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate()
@@ -332,9 +341,21 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const [customDeadline, setCustomDeadline] = useState(false)
   const quickClosingDays = [1, 3, 7, 14, 30] as const
   const [capacity, setCapacity] = useState(5)
+  const capacityTouched = useRef(false)
+  const capacityInitialized = useRef(false)
+  const partyMembers = useQuery({
+    queryKey:[...key,'members'], queryFn:()=>api.members(session!), enabled:!editing,staleTime:30000,
+  })
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const initialDraft = useRef({ startsAt, deadline, capacity, closingDays, customDeadline })
+  useEffect(() => {
+    if (editing || capacityTouched.current || capacityInitialized.current || !partyMembers.data) return
+    capacityInitialized.current=true
+    const groupSize=Math.max(1,Math.min(100,partyMembers.data.length))
+    setCapacity(groupSize)
+    initialDraft.current.capacity=groupSize
+  },[editing,partyMembers.data])
   const [savedDestination, setSavedDestination] = useState<string | null>(null)
   const submittedInput = useRef<RecruitmentInput | null>(null)
   // Keep the first loaded version as the edit baseline; background refetches must
@@ -465,10 +486,10 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
               updateId()
             }} />
         </div>
-        <label className="recruitment-compact-field recruitment-capacity-field">모집 정원 (1~100명)
+        <label className="recruitment-compact-field recruitment-capacity-field">모집 정원 (기본값: 현재 파티원 수 · 최대 100명)
           <span className="recruitment-capacity-input">
             <input required type="number" min={1} max={100} value={capacity}
-              disabled={submit.isPending} onChange={e => { setCapacity(Number(e.target.value)); updateId() }}/>
+              disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
             <span aria-hidden="true">명</span>
           </span>
         </label>

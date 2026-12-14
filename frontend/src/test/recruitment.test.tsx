@@ -26,6 +26,12 @@ function setup(path='/groups/1', full=false, scenario: {
   const fetch=vi.fn(async (url:string,options:RequestInit={})=>{
     const u=new URL(url,'https://example.test'),p=u.pathname
     const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status})
+    if(p==='/api/groups/1/members')return reply([
+      {memberId:10,nickname:'Owner',role:'OWNER'},
+      {memberId:11,nickname:'Guest1',role:'MEMBER'},
+      {memberId:12,nickname:'Guest2',role:'MEMBER'},
+      {memberId:13,nickname:'Guest3',role:'MEMBER'},
+    ])
     if(p==='/api/groups/1/recruitments' && (!options.method || options.method==='GET'))
       return reply({content:[item],page:0,size:12,totalElements:1,hasNext:false})
     if(p==='/api/groups/1/recruitments' && options.method==='POST') {
@@ -79,6 +85,15 @@ it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 �
   expect(fetch.mock.calls.some(([url,options])=>url.includes('/my-response') && options?.method==='PUT')).toBe(true)
 })
 
+it('모임 생성 폼은 파티 인원 수를 기본 정원으로 적용하고 직접 입력을 보존한다',async()=>{
+  setup('/groups/1/recruitments/new')
+  const capacity=screen.getByRole('spinbutton',{name:/모집 정원/})
+  await waitFor(()=>expect(capacity).toHaveValue(4))
+  await userEvent.clear(capacity)
+  await userEvent.type(capacity,'2')
+  expect(capacity).toHaveValue(2)
+})
+
 it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각을 UTC ISO로 전송한다',async()=>{
   const {fetch,getLastKey}=setup('/groups/1/recruitments/new')
   fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'신규 모임'}})
@@ -110,6 +125,9 @@ it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로
  try {
   const attempts:{body:string;key:string}[]=[]
   vi.stubGlobal('fetch',vi.fn(async(_url:string,options:RequestInit={})=>{
+   if (_url.endsWith('/members')) return new Response(JSON.stringify([
+     { memberId:10,nickname:'Owner',role:'OWNER' },
+   ]),{status:200})
    attempts.push({body:options.body as string,key:(options.headers as Record<string,string>)['Idempotency-Key']})
    if(attempts.length===1)return new Response(JSON.stringify({code:'INTERNAL_ERROR',message:'응답 유실'}),{status:503})
    return new Response(JSON.stringify({...base,recruitmentId:101}),{status:201})

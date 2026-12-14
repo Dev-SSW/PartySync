@@ -64,7 +64,12 @@ it.each([
  {status:'CLOSED',closeReason:'MANUAL'},
  {status:'CLOSED',closeReason:'DEADLINE'},
 ])('날짜 모임 상태 $status/$closeReason 에서 목록과 응답·결과를 보존한다',async state=>{
- const item={...sample,...state,myResponse:null,responseCounts:{PARTICIPATING:2,DECLINED:1,UNDECIDED:3}}
+ const item={...sample,...state,myResponse:null,responseCounts:{PARTICIPATING:2,DECLINED:1,UNDECIDED:3},
+  responseMembers:{
+   PARTICIPATING:[{memberId:10,nickname:'Host'},{memberId:20,nickname:'Guest1'}],
+   DECLINED:[{memberId:30,nickname:'Guest2'}],
+   UNDECIDED:[{memberId:40,nickname:'Guest3'},{memberId:50,nickname:'Guest4'},{memberId:60,nickname:'Guest5'}],
+  }}
  vi.stubGlobal('fetch',vi.fn(async(url:string)=>new Response(JSON.stringify(
   url.includes('/recruitments/91') ? item : {content:[item],page:0,size:12,totalElements:1,hasNext:false}
  ),{status:200})))
@@ -72,14 +77,16 @@ it.each([
  const router=createMemoryRouter([{path:'/',element:<><UnsavedNavigationGuard/><RecruitmentCreateModal selectedDate="2030-01-01" onClose={vi.fn()}/></>}],{initialEntries:['/']})
  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
  await userEvent.click(await screen.findByRole('button',{name:/1월 1일 모임.*명/}))
- const detail=await screen.findByText('참여 확정자 (2명)')
+ const detail=await screen.findByText('파티원 응답 현황')
  expect(detail).toBeInTheDocument()
+ expect(screen.getByText('Guest2')).toBeInTheDocument()
+ expect(screen.getByText('Guest3')).toBeInTheDocument()
  expect(screen.getByRole('complementary',{name:'선택 날짜 모임 목록'})).toBeInTheDocument()
  if(state.status==='CLOSED') {
-  const result=screen.getByLabelText('모임 최종 결과')
-  expect(result).toHaveTextContent('참여 2명')
-  expect(result).toHaveTextContent('불참 1명')
-  expect(result).toHaveTextContent('미정 3명')
+  const result=screen.getByLabelText('모임 응답 현황')
+  expect(result).toHaveTextContent('참여 · 2명')
+  expect(result).toHaveTextContent('불참 · 1명')
+  expect(result).toHaveTextContent('미정 · 3명')
   expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
   expect(screen.getByText(state.closeReason==='MANUAL'?'수동 종료':'기간 마감')).toBeInTheDocument()
  } else {
