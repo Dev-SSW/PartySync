@@ -103,7 +103,7 @@ public class EngagementPushNotifications {
         enqueueWeekly();
     }
 
-    /** Queue one ten-minute category digest for comments/notices, or one poll-close event. */
+    /** Coalesce comment/notice notifications into two-minute digests; poll closes stay independent. */
     @Transactional
     public void enqueueInbox(long groupId,String key,String kind) {
         if(!gateway.enabled()) return;
@@ -121,7 +121,7 @@ public class EngagementPushNotifications {
             default -> "BOARD_POLL_CLOSED";
         };
         String deliveryKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)?"inbox:"+key:
-            "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
+            "digest:"+kind+":"+(Instant.now().getEpochSecond()/120);
         db.update("""
             WITH recipients AS (
                 SELECT s.id AS subscription_id,n.id AS notification_id,
@@ -140,7 +140,7 @@ public class EngagementPushNotifications {
                   subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
                 SELECT subscription_id,recipient_id,group_id,?,target_id,?,
                   CASE WHEN ?::text IN ('COMMENT','NOTICE')
-                    THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
+                    THEN to_timestamp((floor(extract(epoch from now())/120)+1)*120+5)
                     ELSE now()+interval '1 minute' END
                 FROM recipients
                 WHERE true

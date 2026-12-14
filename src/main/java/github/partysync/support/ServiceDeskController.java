@@ -39,6 +39,12 @@ public class ServiceDeskController {
     public List<ServiceDesk.Ticket> adminTickets(@AuthenticationPrincipal Object principal) {
         return desk.adminTickets(principal);
     }
+    @GetMapping("/admin/tickets/page")
+    public ServiceDesk.TicketPage adminTicketsPage(@AuthenticationPrincipal Object principal,
+            @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="50") int size) {
+        return desk.adminTicketsPage(principal,page,size);
+    }
     @PatchMapping("/admin/tickets/{id}")
     public ServiceDesk.Ticket respond(@AuthenticationPrincipal Object principal,@PathVariable long id,
         @Valid @RequestBody ServiceDesk.Reply request) {

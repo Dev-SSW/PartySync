@@ -12,7 +12,7 @@ import type { WeeklySchedule, OverrideSchedule } from '../types/api'
 
 export function Weekly() {
   const { session, key } = useGroupSession()
-  const [mode, setMode] = useState<'repeating' | 'week'>('repeating')
+  const [mode, setMode] = useState<'repeating' | 'week'>('week')
   const [weekStart, setWeekStart] = useState(() => monday(seoulToday()))
   const [dirty, setDirty] = useState(false)
   const query = useQuery({ queryKey: [...key, 'weekly'], queryFn: () => api.weekly(session!) })

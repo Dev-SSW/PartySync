@@ -54,7 +54,9 @@
 .panel-footer a, .profile-links a, .profile-links button { display: flex; align-items: center; gap: 12px; padding: 13px 10px; width: 100%; border: 0; background: none; color: inherit; text-align: left; border-radius: 8px; }
 .panel-footer a:hover, .profile-links a:hover, .profile-links button:hover { background: #50366677; }
 .panel-footer p { margin: 10px 0 0; }
-.profile-links { padding-top: 8px; }
+.profile-links { padding-top: 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.profile-links > a, .profile-links > button { box-sizing: border-box; min-height: 44px; font-size: 14px; font-weight: 600; line-height: 1.4; white-space: nowrap; flex-wrap: nowrap; min-width: 0; }
+.profile-links > a > span, .profile-links > button > span { display: block; min-width: 0; white-space: nowrap; }
 .profile-links svg, .panel-footer svg { color: #c893ff; flex-shrink: 0; }
 .management-page h1 { margin-bottom: 12px; }
 .management-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-top: 24px; }

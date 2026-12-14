@@ -36,6 +36,7 @@ public class ServiceDesk {
         long id, String kind, String category, String title, String content, String status,
         Long groupId, String targetType, Long targetId, String response, String createdAt, String updatedAt
     ) { }
+    public record TicketPage(List<Ticket> content, int page, int size, long totalElements, boolean hasNext) { }
     public record Reply(@NotBlank @Pattern(regexp="RECEIVED|REVIEWING|RESOLVED|REJECTED") String status,
         @Size(max=4000) String response) { }
     public record NoticeInput(@NotBlank @Size(max=120) String title, @NotBlank @Size(max=4000) String content, boolean published) { }
@@ -158,6 +159,22 @@ public class ServiceDesk {
             order by case when kind='PRIVACY' and status in ('RECEIVED','REVIEWING') then 0 else 1 end,
                      id desc limit 100
             """, this::ticket);
+    }
+    /** All ordinary inquiries/reports, from every account and party, with bounded pagination. */
+    @Transactional(readOnly=true)
+    public TicketPage adminTicketsPage(Object principal,int page,int size) {
+        requireAdmin(principal);
+        if(page<0 || size<1 || size>100 || (long)page*size>Integer.MAX_VALUE)
+            throw invalid();
+        Long count=db.queryForObject(
+            "select count(*) from service_ticket where category <> 'APPEAL'",Long.class);
+        long total=count==null?0:count;
+        List<Ticket> rows=db.query("""
+            select * from service_ticket where category <> 'APPEAL'
+            order by case when kind='PRIVACY' and status in ('RECEIVED','REVIEWING') then 0 else 1 end,
+                     id desc limit ? offset ?
+            """,this::ticket,size,(long)page*size);
+        return new TicketPage(rows,page,size,total,((long)page+1)*size<total);
     }
     @Transactional
     public Ticket reply(Object principal,long id,@Valid Reply request) {
