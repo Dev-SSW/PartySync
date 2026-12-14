@@ -7,6 +7,7 @@ import { recruitmentApi, type Recruitment, type RecruitmentInput, type Recruitme
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
+import { DateTimeFields, todayInSeoul } from '../../components/DateTimeFields'
 import './recruitment.css'
 
 const dateLabel = (value: string) =>
@@ -326,12 +327,12 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
   const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
   const [closingDays, setClosingDays] = useState(7)
+  const [customDeadline, setCustomDeadline] = useState(false)
   const quickClosingDays = [1, 3, 7, 14, 30] as const
-  const isOtherClosingDay = !quickClosingDays.some(days => days === closingDays)
   const [capacity, setCapacity] = useState(5)
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  const initialDraft = useRef({ startsAt, deadline, capacity, closingDays })
+  const initialDraft = useRef({ startsAt, deadline, capacity, closingDays, customDeadline })
   const [savedDestination, setSavedDestination] = useState<string | null>(null)
   const submittedInput = useRef<RecruitmentInput | null>(null)
   const detail = useQuery({
@@ -371,7 +372,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const creatingDirty = !editing && (
     title.length > 0 || description.length > 0 ||
     startsAt !== initialDraft.current.startsAt || deadline !== initialDraft.current.deadline ||
-    capacity !== initialDraft.current.capacity || closingDays !== initialDraft.current.closingDays
+    capacity !== initialDraft.current.capacity || closingDays !== initialDraft.current.closingDays ||
+    customDeadline !== initialDraft.current.customDeadline
   )
   useUnsaved(!savedDestination && !submit.isSuccess && (editingDirty || creatingDirty),
     '작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?')
@@ -384,12 +386,13 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)
-    const end = editing ? toIso(deadline)
+    const end = editing || customDeadline ? toIso(deadline)
       : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt,closingDays))
     if (!title.trim() || title.trim().length > 200 || description.length > 2000 ||
       capacity < 1 || capacity > 100 || !Number.isSafeInteger(capacity) ||
       !start || !end || Date.parse(start) <= Date.now() || Date.parse(end) <= Date.now() ||
-      Date.parse(end) > Date.parse(start)) {
+      Date.parse(end) > Date.parse(start) ||
+      (!editing && customDeadline && Date.parse(end) > Date.now() + 30 * 86_400_000)) {
       setError('제목·정원·모임 시작·마감 시각을 확인해 주세요. 모두 미래 시각이어야 합니다.')
       return
     }
@@ -434,23 +437,18 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         </label>
       </div>
       <div className="recruitment-compact-core">
-        {embedded && initialDate && !editing
-          ? <label className="recruitment-compact-field">모임 시작 시간 (한국시간)
-              <span className="muted small-text">선택 날짜: {initialDate}</span>
-              <input required type="time" value={startsAt.slice(11,16)} disabled={submit.isPending}
-                onChange={e => {
-                  const next = initialDate + 'T' + e.target.value
-                  setStartsAt(next); setDeadline(proposedDeadline(next,closingDays)); updateId()
-                }}/>
-            </label>
-          : <label className="recruitment-compact-field">모임 시작 날짜·시간 (한국시간)
-              <input required type="datetime-local" value={startsAt} disabled={submit.isPending}
-                onChange={e => {
-                  setStartsAt(e.target.value)
-                  if (!editing) setDeadline(proposedDeadline(e.target.value,closingDays))
-                  updateId()
-                }}/>
-            </label>}
+        <div className="recruitment-compact-field">
+          <span>모임 시작 날짜·시간 (한국시간) <span className="recruitment-required" aria-hidden="true">*</span></span>
+          <DateTimeFields value={startsAt} disabled={submit.isPending}
+            fixedDate={embedded && initialDate && !editing ? initialDate : undefined}
+            minDate={todayInSeoul()} quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
+            summaryLabel="모임 시작"
+            onChange={next => {
+              setStartsAt(next)
+              if (!editing && !customDeadline) setDeadline(proposedDeadline(next,closingDays))
+              updateId()
+            }} />
+        </div>
         <label className="recruitment-compact-field recruitment-capacity-field">모집 정원 (1~100명)
           <span className="recruitment-capacity-input">
             <input required type="number" min={1} max={100} value={capacity}
@@ -460,39 +458,38 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         </label>
       </div>
       {editing
-        ? <label className="recruitment-compact-field recruitment-edit-deadline">응답 마감 날짜·시간 (한국시간)
-            <input required type="datetime-local" value={deadline}
-              disabled={submit.isPending} onChange={e => { setDeadline(e.target.value); updateId() }}/>
-          </label>
+        ? <div className="recruitment-compact-field recruitment-edit-deadline">
+            <span>응답 마감 날짜·시간 (한국시간)</span>
+            <DateTimeFields value={deadline} disabled={submit.isPending} minDate={todayInSeoul()}
+              maxDate={startsAt.slice(0,10) || undefined} summaryLabel="응답 마감"
+              quickTimes={['18:00', '20:00', '23:00', '23:59']}
+              onChange={next => { setDeadline(next); updateId() }} />
+          </div>
         : <fieldset className="recruitment-compact-deadline">
             <legend>응답 마감 기간 <span className="recruitment-required" aria-hidden="true">*</span></legend>
             <div className="recruitment-compact-presets" role="group" aria-label="응답 마감 기간">
               {quickClosingDays.map(days =>
-                <button type="button" key={days} className={'button' + (closingDays === days ? ' active' : '')}
-                  aria-pressed={closingDays === days} disabled={submit.isPending}
-                  onClick={() => { setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId() }}>
+                <button type="button" key={days} className={'button' + (!customDeadline && closingDays === days ? ' active' : '')}
+                  aria-pressed={!customDeadline && closingDays === days} disabled={submit.isPending}
+                  onClick={() => {
+                    setCustomDeadline(false); setClosingDays(days)
+                    setDeadline(proposedDeadline(startsAt,days)); updateId()
+                  }}>
                   {days}일
                 </button>)}
-              <button type="button" className={'button' + (isOtherClosingDay ? ' active' : '')}
-                aria-pressed={isOtherClosingDay} disabled={submit.isPending}
-                onClick={() => {
-                  const days = isOtherClosingDay ? closingDays : 2
-                  setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId()
-                }}>기타</button>
+              <button type="button" className={'button' + (customDeadline ? ' active' : '')}
+                aria-pressed={customDeadline} disabled={submit.isPending}
+                onClick={() => { setCustomDeadline(true); updateId() }}>직접 선택</button>
             </div>
-            {isOtherClosingDay && <label className="recruitment-compact-custom-days">기타 기간 (1~30일)
-              <select value={closingDays} disabled={submit.isPending} onChange={e => {
-                const days = Number(e.target.value)
-                setClosingDays(days); setDeadline(proposedDeadline(startsAt,days)); updateId()
-              }}>
-                {Array.from({length:30},(_,i)=>i+1).map(days=>
-                  <option key={days} value={days}>{days}일{days===7?' (기본값)':''}</option>)}
-              </select>
-            </label>}
-            <p className="muted recruitment-compact-deadline-help" aria-live="polite">
-              {deadline ? '마감: ' + deadline.replace('T', ' ') : '모임 시작 시각을 설정하면 마감 시각이 계산됩니다.'}
-              {' · 모임 시작 전에 응답이 마감됩니다.'}
-            </p>
+            {customDeadline ? <DateTimeFields value={deadline} disabled={submit.isPending}
+              minDate={todayInSeoul()} maxDate={todayInSeoul(30)}
+              quickTimes={['18:00', '20:00', '23:00', '23:59']} summaryLabel="응답 마감"
+              onChange={next => { setDeadline(next); updateId() }} /> :
+              <p className="muted recruitment-compact-deadline-help" aria-live="polite">
+                {deadline ? '마감 예정: ' + deadline.replace('T', ' ') + ' (한국시간)' :
+                  '모임 시작 시각을 선택하면 마감 일시를 계산합니다.'}
+              </p>}
+            <p className="muted recruitment-compact-deadline-help">마감은 모임 시작 전이어야 하며, 직접 선택은 30일 이내로 설정합니다.</p>
           </fieldset>}
       {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
