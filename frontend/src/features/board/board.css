@@ -369,3 +369,13 @@
 @media(max-width:370px) {
   .board-composer .board-poll-presets { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* Canonical recruitment entries share the board's existing poll-list presentation. */
+.board-meeting-overview { display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px;border-bottom:1px solid #4b3d63;color:#cfc5e4;font-size:12px; }
+.board-meeting-overview a { color:#d4a3ff;font-weight:700;white-space:nowrap; }
+.board-list .post-list > .board-recruitment-row .post-list-title { gap:6px; }
+.board-recruitment-meta { flex-basis:100%;min-width:0;font-size:12px;color:#bdb0d3;white-space:normal;line-height:1.5; }
+@media(max-width:760px) {
+  .board-meeting-overview { padding:10px 12px; }
+  .board-list .post-list > .board-recruitment-row .post-list-title { align-items:flex-start; }
+}

@@ -56,7 +56,8 @@ public class RecruitmentService {
                          String title, String description, Instant startsAt, Instant responseDeadline,
                          int capacity, int participatingCount, int availableSeats, String status,
                          Response myResponse, List<Participant> participants, long version,
-                         Instant createdAt, Instant updatedAt, String closeReason, Map<Response, Integer> responseCounts) {}
+                         Instant createdAt, Instant updatedAt, String closeReason, Map<Response, Integer> responseCounts,
+                         Map<Response, List<Participant>> responseMembers) {}
     public record Page(List<Detail> content, int page, int size, long totalElements, boolean hasNext) {}
     private record Fields(String title, String description, Instant start, Instant deadline, int capacity) {}
 
@@ -119,6 +120,17 @@ public class RecruitmentService {
             JOIN group_member gm ON gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
             WHERE rr.recruitment_id=? GROUP BY rr.response
             """, rs -> { responseCounts.put(Response.valueOf(rs.getString("response")), rs.getInt("total")); }, id);
+        Map<Response, List<Participant>> responseMembers = new EnumMap<>(Response.class);
+        for (Response response : Response.values()) responseMembers.put(response, new ArrayList<>());
+        db.query("""
+            SELECT rr.response,gm.id,gm.nickname FROM recruitment_response rr
+            JOIN group_member gm ON gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
+            WHERE rr.recruitment_id=?
+            ORDER BY rr.confirmed_at,rr.member_id
+            """, rs -> {
+                responseMembers.get(Response.valueOf(rs.getString(1)))
+                    .add(new Participant(rs.getLong(2),rs.getString(3)));
+            }, id);
         String closeReason = null;
         if ("CLOSED".equals(status(row, count))) {
             // Closed rows cannot be edited: updated_at records the close transition.
@@ -133,7 +145,7 @@ public class RecruitmentService {
             instant(row.get("starts_at")),instant(row.get("response_deadline")),capacity,count,
             Math.max(0,capacity-count),status(row,count),own.isEmpty()?null:own.getFirst(),
             participants,lng(row.get("version")),instant(row.get("created_at")),instant(row.get("updated_at")),
-            closeReason,Collections.unmodifiableMap(responseCounts));
+            closeReason,Collections.unmodifiableMap(responseCounts),Collections.unmodifiableMap(responseMembers));
     }
 
     @Transactional(readOnly=true)

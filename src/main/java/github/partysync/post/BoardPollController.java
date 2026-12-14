@@ -17,6 +17,12 @@ public class BoardPollController {
         return polls.get(groupId,postId,actor);
     }
 
+    @org.springframework.web.bind.annotation.PatchMapping("/close")
+    public BoardPollService.Detail close(@PathVariable long groupId,@PathVariable long postId,
+            @AuthenticationPrincipal MemberPrincipal actor) {
+        return polls.close(groupId,postId,actor);
+    }
+
     @PutMapping("/my-vote")
     public BoardPollService.Detail vote(@PathVariable long groupId,@PathVariable long postId,
             @AuthenticationPrincipal MemberPrincipal actor,

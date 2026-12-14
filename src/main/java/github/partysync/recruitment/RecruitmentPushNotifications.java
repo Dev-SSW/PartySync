@@ -98,7 +98,7 @@ public class RecruitmentPushNotifications {
             case "FULL" -> "RECRUITMENT_FULL";
             default -> "RECRUITMENT_CHANGED";
         };
-        if(!rules.enabled(recipient,event)) { complete(job); return; }
+        if(!rules.mayDeliver(recipient) || !rules.enabled(recipient,event)) { complete(job); return; }
         var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
         if(quietUntil!=null) {
             db.update("UPDATE recruitment_push_delivery SET due_at=? WHERE id=? AND due_at=?",

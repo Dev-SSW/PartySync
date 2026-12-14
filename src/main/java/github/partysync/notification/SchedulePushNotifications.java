@@ -60,7 +60,7 @@ public class SchedulePushNotifications {
     }
 
     private void deliver(Delivery delivery) {
-        // A previously sent digest establishes a ten-minute quiet period.
+        // A previously sent digest establishes a two-minute cooldown.
         // Updates made during the quiet period remain queued as a single item.
         var blockedUntil = jdbc.query("""
             select next_allowed_at from schedule_push_throttle where subscription_id=?
@@ -84,7 +84,7 @@ public class SchedulePushNotifications {
         if (rows.isEmpty()) { complete(delivery); return; }
         Map<String,Object> row=rows.getFirst();
         long recipient=((Number)row.get("recipient_id")).longValue();
-        if(!rules.enabled(recipient,"SCHEDULE_CHANGED")) { complete(delivery); return; }
+        if(!rules.mayDeliver(recipient) || !rules.enabled(recipient,"SCHEDULE_CHANGED")) { complete(delivery); return; }
         var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
         if(quietUntil!=null) {
             jdbc.update("UPDATE push_delivery SET due_at=? WHERE id=? AND due_at=?",
@@ -101,7 +101,7 @@ public class SchedulePushNotifications {
             } else if (status>=200 && status<300) {
                 jdbc.update("""
                     insert into schedule_push_throttle(subscription_id,next_allowed_at)
-                    values(?,now()+interval '10 minutes')
+                    values(?,now()+interval '2 minutes')
                     on conflict(subscription_id) do update set next_allowed_at=excluded.next_allowed_at
                     """, delivery.subscriptionId());
                 complete(delivery);

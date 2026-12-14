@@ -153,3 +153,33 @@
  .desk-privacy-link{flex-shrink:0;}
  .support-compose-v2 .desk-compose-grid{grid-template-columns:1fr;}
 }
+
+/* Service notice controls use the same violet surfaces as PartySync administration. */
+.desk-notices-featured{margin:18px 0 8px;padding:17px 18px;border-color:#6c5287;background:linear-gradient(125deg,#29223f,#1b1c33)}
+.desk-notices-featured .desk-section-head{align-items:center;margin:0 0 8px}
+.desk-notices-featured .desk-section-head h2{display:flex;align-items:center;gap:8px;font-size:16px;color:#f4e8ff}
+.desk-notices-featured .desk-section-head svg{color:#c89bff}
+.desk-notices-featured .desk-detail summary{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:650}
+.desk-notices-featured .desk-detail summary small{font-weight:400;color:#bcb0cf;font-size:11px}
+.desk-notices-featured .desk-detail .desk-content{padding:9px 2px 2px;margin:0;color:#ded4ea}
+.desk-notice-publish{background:#29233e;border:1px solid #6b5584;border-radius:10px;padding:12px 14px}
+.desk-form label.desk-notice-publish-option:not(.desk-check){display:flex;flex-direction:row;align-items:center;gap:9px;cursor:pointer;font-weight:650}
+.desk-notice-publish-option input{appearance:auto;width:18px;height:18px;margin:0;accent-color:#aa7af4;flex:none}
+.desk-notice-publish p{margin:6px 0 0 27px;line-height:1.55}
+.desk-admin-notice-editor .desk-actions{margin:0;gap:9px}
+.desk-admin-notice-list ul{list-style:none;margin:13px 0 0;padding:0}
+.desk-admin-notice-list li{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:13px 0;border-top:1px solid #524362}
+.desk-notice-item-info{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.desk-notice-item-info strong{overflow-wrap:anywhere}
+.desk-notice-item-info small{font-size:11px;color:#bdb0ce}
+.desk-notice-chip{padding:5px 9px;border-radius:7px;font-size:11px;white-space:nowrap;background:#332940;border:1px solid #695578;color:#d4c4e3}
+.desk-notice-chip.published{background:#48316b;border-color:#9874ca;color:#f1e4ff}
+.desk-notice-item-actions{display:flex;gap:8px;flex:none}
+.desk-notice-delete{border-color:#87657e}
+.desk-notice-delete-message{line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .desk-notices-featured{padding:14px 12px}
+ .desk-notices-featured .desk-detail summary{flex-direction:column;align-items:flex-start;gap:4px}
+ .desk-admin-notice-list li{flex-direction:column;align-items:stretch}
+ .desk-notice-item-actions{align-self:flex-end}
+}

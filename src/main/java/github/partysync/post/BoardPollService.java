@@ -42,7 +42,7 @@ public class BoardPollService {
     public record Vote(List<Long> optionIds) {}
     public record Voter(long memberId,String nickname) {}
     public record Option(long optionId,String label,Integer voteCount,List<Voter> voters) {}
-    public record Detail(long postId,String visibility,String selectionMode,Instant closesAt,
+    public record Detail(long postId,long authorMemberId,String visibility,String selectionMode,Instant closesAt,
                          boolean closed,boolean resultsVisible,Integer ballotCount,
                          List<Long> myOptionIds,List<Option> options) {}
 
@@ -101,11 +101,12 @@ public class BoardPollService {
                       postId,i,v.labels.get(i));
         chats.announceBoardPoll(groupId,postId,actor,db.queryForObject(
             "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId));
+        engagement.enqueueBoardPollCreated(groupId,postId,actor);
     }
 
     private Map<String,Object> pollRow(long groupId,long postId,boolean lock) {
         var rows=db.queryForList("""
-            SELECT bp.* FROM board_poll bp
+            SELECT bp.*,p.author_id AS poll_author_id FROM board_poll bp
             JOIN post p ON p.id=bp.post_id AND p.group_id=bp.group_id
             WHERE bp.post_id=? AND bp.group_id=?
             """+(lock?" FOR UPDATE OF bp":""),postId,groupId);
@@ -117,11 +118,11 @@ public class BoardPollService {
         return !time(row.get("closes_at")).isAfter(Instant.now());
     }
 
-    /** Hidden anonymous results never include counts or voter nicknames before closing. */
+    /** Anonymous voting protects participant identity, not aggregate vote counts. */
     private Detail snapshot(long postId,MemberPrincipal actor,Map<String,Object> row) {
         boolean closed=closed(row);
         boolean anonymous="ANONYMOUS".equals(row.get("visibility"));
-        boolean visible=!anonymous || closed;
+        boolean visible=true;
         var mine=db.query("""
             SELECT s.option_id FROM board_poll_selection s
             WHERE s.post_id=? AND s.member_id=? ORDER BY s.option_id
@@ -146,7 +147,7 @@ public class BoardPollService {
                 """,(rs,i)->new Voter(rs.getLong(1),rs.getString(2)),postId,optionId);
             options.add(new Option(optionId,(String)choice.get("label"),count,voters));
         }
-        return new Detail(postId,(String)row.get("visibility"),(String)row.get("selection_mode"),
+        return new Detail(postId,((Number)row.get("poll_author_id")).longValue(),(String)row.get("visibility"),(String)row.get("selection_mode"),
             time(row.get("closes_at")),closed,visible,ballots,mine,options);
     }
 
@@ -187,6 +188,22 @@ public class BoardPollService {
             INSERT INTO board_poll_selection(post_id,member_id,option_id) VALUES(?,?,?)
             """,postId,actor.groupMemberId(),optionId);
         return snapshot(postId,actor,row);
+    }
+
+    /** A poll author or party owner can close a poll early without exposing anonymous voters. */
+    @Transactional
+    public Detail close(long groupId,long postId,MemberPrincipal actor) {
+        groups.requireGroupMember(groupId,actor);
+        var row=pollRow(groupId,postId,true);
+        long authorId=((Number)row.get("poll_author_id")).longValue();
+        if (authorId!=actor.groupMemberId() && actor.role()!=github.partysync.groupmember.GroupRole.OWNER)
+            throw new github.partysync.common.ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
+                "FORBIDDEN","투표 작성자 또는 파티장만 종료할 수 있습니다.");
+        if (!closed(row)) {
+            db.update("UPDATE board_poll SET closes_at=now(),closed_notified_at=now() WHERE post_id=?",postId);
+            notifyClosed(postId,groupId);
+        }
+        return snapshot(postId,actor,pollRow(groupId,postId,false));
     }
 
     private void notifyClosed(long postId,long groupId) {

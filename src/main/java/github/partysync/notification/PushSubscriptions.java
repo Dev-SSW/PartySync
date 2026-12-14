@@ -31,14 +31,15 @@ public class PushSubscriptions {
         java.util.Map.entry("RECRUITMENT_CREATED",true),
         java.util.Map.entry("RECRUITMENT_CHANGED",true),
         java.util.Map.entry("RECRUITMENT_FULL",true),
-        java.util.Map.entry("RECRUITMENT_CLOSED",false),
+        java.util.Map.entry("RECRUITMENT_CLOSED",true),
         java.util.Map.entry("RECRUITMENT_START",true),
         java.util.Map.entry("RECRUITMENT_UNANSWERED",true),
         java.util.Map.entry("SCHEDULE_CHANGED",true),
         java.util.Map.entry("WEEKLY_CHECK",true),
         java.util.Map.entry("NOTICE_NEW",true),
         java.util.Map.entry("COMMENT_NEW",true),
-        java.util.Map.entry("BOARD_POLL_CLOSED",false)
+        java.util.Map.entry("BOARD_POLL_CREATED",true),
+        java.util.Map.entry("BOARD_POLL_CLOSED",true)
     );
 
     /**

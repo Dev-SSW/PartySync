@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { isAndroidStandalonePwa } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3 } from 'lucide-react'
+import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3, CalendarDays } from 'lucide-react'
 import { boardApi } from '../api/board'
 import { api, AUTH_INVALID, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
@@ -14,6 +14,7 @@ import { DateTimeFields, todayInSeoul } from '../components/DateTimeFields'
 import { Comments } from '../features/board/Comments'
 import { TargetReportDialog } from '../features/support/TargetReportDialog'
 import { PollPanel } from '../features/board/PollPanel'
+import { recruitmentApi, type Recruitment } from '../features/recruitment/api'
 import type { PollCreation, SelectionMode, Visibility } from '../features/board/pollApi'
 import { useUnsaved } from '../hooks/useUnsaved'
 import type { ContentFormat, PostDetails } from '../features/board/types'
@@ -36,14 +37,56 @@ export function PostList() {
   const categories = useQuery({ queryKey: [...key, 'board', 'categories'], queryFn: () => boardApi.categories(session!) })
   const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })
   const posts = useQuery({ queryKey: [...key, 'board', 'posts', { page, size: 20, categoryId }], queryFn: () => boardApi.posts(session!, page, 20, categoryId) })
+  // The board references the canonical recruitment records; it does not duplicate
+  // meetings as ordinary posts (so edits, closure and deletion stay in sync).
+  const showMeetings=page===0 && !categoryId
+  const openMeetings=useQuery({queryKey:[...key,'recruitments','OPEN',0],
+    queryFn:()=>recruitmentApi.list(session!,'OPEN',0),enabled:showMeetings})
+  const closedMeetings=useQuery({queryKey:[...key,'recruitments','CLOSED',0],
+    queryFn:()=>recruitmentApi.list(session!,'CLOSED',0),enabled:showMeetings})
+  const activeMeetings=showMeetings?(openMeetings.data?.content??[]):[]
+  const endedMeetings=showMeetings?(closedMeetings.data?.content??[]):[]
+  const meetingCount=activeMeetings.length+endedMeetings.length
   const base = `/groups/${session!.groupId}`
   const tabQueryOptions = () => ({ replace: isAndroidStandalonePwa(), state: location.state })
   function changePage(next: number) { const p = new URLSearchParams(params); p.set('page', String(next)); setParams(p, tabQueryOptions()) }
+  function meetingRow(item: Recruitment) {
+    const closed=item.status==='CLOSED'
+    return <li key={'meeting-'+item.recruitmentId}
+      className={'board-recruitment-row '+(closed?'closed-poll-post':'active-poll-post')}>
+      <Link to={base+'/recruitments/'+item.recruitmentId}
+        state={{fromBoard:true,postListSearch:location.search}}>
+        <span className="post-list-title">
+          <span className="poll-list-badge"><CalendarDays size={16}/>
+            {closed?'마감된 모임 투표':item.status==='FULL'?'정원 충족 모임 투표':'모집 중 모임 투표'}
+          </span>
+          <strong>{item.title}</strong>
+          <span className="board-recruitment-meta">
+            모임 {new Date(item.startsAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',
+              month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}
+            {' · '}{item.participatingCount}/{item.capacity}명 참여
+          </span>
+        </span>
+        <span className="post-author">{item.authorNickname}</span>
+        <time>{postDate(item.createdAt)}</time>
+      </Link>
+    </li>
+  }
   return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
     <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({}, tabQueryOptions())}>모든 글</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) }, tabQueryOptions())}>{c.name}</button>)}</div><div className="card board-list">
       {categories.error && <Feedback error={categories.error} retry={() => void categories.refetch()} />}
       {categories.data?.length === 0 && <p className="feedback">기본 카테고리를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
-      {posts.isPending ? <Loading /> : posts.error ? <Feedback error={posts.error} retry={() => void posts.refetch()} /> : <><div className="post-list-head"><span>제목</span><span>작성자</span><span>작성일</span></div>{posts.data.content.length ? <ul className="post-list">{posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`} state={{...(location.state && typeof location.state === 'object' ? location.state : {}),postListSearch:location.search}}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}</ul> : <p className="board-empty">게시글이 없습니다.</p>}<div className="pagination"><button className="button small" disabled={page === 0} onClick={() => changePage(page - 1)}>이전 페이지</button><span>{page + 1} / {Math.max(posts.data.totalPages, 1)} · 총 {posts.data.totalElements}개</span><button className="button small" disabled={!posts.data.hasNext} onClick={() => changePage(page + 1)}>다음 페이지</button></div></>}
+      {showMeetings&&<div className="board-meeting-overview">
+        <span>모임 투표는 게시글과 함께 표시됩니다. 모든 모임은 기존 모임 목록에서 확인할 수 있습니다.</span>
+        <Link to={base+'?view=recruitment'}>전체 모임 보기</Link>
+      </div>}
+      {showMeetings&&openMeetings.error&&<Feedback error={openMeetings.error} retry={()=>void openMeetings.refetch()}/>}
+      {showMeetings&&closedMeetings.error&&<Feedback error={closedMeetings.error} retry={()=>void closedMeetings.refetch()}/>}
+      {posts.isPending ? <Loading /> : posts.error ? <Feedback error={posts.error} retry={() => void posts.refetch()} /> : <><div className="post-list-head"><span>제목</span><span>작성자</span><span>작성일</span></div>{(posts.data.content.length>0||meetingCount>0) ? <ul className="post-list">
+      {activeMeetings.map(meetingRow)}
+      {posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`} state={{...(location.state && typeof location.state === 'object' ? location.state : {}),postListSearch:location.search}}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}
+      {endedMeetings.map(meetingRow)}
+      </ul> : <p className="board-empty">{showMeetings&&(openMeetings.isPending||closedMeetings.isPending)?'모임 투표를 불러오는 중입니다.':'게시글과 모임 투표가 없습니다.'}</p>}<div className="pagination"><button className="button small" disabled={page === 0} onClick={() => changePage(page - 1)}>이전 페이지</button><span>{page + 1} / {Math.max(posts.data.totalPages, 1)} · 게시글 {posts.data.totalElements}개</span><button className="button small" disabled={!posts.data.hasNext} onClick={() => changePage(page + 1)}>다음 페이지</button></div></>}
     </div></section>
 }
 
@@ -266,7 +309,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                 </p>}
             </fieldset>
           </div>
-          <p className="board-composer-notice">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
+          <p className="board-composer-notice">익명 투표는 진행 중에도 선택지별 득표수가 표시되지만, 마감 후에도 응답자 이름은 공개하지 않습니다.
             투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
         </>}
         {validation && <p role="alert" className="feedback error">{validation}</p>}

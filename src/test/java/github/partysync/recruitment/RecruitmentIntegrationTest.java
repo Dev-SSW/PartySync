@@ -288,7 +288,10 @@ class RecruitmentIntegrationTest {
             .andExpect(jsonPath("$.closeReason").value("MANUAL"))
             .andExpect(jsonPath("$.responseCounts.PARTICIPATING").value(1))
             .andExpect(jsonPath("$.responseCounts.DECLINED").value(1))
-            .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1));
+            .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1))
+            .andExpect(jsonPath("$.responseMembers.PARTICIPATING[0].nickname").value("Host"))
+            .andExpect(jsonPath("$.responseMembers.DECLINED[0].nickname").value("A"))
+            .andExpect(jsonPath("$.responseMembers.UNDECIDED[0].nickname").value("B"));
         // Advance the persisted historical dates together to model a later read.
         jdbc.update("update recruitment set response_deadline=now()-interval '1 hour', updated_at=now()-interval '2 hours' where id=?",id);
         mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.closeReason").value("MANUAL"));

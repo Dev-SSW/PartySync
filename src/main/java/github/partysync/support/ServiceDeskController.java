@@ -39,6 +39,12 @@ public class ServiceDeskController {
     public List<ServiceDesk.Ticket> adminTickets(@AuthenticationPrincipal Object principal) {
         return desk.adminTickets(principal);
     }
+    @GetMapping("/admin/tickets/page")
+    public ServiceDesk.TicketPage adminTicketsPage(@AuthenticationPrincipal Object principal,
+            @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="50") int size) {
+        return desk.adminTicketsPage(principal,page,size);
+    }
     @PatchMapping("/admin/tickets/{id}")
     public ServiceDesk.Ticket respond(@AuthenticationPrincipal Object principal,@PathVariable long id,
         @Valid @RequestBody ServiceDesk.Reply request) {
@@ -52,6 +58,16 @@ public class ServiceDeskController {
     public ResponseEntity<ServiceDesk.Notice> notice(@AuthenticationPrincipal Object principal,
         @Valid @RequestBody ServiceDesk.NoticeInput request) {
         return ResponseEntity.status(201).body(desk.saveNotice(principal,request));
+    }
+    @PatchMapping("/admin/notices/{id}")
+    public ServiceDesk.Notice updateNotice(@AuthenticationPrincipal Object principal,@PathVariable long id,
+        @Valid @RequestBody ServiceDesk.NoticeInput input) {
+        return desk.updateNotice(principal,id,input);
+    }
+    @DeleteMapping("/admin/notices/{id}")
+    public ResponseEntity<Void> deleteNotice(@AuthenticationPrincipal Object principal,@PathVariable long id) {
+        desk.deleteNotice(principal,id);
+        return ResponseEntity.noContent().build();
     }
     @GetMapping("/admin/audit")
     public List<ServiceDesk.Audit> audit(@AuthenticationPrincipal Object principal) {

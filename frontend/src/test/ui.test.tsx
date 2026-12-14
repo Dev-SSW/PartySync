@@ -250,10 +250,12 @@ describe('일정 UI', () => {
     const fetch = vi
       .fn()
       .mockImplementation(async (url: string) =>
-        json(url.endsWith('/members/me') ? me : { slots: [] }),
+        json(url.endsWith('/members/me') ? me : url.includes('availability-overrides') ? [] : { slots: [] }),
       )
     vi.stubGlobal('fetch', fetch)
     const { client } = app('/groups/1/schedule/weekly')
+    expect(await screen.findByRole('button',{name:'주간 일정 설정'})).toHaveAttribute('aria-pressed','true')
+    await userEvent.click(screen.getByRole('button',{name:'반복 일정 설정'}))
     const selected = await screen.findByRole('checkbox', { name: '월요일 19:00~20:00' })
     await userEvent.click(selected)
     fetch.mockRejectedValueOnce(new TypeError('offline'))
@@ -328,11 +330,13 @@ describe('일정 UI', () => {
     const fetch = vi.fn().mockImplementation(async (url: string, options: RequestInit) => {
       if (url.includes('/posts?')) return json({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0, hasNext: false })
     if (url.endsWith('/members/me')) return json(me)
+      if (url.includes('availability-overrides')) return json([])
       if (options.method === 'PUT') return json({}, 500)
       return json({ slots: [] })
     })
     vi.stubGlobal('fetch', fetch)
     app('/groups/1/schedule/weekly')
+    await userEvent.click(await screen.findByRole('button',{name:'반복 일정 설정'}))
     const cell = await screen.findByRole('checkbox', { name: '월요일 00:00~01:00' })
     await userEvent.click(cell)
     await userEvent.click(screen.getByRole('button', { name: '반복 일정 저장' }))

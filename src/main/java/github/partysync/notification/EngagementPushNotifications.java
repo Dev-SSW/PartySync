@@ -103,7 +103,29 @@ public class EngagementPushNotifications {
         enqueueWeekly();
     }
 
-    /** Queue one ten-minute category digest for comments/notices, or one poll-close event. */
+    /** One prompt notification per created board poll and subscribed device (not a digest).
+     * It is enqueued atomically with the post, poll and chat system announcement. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void enqueueBoardPollCreated(long groupId,long postId,
+            github.partysync.groupmember.auth.MemberPrincipal actor) {
+        if(!gateway.enabled()) return;
+        db.update("""
+            INSERT INTO engagement_push_delivery(
+                subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
+            SELECT s.id,m.id,?,'POLL_CREATED',?,'board-poll-created:' || ?,now()+interval '3 seconds'
+            FROM push_subscription s
+            JOIN group_member m ON m.id=s.group_member_id
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='BOARD_POLL'
+            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='BOARD_POLL_CREATED'
+            WHERE m.group_id=? AND m.active AND m.id<>?
+              AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+            ON CONFLICT(subscription_id,event_key) DO NOTHING
+            """,groupId,postId,postId,groupId,actor.groupMemberId());
+    }
+
+    /** Coalesce comment/notice notifications into two-minute digests; poll closes stay independent. */
     @Transactional
     public void enqueueInbox(long groupId,String key,String kind) {
         if(!gateway.enabled()) return;
@@ -121,7 +143,7 @@ public class EngagementPushNotifications {
             default -> "BOARD_POLL_CLOSED";
         };
         String deliveryKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)?"inbox:"+key:
-            "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
+            "digest:"+kind+":"+(Instant.now().getEpochSecond()/120);
         db.update("""
             WITH recipients AS (
                 SELECT s.id AS subscription_id,n.id AS notification_id,
@@ -140,7 +162,7 @@ public class EngagementPushNotifications {
                   subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
                 SELECT subscription_id,recipient_id,group_id,?,target_id,?,
                   CASE WHEN ?::text IN ('COMMENT','NOTICE')
-                    THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
+                    THEN to_timestamp((floor(extract(epoch from now())/120)+1)*120+5)
                     ELSE now()+interval '1 minute' END
                 FROM recipients
                 WHERE true
@@ -155,7 +177,7 @@ public class EngagementPushNotifications {
             FROM queued JOIN recipients ON recipients.subscription_id=queued.subscription_id
             ON CONFLICT DO NOTHING
             """,category,preference,groupId,key,
-            !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),
+            true,
             kind,deliveryKey,kind);
     }
 
@@ -271,6 +293,7 @@ public class EngagementPushNotifications {
                 WHEN 'COMMENT' THEN 'COMMENT'
                 WHEN 'NOTICE' THEN 'NOTICE'
                 WHEN 'POLL_CLOSED' THEN 'BOARD_POLL'
+                WHEN 'POLL_CREATED' THEN 'BOARD_POLL'
                 ELSE 'RECRUITMENT' END
             WHERE d.id=? AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
@@ -284,10 +307,11 @@ public class EngagementPushNotifications {
             case "COMMENT" -> "COMMENT_NEW";
             case "NOTICE" -> "NOTICE_NEW";
             case "POLL_CLOSED" -> "BOARD_POLL_CLOSED";
+            case "POLL_CREATED" -> "BOARD_POLL_CREATED";
             case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
             default -> throw new IllegalStateException("Unexpected push kind");
         };
-        if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
+        if(!rules.mayDeliver(job.memberId()) || !rules.enabled(job.memberId(),event)) {complete(job);return;}
         if(job.kind().equals("WEEKLY") &&
             Boolean.TRUE.equals(db.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)
@@ -304,7 +328,19 @@ public class EngagementPushNotifications {
             complete(job);return;
         }
         String title,body,url;
-        if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
+        if(job.kind().equals("POLL_CREATED")) {
+            // A deleted poll must not trigger a stale notification; never reveal
+            // another party's post or send the author's own creation to themselves.
+            var boardPoll=db.queryForList("""
+                SELECT p.title FROM post p
+                JOIN board_poll bp ON bp.post_id=p.id AND bp.group_id=p.group_id
+                WHERE p.id=? AND p.group_id=? AND p.author_id<>?
+                """,job.targetId(),job.groupId(),job.memberId());
+            if(boardPoll.isEmpty()) { complete(job); return; }
+            title=member.get("name")+" · 새 게시판 투표";
+            body="새 게시판 투표가 등록됐어요: "+boardPoll.getFirst().get("title");
+            url="/groups/"+job.groupId()+"/posts/"+job.targetId();
+        } else if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
             String notificationKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())
                 ? job.key().substring("inbox:".length()) : null;
             boolean digest=job.kind().equals("COMMENT")||job.kind().equals("NOTICE");

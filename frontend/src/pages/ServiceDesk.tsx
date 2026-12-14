@@ -19,6 +19,7 @@ import './adminMobileV1.css'
 type Ticket = { id:number; kind:'INQUIRY'|'REPORT'|'PRIVACY'; category:string; title:string; content:string; status:string; groupId:number|null; targetType:string|null; targetId:number|null; response:string|null; createdAt:string; updatedAt:string }
 type Notice = { id:number; title:string; content:string; published:boolean; createdAt:string }
 type Audit = {id:number;action:string;ticketId:number|null;detail:string;createdAt:string}
+type TicketPage = {content:Ticket[];page:number;size:number;totalElements:number;hasNext:boolean}
 type RoleAuth=AccountCredentials|Credentials
 const statuses:Record<string,string>={RECEIVED:'접수',REVIEWING:'검토 중',RESOLVED:'처리 완료',REJECTED:'반려'}
 const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'],['ABUSE','신고'],['PRIVACY','개인정보'],['OTHER','기타']]
@@ -56,6 +57,12 @@ export function SupportCenter(){
  return <section className="page service-desk-page service-desk-home">
   <p className="desk-breadcrumb">고객지원 / 문의·신고</p>
   <header className="desk-home-intro"><h1>어떤 도움이 필요하신가요?</h1><p>접수한 내용과 처리 결과는 아래에서 확인할 수 있습니다.</p></header>
+  <section className="desk-notices desk-notices-featured" aria-labelledby="service-notices-heading">
+    <div className="desk-section-head"><h2 id="service-notices-heading"><Megaphone size={18} aria-hidden="true"/> 서비스 공지</h2><span>운영 안내</span></div>
+    {notices.isPending?<p className="muted small-text">공지 확인 중…</p>:notices.error?<Feedback error={notices.error} retry={()=>void notices.refetch()}/>:
+      notices.data?.length?notices.data.map(n=><details key={n.id} className="desk-detail"><summary>{n.title}<small>{date(n.createdAt)}</small></summary><p className="desk-content">{n.content}</p></details>):
+      <p className="muted small-text">현재 등록된 서비스 공지가 없습니다.</p>}
+  </section>
   <nav className="desk-choice-grid" aria-label="문의·신고 작성">
    <Link className="desk-choice desk-choice-primary" aria-label="문의하기" to={'/support/new'+groupQuery}>
     <span className="desk-choice-icon" aria-hidden="true"><Mail size={21}/></span>
@@ -84,7 +91,6 @@ export function SupportCenter(){
    <p>로그인이 어렵거나 서비스 내 문의를 이용할 수 없다면 이메일로 연락하세요.</p>
    <SupportEmail/>
   </section>
-  {notices.data?.length ? <section className="desk-notices" aria-label="서비스 공지"><h2>서비스 공지</h2>{notices.data.map(n=><details key={n.id} className="desk-detail"><summary>{n.title}</summary><p>{n.content}</p></details>)}</section>:null}
  </section>
 }
 export function SupportForm(){
@@ -179,7 +185,7 @@ const adminRoutes=[
   { to:'/admin', label:'대시보드' },
   { to:'/admin/tickets', label:'문의·신고' },
   { to:'/admin/members', label:'회원 관리' },
-  { to:'/admin/notices', label:'전체 공지' },
+  { to:'/admin/notices', label:'서비스 공지' },
   { to:'/admin/audit', label:'조치 기록' },
 ] as const
 export function AdminNav(){
@@ -231,25 +237,86 @@ function useAdminStatus(){
 }
 export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notices'|'audit'}){
  const account=useAccount(),admin=useAdminStatus()
- const tickets=useQuery({queryKey:['service','admin','tickets'],queryFn:()=>request<Ticket[]>('/service/admin/tickets',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&['dashboard','tickets'].includes(tab),retry:false})
+ const [ticketsPage,setTicketsPage]=useState(0)
+ const ticketSize=tab==='dashboard'?20:50
+ const tickets=useQuery({
+   queryKey:['service','admin','tickets',account.account?.user.userId,account.account?.revision,ticketsPage,ticketSize],
+   queryFn:()=>request<TicketPage>('/service/admin/tickets/page?'+new URLSearchParams({
+     page:String(ticketsPage),size:String(ticketSize),
+   }),{auth:account.credentials}),
+   enabled:admin.data?.isAdmin===true&&['dashboard','tickets'].includes(tab),
+   retry:false,staleTime:0,refetchOnMount:'always',refetchOnWindowFocus:false,
+ })
  const notices=useQuery({queryKey:['service','admin','notices'],queryFn:()=>request<Notice[]>('/service/admin/notices',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='notices',retry:false})
  const audits=useQuery({queryKey:['service','admin','audit'],queryFn:()=>request<Audit[]>('/service/admin/audit',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='audit',retry:false})
  const client=useQueryClient(),[selected,setSelected]=useState<Ticket|null>(null),[status,setStatus]=useState('REVIEWING'),[answer,setAnswer]=useState('')
  const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState(''),[published,setPublished]=useState(false)
+ const [editingNotice,setEditingNotice]=useState<Notice|null>(null)
+ const [deleteCandidate,setDeleteCandidate]=useState<Notice|null>(null)
+ const resetNotice=()=>{setEditingNotice(null);setNoticeTitle('');setNoticeBody('');setPublished(false)}
+ const editNotice=(n:Notice)=>{setEditingNotice(n);setNoticeTitle(n.title);setNoticeBody(n.content);setPublished(n.published)}
  const reply=useMutation({mutationFn:()=>request<Ticket>('/service/admin/tickets/'+selected!.id,{auth:account.credentials,method:'PATCH',body:{status,response:answer||null}}),
    onSuccess:()=>{void client.invalidateQueries({queryKey:['service','admin']});setSelected(null)}})
- const addNotice=useMutation({mutationFn:()=>request<Notice>('/service/admin/notices',{auth:account.credentials,method:'POST',body:{title:noticeTitle.trim(),content:noticeBody.trim(),published}}),
-   onSuccess:()=>{void client.invalidateQueries({queryKey:['service','admin','notices']});setNoticeTitle('');setNoticeBody('')}})
+ const saveNotice=useMutation({mutationFn:()=>request<Notice>('/service/admin/notices'+(editingNotice?'/'+editingNotice.id:''),{
+   auth:account.credentials,method:editingNotice?'PATCH':'POST',body:{title:noticeTitle.trim(),content:noticeBody.trim(),published}}),
+   onSuccess:()=>{void client.invalidateQueries({queryKey:['service','admin','notices']});void client.invalidateQueries({queryKey:['service','notices']});resetNotice()}})
+ const removeNotice=useMutation({mutationFn:(id:number)=>request<void>('/service/admin/notices/'+id,{auth:account.credentials,method:'DELETE'}),
+   onSuccess:()=>{void client.invalidateQueries({queryKey:['service','admin','notices']});void client.invalidateQueries({queryKey:['service','notices']});if(editingNotice?.id===deleteCandidate?.id)resetNotice();setDeleteCandidate(null)}})
  if(!account.ready)return <section className="page service-desk-page"><h1>관리자 설정</h1><p>계정 로그인 후 접근할 수 있습니다.</p></section>
  if(admin.isPending)return <Loading/>
  if(admin.error||!admin.data?.isAdmin)return <section className="page service-desk-page"><h1>접근 권한 없음</h1><p>등록된 서비스 관리자 계정만 접근할 수 있습니다.</p><Link to="/" className="button">홈으로</Link></section>
  return <section className="page service-desk-page admin-v1-page"><div className="eyebrow">PARTYSYNC · ADMIN</div><h1>관리자 설정</h1><p className="muted">운영 문의·신고·공지를 관리합니다. 중요 조치는 서버에 기록됩니다.</p><AdminNav/>
- {['dashboard','tickets'].includes(tab)&& <div className="card"><h2>{tab==='dashboard'?'최근 문의·신고':'문의·신고 관리'}</h2>
- {tickets.isPending?<Loading/>:tickets.error?<Feedback error={tickets.error}/>:<ul className="desk-list">{tickets.data?.map(t=><li key={t.id}><button type="button" onClick={()=>{setSelected(t);setStatus(t.status);setAnswer(t.response||'')}}><div><strong>#{t.id} {t.title}</strong><p className="muted">{ticketKinds[t.kind]} · {date(t.createdAt)}{t.groupId?' · 파티 #'+t.groupId:''}{t.kind==='PRIVACY'&&['RECEIVED','REVIEWING'].includes(t.status)?' · 결과 통지 기준일 '+privacyDue(t.createdAt):''}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></button></li>)}{!tickets.data?.length&&<li>접수된 항목이 없습니다.</li>}</ul>}</div>}
+ {['dashboard','tickets'].includes(tab)&& <div className="card"><div className="section-head"><h2>{tab==='dashboard'?'최근 문의·신고':'문의·신고 관리'}</h2><button type="button" className="button small"
+ disabled={tickets.isFetching} onClick={()=>void tickets.refetch()}>{tickets.isFetching?'확인 중…':'새로고침'}</button></div>
+ {tickets.isPending?<Loading/>:tickets.error?<Feedback error={tickets.error}/>:<ul className="desk-list">{tickets.data?.content.map(t=><li key={t.id}><button type="button" onClick={()=>{setSelected(t);setStatus(t.status);setAnswer(t.response||'')}}><div><strong>#{t.id} {t.title}</strong><p className="muted">{ticketKinds[t.kind]} · {date(t.createdAt)}{t.groupId?' · 파티 #'+t.groupId:''}{t.kind==='PRIVACY'&&['RECEIVED','REVIEWING'].includes(t.status)?' · 결과 통지 기준일 '+privacyDue(t.createdAt):''}</p></div><span className="desk-status">{statuses[t.status]||t.status}</span></button></li>)}{!tickets.data?.content.length&&<li>현재 조회된 문의·신고가 없습니다. 다른 계정에서 접수했다면 새로고침하거나 다른 페이지를 확인해 주세요. 계속 비어 있다면 관리자 권한·운영 DB를 점검해야 합니다.</li>}</ul>}
+ {tickets.data&&<div className="pagination">
+   <button className="button small" type="button" disabled={ticketsPage===0||tickets.isFetching}
+     onClick={()=>setTicketsPage(p=>Math.max(0,p-1))}>이전</button>
+   <span>{ticketsPage+1}페이지 · 전체 {tickets.data.totalElements}건</span>
+   <button className="button small" type="button" disabled={!tickets.data.hasNext||tickets.isFetching}
+     onClick={()=>setTicketsPage(p=>p+1)}>다음</button>
+ </div>}</div>}
  {selected&&<div className="card desk-form desk-edit-panel" role="region" aria-label="문의 처리"><h2>#{selected.id} {selected.title}</h2><p className="muted small-text">{ticketKinds[selected.kind]}{selected.groupId?' · 파티 #'+selected.groupId:''}{selected.targetType&&selected.targetId?' · '+(reportedTargets[selected.targetType]||selected.targetType)+' #'+selected.targetId:''}</p><p className="desk-content">{selected.content}</p>{selected.kind==='PRIVACY'&&<p className="muted small-text">접수 시각: {date(selected.createdAt)} · 결과 통지 기준일: {privacyDue(selected.createdAt)}. 신원·대상·실제 삭제 및 잔존 데이터 확인 후 완료 처리하세요. 반려할 때는 법적 근거, 사유, 이의제기 방법을 답변에 포함해야 합니다.</p>}<label>상태<select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(statuses).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label><label>답변<textarea rows={5} maxLength={4000} value={answer} onChange={e=>setAnswer(e.target.value)}/></label>{reply.error&&<Feedback error={reply.error}/>}<div className="desk-actions"><button className="button" onClick={()=>setSelected(null)}>닫기</button><button className="button primary" disabled={reply.isPending||(selected.kind==='PRIVACY'&&['RESOLVED','REJECTED'].includes(status)&&!answer.trim())} onClick={()=>reply.mutate()}>처리 저장</button></div></div>}
- {tab==='notices'&&<><form className="card desk-form" onSubmit={e=>{e.preventDefault();addNotice.mutate()}}><h2>전체 공지 작성</h2><label>제목<input value={noticeTitle} maxLength={120} required onChange={e=>setNoticeTitle(e.target.value)}/></label><label>내용<textarea rows={5} maxLength={4000} required value={noticeBody} onChange={e=>setNoticeBody(e.target.value)}/></label><label className="desk-check"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/>즉시 공개</label>{addNotice.error&&<Feedback error={addNotice.error}/>}<button className="button primary" disabled={addNotice.isPending||!noticeTitle.trim()||!noticeBody.trim()}>공지 저장</button></form><div className="card"><h2>등록된 공지</h2>{notices.data?.map(n=><p key={n.id}>{n.published?'공개':'비공개'} · {n.title}</p>)}</div></>}
+ {tab==='notices'&&<>
+  <form className="card desk-form desk-admin-notice-editor" onSubmit={e=>{e.preventDefault();if(!saveNotice.isPending)saveNotice.mutate()}}>
+   <div className="section-head"><h2>{editingNotice?'서비스 공지 수정':'서비스 공지 작성'}</h2>
+    {editingNotice&&<span className="desk-status">#{editingNotice.id} 수정 중</span>}</div>
+   <p className="muted small-text">고객지원 화면에 표시되는 서비스 공지입니다.</p>
+   <label>제목<input value={noticeTitle} maxLength={120} required disabled={saveNotice.isPending}
+     onChange={e=>setNoticeTitle(e.target.value)} placeholder="공지 제목을 입력하세요"/></label>
+   <label>내용<textarea rows={5} maxLength={4000} required disabled={saveNotice.isPending}
+     value={noticeBody} onChange={e=>setNoticeBody(e.target.value)} placeholder="공지 내용을 입력하세요"/></label>
+   <div className="desk-notice-publish"><label className="desk-notice-publish-option">
+     <input type="checkbox" checked={published} disabled={saveNotice.isPending}
+       onChange={e=>setPublished(e.target.checked)}/><span>저장 후 즉시 공개</span></label>
+     <p className="muted small-text">{published?'공개 상태로 저장하면 고객지원에서 모든 사용자가 확인할 수 있습니다.':'비공개 상태로 저장하면 관리자만 확인할 수 있습니다.'}</p>
+   </div>
+   {saveNotice.error&&<Feedback error={saveNotice.error}/>}
+   <div className="desk-actions">{editingNotice&&<button className="button" type="button" disabled={saveNotice.isPending} onClick={resetNotice}>수정 취소</button>}
+     <button className="button primary" disabled={saveNotice.isPending||!noticeTitle.trim()||!noticeBody.trim()}>
+       {saveNotice.isPending?'저장 중…':editingNotice?'변경사항 저장':'공지 저장'}</button></div>
+  </form>
+  <section className="card desk-admin-notice-list" aria-label="등록된 서비스 공지">
+    <div className="section-head"><h2>등록된 서비스 공지</h2><span className="muted small-text">최신 등록 순</span></div>
+    {notices.isPending?<Loading/>:notices.error?<Feedback error={notices.error} retry={()=>void notices.refetch()}/>:
+      !notices.data?.length?<p className="muted">등록된 공지가 없습니다.</p>:
+      <ul>{notices.data.map(n=><li key={n.id}>
+        <div className="desk-notice-item-info"><span className={'desk-notice-chip'+(n.published?' published':'')}>{n.published?'공개':'비공개'}</span>
+          <strong>{n.title}</strong><small>{date(n.createdAt)}</small></div>
+        <div className="desk-notice-item-actions"><button type="button" className="button small" onClick={()=>editNotice(n)}>수정</button>
+          <button type="button" className="button small desk-notice-delete" onClick={()=>setDeleteCandidate(n)}>삭제</button></div>
+      </li>)}</ul>}
+  </section>
+  {deleteCandidate&&<Modal title="서비스 공지 삭제" onClose={()=>!removeNotice.isPending&&setDeleteCandidate(null)}>
+    <p className="desk-notice-delete-message"><strong>{deleteCandidate.title}</strong> 공지를 삭제하시겠습니까? 삭제한 공지는 복구할 수 없습니다.</p>
+    {removeNotice.error&&<Feedback error={removeNotice.error}/>}
+    <div className="desk-actions"><button className="button" type="button" disabled={removeNotice.isPending} onClick={()=>setDeleteCandidate(null)}>취소</button>
+      <button className="button primary" type="button" disabled={removeNotice.isPending} onClick={()=>removeNotice.mutate(deleteCandidate.id)}>
+        {removeNotice.isPending?'삭제 중…':'공지 삭제'}</button></div>
+  </Modal>}
+ </>}
  {tab==='audit'&&<div className="card"><h2>관리자 조치 기록</h2>{audits.isPending?<Loading/>:audits.error?<Feedback error={audits.error}/>:<ul className="desk-audit">{audits.data?.map(a=><li key={a.id}>{date(a.createdAt)} · {a.action} · {a.detail}</li>)}</ul>}</div>}
- {tab==='dashboard'&&<div className="desk-dashboard-shortcuts"><Link to="/admin/tickets"><ClipboardList/>문의·신고 처리</Link><Link to="/admin/notices"><Megaphone/>전체 공지</Link><Link to="/admin/audit"><Shield/>조치 기록</Link><Link to="/admin/members"><ClipboardList/>회원 관리</Link></div>}
+ {tab==='dashboard'&&<div className="desk-dashboard-shortcuts"><Link to="/admin/tickets"><ClipboardList/>문의·신고 처리</Link><Link to="/admin/notices"><Megaphone/>서비스 공지</Link><Link to="/admin/audit"><Shield/>조치 기록</Link><Link to="/admin/members"><ClipboardList/>회원 관리</Link></div>}
  </section>
 }
 export function useServiceAdminMenu(){

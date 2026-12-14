@@ -90,6 +90,63 @@ class AccountModerationIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM service_audit_log WHERE action in ('ACCOUNT_RESTRICT','APPEAL_LIFT')",
             Integer.class)).isEqualTo(2);
     }
+    @Autowired github.partysync.notification.PushDeliveryRules pushRules;
+    @Test void restrictionSuppressesAllQueuedActivityAndPreservesSubscriptionAndDeliveredReceipts() throws Exception {
+        JsonNode registered=register("push_restrict_"+UUID.randomUUID().toString().replace("-","").substring(0,10));
+        String accountToken=registered.get("accountAccessToken").asText();
+        long userId=registered.get("user").get("userId").asLong();
+        read(post("/api/groups"),accountToken,
+            Map.of("name","Moderation push party","ownerNickname","Owner"),201);
+        long memberId=jdbc.queryForObject("SELECT id FROM group_member WHERE user_id=?",Long.class,userId);
+        long groupId=jdbc.queryForObject("SELECT group_id FROM group_member WHERE id=?",Long.class,memberId);
+        long subscriptionId=jdbc.queryForObject("""
+            INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth)
+            VALUES(?,?,?,?,?) RETURNING id
+            """,Long.class,memberId,"b".repeat(64),
+            "https://fcm.googleapis.com/fcm/send/test-restriction","test-key","test-auth");
+        jdbc.update("INSERT INTO push_delivery(actor_id,subscription_id,due_at) VALUES(?,?,now())",
+            memberId,subscriptionId);
+        long recruitmentId=jdbc.queryForObject("""
+            INSERT INTO recruitment(group_id,author_member_id,title,description,starts_at,response_deadline,
+                capacity,idempotency_key,payload_hash)
+            VALUES(?,?,'Queue test','',now()+interval '3 days',now()+interval '1 day',4,?,?)
+            RETURNING id
+            """,Long.class,groupId,memberId,UUID.randomUUID(),"a".repeat(64));
+        jdbc.update("""
+            INSERT INTO recruitment_push_delivery(recruitment_id,group_id,subscription_id,event_key,kind)
+            VALUES(?,?,?,'pending-recruitment','CREATED')
+            """,recruitmentId,groupId,subscriptionId);
+        jdbc.update("""
+            INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,event_key)
+            VALUES(?,?,?,'START','pending-restriction-start')
+            """,subscriptionId,memberId,groupId);
+        jdbc.update("""
+            INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,event_key,sent_at,delivered_at)
+            VALUES(?,?,?,'WEEKLY','already-delivered',now(),now())
+            """,subscriptionId,memberId,groupId);
+        assertThat(pushRules.mayDeliver(memberId)).isTrue();
+        read(post("/api/service/admin/members/"+userId+"/restrictions"),adminToken,
+            Map.of("reason","SPAM","details","Repeated unsolicited messages.","days",1),201);
+        assertThat(pushRules.mayDeliver(memberId)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM push_subscription WHERE id=?",Integer.class,
+            subscriptionId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM push_delivery WHERE subscription_id=?",
+            Integer.class,subscriptionId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_push_delivery WHERE subscription_id=?",
+            Integer.class,subscriptionId)).isZero();
+        assertThat(jdbc.queryForObject("""
+            SELECT sent_at IS NOT NULL AND delivered_at IS NULL FROM engagement_push_delivery
+            WHERE subscription_id=? AND event_key='pending-restriction-start'
+            """,Boolean.class,subscriptionId)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            SELECT delivered_at IS NOT NULL FROM engagement_push_delivery
+            WHERE subscription_id=? AND event_key='already-delivered'
+            """,Boolean.class,subscriptionId)).isTrue();
+        jdbc.update("UPDATE service_account_restriction SET ends_at=now()-interval '1 minute' WHERE user_id=?",userId);
+        assertThat(pushRules.mayDeliver(memberId)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM push_delivery WHERE subscription_id=?",
+            Integer.class,subscriptionId)).isZero();
+    }
     @Test void expiredAppealTicketCannotEnableAnotherAppealForTheSameRestriction() throws Exception {
         JsonNode registered=register("appeal_"+UUID.randomUUID().toString().replace("-","").substring(0,10));
         String userToken=registered.get("accountAccessToken").asText();

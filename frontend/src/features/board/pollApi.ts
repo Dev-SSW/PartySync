@@ -10,6 +10,7 @@ export interface PollCreation {
 }
 export interface PollResult {
   postId: number
+  authorMemberId: number
   visibility: Visibility
   selectionMode: SelectionMode
   closesAt: string
@@ -38,6 +39,7 @@ export const pollApi = {
       throw error
     }
   },
+  close: (auth: Credentials, id: number) => request<PollResult>(root(auth,id) + '/close', { auth, method:'PATCH' }),
   vote: (auth: Credentials, id: number, optionIds: number[]) =>
     request<PollResult>(root(auth, id) + '/my-vote', {
       auth, method: 'PUT', body: { optionIds },
