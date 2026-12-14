@@ -9,7 +9,7 @@ import { AUTH_INVALID } from '../api/client'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { PostEditor } from '../pages/Posts'
 
-const firstToken='A'.repeat(43), restoredToken='B'.repeat(43)
+const firstToken='m_'+'A'.repeat(43), restoredToken='m_'+'B'.repeat(43)
 const accountToken='u_'+'C'.repeat(43)
 const user={userId:83015,loginId:'post-draft-member',createdAt:''}
 const expiresAt='2030-01-01T00:00:00Z'
