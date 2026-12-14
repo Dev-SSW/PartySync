@@ -15,7 +15,7 @@
 .auth-form-panel input:not([type="checkbox"]), .join-scene input:not([type="checkbox"]), .join-scene textarea { background:#27263f; border-color:#74678d; min-height:46px; }
 .auth-form-panel input[type="checkbox"] { width:18px; height:18px; min-height:0; flex:none; }
 .auth-scene .button.primary { background:linear-gradient(#bd69fc,#8132ed); border-color:transparent; color:white; min-height:50px; }
-.auth-scene .button { white-space:normal; text-align:center; }
+.auth-scene .button { white-space:nowrap; text-align:center; }
 .auth-form-panel .primary { width:100%; }
 .auth-form-panel .auth-footnote { border-top:1px solid #39364e; margin-top:24px; padding-top:18px; }
 .auth-form-panel .auth-switch { text-align:center; color:#cda5f1; }
