@@ -394,7 +394,7 @@ nav,
 .home-party-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .home-party-heading h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .home-party > p { margin: 12px 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.home-party .actions > button { min-height: 44px; white-space: normal; }
+.home-party .actions > button { min-height: 44px; white-space: nowrap; }
 .home-party-hint { margin-top: 14px; line-height: 1.7; }
 .install-hint { margin-top: 10px; }
 .app-update-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
@@ -1963,7 +1963,7 @@ label.remember-login input { width: 1rem; height: 1rem; }
 .mobile-day-hours.time-grid .hour-cell .calendar-cell { min-height: 44px; height: auto; padding: 10px 12px; justify-content: flex-start; font-size: 14px; gap: 10px; color: #d4c9e5; background: linear-gradient(90deg, #65507e var(--participation), #202431 var(--participation)); }
 .mobile-day-hours.time-grid .hour-cell .calendar-cell.all { background: #c5a5ef; color: #251832; }
 .mobile-day-hours .grid-time { font-size: 13px; }
-.mobile-day-schedule > .button { min-height: 46px; margin-top: 12px; white-space: normal; }
+.mobile-day-schedule > .button { min-height: 46px; margin-top: 12px; white-space: nowrap; }
 .mobile-week-days button:focus-visible, .recommended-times button:focus-visible, .mobile-period-toggle:focus-visible { outline: 2px solid #d5bdff; outline-offset: 2px; }
 @media (max-width: 760px) {
   .mobile-day-schedule .editing-toolbar { padding: 12px 0; margin: 0; }
@@ -2001,3 +2001,8 @@ label.remember-login input { width: 1rem; height: 1rem; }
 .ps-datetime-quick-times .ps-datetime-quick[aria-pressed="true"] { background:#7042a6;border-color:#c496f4;color:#fff; }
 .ps-datetime-summary { margin:0;font-size:12px;color:#d6c4eb;line-height:1.5;overflow-wrap:anywhere; }
 @media(max-width:360px) { .ps-datetime-grid {grid-template-columns:minmax(0,1fr)} }
+
+/* Action buttons remain single-line. Rows wrap buttons as units, not text inside buttons. */
+button, .button, [role="button"] { white-space:nowrap; word-break:keep-all; }
+button svg, .button svg, [role="button"] svg { flex-shrink:0; }
+.actions { flex-wrap:wrap; min-width:0; }
