@@ -27,12 +27,12 @@ export function DateTimeFields({
   const dateId = useId()
   const timeId = useId()
   const date = fixedDate ?? value.slice(0, 10)
-  const time = value.slice(11, 16) || defaultTime
+  const time = value.slice(11, 16)
   const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
   const canEditTime = hasDate && !disabled
 
   function changeDate(nextDate: string) {
-    onChange(nextDate ? nextDate + 'T' + time : '')
+    onChange(nextDate ? nextDate + 'T' + (time || defaultTime) : '')
   }
 
   function changeTime(nextTime: string) {
@@ -68,7 +68,7 @@ export function DateTimeFields({
     <p className="ps-datetime-summary" aria-live="polite">
       {hasDate && value.slice(11, 16)
         ? summaryLabel + ': ' + date + ' ' + value.slice(11, 16) + ' (한국시간)'
-        : '날짜를 먼저 선택해 주세요.'}
+        : hasDate ? '선택 날짜: ' + date + ' · 시간을 선택해 주세요.' : '날짜를 먼저 선택해 주세요.'}
     </p>
   </div>
 }
