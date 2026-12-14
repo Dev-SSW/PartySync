@@ -144,11 +144,13 @@ export function RecruitmentDetail() {
       {locked ? <RecruitmentResults item={item}/> : <div className="recruitment-vote-actions">
         {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).map(value =>
           <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}
-            key={value} disabled={locked || vote.isPending ||
+            key={value} aria-pressed={item.myResponse === value}
+            aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
+            disabled={locked || vote.isPending ||
               (value === 'PARTICIPATING' && item.status === 'FULL' && item.myResponse !== 'PARTICIPATING')}
             onClick={() => vote.mutate(value)}>
             {value === 'PARTICIPATING' ? <CheckCircle2 size={19}/> : value === 'DECLINED' ? <XCircle size={19}/> : <HelpCircle size={19}/>}
-            {responseLabel[value]}{item.myResponse === value && ' · 선택됨'}
+            {responseLabel[value]}
           </button>)}
       </div>}
       {vote.error && <Feedback error={vote.error} />}
