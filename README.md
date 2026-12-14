@@ -3,8 +3,8 @@
 > GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.
 > 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.
 
-- 기준 커밋: b093aa10acf8981e7736a3b2be390fbcf0a78601
-- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/48533697724
+- 기준 커밋: 2e1a385f88f6ce0502f5456a9c9aa13d19e100a4
+- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/49245818448
 - 전체 기록: [manifest.json](manifest.json)
 
 | 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |
@@ -40,6 +40,7 @@
 | B-04-post-detail | [PNG](desktop/B-04-post-detail.png) | [PNG](mobile/B-04-post-detail.png) | [PNG](mobile-viewport/B-04-post-detail.png) | desktop:ok, mobile:ok |
 | B-05-edit-post | [PNG](desktop/B-05-edit-post.png) | [PNG](mobile/B-05-edit-post.png) | [PNG](mobile-viewport/B-05-edit-post.png) | desktop:ok, mobile:ok |
 | B-06-categories | [PNG](desktop/B-06-categories.png) | [PNG](mobile/B-06-categories.png) | [PNG](mobile-viewport/B-06-categories.png) | desktop:ok, mobile:ok |
+| B-07-new-poll-custom | [PNG](desktop/B-07-new-poll-custom.png) | [PNG](mobile/B-07-new-poll-custom.png) | [PNG](mobile-viewport/B-07-new-poll-custom.png) | desktop:ok, mobile:ok |
 | G-01-home | [PNG](desktop/G-01-home.png) | [PNG](mobile/G-01-home.png) | [PNG](mobile-viewport/G-01-home.png) | desktop:ok, mobile:ok |
 | G-02-launch-home-redirect | [PNG](desktop/G-02-launch-home-redirect.png) | [PNG](mobile/G-02-launch-home-redirect.png) | [PNG](mobile-viewport/G-02-launch-home-redirect.png) | desktop:ok, mobile:ok |
 | G-03-create-party | [PNG](desktop/G-03-create-party.png) | [PNG](mobile/G-03-create-party.png) | [PNG](mobile-viewport/G-03-create-party.png) | desktop:ok, mobile:ok |
@@ -57,6 +58,8 @@
 | I-kakao-invite | — | [PNG](mobile/I-kakao-invite.png) | [PNG](mobile-viewport/I-kakao-invite.png) | mobile:ok |
 | L-01-jukebox | [PNG](desktop/L-01-jukebox.png) | [PNG](mobile/L-01-jukebox.png) | [PNG](mobile-viewport/L-01-jukebox.png) | desktop:ok, mobile:ok |
 | L-02-games | [PNG](desktop/L-02-games.png) | [PNG](mobile/L-02-games.png) | [PNG](mobile-viewport/L-02-games.png) | desktop:ok, mobile:ok |
+| L-03-team-balancer | [PNG](desktop/L-03-team-balancer.png) | [PNG](mobile/L-03-team-balancer.png) | [PNG](mobile-viewport/L-03-team-balancer.png) | desktop:ok, mobile:ok |
+| L-04-team-result | [PNG](desktop/L-04-team-result.png) | [PNG](mobile/L-04-team-result.png) | [PNG](mobile-viewport/L-04-team-result.png) | desktop:ok, mobile:ok |
 | M-01-management | [PNG](desktop/M-01-management.png) | [PNG](mobile/M-01-management.png) | [PNG](mobile-viewport/M-01-management.png) | desktop:ok, mobile:ok |
 | M-02-members | [PNG](desktop/M-02-members.png) | [PNG](mobile/M-02-members.png) | [PNG](mobile-viewport/M-02-members.png) | desktop:ok, mobile:ok |
 | M-02-members-role | [PNG](desktop/M-02-members-role.png) | [PNG](mobile/M-02-members-role.png) | [PNG](mobile-viewport/M-02-members-role.png) | desktop:ok, mobile:ok |
@@ -95,6 +98,7 @@
 | R-01-recruitment-create | [PNG](desktop/R-01-recruitment-create.png) | [PNG](mobile/R-01-recruitment-create.png) | [PNG](mobile-viewport/R-01-recruitment-create.png) | desktop:ok, mobile:ok |
 | R-03-recruitment-detail | [PNG](desktop/R-03-recruitment-detail.png) | [PNG](mobile/R-03-recruitment-detail.png) | [PNG](mobile-viewport/R-03-recruitment-detail.png) | desktop:ok, mobile:ok |
 | R-04-recruitment-edit | [PNG](desktop/R-04-recruitment-edit.png) | [PNG](mobile/R-04-recruitment-edit.png) | [PNG](mobile-viewport/R-04-recruitment-edit.png) | desktop:ok, mobile:ok |
+| R-recruitment-create-modal | [PNG](desktop/R-recruitment-create-modal.png) | [PNG](mobile/R-recruitment-create-modal.png) | [PNG](mobile-viewport/R-recruitment-create-modal.png) | desktop:ok, mobile:ok |
 | R-recruitment-modal | [PNG](desktop/R-recruitment-modal.png) | [PNG](mobile/R-recruitment-modal.png) | [PNG](mobile-viewport/R-recruitment-modal.png) | desktop:ok, mobile:ok |
 | S-01-schedule | [PNG](desktop/S-01-schedule.png) | [PNG](mobile/S-01-schedule.png) | [PNG](mobile-viewport/S-01-schedule.png) | desktop:ok, mobile:ok |
 | S-week-tab | [PNG](desktop/S-week-tab.png) | [PNG](mobile/S-week-tab.png) | [PNG](mobile-viewport/S-week-tab.png) | desktop:ok, mobile:ok |
