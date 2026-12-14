@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle, Send, RefreshCw, Vote } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -37,21 +37,22 @@ export function PartyChat() {
   const trigger = useRef<HTMLButtonElement>(null)
   const draftRef = useRef('')
   const localOpenedAt = useRef<string | null>(null)
+  const routeIdentity = location.pathname + location.search + '|' + location.key
   const client = useQueryClient()
   // Close the non-standalone panel only after an actual router location change.
   // A blocked navigation leaves location unchanged, so the panel and draft remain.
   useEffect(() => {
     if (!androidPwa && localOpen && localOpenedAt.current !== null &&
-        localOpenedAt.current !== location.pathname + location.search) {
+        localOpenedAt.current !== routeIdentity) {
       setLocalOpen(false)
       localOpenedAt.current = null
       draftRef.current = ''
     }
-  }, [androidPwa, localOpen, location.pathname, location.search])
+  }, [androidPwa, localOpen, routeIdentity])
   const countKey = [...key, 'chat', 'unread']
   function openChat() {
     if (!androidPwa) {
-      localOpenedAt.current = location.pathname + location.search
+      localOpenedAt.current = routeIdentity
       setLocalOpen(true)
       return
     }
@@ -103,12 +104,25 @@ export function PartyChat() {
     {open && <AdaptivePanel title="파티 공용 대화방" anchor={trigger.current} placement="right"
       onClose={closeChat}>
       <ChatConversation key={session!.revision} visible={visible}
-        onDraftChange={value => { draftRef.current = value }}/>
+        onDraftChange={value => { draftRef.current = value }}
+        onPollLinkClick={(event, postId) => {
+          const sameRoute = !androidPwa &&
+            location.pathname === '/groups/' + session!.groupId + '/posts/' + postId && !location.search
+          if (sameRoute && draftRef.current.trim() &&
+            !event.defaultPrevented && event.button === 0 &&
+            !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+            !window.confirm('작성 중인 채팅 메시지가 저장되지 않았습니다. 이동할까요?'))
+            event.preventDefault()
+        }}/>
     </AdaptivePanel>}
   </>
 }
 
-function ChatConversation({ visible, onDraftChange }: { visible: boolean; onDraftChange: (value: string) => void }) {
+function ChatConversation({ visible, onDraftChange, onPollLinkClick }: {
+  visible: boolean
+  onDraftChange: (value: string) => void
+  onPollLinkClick: (event: ReactMouseEvent<HTMLAnchorElement>, postId: number) => void
+}) {
   const { session, me, key } = useGroupSession()
   const client = useQueryClient()
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -284,6 +298,7 @@ function ChatConversation({ visible, onDraftChange }: { visible: boolean; onDraf
         {message.messageType === 'BOARD_POLL'
           ? message.targetPostId
             ? <Link className="button small chat-system-poll-link"
+                onClick={event => onPollLinkClick(event, message.targetPostId!)}
                 to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
             : <span className="muted small-text">삭제된 투표입니다.</span>
           : null}
