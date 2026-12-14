@@ -101,6 +101,7 @@ public class BoardPollService {
                       postId,i,v.labels.get(i));
         chats.announceBoardPoll(groupId,postId,actor,db.queryForObject(
             "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId));
+        engagement.enqueueBoardPollCreated(groupId,postId,actor);
     }
 
     private Map<String,Object> pollRow(long groupId,long postId,boolean lock) {

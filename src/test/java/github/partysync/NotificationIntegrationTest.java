@@ -104,6 +104,14 @@ class NotificationIntegrationTest {
         for(int i=0;i<2;i++)mvc.perform(auth(delete(date),author)).andExpect(status().isNoContent());
         assertThat(count(owner)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select event_count from in_app_notification where recipient_id=? and type='SCHEDULE'",Integer.class,owner.memberId)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("""
+            select event_key like 'schedule:2m:%' from in_app_notification
+            where recipient_id=? and type='SCHEDULE'
+            """,Boolean.class,owner.memberId)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            select body like '최근 2분간 일정이%' from in_app_notification
+            where recipient_id=? and type='SCHEDULE'
+            """,Boolean.class,owner.memberId)).isTrue();
     }
     @Test void scheduleChangesFromMultipleMembersMergeAndReadIsReopened()throws Exception {
         hours(author,9); hours(other,10);

@@ -38,7 +38,7 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
       {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
       {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
       {event:'NOTICE_NEW',enabled:true},{event:'COMMENT_NEW',enabled:true},
-      {event:'BOARD_POLL_CLOSED',enabled:false},
+      {event:'BOARD_POLL_CREATED',enabled:true},{event:'BOARD_POLL_CLOSED',enabled:false},
     ])
     if (url.endsWith('/quiet-hours')) return json({enabled:true,start:'22:00',end:'08:00'})
     if (url.includes('/events/') && options.method === 'PUT')
@@ -391,4 +391,18 @@ it('설정 모음의 재사용 제어는 해당 파티 인증으로만 구독하
   const puts = fetch.mock.calls.filter(([, init]) => init.method === 'PUT')
   expect(puts).toHaveLength(1)
   expect(puts[0][1].headers).toMatchObject({ Authorization: 'Bearer ' + second.token })
+})
+
+it('새 게시판 투표 푸시는 기본으로 켜지고 게시판 세부 설정에서 끌 수 있다',async()=>{
+  const {fetch}=setup()
+  const expand=await screen.findByRole('button',{name:/게시판.*4종/})
+  await userEvent.click(expand)
+  const created=await screen.findByRole('switch',{name:'새 게시판 투표'})
+  expect(created).toBeChecked()
+  const closed=screen.getByRole('switch',{name:'게시판 투표 마감'})
+  expect(closed).not.toBeChecked()
+  await userEvent.click(created)
+  await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>
+    url.endsWith('/events/BOARD_POLL_CREATED') &&
+    options.method==='PUT' && JSON.parse(options.body as string).enabled===false)).toBe(true))
 })

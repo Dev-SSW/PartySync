@@ -59,6 +59,83 @@ class PushApiIntegrationTest {
         jdbc.execute("truncate user_account restart identity cascade");
     }
 
+    @Test void createdBoardPollEnqueuesExactlyOnePromptPushForOtherSubscribedMembers() throws Exception {
+        subscribe(member.memberAccessToken(), ENDPOINT);
+        String authorEndpoint="https://fcm.googleapis.com/fcm/send/device-owner-poll";
+        subscribe(owner.memberAccessToken(), authorEndpoint);
+        assertThat(deliveryRules.enabled(member.member().memberId(),"BOARD_POLL_CREATED")).isTrue();
+        long postId=createBoardPoll();
+        String key="board-poll-created:"+postId;
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='POLL_CREATED' AND event_key=?
+            """,Long.class,key)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT due_at > now() FROM engagement_push_delivery WHERE event_key=?
+            """,Boolean.class,key)).isTrue();
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+            .executeWithoutResult(status->engagement.enqueueBoardPollCreated(
+                owner.group().groupId(),postId,
+                new github.partysync.groupmember.auth.MemberPrincipal(
+                    owner.member().memberId(),owner.group().groupId(),"Owner",
+                    github.partysync.groupmember.GroupRole.OWNER)));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE event_key=?
+            """,Long.class,key)).isEqualTo(1);
+        jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE event_key=?",key);
+        engagement.dispatch();
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        verify(gateway,never()).send(eq(authorEndpoint),anyString(),anyString(),anyString());
+        assertThat(json.readTree(payload.getValue()).get("title").asText()).contains("새 게시판 투표");
+        assertThat(json.readTree(payload.getValue()).get("body").asText()).contains("Game night push");
+        assertThat(json.readTree(payload.getValue()).get("url").asText())
+            .isEqualTo("/groups/"+owner.group().groupId()+"/posts/"+postId);
+        engagement.dispatch();
+        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE event_key=? AND delivered_at IS NOT NULL
+            """,Long.class,key)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification",Long.class))
+            .isZero(); // The canonical in-app announcement is the chat system message.
+    }
+
+    @Test void boardPollCreationPushRespectsCategoryAndEventOptOutAndDeletedPosts() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        String base="/api/members/me/push/";
+        mvc.perform(put(base+"preferences/BOARD_POLL")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":false}"))
+            .andExpect(status().isNoContent());
+        long categoryOff=createBoardPoll();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",
+            Long.class,"board-poll-created:"+categoryOff)).isZero();
+        mvc.perform(put(base+"preferences/BOARD_POLL")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":true}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(put(base+"events/BOARD_POLL_CREATED")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":false}"))
+            .andExpect(status().isNoContent());
+        long eventOff=createBoardPoll();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",
+            Long.class,"board-poll-created:"+eventOff)).isZero();
+        mvc.perform(put(base+"events/BOARD_POLL_CREATED")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":true}"))
+            .andExpect(status().isNoContent());
+        long removed=createBoardPoll();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",
+            Long.class,"board-poll-created:"+removed)).isEqualTo(1);
+        jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE event_key=?",
+            "board-poll-created:"+removed);
+        jdbc.update("DELETE FROM post WHERE id=?",removed);
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
     @Test void disabledByDefaultEventsAndQuietWindowRespectUserChoices() throws Exception {
         long memberId=member.member().memberId();
         assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isFalse();
@@ -383,10 +460,15 @@ class PushApiIntegrationTest {
         assertThat(count("push_delivery")).isEqualTo(1);
     }
 
-    @Test void schedulePushIsCoalescedPerDeviceAndThrottledForTenMinutes() throws Exception {
+    @Test void schedulePushIsCoalescedPerDeviceAndThrottledForTwoMinutes() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
         saveWeekly(60); due(); notifications.dispatch();
         verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+        assertThat(jdbc.queryForObject("""
+            SELECT next_allowed_at BETWEEN now()+interval '110 seconds'
+                AND now()+interval '130 seconds'
+            FROM schedule_push_throttle
+            """,Boolean.class)).isTrue();
         saveWeekly(120); due(); notifications.dispatch();
         assertThat(count("push_delivery")).isEqualTo(1);
         assertThat(jdbc.queryForObject("select due_at>now() from push_delivery",Boolean.class)).isTrue();
@@ -414,6 +496,30 @@ class PushApiIntegrationTest {
         due(); notifications.dispatch(); saveWeekly(120);
         assertThat(count("push_delivery")).isZero();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    private long createBoardPoll() throws Exception {
+        long groupId=owner.group().groupId();
+        long category=jdbc.queryForObject("""
+            SELECT id FROM game_category WHERE group_id=? ORDER BY id LIMIT 1
+            """,Long.class,groupId);
+        var input=Map.of(
+            "categoryId",category,
+            "title","Game night push",
+            "content","Vote",
+            "contentFormat","PLAIN",
+            "poll",Map.of(
+                "visibility","ANONYMOUS",
+                "selectionMode","SINGLE",
+                "closesAt",java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(2).withNano(0).toString(),
+                "options",List.of("A","B")
+            )
+        );
+        var result=mvc.perform(post("/api/groups/"+groupId+"/posts")
+                .header(HttpHeaders.AUTHORIZATION,bearer(owner.memberAccessToken()))
+                .contentType("application/json").content(json.writeValueAsString(input)))
+            .andExpect(status().isCreated()).andReturn();
+        return json.readTree(result.getResponse().getContentAsByteArray()).get("postId").asLong();
     }
 
     private long notificationTestPost() {

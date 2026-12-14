@@ -48,19 +48,21 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     RECRUITMENT_FULL:'모임 정원 충족',RECRUITMENT_CLOSED:'모임 모집 마감',
     RECRUITMENT_START:'모임 시작 1시간 전',RECRUITMENT_UNANSWERED:'진행 중인 모임 투표 미응답',
     SCHEDULE_CHANGED:'파티원 일정 변경',WEEKLY_CHECK:'월요일 이번 주 일정 확인',
-    NOTICE_NEW:'새 공지',COMMENT_NEW:'내 게시글의 새 댓글',BOARD_POLL_CLOSED:'게시판 투표 마감',
+    NOTICE_NEW:'새 공지',COMMENT_NEW:'내 게시글의 새 댓글',
+    BOARD_POLL_CREATED:'새 게시판 투표',BOARD_POLL_CLOSED:'게시판 투표 마감',
   }
   const eventCategory: Record<PushEvent,PushCategory> = {
     RECRUITMENT_CREATED:'RECRUITMENT',RECRUITMENT_CHANGED:'RECRUITMENT',
     RECRUITMENT_FULL:'RECRUITMENT',RECRUITMENT_CLOSED:'RECRUITMENT',
     RECRUITMENT_START:'RECRUITMENT',RECRUITMENT_UNANSWERED:'RECRUITMENT',
     SCHEDULE_CHANGED:'SCHEDULE',WEEKLY_CHECK:'SCHEDULE',
-    NOTICE_NEW:'NOTICE',COMMENT_NEW:'COMMENT',BOARD_POLL_CLOSED:'BOARD_POLL',
+    NOTICE_NEW:'NOTICE',COMMENT_NEW:'COMMENT',
+    BOARD_POLL_CREATED:'BOARD_POLL',BOARD_POLL_CLOSED:'BOARD_POLL',
   }
   const groups: {label:string;categories:PushCategory[];events:PushEvent[]}[] = [
     {label:'모임',categories:['RECRUITMENT'],events:['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_START','RECRUITMENT_UNANSWERED','RECRUITMENT_FULL','RECRUITMENT_CLOSED']},
     {label:'일정',categories:['SCHEDULE'],events:['SCHEDULE_CHANGED','WEEKLY_CHECK']},
-    {label:'게시판',categories:['NOTICE','COMMENT','BOARD_POLL'],events:['NOTICE_NEW','COMMENT_NEW','BOARD_POLL_CLOSED']},
+    {label:'게시판',categories:['NOTICE','COMMENT','BOARD_POLL'],events:['NOTICE_NEW','COMMENT_NEW','BOARD_POLL_CREATED','BOARD_POLL_CLOSED']},
   ]
   const eventSettings=useQuery({queryKey:[...key,'push-event-preferences'],enabled:support==='ready'&&!promptOnly,
     queryFn:()=>pushApi.events(session!),retry:false})

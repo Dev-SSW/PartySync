@@ -38,6 +38,7 @@ public class PushSubscriptions {
         java.util.Map.entry("WEEKLY_CHECK",true),
         java.util.Map.entry("NOTICE_NEW",true),
         java.util.Map.entry("COMMENT_NEW",true),
+        java.util.Map.entry("BOARD_POLL_CREATED",true),
         java.util.Map.entry("BOARD_POLL_CLOSED",false)
     );
 
