@@ -143,7 +143,7 @@ it('모임 수정 중 다른 파티원의 응답 재조회가 제목 초안을 �
   changeRemote({title:'서버에서 변경된 제목',participatingCount:1,availableSeats:1,version:1})
   await act(async()=>{await client.invalidateQueries({queryKey:['group',1,'test','recruitments','detail',100]})})
   expect(screen.getByRole('textbox',{name:/모임 제목/})).toHaveValue('내가 입력한 제목')
-  await userEvent.click(screen.getByRole('button',{name:'모임 모집 수정 저장'}))
+  await userEvent.click(screen.getByRole('button',{name:'수정 저장'}))
   await waitFor(()=>expect(fetch.mock.calls.some(([,options])=>options?.method==='PATCH')).toBe(true))
   const sent=fetch.mock.calls.find(([,options])=>options?.method==='PATCH')
   const payload=JSON.parse(sent![1]?.body as string) as {version:number;title:string}
