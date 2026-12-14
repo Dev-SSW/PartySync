@@ -36,18 +36,10 @@ export function PartyChat() {
   const visible = useVisibility()
   const trigger = useRef<HTMLButtonElement>(null)
   const draftRef = useRef('')
-  const openPath = useRef<string | null>(null)
   const client = useQueryClient()
   const countKey = [...key, 'chat', 'unread']
-  useEffect(() => {
-    if (!androidPwa && localOpen && openPath.current && location.pathname !== openPath.current) {
-      setLocalOpen(false)
-      draftRef.current = ''
-    }
-  }, [androidPwa, localOpen, location.pathname])
   function openChat() {
     if (!androidPwa) {
-      openPath.current = location.pathname
       setLocalOpen(true)
       return
     }
