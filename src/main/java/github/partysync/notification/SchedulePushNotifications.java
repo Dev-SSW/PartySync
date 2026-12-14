@@ -84,7 +84,7 @@ public class SchedulePushNotifications {
         if (rows.isEmpty()) { complete(delivery); return; }
         Map<String,Object> row=rows.getFirst();
         long recipient=((Number)row.get("recipient_id")).longValue();
-        if(!rules.enabled(recipient,"SCHEDULE_CHANGED")) { complete(delivery); return; }
+        if(!rules.mayDeliver(recipient) || !rules.enabled(recipient,"SCHEDULE_CHANGED")) { complete(delivery); return; }
         var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
         if(quietUntil!=null) {
             jdbc.update("UPDATE push_delivery SET due_at=? WHERE id=? AND due_at=?",
