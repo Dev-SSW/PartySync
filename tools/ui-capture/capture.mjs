@@ -7,9 +7,13 @@ const base = process.env.CAPTURE_BASE_URL || 'http://localhost:5173';
 const out = process.env.CAPTURE_OUTPUT || 'ui-capture-output';
 const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'local';
 const exp = '2035-12-31T00:00:00Z';
+const focusedScreens = ['B-02-new-post','B-03-new-poll','B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal'];
 const setups = [
  {id:'desktop',width:1440,height:900},
- {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true}
+ {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true},
+ {id:'desktop-1000',width:1000,height:900,focusOnly:focusedScreens},
+ {id:'mobile-760',width:760,height:900,isMobile:true,hasTouch:true,focusOnly:focusedScreens},
+ {id:'mobile-320',width:320,height:800,isMobile:true,hasTouch:true,focusOnly:focusedScreens}
 ];
 const pages = [
  ['G-01-home','/','public','.home-hero'],
@@ -28,12 +32,13 @@ const pages = [
  ['P-01-calendar','/groups/1','owner','[aria-label="월간 캘린더"]'],
  ['P-03-recruitments','/groups/1?view=recruitment','owner','.recruitment-workspace'],
  ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
- ['R-01-recruitment-create','/groups/1/recruitments/new','owner','h1'],
+ ['R-01-recruitment-create','/groups/1/recruitments/new','owner','.recruitment-form-compact'],
  ['R-03-recruitment-detail','/groups/1/recruitments/1','owner','h1'],
  ['R-04-recruitment-edit','/groups/1/recruitments/1/edit','owner','h1'],
  ['B-01-board','/groups/1/posts','owner','.board-page'],
- ['B-02-new-post','/groups/1/posts/new','owner','.board-page'],
- ['B-03-new-poll','/groups/1/posts/polls/new','owner','.board-page'],
+ ['B-02-new-post','/groups/1/posts/new','owner','.board-composer'],
+ ['B-03-new-poll','/groups/1/posts/polls/new','owner','.post-poll-create-form'],
+ ['B-07-new-poll-custom','/groups/1/posts/polls/new','owner','.ps-datetime-fields','', 'poll-custom'],
  ['B-04-post-detail','/groups/1/posts/1','owner','.post-detail'],
  ['B-05-edit-post','/groups/1/posts/1/edit','owner','.board-page'],
  ['B-06-categories','/groups/1/categories','owner','h1'],
@@ -58,6 +63,7 @@ const overlays = [
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
  {id:'P-calendar-day',url:'/groups/1',mode:'owner',ready:'.day-hour-row',action:'date'},
  {id:'R-recruitment-modal',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
+ {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
  {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
@@ -163,8 +169,13 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
   case 'date':
   case 'recruitment':
+  case 'recruitment-create':
    await page.locator('.month-date:not(.outside-month)').first().click();
-   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   if(scenario.action!=='date')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   if(scenario.action==='recruitment-create')await page.getByRole('button',{name:'새 모임 만들기'}).click();
+   break;
+  case 'poll-custom':
+   await page.getByRole('button',{name:'직접 설정'}).click();
    break;
   case 'team-balancer':
   case 'team-result':
@@ -304,6 +315,7 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  for(const viewport of setups)for(const scenario of cases){
+  if(viewport.focusOnly && !viewport.focusOnly.includes(scenario.id))continue;
   if(scenario.mobileOnly && !viewport.isMobile)continue;
   await capture(browser,viewport,scenario);
  }
