@@ -256,6 +256,38 @@ async function capture(browser,viewport,scenario){
     if(actual!==scenario.expectedInputValue){visible=false;warnings.add('INVITE_CODE_NOT_PREFILLED');}
   }
   await tab.waitForTimeout(350);
+  // The ordinary post writer must remain one aligned column at every breakpoint.
+  if (scenario.id==='B-02-new-post') {
+    const layout=await tab.evaluate(()=>{
+      const form=document.querySelector('.board-composer:not(.post-poll-create-form)');
+      const title=form?.querySelector('.board-composer-field:has(#board-title)');
+      const body=form?.querySelector('.post-body-field');
+      if(!form||!title||!body)return null;
+      return {display:getComputedStyle(form).display,
+        titleLeft:title.getBoundingClientRect().left,bodyLeft:body.getBoundingClientRect().left,
+        titleBottom:title.getBoundingClientRect().bottom,bodyTop:body.getBoundingClientRect().top};
+    });
+    entry.layout=layout;
+    if(!layout||layout.display!=='flex'||Math.abs(layout.titleLeft-layout.bodyLeft)>4||
+       layout.bodyTop<layout.titleBottom-4){
+      visible=false;warnings.add('POST_WRITER_NOT_SINGLE_COLUMN');
+    }
+  }
+  // Confirm the native date/time inputs survive after preset/custom switches.
+  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal'].includes(scenario.id)) {
+    const fields=await tab.evaluate(()=>{
+      const picker=document.querySelector('.ps-datetime-fields');
+      return picker?{dateInputs:picker.querySelectorAll('input[type="date"]').length,
+        timeInputs:picker.querySelectorAll('input[type="time"]').length,
+        fixedDate:!!picker.querySelector('.ps-datetime-locked')}:null;
+    });
+    entry.dateTimeFields=fields;
+    if(!fields||fields.timeInputs!==1||
+       (scenario.id==='R-recruitment-create-modal'
+         ? !fields.fixedDate||fields.dateInputs!==0 : fields.dateInputs!==1)){
+      visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
+    }
+  }
   // Capture the real React/CSS layout and flag the prior PC poll-composer regression.
   if (scenario.id==='B-03-new-poll') {
     const layout=await tab.evaluate(()=>{
