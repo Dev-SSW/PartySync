@@ -11,7 +11,7 @@ vi.mock('../features/member/Auth',()=>({
     me:{data:{memberId:10,role:'OWNER',nickname:'Owner'}}}),
 }))
 const json=(data:unknown)=>new Response(JSON.stringify(data),{status:200})
-function setup(androidPwa=true, withPoll=false) {
+function setup(androidPwa=true, withPoll=false, startOnPoll=false) {
   vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/144.0 Mobile')
   vi.stubGlobal('matchMedia',(query:string)=>({
     matches: query==='(max-width: 760px)' || (androidPwa && query==='(display-mode: standalone)'),
@@ -34,7 +34,7 @@ function setup(androidPwa=true, withPoll=false) {
     {path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><PartyChat/><Link to="/account/groups">내 파티로</Link><Outlet/></>,
       children:[{index:true,element:<div>파티 홈</div>},
         {path:'posts/:postId',element:<div>게시판 투표 상세 화면</div>}]},
-  ],{initialEntries:['/account/groups','/groups/1']})
+  ],{initialEntries:['/account/groups', startOnPoll ? '/groups/1/posts/71' : '/groups/1']})
   window.history.replaceState({idx:1},'')
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   return router
@@ -116,5 +116,32 @@ it('Android standalone PWA에서 채팅 내 투표 링크 이동은 URL과 채�
   await userEvent.click(await screen.findByRole('link',{name:'투표 확인'}))
   await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/posts/71'))
   expect(router.state.location.search).not.toContain('chat=1')
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'파티 공용 대화방'})).not.toBeInTheDocument())
+})
+
+it('일반 브라우저의 현재 게시글을 가리키는 채팅 링크도 클릭 시 패널이 닫힌다',async()=>{
+  const router=setup(false,true,true)
+  const beforeKey=router.state.location.key
+  await userEvent.click(screen.getByRole('button',{name:'파티 대화방'}))
+  await userEvent.click(await screen.findByRole('link',{name:'투표 확인'}))
+  await waitFor(()=>expect(router.state.location.key).not.toBe(beforeKey))
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'파티 공용 대화방'})).not.toBeInTheDocument())
+  expect(screen.getByText('게시판 투표 상세 화면')).toBeInTheDocument()
+  expect(document.body.style.overflow).not.toBe('hidden')
+})
+
+it('동일 경로의 채팅 투표 링크를 누를 때에도 미전송 초안 폐기 취소·승인이 적용된다',async()=>{
+  const router=setup(false,true,true)
+  await userEvent.click(screen.getByRole('button',{name:'파티 대화방'}))
+  await userEvent.type(await screen.findByLabelText('메시지 작성'),'현재 게시글에서 쓰던 초안')
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+  const beforeKey=router.state.location.key
+  await userEvent.click(screen.getByRole('link',{name:'투표 확인'}))
+  expect(confirm).toHaveBeenCalled()
+  expect(router.state.location.key).toBe(beforeKey)
+  expect(screen.getByLabelText('메시지 작성')).toHaveValue('현재 게시글에서 쓰던 초안')
+  confirm.mockReturnValue(true)
+  await userEvent.click(screen.getByRole('link',{name:'투표 확인'}))
+  await waitFor(()=>expect(router.state.location.key).not.toBe(beforeKey))
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'파티 공용 대화방'})).not.toBeInTheDocument())
 })
