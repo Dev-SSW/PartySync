@@ -51,6 +51,9 @@ public class EngagementPushNotifications {
                   AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
                 ON CONFLICT(subscription_id,event_key) DO NOTHING
                 """);
         }
@@ -96,6 +99,9 @@ public class EngagementPushNotifications {
                           WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
                       AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                       AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
                     ON CONFLICT(subscription_id,event_key) DO NOTHING
                     ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age),attempt);
             }
@@ -121,6 +127,9 @@ public class EngagementPushNotifications {
             WHERE m.group_id=? AND m.active AND m.id<>?
               AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ON CONFLICT(subscription_id,event_key) DO NOTHING
             """,groupId,postId,postId,groupId,actor.groupMemberId());
     }
@@ -157,6 +166,9 @@ public class EngagementPushNotifications {
                 WHERE n.group_id=? AND n.event_key=?
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,?::boolean)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ), queued AS (
                 INSERT INTO engagement_push_delivery(
                   subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
@@ -229,6 +241,9 @@ public class EngagementPushNotifications {
             LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='WEEKLY_CHECK'
             WHERE m.active AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
               AND """+missing+"""
             ORDER BY m.id,s.id
             """,(rs,i)->new WeeklyCandidate(rs.getLong(1),rs.getLong(2),
@@ -469,6 +484,9 @@ public class EngagementPushNotifications {
                    OR (?::bigint IS NULL AND m.id=?))
               AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
               AND """+weeklyWhere()+"""
             ORDER BY m.group_id
             """,subscriber.get("endpoint_hash"),account,account,account,job.memberId(),

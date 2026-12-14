@@ -34,6 +34,7 @@ class PushApiIntegrationTest {
     @Autowired SchedulePushNotifications notifications;
     @Autowired PushDeliveryRules deliveryRules;
     @Autowired EngagementPushNotifications engagement;
+    @Autowired github.partysync.recruitment.RecruitmentPushNotifications recruitmentPush;
     @Autowired PushSubscriptions pushSubscriptions;
     @Autowired github.partysync.groupmember.auth.MemberTokenService tokens;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -134,6 +135,71 @@ class PushApiIntegrationTest {
         jdbc.update("DELETE FROM post WHERE id=?",removed);
         engagement.dispatch();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    /**
+     * A queued notification created during suspension must never be delivered after
+     * the account is reinstated, including after a dispatcher restart.
+     */
+    @Test void suspendedRecipientIsExcludedAtEnqueueAndIsNotReplayedAfterLift() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long memberId=member.member().memberId(),groupId=owner.group().groupId();
+        long userId=jdbc.queryForObject("""
+            INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+            VALUES('restricted_push_test','test-hash',localtimestamp,localtimestamp) RETURNING id
+            """,Long.class);
+        jdbc.update("UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id=?",userId,memberId);
+        jdbc.update("""
+            INSERT INTO service_account_restriction(user_id,reason,details,ends_at)
+            VALUES (?,'SPAM','Repeated unsolicited party messages',now()+interval '7 days')
+            """,userId);
+        assertThat(deliveryRules.mayDeliver(memberId)).isFalse();
+
+        long firstPostId=createBoardPoll();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE member_id=? AND event_key=?
+            """,Long.class,memberId,"board-poll-created:"+firstPostId)).isZero();
+
+        var actor=new github.partysync.groupmember.auth.MemberPrincipal(
+            owner.member().memberId(),groupId,"Owner",github.partysync.groupmember.GroupRole.OWNER);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status->notifications.changed(actor));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM push_delivery WHERE subscription_id IN
+              (SELECT id FROM push_subscription WHERE group_member_id=?)
+            """,Long.class,memberId)).isZero();
+
+        long recruitmentId=jdbc.queryForObject("""
+            INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
+                capacity,idempotency_key,payload_hash)
+            VALUES (?,?,'Restricted push poll',now()+interval '3 days',
+                now()+interval '1 day',5,?,?) RETURNING id
+            """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"a".repeat(64));
+        tx.executeWithoutResult(status->recruitmentPush.enqueue(groupId,recruitmentId,actor,
+            "restricted-recruitment-test","CREATED",null));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_push_delivery",
+            Long.class)).isZero();
+
+        long postId=notificationTestPost();
+        long commentId=notificationTestComment(postId,"Restricted party comment");
+        String event="restricted-comment-test";
+        notificationTestInbox(postId,commentId,event,"Comment while suspended");
+        engagement.enqueueInbox(groupId,event,"COMMENT");
+        engagement.enqueueWeeklyForWeek(java.time.LocalDate.of(2026,12,14));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE member_id=? AND sent_at IS NULL
+            """,Long.class,memberId)).isZero();
+
+        jdbc.update("UPDATE service_account_restriction SET lifted_at=now() WHERE user_id=?",userId);
+        assertThat(deliveryRules.mayDeliver(memberId)).isTrue();
+        engagement.dispatch(); notifications.dispatch(); recruitmentPush.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+
+        long newPostId=createBoardPoll();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE member_id=? AND event_key=?
+            """,Long.class,memberId,"board-poll-created:"+newPostId)).isEqualTo(1);
     }
 
     @Test void closeNotificationsDefaultOnAndExplicitOptOutRespectUserChoices() throws Exception {
