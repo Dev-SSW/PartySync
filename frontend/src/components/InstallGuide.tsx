@@ -74,8 +74,8 @@ export function InstallGuide() {
     </div>
     <div className="install-device-tabs" role="tablist" aria-label="앱 설치 기기 선택" onKeyDown={onTabKeyDown}>
       <button type="button" role="tab" id={panelId + '-desktop'} aria-controls={panelId} tabIndex={platform === 'desktop' ? 0 : -1} aria-selected={platform === 'desktop'} className={platform === 'desktop' ? 'active' : ''} onClick={() => selectPlatform('desktop')}><Monitor size={16} />PC</button>
-      <button type="button" role="tab" id={panelId + '-android'} aria-controls={panelId} tabIndex={platform === 'android' ? 0 : -1} aria-selected={platform === 'android'} className={platform === 'android' ? 'active' : ''} onClick={() => selectPlatform('android')}><Smartphone size={16} />갤럭시·Android</button>
-      <button type="button" role="tab" id={panelId + '-ios'} aria-controls={panelId} tabIndex={platform === 'ios' ? 0 : -1} aria-selected={platform === 'ios'} className={platform === 'ios' ? 'active' : ''} onClick={() => selectPlatform('ios')}><Share2 size={16} />iPhone·iPad</button>
+      <button type="button" role="tab" id={panelId + '-android'} aria-controls={panelId} tabIndex={platform === 'android' ? 0 : -1} aria-selected={platform === 'android'} aria-label="갤럭시·Android" className={platform === 'android' ? 'active' : ''} onClick={() => selectPlatform('android')}><Smartphone size={16} />Android</button>
+      <button type="button" role="tab" id={panelId + '-ios'} aria-controls={panelId} tabIndex={platform === 'ios' ? 0 : -1} aria-selected={platform === 'ios'} aria-label="iPhone·iPad" className={platform === 'ios' ? 'active' : ''} onClick={() => selectPlatform('ios')}><Share2 size={16} />iOS</button>
     </div>
     <div id={panelId} role="tabpanel" aria-labelledby={panelId + '-' + platform} className="install-device-content">
       {platform !== 'ios' ? <>
