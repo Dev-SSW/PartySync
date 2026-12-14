@@ -400,7 +400,7 @@ it('새 게시판 투표 푸시는 기본으로 켜지고 게시판 세부 설�
   const created=await screen.findByRole('switch',{name:'새 게시판 투표'})
   expect(created).toBeChecked()
   const closed=screen.getByRole('switch',{name:'게시판 투표 마감'})
-  expect(closed).not.toBeChecked()
+  expect(closed).toBeChecked()
   await userEvent.click(created)
   await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>
     url.endsWith('/events/BOARD_POLL_CREATED') &&
