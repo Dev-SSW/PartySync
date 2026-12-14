@@ -230,7 +230,7 @@
 .board-composer .board-poll-deadline { display:flex; flex-direction:column; gap:10px; margin-top:8px; }
 .board-composer .board-poll-presets { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
 .board-composer .board-poll-presets .button {
-  min-width:0; min-height:43px; padding:8px 5px; white-space:normal; text-align:center;
+  min-width:0; min-height:43px; padding:8px 5px; white-space:nowrap; text-align:center;
   background:#242538; border:1px solid #666078; border-radius:9px; font-size:13px;
 }
 .board-composer .board-poll-presets .button.active {
@@ -364,4 +364,8 @@
   .board-composer.post-poll-create-form .board-composer-settings {
     padding:17px 0;
   }
+}
+
+@media(max-width:370px) {
+  .board-composer .board-poll-presets { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
