@@ -472,7 +472,8 @@ label {
 }
 label .required {
   color: #b7a4ff;
-  display: contents;
+  display: inline;
+  white-space: nowrap;
 }
 input,
 textarea,
