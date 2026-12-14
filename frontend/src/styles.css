@@ -1980,3 +1980,23 @@ label.remember-login input { width: 1rem; height: 1rem; }
   .app-header nav { width: 100%; justify-content: flex-end; }
   .app-header nav .button { white-space: nowrap; }
 }
+
+
+/* Shared date/time picker for board polls and meeting recruitment. */
+.ps-datetime-fields { display:flex;flex-direction:column;gap:11px;min-width:0; }
+.ps-datetime-grid { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:12px;min-width:0; }
+.ps-datetime-grid label,.ps-datetime-locked { display:flex;flex-direction:column;gap:7px;min-width:0;font-size:12px;font-weight:600;color:#daccf0; }
+.ps-datetime-grid input,.ps-datetime-locked strong {
+  width:100%;min-width:0;min-height:44px;padding:9px 12px;
+  border:1px solid var(--ps-border);border-radius:9px;
+  background:var(--ps-field-bg);color:#f3eafb;font:inherit;
+}
+.ps-datetime-grid input:focus-visible { outline:2px solid var(--ps-focus);outline-offset:2px; }
+.ps-datetime-grid input:disabled { opacity:.65;cursor:not-allowed; }
+.ps-datetime-locked strong { display:flex;align-items:center;font-size:13px;font-weight:700; }
+.ps-datetime-quick-times { display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0; }
+.ps-datetime-quick-times>span { font-size:12px;color:#c8b9de;margin-right:4px; }
+.ps-datetime-quick-times .ps-datetime-quick { min-height:36px;padding:6px 10px;background:var(--ps-button-bg);border-color:var(--ps-border);color:#eadcf8; }
+.ps-datetime-quick-times .ps-datetime-quick[aria-pressed="true"] { background:#7042a6;border-color:#c496f4;color:#fff; }
+.ps-datetime-summary { margin:0;font-size:12px;color:#d6c4eb;line-height:1.5;overflow-wrap:anywhere; }
+@media(max-width:360px) { .ps-datetime-grid {grid-template-columns:minmax(0,1fr)} }
