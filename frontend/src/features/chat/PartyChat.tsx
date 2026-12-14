@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle, Send, RefreshCw, Vote } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { chatApi, type ChatMessage } from './api'
 import { useGroupSession } from '../member/Auth'
 import { AdaptivePanel } from '../../components/AdaptivePanel'
 import { Feedback, Loading } from '../../components/Feedback'
 import { TargetReportDialog, type ReportTargetType } from '../support/TargetReportDialog'
+import { isAndroidStandalonePwa } from '../pwa/navigation'
+import { useUnsaved } from '../../hooks/useUnsaved'
 import './chat.css'
 
 function useVisibility() {
@@ -27,11 +29,57 @@ function mergeMessages(previous: ChatMessage[], incoming: ChatMessage[]) {
 
 export function PartyChat() {
   const { session, key } = useGroupSession()
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const location = useLocation(), navigate = useNavigate()
+  const androidPwa = isAndroidStandalonePwa()
+  const open = androidPwa ? new URLSearchParams(location.search).get('chat') === '1' : localOpen
   const visible = useVisibility()
   const trigger = useRef<HTMLButtonElement>(null)
+  const draftRef = useRef('')
+  const openPath = useRef<string | null>(null)
   const client = useQueryClient()
   const countKey = [...key, 'chat', 'unread']
+  useEffect(() => {
+    if (!androidPwa && localOpen && openPath.current && location.pathname !== openPath.current) {
+      setLocalOpen(false)
+      draftRef.current = ''
+    }
+  }, [androidPwa, localOpen, location.pathname])
+  function openChat() {
+    if (!androidPwa) {
+      openPath.current = location.pathname
+      setLocalOpen(true)
+      return
+    }
+    if (open) return
+    const params = new URLSearchParams(location.search)
+    params.set('chat', '1')
+    const currentIndex = window.history.state?.idx
+    const anchor = Number.isSafeInteger(currentIndex) && currentIndex >= 0
+      ? { path: location.pathname, index: currentIndex + 1 } : null
+    navigate({ pathname: location.pathname, search: '?' + params.toString() },
+      { state: { ...(location.state && typeof location.state === 'object' ? location.state : {}),
+        partySyncChatAnchor: anchor } })
+  }
+  function closeChat() {
+    if (!androidPwa) {
+      if (draftRef.current.trim() && !window.confirm('작성 중인 채팅 메시지가 삭제됩니다. 닫을까요?')) return
+      setLocalOpen(false)
+      draftRef.current = ''
+    } else {
+      const state = location.state as { partySyncChatAnchor?: { path: string; index: number } | null } | null
+      const anchor = state?.partySyncChatAnchor
+      if (anchor && anchor.path === location.pathname && anchor.index === window.history.state?.idx) {
+        navigate(-1)
+      } else {
+        const params = new URLSearchParams(location.search)
+        params.delete('chat')
+        navigate({ pathname: location.pathname, search: params.toString() ? '?' + params.toString() : '' },
+          { replace: true, state: location.state })
+      }
+    }
+    void client.invalidateQueries({ queryKey: countKey })
+  }
   // Only small unread-count metadata is polled while the panel is closed.
   const unread = useQuery({
     queryKey: countKey, queryFn: () => chatApi.unread(session!),
@@ -43,23 +91,25 @@ export function PartyChat() {
     <button type="button" ref={trigger} className="party-chat-trigger"
       aria-label={count ? '파티 대화방, 읽지 않은 메시지 ' + count + '개' : '파티 대화방'}
       aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => setOpen(true)}>
+      onClick={openChat}>
       <MessageCircle size={20}/>
       {count > 0 && <span className="party-chat-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
     </button>
     {open && <AdaptivePanel title="파티 공용 대화방" anchor={trigger.current} placement="right"
-      onClose={() => {setOpen(false); void client.invalidateQueries({ queryKey: countKey })}}>
-      <ChatConversation key={session!.revision} onClose={() => setOpen(false)} visible={visible}/>
+      onClose={closeChat}>
+      <ChatConversation key={session!.revision} visible={visible}
+        onDraftChange={value => { draftRef.current = value }}/>
     </AdaptivePanel>}
   </>
 }
 
-function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () => void }) {
+function ChatConversation({ visible, onDraftChange }: { visible: boolean; onDraftChange: (value: string) => void }) {
   const { session, me, key } = useGroupSession()
   const client = useQueryClient()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [hasOlder, setHasOlder] = useState(false)
   const [draft, setDraft] = useState('')
+  useUnsaved(!!draft.trim(), '작성 중인 채팅 메시지가 저장되지 않았습니다. 이동할까요?')
   const [activeReportMenu,setActiveReportMenu] = useState<number|null>(null)
   const [reportTarget,setReportTarget] = useState<{targetType:ReportTargetType;targetId:number;targetLabel:string}|null>(null)
   const [clientMessageId, setClientMessageId] = useState(() => crypto.randomUUID())
@@ -171,6 +221,7 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
     onSuccess: message => {
       setMessages(previous => mergeMessages(previous,[message]))
       setDraft('')
+      onDraftChange('')
       setClientMessageId(crypto.randomUUID())
       void client.invalidateQueries({ queryKey: [...key, 'chat', 'unread'] })
     },
@@ -227,7 +278,7 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
         <p>{message.messageType === 'BOARD_POLL' && <Vote size={16} aria-hidden="true" />} {message.content}</p>
         {message.messageType === 'BOARD_POLL'
           ? message.targetPostId
-            ? <Link onClick={onClose} className="button small chat-system-poll-link"
+            ? <Link className="button small chat-system-poll-link"
                 to={`/groups/${session!.groupId}/posts/${message.targetPostId}`}>투표 확인</Link>
             : <span className="muted small-text">삭제된 투표입니다.</span>
           : null}
@@ -244,7 +295,7 @@ function ChatConversation({ visible,onClose }: { visible: boolean; onClose: () =
       <label htmlFor="party-chat-input">메시지 작성</label>
       <textarea id="party-chat-input" rows={2} maxLength={500} value={draft} disabled={send.isPending}
         placeholder="모임 일정을 이야기해 보세요."
-        onChange={event => {setDraft(event.target.value); setClientMessageId(crypto.randomUUID())}}
+        onChange={event => {setDraft(event.target.value); onDraftChange(event.target.value); setClientMessageId(crypto.randomUUID())}}
         onKeyDown={event => {
           if (event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
