@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -46,10 +46,11 @@ function setup(path='/groups/1', full=false) {
   const router=createMemoryRouter([
     {path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><RecruitmentList/></>},
     {path:'/groups/:groupId/recruitments/new',element:<><UnsavedNavigationGuard/><RecruitmentForm/></>},
-    {path:'/groups/:groupId/recruitments/:id',element:<><UnsavedNavigationGuard/><RecruitmentDetail/></>}
+    {path:'/groups/:groupId/recruitments/:id',element:<><UnsavedNavigationGuard/><RecruitmentDetail/></>},
+    {path:'/groups/:groupId/recruitments/:id/edit',element:<><UnsavedNavigationGuard/><RecruitmentForm editing/></>}
   ],{initialEntries:[path]})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
-  return {fetch,getLastKey:()=>lastKey}
+  return {fetch,getLastKey:()=>lastKey,client,changeRemote:(updates:Partial<typeof item>)=>{item={...item,...updates}}}
 }
 
 it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 수 있다',async()=>{
@@ -132,4 +133,20 @@ it('응답 마감의 빠른 선택과 30일 이내 직접 날짜·시간 입력�
   await userEvent.click(screen.getByRole('button', {name:'7일'}))
   expect(screen.getByRole('button', {name:'7일'})).toHaveAttribute('aria-pressed','true')
   expect(screen.getAllByLabelText('날짜')).toHaveLength(1)
+})
+
+it('모임 수정 중 다른 파티원의 응답 재조회가 제목 초안을 유지하고 저장 기준 버전을 바꾸지 않는다',async()=>{
+  const {fetch,client,changeRemote}=setup('/groups/1/recruitments/100/edit')
+  const title=await screen.findByRole('textbox',{name:/모임 제목/})
+  await userEvent.clear(title)
+  await userEvent.type(title,'내가 입력한 제목')
+  changeRemote({title:'서버에서 변경된 제목',participatingCount:1,availableSeats:1,version:1})
+  await act(async()=>{await client.invalidateQueries({queryKey:['group',1,'test','recruitments','detail',100]})})
+  expect(screen.getByRole('textbox',{name:/모임 제목/})).toHaveValue('내가 입력한 제목')
+  await userEvent.click(screen.getByRole('button',{name:'모임 모집 수정 저장'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([,options])=>options?.method==='PATCH')).toBe(true))
+  const sent=fetch.mock.calls.find(([,options])=>options?.method==='PATCH')
+  const payload=JSON.parse(sent![1]?.body as string) as {version:number;title:string}
+  expect(payload.version).toBe(0)
+  expect(payload.title).toBe('내가 입력한 제목')
 })
