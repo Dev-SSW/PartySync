@@ -68,3 +68,12 @@
   .admin-v1-page .admin-v1-detail-card .desk-actions .button{font-size:11px}
   .admin-v1-menu-trigger{padding:9px 10px}
 }
+
+/* Admin ticket rows are content cards: allow metadata to wrap, not the action labels. */
+@media(max-width:760px) {
+  .admin-v1-page .desk-list button {white-space:normal;}
+  .admin-v1-page .desk-list button p {white-space:normal;overflow-wrap:anywhere;}
+  .admin-v1-page .admin-v1-detail-card .desk-actions {flex-wrap:wrap;}
+  .admin-v1-page .admin-v1-detail-card .desk-actions .button {white-space:nowrap;}
+  .admin-v1-page .admin-v1-detail-card button.button {white-space:nowrap;}
+}

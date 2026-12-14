@@ -58,14 +58,15 @@ it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 �
   await userEvent.click(screen.getByRole('link',{name:/토요일 저녁 게임/}))
   await screen.findByRole('heading',{name:'참여 여부 선택'})
   await userEvent.click(screen.getByRole('button',{name:'참여'}))
-  await waitFor(()=>expect(screen.getByRole('button',{name:/참여 · 선택됨/})).toBeInTheDocument())
+  await waitFor(()=>expect(screen.getByRole('button',{name:'참여 (선택됨)'})).toHaveAttribute('aria-pressed','true'))
   expect(fetch.mock.calls.some(([url,options])=>url.includes('/my-response') && options?.method==='PUT')).toBe(true)
 })
 
 it('모임 생성은 명시적 요청 키를 사용하고 시작·마감 시각을 UTC ISO로 전송한다',async()=>{
   const {fetch,getLastKey}=setup('/groups/1/recruitments/new')
   fireEvent.change(screen.getByRole('textbox',{name:'모임 제목'}),{target:{value:'신규 모임'}})
-  fireEvent.change(screen.getByLabelText('모임 시작 날짜·시간 (한국시간)'),{target:{value:'2030-01-01T19:00'}})
+  fireEvent.change(screen.getByLabelText('날짜'),{target:{value:'2030-01-01'}})
+  expect(screen.getByLabelText('시간')).toHaveValue('19:00')
   expect(screen.getByRole('button',{name:'7일'})).toHaveAttribute('aria-pressed','true')
   await userEvent.click(screen.getByRole('button',{name:'모임 모집 시작'}))
   await screen.findByRole('heading',{name:'신규 모임'})
@@ -113,17 +114,22 @@ it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로
  } finally { now.mockRestore() }
 })
 
-it('응답 마감의 빠른 선택과 기타 1~30일 선택을 모두 지원한다', async () => {
+it('응답 마감의 빠른 선택과 30일 이내 직접 날짜·시간 입력을 지원한다', async () => {
   setup('/groups/1/recruitments/new')
   expect(screen.getByRole('button', {name:'7일'})).toHaveAttribute('aria-pressed','true')
   await userEvent.click(screen.getByRole('button', {name:'14일'}))
   expect(screen.getByRole('button', {name:'14일'})).toHaveAttribute('aria-pressed','true')
-  await userEvent.click(screen.getByRole('button', {name:'기타'}))
-  const custom=screen.getByRole('combobox', {name:'기타 기간 (1~30일)'})
-  expect(custom).toHaveValue('2')
-  await userEvent.selectOptions(custom,'29')
-  expect(custom).toHaveValue('29')
-  expect(screen.getByRole('button', {name:'기타'})).toHaveAttribute('aria-pressed','true')
+  fireEvent.change(screen.getByLabelText('날짜'), {target:{value:'2030-01-01'}})
+  await userEvent.click(screen.getByRole('button', {name:'직접 선택'}))
+  expect(screen.getByRole('button', {name:'직접 선택'})).toHaveAttribute('aria-pressed','true')
+  expect(screen.getAllByLabelText('날짜')).toHaveLength(2)
+  const deadlineTimeBeforeChange=(screen.getAllByLabelText('시간')[1] as HTMLInputElement).value
+  const withinThirtyDays=new Date(Date.now()+8*86_400_000).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
+  fireEvent.change(screen.getAllByLabelText('날짜')[1], {target:{value:withinThirtyDays}})
+  expect(screen.getAllByLabelText('시간')[1]).toHaveValue(deadlineTimeBeforeChange)
+  fireEvent.change(screen.getAllByLabelText('시간')[1], {target:{value:'20:00'}})
+  expect(screen.getAllByLabelText('시간')[1]).toHaveValue('20:00')
   await userEvent.click(screen.getByRole('button', {name:'7일'}))
-  expect(screen.queryByRole('combobox', {name:'기타 기간 (1~30일)'})).not.toBeInTheDocument()
+  expect(screen.getByRole('button', {name:'7일'})).toHaveAttribute('aria-pressed','true')
+  expect(screen.getAllByLabelText('날짜')).toHaveLength(1)
 })

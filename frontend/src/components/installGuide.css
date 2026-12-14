@@ -7,7 +7,7 @@
 .install-guide-intro img {width:67px;height:67px;border-radius:15px;flex:none;}
 .install-guide-intro p {margin:0;color:#d1c9db;font-size:13px;line-height:1.8;}
 .install-device-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:1px solid #65517e;border-radius:12px;padding:4px;background:#251e34;}
-.install-device-tabs button {display:flex;align-items:center;justify-content:center;gap:8px;color:#d9d2e6;background:transparent;border:0;border-radius:8px;min-height:44px;padding:10px 3px;cursor:pointer;font-size:13px;white-space:normal;}
+.install-device-tabs button {display:flex;align-items:center;justify-content:center;gap:8px;color:#d9d2e6;background:transparent;border:0;border-radius:8px;min-height:44px;padding:10px 3px;cursor:pointer;font-size:12px;white-space:nowrap;}
 .install-device-tabs button.active {background:linear-gradient(100deg,#a04de5,#7226d1);color:#fff;font-weight:700;}
 .install-device-tabs button:focus-visible {outline:2px solid #dcc0ff;outline-offset:2px;}
 .install-device-content {display:grid;gap:12px;}
@@ -43,7 +43,7 @@
 .kakao-entry-heading > div {display:grid;gap:4px;min-width:0;}.kakao-entry-heading strong {font-size:15px;line-height:1.45;}.kakao-entry-heading span:not(.kakao-entry-icon) {font-size:11px;color:#b7a6d1;}
 .kakao-entry-description {font-size:12px;line-height:1.75;color:#c9bfdc;}
 .kakao-entry-actions {display:grid!important;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0 11px;}
-.kakao-entry-actions .button {font-size:12px;display:flex;justify-content:center;align-items:center;gap:7px;white-space:normal;min-height:40px;padding:9px 8px;}
+.kakao-entry-actions .button {font-size:12px;display:flex;justify-content:center;align-items:center;gap:7px;white-space:nowrap;min-height:40px;padding:9px 8px;}
 .kakao-entry-actions .button.primary {background:linear-gradient(100deg,#a763fc,#8429e6);color:white;border-color:#bd7aff;}
 .kakao-entry-note {display:flex;gap:8px;align-items:flex-start;padding-top:10px;border-top:1px solid #57416e;color:#a89dbf;font-size:11px;line-height:1.8;}
 .kakao-entry-note svg {flex:none;margin-top:2px;}.kakao-entry-card .install-guide {font-size:12px;}
@@ -72,4 +72,19 @@
  .install-mini-menu {font-size:10px;padding:7px;}.install-mini-app img {width:37px;height:37px;}
  .install-mini-app {font-size:10px;}.install-footer-note {font-size:11px;}
  .kakao-entry-actions {grid-template-columns:1fr;}.kakao-entry-card{padding:14px;}
+}
+
+/* Unify the visible secondary install actions without changing platform-specific guidance. */
+.install-modal {background:#201a34;border-color:#795f9b}
+.install-hint .button:not(.primary),.install-modal .button:not(.primary) {
+  background:#38264e;border-color:#8260a3;color:#f4e7ff;
+}
+.install-hint .button:not(.primary):hover,.install-modal .button:not(.primary):hover {
+  background:#51356a;border-color:#c08fe8;
+}
+.install-step {background:linear-gradient(140deg,#362749,#261e3b);border-color:#795e9c}
+
+@media(max-width:430px) {
+  .kakao-entry-actions { grid-template-columns:minmax(0,1fr); }
+  .install-device-tabs button { gap:4px; font-size:12px; }
 }

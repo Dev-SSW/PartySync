@@ -7,9 +7,20 @@ const base = process.env.CAPTURE_BASE_URL || 'http://localhost:5173';
 const out = process.env.CAPTURE_OUTPUT || 'ui-capture-output';
 const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'local';
 const exp = '2035-12-31T00:00:00Z';
+const focusedScreens = [
+ 'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
+ 'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
+ 'P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal',
+ 'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
+];
 const setups = [
  {id:'desktop',width:1440,height:900},
- {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true}
+ {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true},
+ {id:'desktop-1000',width:1000,height:900,focusOnly:focusedScreens},
+ {id:'desktop-999',width:999,height:900,focusOnly:focusedScreens},
+ {id:'desktop-761',width:761,height:900,focusOnly:focusedScreens},
+ {id:'mobile-760',width:760,height:900,isMobile:true,hasTouch:true,focusOnly:focusedScreens},
+ {id:'mobile-320',width:320,height:800,isMobile:true,hasTouch:true,focusOnly:focusedScreens}
 ];
 const pages = [
  ['G-01-home','/','public','.home-hero'],
@@ -17,7 +28,7 @@ const pages = [
  ['A-02-register','/register','public','input[type="password"]'],
  ['A-03-recover','/recover','public','h1'],
  ['G-03-create-party','/groups/new','public','.party-empty-card'],
- ['G-03-create-party-member','/groups/new','owner','.create-scene .form-card'],
+ ['G-03-create-party-member','/groups/new','owner','.create-scene .party-entry-form'],
  ['G-04-join','/join','public','h1'],
  ['G-07-not-found','/does-not-exist','public','h1'],
  ['A-07-account','/account','owner','.account-page'],
@@ -28,17 +39,20 @@ const pages = [
  ['P-01-calendar','/groups/1','owner','[aria-label="월간 캘린더"]'],
  ['P-03-recruitments','/groups/1?view=recruitment','owner','.recruitment-workspace'],
  ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
- ['R-01-recruitment-create','/groups/1/recruitments/new','owner','h1'],
+ ['R-01-recruitment-create','/groups/1/recruitments/new','owner','.recruitment-form-compact'],
  ['R-03-recruitment-detail','/groups/1/recruitments/1','owner','h1'],
  ['R-04-recruitment-edit','/groups/1/recruitments/1/edit','owner','h1'],
  ['B-01-board','/groups/1/posts','owner','.board-page'],
- ['B-02-new-post','/groups/1/posts/new','owner','.board-page'],
- ['B-03-new-poll','/groups/1/posts/polls/new','owner','.board-page'],
+ ['B-02-new-post','/groups/1/posts/new','owner','.board-composer'],
+ ['B-03-new-poll','/groups/1/posts/polls/new','owner','.post-poll-create-form'],
+ ['B-07-new-poll-custom','/groups/1/posts/polls/new','owner','.ps-datetime-fields','', 'poll-custom'],
  ['B-04-post-detail','/groups/1/posts/1','owner','.post-detail'],
  ['B-05-edit-post','/groups/1/posts/1/edit','owner','.board-page'],
  ['B-06-categories','/groups/1/categories','owner','h1'],
  ['L-01-jukebox','/groups/1/lounge','owner','h1'],
  ['L-02-games','/groups/1/lounge?tab=games','owner','h1'],
+ ['L-03-team-balancer','/groups/1/lounge?tab=games','owner','.team-player-editor','', 'team-balancer'],
+ ['L-04-team-result','/groups/1/lounge?tab=games','owner','.team-results','', 'team-result'],
  ['M-01-management','/groups/1/manage','owner','.management-page'],
  ['M-02-members','/groups/1/members','owner','.management-page'],
  ['M-03-invite','/groups/1/invite','owner','.management-page'],
@@ -56,6 +70,7 @@ const overlays = [
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
  {id:'P-calendar-day',url:'/groups/1',mode:'owner',ready:'.day-hour-row',action:'date'},
  {id:'R-recruitment-modal',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
+ {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
  {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
@@ -75,11 +90,11 @@ const policyScreens = [
  {id:'O-03-privacy',url:'/legal/privacy',mode:'public',ready:'.policy-page h1',expectedText:'개인정보 처리방침'},
  {id:'O-04-community',url:'/legal/community',mode:'public',ready:'.policy-page h1',expectedText:'커뮤니티 운영정책'},
  {id:'O-05-help',url:'/help',mode:'public',ready:'.faq-list',expectedText:'도움말'},
- {id:'O-06-support-public',url:'/support',mode:'public',ready:'.service-desk-page',expectedText:'로그인 또는 파티 참여가 필요합니다'},
+ {id:'O-06-support-public',url:'/support',mode:'public',ready:'.service-desk-page',expectedText:'인증정보가 있어야 내역을 확인할 수 있습니다'},
  {id:'O-07-support-member',url:'/support',mode:'owner',ready:'.desk-list',expectedText:'파티 이용 문의'},
  {id:'O-08-support-compose',url:'/support/new',mode:'owner',ready:'.support-compose-modal',expectedText:'문의 작성'},
  {id:'O-09-support-privacy',url:'/support/new?kind=privacy',mode:'owner',ready:'.support-compose-modal',expectedText:'개인정보 요청'},
- {id:'O-10-support-report',url:'/support/report',mode:'owner',ready:'.support-compose-modal',expectedText:'일반 신고'},
+ {id:'O-10-support-report',url:'/support/report',mode:'owner',ready:'.support-compose-modal',expectedText:'신고 작성'},
  {id:'O-11-support-detail',url:'/support/1',mode:'owner',ready:'.desk-detail-view',expectedText:'파티 이용 문의'},
  {id:'O-12-restricted-normal',url:'/restricted',mode:'owner',ready:'.service-desk-page .card',expectedText:'현재 이용 제한이 없습니다'},
  {id:'O-13-restricted-active',url:'/restricted',mode:'restricted',ready:'.desk-restriction-alert',expectedText:'서비스 이용이 제한되었습니다'},
@@ -90,7 +105,7 @@ const policyScreens = [
 ];
 const adminScreens = [
  {id:'AD-00-access-denied',url:'/admin',mode:'owner',ready:'.service-desk-page',expectedText:'접근 권한 없음'},
- {id:'AD-01-dashboard',url:'/admin',mode:'admin',ready:'.desk-dashboard-shortcuts',expectedText:'관리자 설정'},
+ {id:'AD-01-dashboard',url:'/admin',mode:'admin',ready:'.admin-v1-page .desk-list',expectedText:'관리자 설정'},
  {id:'AD-02-tickets',url:'/admin/tickets',mode:'admin',ready:'.desk-list',expectedText:'파티 이용 문의'},
  {id:'AD-03-notices',url:'/admin/notices',mode:'admin',ready:'.desk-form',expectedText:'전체 공지 작성'},
  {id:'AD-04-audit',url:'/admin/audit',mode:'admin',ready:'.desk-audit',expectedText:'문의 처리 상태를 검토했습니다'},
@@ -107,18 +122,18 @@ const missingStates = [
  // /launch는 기본 파티가 없을 경우 홈으로 자동 이동하므로 최종 경로를 검증한다.
  {id:'G-02-launch-home-redirect',url:'/launch',mode:'public',ready:'.home-hero',expectedPath:'/'},
  // 초대 링크는 카카오톡 브라우저가 아닌 일반 브라우저에서 별도로 검증한다.
- {id:'G-05-join-direct-link',url:'/join/CAPTURE-CODE',mode:'public',ready:'.join-scene .form-card',expectedInputValue:'CAPTURE-CODE',expectedText:'파티 가입'},
+ {id:'G-05-join-direct-link',url:'/join/CAPTURE-CODE',mode:'public',ready:'.join-scene .party-entry-form',expectedInputValue:'CAPTURE-CODE',expectedText:'파티 가입'},
  {id:'G-06-join-direct-guest',url:'/join/CAPTURE-CODE',mode:'public',ready:'.policy-acceptance',action:'join-guest',expectedInputValue:'CAPTURE-CODE',expectedText:'비회원으로 파티 참여하기'},
  // React Router history.state.usr에 가짜 일회성 이동 데이터를 제공한다.
  // 운영 코드에는 캡처 전용 전역 변수·인증 우회를 추가하지 않는다.
- {id:'A-04-signup-complete',url:'/account/recovery/welcome',mode:'owner',ready:'.recovery-signup-success',historySeed:'signup-complete',expectedText:'회원가입이 완료되었습니다'},
- {id:'A-04-signup-complete-expired',url:'/account/recovery/welcome',mode:'public',ready:'.page.narrow h1',expectedText:'회원가입 완료 화면이 종료되었습니다'},
- {id:'A-05-recovery-issued-registration',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-registration',expectedText:'이 화면에서만 원본 복구 코드를 확인할 수 있습니다'},
- {id:'A-05-recovery-issued-account',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-account',expectedText:'비밀번호를 잊었을 때 사용하는 일회용 복구 코드입니다'},
- {id:'A-05-recovery-issued-expired',url:'/account/recovery/issued',mode:'public',ready:'.page.narrow h1',expectedText:'복구 코드 표시가 종료되었습니다'},
+ {id:'A-04-signup-complete',url:'/account/recovery/welcome',mode:'owner',ready:'.recovery-v2-signup',historySeed:'signup-complete',expectedText:'회원가입이 완료되었습니다'},
+ {id:'A-04-signup-complete-expired',url:'/account/recovery/welcome',mode:'public',ready:'.recovery-v2-closed-card h1',expectedText:'가입 완료 화면이 종료되었습니다'},
+ {id:'A-05-recovery-issued-registration',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-registration',expectedText:'발급된 복구 코드 8개를 안전한 장소에 저장하세요'},
+ {id:'A-05-recovery-issued-account',url:'/account/recovery/issued',mode:'owner',ready:'.recovery-code-grid',historySeed:'issued-account',expectedText:'일회용 복구 코드 8개를 보관하세요'},
+ {id:'A-05-recovery-issued-expired',url:'/account/recovery/issued',mode:'public',ready:'.recovery-v2-closed-card h1',expectedText:'복구 코드 표시가 종료되었습니다'},
 ];
 
-const cases = [...pages.map(([id,url,mode,ready,empty])=>({id,url,mode,ready,empty:!!empty})),...overlays,...installScenarios,...policyScreens,...adminScreens,...missingStates];
+const cases = [...pages.map(([id,url,mode,ready,empty,action])=>({id,url,mode,ready,empty:!!empty,action})),...overlays,...installScenarios,...policyScreens,...adminScreens,...missingStates];
 const results = [];
 function seed(mode){
   const account={token:'u_'+'a'.repeat(43),user,revision:'ui-capture',expiresAt:exp};
@@ -161,8 +176,21 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
   case 'date':
   case 'recruitment':
+  case 'recruitment-create':
    await page.locator('.month-date:not(.outside-month)').first().click();
-   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   if(scenario.action!=='date')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   if(scenario.action==='recruitment-create')await page.getByRole('button',{name:'새 모임 만들기'}).click();
+   break;
+  case 'poll-custom':
+   await page.getByRole('button',{name:'직접 설정'}).click();
+   break;
+  case 'team-balancer':
+  case 'team-result':
+   await page.getByRole('button',{name:'팀 밸런서',exact:true}).click();
+   if(scenario.action==='team-result') {
+    await page.getByRole('button',{name:'예시 입력'}).click();
+    await page.getByRole('button',{name:'팀 자동 구성하기'}).click();
+   }
    break;
   case 'week':
    await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
@@ -235,6 +263,97 @@ async function capture(browser,viewport,scenario){
     if(actual!==scenario.expectedInputValue){visible=false;warnings.add('INVITE_CODE_NOT_PREFILLED');}
   }
   await tab.waitForTimeout(350);
+  // Required stars must share the same text line in auth and party forms.
+  if(/^(A-0[12]|G-03-create-party-member|G-04-join|G-05-join-direct-link)$/.test(scenario.id)) {
+    const misplaced=await tab.evaluate(()=>[...document.querySelectorAll(
+      '.auth-field-title, .party-entry-field-title, .party-entry-code>label'
+    )].filter(element=>{
+      const mark=element.querySelector('.required');
+      const text=[...element.childNodes].find(node=>node.nodeType===Node.TEXT_NODE && node.textContent?.trim());
+      if(!mark||!text)return false;
+      const textRange=document.createRange();
+      textRange.selectNodeContents(text);
+      return Math.abs(textRange.getBoundingClientRect().top-mark.getBoundingClientRect().top)>8;
+    }).map(element=>element.textContent?.trim()).slice(0,6));
+    entry.requiredMarkMisalignment=misplaced;
+    if(misplaced.length){visible=false;warnings.add('REQUIRED_MARK_NOT_INLINE: '+misplaced.join(', '));}
+  }
+  // Validate action labels are single-line and do not spill out of their own button.
+  const buttonOverflows=await tab.evaluate(()=>[...document.querySelectorAll(
+    'button.button, a.button, .party-entry-method button, .install-device-tabs button'
+  )].filter(element=>{
+    const rect=element.getBoundingClientRect();
+    return rect.width>0&&rect.height>0&&getComputedStyle(element).visibility!=='hidden'
+      &&(element.scrollWidth>element.clientWidth+3 || getComputedStyle(element).whiteSpace!=='nowrap');
+  }).map(element=>element.textContent?.trim().slice(0,60)||element.getAttribute('aria-label')||'button').slice(0,8));
+  entry.actionButtonOverflows=buttonOverflows;
+  if(buttonOverflows.length){warnings.add('ACTION_BUTTON_LINE_WRAP_OR_OVERFLOW: '+buttonOverflows.join(', '));}
+  // The ordinary post writer must remain one aligned column at every breakpoint.
+  if (scenario.id==='B-02-new-post') {
+    const layout=await tab.evaluate(()=>{
+      const form=document.querySelector('.board-composer:not(.post-poll-create-form)');
+      const title=form?.querySelector('.board-composer-field:has(#board-title)');
+      const body=form?.querySelector('.post-body-field');
+      if(!form||!title||!body)return null;
+      return {display:getComputedStyle(form).display,
+        titleLeft:title.getBoundingClientRect().left,bodyLeft:body.getBoundingClientRect().left,
+        titleBottom:title.getBoundingClientRect().bottom,bodyTop:body.getBoundingClientRect().top};
+    });
+    entry.layout=layout;
+    if(!layout||layout.display!=='flex'||Math.abs(layout.titleLeft-layout.bodyLeft)>4||
+       layout.bodyTop<layout.titleBottom-4){
+      visible=false;warnings.add('POST_WRITER_NOT_SINGLE_COLUMN');
+    }
+  }
+  // Confirm the native date/time inputs survive after preset/custom switches.
+  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal'].includes(scenario.id)) {
+    const fields=await tab.evaluate(()=>{
+      const picker=document.querySelector('.ps-datetime-fields');
+      return picker?{dateInputs:picker.querySelectorAll('input[type="date"]').length,
+        timeInputs:picker.querySelectorAll('input[type="time"]').length,
+        fixedDate:!!picker.querySelector('.ps-datetime-locked')}:null;
+    });
+    entry.dateTimeFields=fields;
+    if(!fields||fields.timeInputs!==1||
+       (scenario.id==='R-recruitment-create-modal'
+         ? !fields.fixedDate||fields.dateInputs!==0 : fields.dateInputs!==1)){
+      visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
+    }
+  }
+  // Capture the real React/CSS layout and flag the prior PC poll-composer regression.
+  if (scenario.id==='B-03-new-poll') {
+    const layout=await tab.evaluate(()=>{
+      const form=document.querySelector('.board-composer.post-poll-create-form');
+      const body=form?.querySelector('.post-body-field');
+      const options=form?.querySelector('.board-poll-options-editor');
+      const settings=form?.querySelector('.board-composer-settings');
+      if(!form||!body||!options||!settings)return null;
+      const rect=element=>{
+        const r=element.getBoundingClientRect();
+        return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};
+      };
+      return {display:getComputedStyle(form).display,
+        body:rect(body),options:rect(options),settings:rect(settings)};
+    });
+    entry.layout=layout;
+    if (!layout) {visible=false;warnings.add('POLL_COMPOSER_LAYOUT_MISSING');}
+    else if(viewport.width>=1000){
+      if(layout.display!=='grid'||layout.settings.left<layout.body.right-4||
+         layout.options.top<layout.body.top||
+         Math.abs(layout.settings.top-layout.body.top)>80){
+        visible=false;
+        warnings.add('POLL_PC_LAYOUT_NOT_LEFT_EDITOR_RIGHT_SETTINGS');
+      }
+    } else if(layout.settings.top<layout.options.top){
+      visible=false;
+      warnings.add('POLL_MOBILE_LAYOUT_NOT_STACKED');
+    }
+  }
+  if (/^(B-0[1-4]|L-0[1-4]|P-01|R-0[1-4]|S-01|N-0[1-4]|I-install)/.test(scenario.id)) {
+    const overflow=await tab.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+    entry.horizontalOverflow=overflow;
+    if(overflow>2){warnings.add('VIEWPORT_HORIZONTAL_OVERFLOW: '+overflow+'px');}
+  }
   entry.finalPath=new URL(tab.url()).pathname;
   entry.warnings=[...warnings];
   entry.status=!visible?'failed':warnings.size?'partial':'ok';
@@ -260,6 +379,7 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  for(const viewport of setups)for(const scenario of cases){
+  if(viewport.focusOnly && !viewport.focusOnly.includes(scenario.id))continue;
   if(scenario.mobileOnly && !viewport.isMobile)continue;
   await capture(browser,viewport,scenario);
  }

@@ -222,3 +222,19 @@
 @media(prefers-reduced-motion:reduce){
  .jukebox-queue-row{transition:none!important}
 }
+
+/* Maintain the approved player/queue proportions; align panel, list and controls with PartySync violet. */
+.party-lounge .jukebox-toolbar.card,
+.party-lounge .jukebox-player.card {background:linear-gradient(140deg,#261f3d,#1c1b32);border-color:#735a90}
+.party-lounge .jukebox-toolbar select {background:#1d1831;border:1px solid #7e63a0;color:#f1e9fc}
+.party-lounge .jukebox-queue-row {background:#2b213e;border-color:#6b5580}
+.party-lounge .jukebox-queue-row:has(.jukebox-track-play.current) {
+  background:#4a306a;border-color:#bf8df4;
+}
+.party-lounge .jukebox-track-action {background:#392a52;border-color:#795d98;color:#f2ddff}
+.party-lounge .jukebox-track-action:hover:not(:disabled) {background:#52356d;border-color:#bb8fe6}
+.party-lounge .jukebox-player-controls select{background:#1e1933;border-color:#74568b}
+.party-lounge .jukebox-manage-menu summary.button,
+.party-lounge .jukebox-modal-actions .button:not(.primary) {background:#38274e;border-color:#795e99;color:#f1e3ff}
+.party-lounge .jukebox-manage-actions {background:#251d39;border-color:#926db3}
+.party-lounge .jukebox-embed{background:#080812}

@@ -3,3 +3,9 @@
 .lounge-tabs button{display:flex;align-items:center;gap:8px;border:1px solid #5a486e;border-radius:10px;background:#241f35;color:#ddd3ed;padding:10px 18px}
 .lounge-tabs button.active{border-color:#a98af4;background:#513271;color:white}
 .lounge-upcoming{padding:30px;display:flex;flex-direction:column;gap:10px}
+
+/* PartySync violet surfaces for both Jukebox and Party Games. */
+.party-lounge .lounge-tabs button:not(.active){background:#332446;border-color:#755991;color:#f0e3fc}
+.party-lounge .lounge-tabs button:not(.active):hover{background:#4d3265;border-color:#b084dd}
+.party-lounge .lounge-tabs button.active{background:#7140ae;border-color:#bc83ec;box-shadow:inset 0 0 0 1px #caa2ef55}
+.party-lounge .card{border-color:#65507f;background:#201b34}

@@ -10,6 +10,7 @@ import { Feedback, Loading } from '../components/Feedback'
 import { postDate, refreshPosts } from '../features/board/queries'
 import { FormattedContent, validateFormatting } from '../features/board/formatting'
 import { FormatEditor } from '../features/board/FormatEditor'
+import { DateTimeFields, todayInSeoul } from '../components/DateTimeFields'
 import { Comments } from '../features/board/Comments'
 import { TargetReportDialog } from '../features/support/TargetReportDialog'
 import { PollPanel } from '../features/board/PollPanel'
@@ -79,7 +80,7 @@ export function PostEditor({ editing = false, poll = false }: { editing?: boolea
 function PostForm({ initial, categories, pollForm = false }: { initial?: PostDetails; categories: { categoryId: number; name: string }[]; pollForm?: boolean }) {
   const { session, me, key } = useGroupSession()
   const navigate = useNavigate(), client = useQueryClient()
-  const [category, setCategory] = useState(String(initial?.categoryId ?? categories.find(c=>c.name==='공통')?.categoryId ?? '')), [title, setTitle] = useState(initial?.title || ''), [content, setContent] = useState(initial?.content || '')
+  const [category, setCategory] = useState(String(initial?.categoryId ?? categories.find(c=>c.name==='공통')?.categoryId ?? categories[0]?.categoryId ?? '')), [title, setTitle] = useState(initial?.title || ''), [content, setContent] = useState(initial?.content || '')
   const [contentFormat, setContentFormat] = useState<ContentFormat>(initial?.contentFormat || (initial ? 'PLAIN' : 'MARKDOWN_V1'))
   const pollEnabled = pollForm && !initial
   const [pollVisibility, setPollVisibility] = useState<Visibility>('PUBLIC')
@@ -159,7 +160,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
           <FormatEditor content={content} format={contentFormat} disabled={save.isPending}
             onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} />
         </div>
-        {pollEnabled && <section className="board-poll-editor" aria-label="투표 선택지 및 설정">
+        {pollEnabled && <>
           <div className="board-poll-options-editor">
             <div className="board-composer-section-title">
               <h2>선택지</h2>
@@ -223,15 +224,17 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                   aria-pressed={pollPeriod === 'custom'} disabled={save.isPending}
                   onClick={() => setPollPeriod('custom')}>직접 설정</button>
               </div>
-              <label htmlFor="board-poll-deadline">마감 날짜 및 시간</label>
-              <input id="board-poll-deadline" type="datetime-local" required value={pollDeadline}
-                disabled={save.isPending || pollPeriod !== 'custom'}
-                onChange={e => setPollDeadline(e.target.value)} />
+              {pollPeriod === 'custom' ? <DateTimeFields value={pollDeadline}
+                onChange={setPollDeadline} disabled={save.isPending} minDate={todayInSeoul()}
+                quickTimes={['18:00', '20:00', '23:00', '23:59']} summaryLabel="투표 마감" /> :
+                <p className="board-poll-deadline-preview" aria-live="polite">
+                  마감 예정: {pollDeadline.replace('T', ' ')} (한국시간)
+                </p>}
             </fieldset>
           </div>
           <p className="board-composer-notice">익명 투표는 마감 전 결과가 숨겨지며, 마감 후에도 응답자 이름을 공개하지 않습니다.
             투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
-        </section>}
+        </>}
         {validation && <p role="alert" className="feedback error">{validation}</p>}
         {save.error && <Feedback error={save.error} />}
         <div className="post-form-actions">

@@ -45,3 +45,12 @@
  .notification-settings-v2 .settings-v2-help-content h2{font-size:13px}
  .notification-settings-v2 .settings-v2-help-content p{font-size:11px}
 }
+
+/* Secondary navigation and help links use violet rather than generic slate. */
+.notification-settings-page .settings-party-heading .button:not(.primary) {
+  background:#402a5a;border-color:#8e66b1;color:#f3e5ff;
+}
+.notification-settings-page .settings-party-heading .button:not(.primary):hover {
+  background:#5a3a76;border-color:#c696e9;
+}
+.notification-settings-page .settings-guidance .board-text-link {color:#ddaefd}
