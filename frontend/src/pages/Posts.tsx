@@ -4,7 +4,7 @@ import { isAndroidStandalonePwa } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3 } from 'lucide-react'
 import { boardApi } from '../api/board'
-import { api, isTemporaryError } from '../api/client'
+import { api, AUTH_INVALID, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { postDate, refreshPosts } from '../features/board/queries'
@@ -17,6 +17,7 @@ import { PollPanel } from '../features/board/PollPanel'
 import type { PollCreation, SelectionMode, Visibility } from '../features/board/pollApi'
 import { useUnsaved } from '../hooks/useUnsaved'
 import type { ContentFormat, PostDetails } from '../features/board/types'
+import { postRecoveryKey, restorePostDraft, keepPostDraftForRecovery, clearPostRecoveryDraft } from '../features/board/postDraftRecovery'
 
 function deadlineInDays(days: number): string {
   return new Date(Date.now() + days * 86_400_000)
@@ -80,19 +81,50 @@ export function PostEditor({ editing = false, poll = false }: { editing?: boolea
 function PostForm({ initial, categories, pollForm = false }: { initial?: PostDetails; categories: { categoryId: number; name: string }[]; pollForm?: boolean }) {
   const { session, me, key } = useGroupSession()
   const navigate = useNavigate(), client = useQueryClient()
-  const [category, setCategory] = useState(String(initial?.categoryId ?? categories.find(c=>c.name==='공통')?.categoryId ?? categories[0]?.categoryId ?? '')), [title, setTitle] = useState(initial?.title || ''), [content, setContent] = useState(initial?.content || '')
-  const [contentFormat, setContentFormat] = useState<ContentFormat>(initial?.contentFormat || (initial ? 'PLAIN' : 'MARKDOWN_V1'))
   const pollEnabled = pollForm && !initial
-  const [pollVisibility, setPollVisibility] = useState<Visibility>('PUBLIC')
-  const [pollMode, setPollMode] = useState<SelectionMode>('SINGLE')
-  const [pollDeadline, setPollDeadline] = useState(() => deadlineInDays(7))
-  const [pollPeriod, setPollPeriod] = useState<number | 'custom'>(7)
-  const [pollOptions, setPollOptions] = useState(['', ''])
+  const draftKey = postRecoveryKey(session!.groupId, session!.accountUserId,
+    initial ? 'edit:' + initial.postId : pollEnabled ? 'new-poll' : 'new-post')
+  const [restored] = useState(() => restorePostDraft(draftKey))
+  const [defaultDeadline] = useState(() => deadlineInDays(7))
+  const defaultCategory = String(initial?.categoryId ?? categories.find(c=>c.name==='공통')?.categoryId ?? categories[0]?.categoryId ?? '')
+  const defaultFormat: ContentFormat = initial?.contentFormat || (initial ? 'PLAIN' : 'MARKDOWN_V1')
+  const [category, setCategory] = useState(restored?.category ?? defaultCategory)
+  const [title, setTitle] = useState(restored?.title ?? initial?.title ?? '')
+  const [content, setContent] = useState(restored?.content ?? initial?.content ?? '')
+  const [contentFormat, setContentFormat] = useState<ContentFormat>(restored?.contentFormat ?? defaultFormat)
+  const [pollVisibility, setPollVisibility] = useState<Visibility>(restored?.pollVisibility ?? 'PUBLIC')
+  const [pollMode, setPollMode] = useState<SelectionMode>(restored?.pollMode ?? 'SINGLE')
+  const [pollDeadline, setPollDeadline] = useState(restored?.pollDeadline ?? defaultDeadline)
+  const [pollPeriod, setPollPeriod] = useState<number | 'custom'>(restored?.pollPeriod ?? 7)
+  const [pollOptions, setPollOptions] = useState(restored?.pollOptions ?? ['', ''])
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
   const [destination, setDestination] = useState<number | null>(null)
-  const [original] = useState(() => JSON.stringify({ category, title, content, contentFormat, pollEnabled, pollVisibility, pollMode, pollDeadline, pollOptions }))
-  const dirty = !saved && original !== JSON.stringify({ category, title, content, contentFormat, pollEnabled, pollVisibility, pollMode, pollDeadline, pollOptions })
+  const [original] = useState(() => JSON.stringify({
+    category: defaultCategory, title: initial?.title ?? '', content: initial?.content ?? '',
+    contentFormat: defaultFormat, pollEnabled, pollVisibility: 'PUBLIC', pollMode: 'SINGLE',
+    pollDeadline: defaultDeadline, pollPeriod: 7, pollOptions: ['', ''],
+  }))
+  const snapshot = { category, title, content, contentFormat, pollEnabled,
+    pollVisibility, pollMode, pollDeadline, pollPeriod, pollOptions }
+  const dirty = !saved && original !== JSON.stringify(snapshot)
   useUnsaved(dirty)
+  useEffect(() => {
+    if (restored) clearPostRecoveryDraft(draftKey)
+  }, [restored, draftKey])
+  useEffect(() => {
+    if (!draftKey) return
+    const preserveOnTokenExpiry = (event: Event) => {
+      const value = (event as CustomEvent<{ groupId: number; token: string }>).detail
+      if (!dirty || !value || value.groupId !== session!.groupId || value.token !== session!.token) return
+      keepPostDraftForRecovery(draftKey, {
+        category, title, content, contentFormat, pollVisibility, pollMode,
+        pollDeadline, pollPeriod, pollOptions,
+      })
+    }
+    window.addEventListener(AUTH_INVALID, preserveOnTokenExpiry)
+    return () => window.removeEventListener(AUTH_INVALID, preserveOnTokenExpiry)
+  }, [draftKey, dirty, session, category, title, content, contentFormat,
+    pollVisibility, pollMode, pollDeadline, pollPeriod, pollOptions])
   const save = useMutation({ mutationFn: async () => {
     const poll: PollCreation | undefined = !initial && pollEnabled ? {
       visibility: pollVisibility,
@@ -103,6 +135,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
     const body = { categoryId: Number(category), title: title.trim(), content, contentFormat, ...(poll ? { poll } : {}) }
     const result = initial ? await boardApi.update(session!, initial.postId, body) : await boardApi.create(session!, body)
     setSaved(true)
+    clearPostRecoveryDraft(draftKey)
     // 저장 완료 상태가 렌더된 다음 이동해 미저장 경고가 다시 나오지 않도록 합니다.
     await refreshPosts(client, key)
     return result.postId
@@ -112,6 +145,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
 
   return <section className="page board-page board-composer-page">
     <Link className="back-link" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
+    {restored && <p className="feedback" role="status">인증을 복구한 뒤 작성 중이던 초안을 되살렸습니다. 저장 전 내용을 확인해 주세요.</p>}
     <div className="board-composer-intro">
       <h1>{initial ? '게시글 수정' : pollEnabled ? '새 게시판 투표' : '게시글 작성'}</h1>
       <p className="muted">{pollEnabled ? '투표 내용과 참여 방식을 설정해 파티원들에게 투표를 요청하세요.' : '작성자: ' + me.data!.nickname}</p>
