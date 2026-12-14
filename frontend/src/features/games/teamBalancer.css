@@ -111,7 +111,7 @@
   .team-guide { display:flex; }
   .team-editor-footer .button { width:100%; justify-content:center; }
   .team-result-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .team-result-actions .button { white-space:normal; justify-content:center; }
+  .team-result-actions .button { white-space:nowrap; justify-content:center; }
   .team-result-actions .button:last-child { grid-column:1/-1; }
 }
 @media (max-width:430px) {
@@ -134,3 +134,7 @@
 .team-result-title h4 {margin:0;}
 .team-result-actions .button.primary {color:#fff;background:linear-gradient(180deg,#ba6cf7,#8133e9);border-color:transparent;}
 @media(max-width:760px) { .team-roster-meta strong {font-size:13px;} .team-warning-banner {font-size:11px;} }
+
+@media(max-width:430px) {
+  .team-result-actions { grid-template-columns:minmax(0,1fr); }
+}
