@@ -7,7 +7,12 @@ const base = process.env.CAPTURE_BASE_URL || 'http://localhost:5173';
 const out = process.env.CAPTURE_OUTPUT || 'ui-capture-output';
 const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'local';
 const exp = '2035-12-31T00:00:00Z';
-const focusedScreens = ['B-02-new-post','B-03-new-poll','B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal'];
+const focusedScreens = [
+ 'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
+ 'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
+ 'P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal',
+ 'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
+];
 const setups = [
  {id:'desktop',width:1440,height:900},
  {id:'mobile',width:390,height:844,isMobile:true,hasTouch:true},
@@ -23,7 +28,7 @@ const pages = [
  ['A-02-register','/register','public','input[type="password"]'],
  ['A-03-recover','/recover','public','h1'],
  ['G-03-create-party','/groups/new','public','.party-empty-card'],
- ['G-03-create-party-member','/groups/new','owner','.create-scene .form-card'],
+ ['G-03-create-party-member','/groups/new','owner','.create-scene .party-entry-form'],
  ['G-04-join','/join','public','h1'],
  ['G-07-not-found','/does-not-exist','public','h1'],
  ['A-07-account','/account','owner','.account-page'],
@@ -117,7 +122,7 @@ const missingStates = [
  // /launch는 기본 파티가 없을 경우 홈으로 자동 이동하므로 최종 경로를 검증한다.
  {id:'G-02-launch-home-redirect',url:'/launch',mode:'public',ready:'.home-hero',expectedPath:'/'},
  // 초대 링크는 카카오톡 브라우저가 아닌 일반 브라우저에서 별도로 검증한다.
- {id:'G-05-join-direct-link',url:'/join/CAPTURE-CODE',mode:'public',ready:'.join-scene .form-card',expectedInputValue:'CAPTURE-CODE',expectedText:'파티 가입'},
+ {id:'G-05-join-direct-link',url:'/join/CAPTURE-CODE',mode:'public',ready:'.join-scene .party-entry-form',expectedInputValue:'CAPTURE-CODE',expectedText:'파티 가입'},
  {id:'G-06-join-direct-guest',url:'/join/CAPTURE-CODE',mode:'public',ready:'.policy-acceptance',action:'join-guest',expectedInputValue:'CAPTURE-CODE',expectedText:'비회원으로 파티 참여하기'},
  // React Router history.state.usr에 가짜 일회성 이동 데이터를 제공한다.
  // 운영 코드에는 캡처 전용 전역 변수·인증 우회를 추가하지 않는다.
