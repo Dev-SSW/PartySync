@@ -324,7 +324,7 @@ it('명시적으로 끄면 이후에 자동 복구하지 않도록 선택을 구
 type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string } }; waitUntil: (value: Promise<unknown>) => void }
 function worker(windows: Array<{url:string;focus:()=>Promise<unknown>;navigate?: (url:string)=>Promise<unknown>;postMessage?: (payload:unknown, ports:unknown[])=>void}> = [], withChannel = false) {
   const listeners: Record<string, (event: WorkerEvent) => void> = {}
-  const showNotification = vi.fn(async () => undefined)
+  const showNotification = vi.fn(async (_title:string,_options:Record<string,unknown>) => undefined)
   const openWindow = vi.fn(async () => undefined)
   const focus = vi.fn(async () => undefined)
   const self = { addEventListener: (name: string, listener: (event: WorkerEvent) => void) => { listeners[name] = listener }, registration: { showNotification }, location: { origin: 'https://party.example' }, clients: { matchAll: async () => windows, openWindow }, skipWaiting: vi.fn() }
@@ -347,6 +347,37 @@ it('서비스 워커가 닫힌 앱에서도 알림을 표시하고 외부 URL을
   listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '//evil.example' } }, waitUntil })
   await pending
   expect(openWindow).toHaveBeenCalledWith('https://party.example/account/groups')
+})
+it.each(['일정 변경','고정 공지','새 댓글','새 게시판 투표','게시판 투표 마감',
+  '새 모임 투표','모임 일정 변경','모임 정원 충족','모임 투표 마감','모임 시작 알림',
+  '모임 투표 미응답','이번 주 일정 확인'])('창 없이도 %s 푸시에 동일한 단색 알림 아이콘만 표시한다',async title=>{
+  const {listeners,showNotification}=worker()
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.push({data:{json:()=>({title,body:'새 알림',url:'/groups/1',tag:'delivery:1',
+    icon:'https://example.invalid/user-profile.png',image:'https://example.invalid/photo.png',
+    badge:'https://example.invalid/badge.png'})},waitUntil:value=>{pending=value}})
+  await pending
+  const options=showNotification.mock.calls[0]?.[1] as unknown as Record<string,unknown>
+  expect(showNotification).toHaveBeenCalledWith(title,expect.objectContaining({
+    icon:'/icons/notification-icon-96.png?v=monochrome-20261215',
+    badge:'/icons/notification-badge-96.png?v=monochrome-20261215',tag:'delivery:1'
+  }))
+  expect(options).not.toHaveProperty('image')
+})
+it('태그가 없거나 손상된 푸시가 다른 알림을 같은 태그로 덮지 않는다',async()=>{
+  const {listeners,showNotification}=worker()
+  let pending:Promise<unknown>=Promise.resolve()
+  listeners.push({data:{json:()=>({title:{unexpected:true},body:null,tag:null})},waitUntil:value=>{pending=value}})
+  await pending
+  expect(showNotification).toHaveBeenCalledWith('PartySync 알림',expect.not.objectContaining({tag:expect.anything()}))
+})
+it('알림 카드와 상태 표시줄의 승인된 아이콘 자산이 배포에 포함된다',()=>{
+  for(const name of ['notification-icon-96.png','notification-badge-96.png']){
+    const data=readFileSync('public/icons/'+name)
+    expect(data.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a')
+    expect(data.readUInt32BE(16)).toBe(96)
+    expect(data.readUInt32BE(20)).toBe(96)
+  }
 })
 it('서비스 워커가 승인된 모임 상세 경로만 열고 외부 경로를 차단한다', async () => {
   const { listeners, openWindow } = worker()
@@ -375,7 +406,7 @@ it('알림을 누르면 해당 파티를 열고 손상된 데이터도 기본 �
   expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42')
   listeners.push({ data: { json: () => { throw new Error('bad payload') } }, waitUntil })
   await pending
-  expect(showNotification).toHaveBeenCalledWith('PartySync 일정 알림', expect.objectContaining({ body: '파티원의 일정이 변경되었어요.' }))
+  expect(showNotification).toHaveBeenCalledWith('PartySync 알림', expect.objectContaining({ body: '파티에 새로운 소식이 있어요.' }))
 })
 
 
