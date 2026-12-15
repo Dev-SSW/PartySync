@@ -139,6 +139,10 @@ class AccountModerationIntegrationTest {
             WHERE subscription_id=? AND event_key='pending-restriction-start'
             """,Boolean.class,subscriptionId)).isTrue();
         assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM suppressed_push_event
+            WHERE user_id=? AND event_key='pending-restriction-start'
+            """,Long.class,userId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
             SELECT delivered_at IS NOT NULL FROM engagement_push_delivery
             WHERE subscription_id=? AND event_key='already-delivered'
             """,Boolean.class,subscriptionId)).isTrue();

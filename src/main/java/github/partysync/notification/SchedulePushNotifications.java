@@ -37,6 +37,9 @@ public class SchedulePushNotifications {
             where a.id=? and a.active and m.active and a.id<>m.id
               and (s.user_session_id is null or u.revoked_at is null)
               and coalesce(pref.enabled,true)
+              AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             for key share of s
             on conflict(subscription_id) do update set actor_id=excluded.actor_id,
                due_at=excluded.due_at, attempts=0

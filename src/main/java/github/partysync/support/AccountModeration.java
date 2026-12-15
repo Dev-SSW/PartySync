@@ -156,6 +156,17 @@ public class AccountModeration {
             DELETE FROM recruitment_push_delivery d USING push_subscription s,group_member m
             WHERE d.subscription_id=s.id AND s.group_member_id=m.id AND m.user_id=?
             """,userId);
+        // Preserve already-queued periodic event identities across suspension,
+        // including a change in representative device subscription.
+        db.update("""
+            INSERT INTO suppressed_push_event(user_id,event_key)
+            SELECT DISTINCT m.user_id,d.event_key
+            FROM engagement_push_delivery d
+            JOIN group_member m ON m.id=d.member_id
+            WHERE m.user_id=? AND d.sent_at IS NULL
+              AND d.kind IN ('START','UNANSWERED_1','UNANSWERED_2','WEEKLY')
+            ON CONFLICT(user_id,event_key) DO NOTHING
+            """,userId);
         db.update("""
             UPDATE engagement_push_delivery d SET sent_at=now()
             FROM push_subscription s JOIN group_member m ON m.id=s.group_member_id
