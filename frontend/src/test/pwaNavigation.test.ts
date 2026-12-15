@@ -1,106 +1,56 @@
-import { canPopPwaDetail, isAndroidStandalonePwa, isPwaDetailDrilldown, planAndroidPwaTab, pwaReturnPath } from '../features/pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa, partyRouteChain, planPartyHistory, pwaReturnPath, readPartyHistory, type PartyHistory } from '../features/pwa/navigation'
 
+const history=(paths:string[],baseIndex=0):PartyHistory=>({version:3,baseIndex,paths})
+const root='/groups/1'
 const origin=(pathname:string,search='',state:unknown=null,historyIndex=0)=>({pathname,search,state,historyIndex})
-it('상세 상단 복귀는 직전 목록 기록이 유효한 경우에만 POP한다', () => {
-  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
-  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
-  const state={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=2',index:1}}
-  expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,2),'/groups/1/posts?page=2')).toBe(true)
-  expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,3),'/groups/1/posts?page=2')).toBe(false)
-  expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,2),'/groups/1/posts')).toBe(false)
+it('주요 메뉴는 동급이고 이전 메뉴의 필터나 상세 화면을 남기지 않는다',()=>{
+  const current=history([root,root+'/posts?page=2',root+'/posts/9',root+'/posts/9/edit'])
+  expect(planPartyHistory(current,3,root+'/manage',null)).toMatchObject([
+    {action:'POP',path:root+'/posts?page=2',index:1,delta:-2},
+    {action:'REPLACE',path:root+'/manage',index:1,paths:[root,root+'/manage']},
+  ])
+  expect(planPartyHistory(history([root,root+'/manage',root+'/members']),2,root,null)).toMatchObject([{action:'POP',path:root,index:0,delta:-2}])
 })
-it('상세에서 다른 모바일 탭으로 이동하면 상세만 교체하고 직전 목록을 보존한다', () => {
-  const state={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=3',index:1}}
-  const detail=origin('/groups/1/posts/9','',state,2)
-  expect(planAndroidPwaTab(1,detail,'/groups/1/posts',true)).toMatchObject({back:true})
-  expect(planAndroidPwaTab(1,detail,'/groups/1/lounge',true))
-    .toMatchObject({back:false,replace:true})
-  const calendarOrigin={partySyncPwaDetailOrigin:{path:'/groups/1?view=recruitment',index:0}}
-  expect(planAndroidPwaTab(1,origin('/groups/1/recruitments/9','',calendarOrigin,1),'/groups/1',true))
-    .toMatchObject({back:true,replace:false})
-  expect(planAndroidPwaTab(1,detail,'/groups/1/lounge',false)).toMatchObject({back:false,replace:false})
-})
-it('상세 진입과 수정은 부모 페이지 복귀를 우선하고 무관한 이동은 압축한다', () => {
-  expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/posts/9')).toBe(true)
-  expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/recruitments/9')).toBe(true)
-  expect(isPwaDetailDrilldown('/groups/1','/groups/1/recruitments/9')).toBe(true)
-  expect(isPwaDetailDrilldown('/groups/1/posts/9','/groups/1/posts/9/edit')).toBe(true)
-  expect(isPwaDetailDrilldown('/groups/1/posts/9','/groups/1/lounge')).toBe(false)
-  expect(isPwaDetailDrilldown('/groups/2/posts','/groups/1/posts/9')).toBe(false)
-  expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/posts/new')).toBe(false)
-})
-
-describe('설치형 PWA 주요 탭 탐색 결정',()=>{
-  it('첫 이동은 기존 화면을 보존하고 이후 이동은 탭 기록 하나만 사용한다',()=>{
-    const first=planAndroidPwaTab(3,origin('/groups/3','?view=recruitment'),'/groups/3/posts',true)
-    expect(first).toMatchObject({replace:false,back:false,state:{partySyncPwaTabAnchor:{
-      version:2,groupId:3,path:'/groups/3?view=recruitment',tabHistoryIndex:1
-    }}})
-    const subsequent=planAndroidPwaTab(3,origin('/groups/3/posts','',first.state,1),'/groups/3/lounge',true)
-    expect(subsequent).toMatchObject({replace:true,back:false,state:first.state})
-    expect(planAndroidPwaTab(3,origin('/groups/3/lounge','',subsequent.state,1),'/groups/3',true)).toMatchObject({back:true})
-  })
-  it('직접 진입과 다른 파티의 상태를 구분하며 상세 페이지의 이력을 지우지 않는다',()=>{
-    const fresh=planAndroidPwaTab(4,origin('/groups/4/posts','?page=2'),'/groups/4/lounge',true)
-    expect(fresh.state?.partySyncPwaTabAnchor.path).toBe('/groups/4/posts?page=2')
-    expect(planAndroidPwaTab(5,origin('/groups/5/posts','',fresh.state),'/groups/5/lounge',true)).toMatchObject({replace:false,back:false})
-    expect(planAndroidPwaTab(4,origin('/groups/4/posts/10','',fresh.state),'/groups/4/lounge',true)).toMatchObject({replace:false,back:false})
-  })
-  it('브라우저 환경을 변경하지 않고 설치된 Android에서만 활성화한다',()=>{
-    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome')
-    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
-    expect(isAndroidStandalonePwa()).toBe(true)
-    vi.spyOn(navigator,'userAgent','get').mockReturnValue('iPhone Safari')
-    expect(isAndroidStandalonePwa()).toBe(false)
-    expect(planAndroidPwaTab(1,origin('/groups/1'),'/groups/1/posts',false)).toMatchObject({replace:false,back:false})
-  })
-})
-
-it('상세 화면에서 목록으로 새로 PUSH된 후 오래된 앵커로 POP하지 않는다',()=>{
-  const first=planAndroidPwaTab(1,origin('/groups/1'),'/groups/1/posts',true)
-  const backFromDetail=origin('/groups/1/posts','',first.state,3)
-  const action=planAndroidPwaTab(1,backFromDetail,'/groups/1',true)
-  expect(action).toMatchObject({back:false,replace:false})
-  expect(action.state?.partySyncPwaTabAnchor).toMatchObject({
-    version:2,groupId:1,path:'/groups/1/posts',tabHistoryIndex:4,
-  })
-})
-it('동일 엔트리의 필터 변경은 허용하지만 다른 인덱스·잘못된 인덱스는 앵커로 사용하지 않는다',()=>{
-  const first=planAndroidPwaTab(1,origin('/groups/1','?view=recruitment',null,4),'/groups/1/posts',true)
-  expect(first.state?.partySyncPwaTabAnchor.tabHistoryIndex).toBe(5)
-  expect(planAndroidPwaTab(1,origin('/groups/1/posts','?page=3',first.state,5),'/groups/1',true).back).toBe(true)
-  expect(planAndroidPwaTab(1,origin('/groups/1/posts','',first.state,6),'/groups/1',true).back).toBe(false)
-  expect(planAndroidPwaTab(1,origin('/groups/1/posts','',first.state,-1),'/groups/1',true)).toMatchObject({back:false,replace:false})
-})
-
-it('작성 및 수정 복귀는 실제 인접 부모의 필터와 상세 쿼리를 보존한다', () => {
-  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
-  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
-  const list={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=2',index:1}}
-  expect(pwaReturnPath(origin('/groups/1/posts/new','',list,2),'/groups/1/posts')).toBe('/groups/1/posts?page=2')
-  expect(pwaReturnPath(origin('/groups/1/posts/new','',list,3),'/groups/1/posts')).toBe('/groups/1/posts')
-  expect(pwaReturnPath(origin('/groups/2/posts/new','',list,2),'/groups/2/posts')).toBe('/groups/2/posts')
-  const detail={partySyncPwaDetailOrigin:{path:'/groups/1/posts/9?comment=1',index:2}}
-  expect(pwaReturnPath(origin('/groups/1/posts/9/edit','',detail,3),'/groups/1/posts/9')).toBe('/groups/1/posts/9?comment=1')
-})
-
-it('상세에서 나온 뒤 탭을 100회 전환해도 부모가 보존되고 추가 기록을 생성하지 않는다', () => {
-  const parent={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=3',index:7}}
-  const leave=planAndroidPwaTab(1,origin('/groups/1/posts/9','',parent,8),'/groups/1/lounge',true)
-  expect(leave).toMatchObject({replace:true,back:false,state:{partySyncPwaTabAnchor:{version:2,groupId:1,path:'/groups/1/posts?page=3',tabHistoryIndex:8}}})
-  let path='/groups/1/lounge', state=leave.state
+it('동급 메뉴를 100회 바꿔도 캘린더와 현재 메뉴만 유지한다',()=>{
+  let current=history([root,root+'/posts?page=2'])
   for(let i=0;i<100;i++){
-    const target=['/groups/1/manage','/groups/1/schedule/weekly','/groups/1/lounge'][i%3]
-    const action=planAndroidPwaTab(1,origin(path,'',state,8),target,true)
-    expect(action).toMatchObject({replace:true,back:false,state:leave.state})
-    path=target;state=action.state
+    const target=[root+'/manage',root+'/lounge',root+'/schedule/weekly'][i%3]
+    const steps=planPartyHistory(current,1,target,null)!
+    expect(steps).toMatchObject([{action:'REPLACE',index:1,paths:[root,target]}])
+    current=history(steps[0].paths)
   }
-  expect(planAndroidPwaTab(1,origin(path,'',state,8),'/groups/1/posts',true)).toMatchObject({back:true})
+  expect(planPartyHistory(current,1,root,null)).toMatchObject([{action:'POP',index:0,delta:-1}])
 })
-it('관리 세부 및 작성 화면에서도 확인된 부모 탭으로만 POP한다',()=>{
-  const parent={partySyncPwaDetailOrigin:{path:'/groups/1/manage',index:5}}
-  expect(planAndroidPwaTab(1,origin('/groups/1/members','',parent,6),'/groups/1/manage',true)).toMatchObject({back:true})
-  expect(planAndroidPwaTab(1,origin('/groups/1/members','',parent,9),'/groups/1/manage',true)).toMatchObject({back:false,replace:false})
-  const form={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=2',index:3}}
-  expect(planAndroidPwaTab(1,origin('/groups/1/posts/polls/new','',form,4),'/groups/1/posts',true)).toMatchObject({back:true})
+it('상세와 수정은 실제 상위 목록의 필터만 유지한다',()=>{
+  const current=history([root,root+'/posts?page=2'])
+  const detail=planPartyHistory(current,1,root+'/posts/9?comment=3',null)!
+  expect(detail).toMatchObject([{action:'PUSH',index:2,paths:[root,root+'/posts?page=2',root+'/posts/9?comment=3']}])
+  expect(partyRouteChain(root+'/posts/9/edit',null,detail[0].paths)).toEqual([...detail[0].paths,root+'/posts/9/edit'])
+  expect(partyRouteChain(root+'/posts/9',null,[root,root+'/manage'])).toEqual([root,root+'/posts',root+'/posts/9'])
+})
+it('알림 직접 진입과 파티 전환도 정해진 계층을 구성한다',()=>{
+  expect(partyRouteChain(root+'/notification-settings',null)).toEqual([root,root+'/notifications',root+'/notification-settings'])
+  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root+'?view=recruitment',root+'/recruitments/9'])
+  expect(partyRouteChain(root+'/recruitments/9',{fromBoard:true},[root,root+'/posts?page=2'])).toEqual([root,root+'/posts?page=2',root+'/recruitments/9'])
+  expect(planPartyHistory(history([root,root+'/manage',root+'/members']),2,'/groups/2',null)).toMatchObject([{action:'POP',index:0,delta:-2},{action:'REPLACE',path:'/groups/2',index:0,paths:['/groups/2']}])
+})
+it('채팅·모임 모달은 같은 화면 위에 독립 이력을 생성한다',()=>{
+  expect(partyRouteChain(root+'?date=2030-01-01&meetingDate=2030-01-01',null)).toEqual([root+'?date=2030-01-01',root+'?date=2030-01-01&meetingDate=2030-01-01'])
+  expect(partyRouteChain(root+'/posts?page=2&chat=1',null)).toEqual([root,root+'/posts?page=2',root+'/posts?page=2&chat=1'])
+})
+it('기록 검증 실패는 추측 POP를 하지 않고 현재 엔트리부터 계층을 구성한다',()=>{
+  expect(readPartyHistory(root+'/posts',5,history([root,root+'/posts']))).toBeNull()
+  expect(readPartyHistory(root+'/posts',1,history([root,root+'/posts']))).toEqual(history([root,root+'/posts']))
+  expect(planPartyHistory(null,5,root+'/manage',null)).toMatchObject([{action:'REPLACE',index:5,path:root},{action:'PUSH',index:6,path:root+'/manage'}])
+  expect(partyRouteChain('//evil.example/groups/1/posts',null)).toBeNull()
+})
+it('직전 목록 경로와 인덱스가 유효한 경우에만 명시적 POP를 허용한다',()=>{
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome')
+  vi.stubGlobal('matchMedia',()=>({matches:true}))
+  const state={partySyncPwaDetailOrigin:{path:root+'/posts?page=2',index:1}}
+  expect(canPopPwaDetail(origin(root+'/posts/9','',state,2),root+'/posts?page=2')).toBe(true)
+  expect(pwaReturnPath(origin(root+'/posts/9','',state,2),root+'/posts')).toBe(root+'/posts?page=2')
+  expect(pwaReturnPath(origin(root+'/posts/9','',state,3),root+'/posts')).toBe(root+'/posts')
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('iPhone Safari')
+  expect(isAndroidStandalonePwa()).toBe(false)
 })

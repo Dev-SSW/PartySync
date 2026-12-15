@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { prepareAndroidPartyHistory } from './features/pwa/navigation'
 import { PartyLounge } from './features/lounge/PartyLounge'
 import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
 import { NotificationSettings } from './features/notifications/NotificationSettings'
@@ -96,6 +98,11 @@ export const routes: RouteObject[] = [
     ],
   },
 ]
+export function createPartyBrowserRouter(){
+  prepareAndroidPartyHistory()
+  return createBrowserRouter(routes)
+}
 export default function App() {
-  return <RouterProvider router={createBrowserRouter(routes)} />
+  const [router]=useState(createPartyBrowserRouter)
+  return <RouterProvider router={router} />
 }

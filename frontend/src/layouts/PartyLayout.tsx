@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { isAndroidStandalonePwa, planAndroidPwaTab } from '../features/pwa/navigation'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
@@ -17,7 +16,7 @@ export function PartyLayout() {
   return <PartyFrame key={session!.groupId} groupId={session!.groupId} queryKey={key} />
 }
 function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly unknown[] }) {
-  const { session } = useGroupSession(), account = useAccount(), location = useLocation(), navigate = useNavigate()
+  const { session } = useGroupSession(), account = useAccount(), location = useLocation()
   const group = useQuery({ queryKey: [...queryKey, 'details'], queryFn: () => api.group(session!) })
   const defaults = useDefaultParty(account.account?.user.userId, !account.restoring && (!account.account || account.ready))
   const [switching, setSwitching] = useState(false), trigger = useRef<HTMLButtonElement>(null)
@@ -67,18 +66,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
         { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
         { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
       ]).map(({to,label,Icon,active}) => <Link key={to} to={to}
-        className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}
-        onClick={event => {
-          // Evaluate history.idx at click time, not before React Router finishes
-          // writing its browser history entry on the preceding navigation.
-          // Standard browser, iOS, modified-click and context-menu behavior stays intact.
-          if (!isAndroidStandalonePwa() || event.defaultPrevented || event.button !== 0 ||
-              event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-          const action = planAndroidPwaTab(groupId, location, to)
-          event.preventDefault()
-          if (action.back) navigate(-1)
-          else navigate(to, { replace: action.replace, state: action.state })
-        }}><Icon size={21}/><span>{label}</span></Link>)}
+        className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}><Icon size={21}/><span>{label}</span></Link>)}
     </nav>
   </div>
 }

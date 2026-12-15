@@ -1,6 +1,7 @@
 import { act, render, waitFor } from '@testing-library/react'
 import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
+import { prepareAndroidPartyHistory } from '../features/pwa/navigation'
 
 const page = (text: string) => <p>{text}</p>
 const routes = [{
@@ -94,11 +95,13 @@ it('브라우저 history POP에서도 수정 → 상세 → 필터 목록 → �
   mockDevice()
   const before=window.location.pathname+window.location.search
   window.history.replaceState({idx:0,usr:null,key:'default'},'', '/groups/1')
+  prepareAndroidPartyHistory()
   const router=createBrowserRouter(routes)
   const view=render(<RouterProvider router={router}/>)
   try {
     for(const path of ['/groups/1/posts?page=2','/groups/1/posts/12','/groups/1/posts/12/edit']){
       await act(async()=>{await router.navigate(path)})
+      await waitFor(()=>expect(router.state.location.pathname+router.state.location.search).toBe(path))
       expect(router.state.historyAction).toBe('PUSH')
     }
     for(const path of ['/groups/1/posts/12','/groups/1/posts?page=2','/groups/1']){

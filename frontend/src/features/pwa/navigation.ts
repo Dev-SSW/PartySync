@@ -51,69 +51,131 @@ export function pwaReturnPath(current: TabLocation, fallback: string): string {
   const parent = pwaAdjacentOrigin(current)
   return parent && parent.split('?')[0] === fallback.split('?')[0] ? parent : fallback
 }
-type TabAnchor = { version: 2; groupId: number; path: string; tabHistoryIndex: number }
-type TabState = { partySyncPwaTabAnchor: TabAnchor }
 
-export type TabAction = { replace: boolean; state?: TabState; back: boolean }
-const mainPaths = (groupId: number) => {
-  const root = '/groups/' + groupId
-  return [root, root + '/schedule/weekly', root + '/posts', root + '/lounge', root + '/manage']
+/** Android party hierarchy. The calendar is the root; peer menu entries are
+ * mutually exclusive. Search parameters survive only on retained ancestors. */
+export type PartyHistory = {version:3; baseIndex:number; paths:string[]}
+export type PartyHistoryStep = {action:'PUSH'|'REPLACE'|'POP'; path:string; index:number; paths:string[]; delta?:number; state?:unknown}
+const pathOnly = (path:string) => path.split(/[?#]/)[0]
+const groupRoot = (path:string) => /^\/groups\/([1-9]\d*)(?:\/|$)/.exec(pathOnly(path))?.[1]
+const validIndex = (value:unknown):value is number => typeof value==='number' && Number.isSafeInteger(value) && value>=0
+const localPath = (path:unknown):path is string => typeof path==='string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
+export function partyRouteChain(target:string, state:unknown, previous:string[]=[]):string[]|null {
+  if(!localPath(target))return null
+  const url=new URL(target,'https://partysync.invalid')
+  const id=groupRoot(url.pathname)
+  if(!id)return null
+  const root='/groups/'+id
+  const segment=url.pathname.slice(root.length)
+  const known=previous.filter(path=>groupRoot(path)===id)
+  const ancestor=(path:string)=>known.find(entry=>pathOnly(entry)===path && !new URL(entry,'https://partysync.invalid').searchParams.has('chat') && !new URL(entry,'https://partysync.invalid').searchParams.has('meetingDate')) ?? path
+  const overlay=new URLSearchParams(url.search)
+  const chat=overlay.get('chat')==='1'
+  const meeting=segment===''?overlay.get('meetingDate'):null
+  overlay.delete('chat'); overlay.delete('meetingDate')
+  const underlying=url.pathname+(overlay.size?'?'+overlay.toString():'')+url.hash
+  let chain:string[]
+  if(segment==='')chain=[underlying]
+  else if(['/posts','/lounge','/schedule/weekly','/manage','/notifications'].includes(segment))chain=[root,underlying]
+  else if(['/members','/invite','/settings','/help'].includes(segment))chain=[root,root+'/manage',underlying]
+  else if(segment==='/notification-settings')chain=[root,root+'/notifications',underlying]
+  else if(segment==='/categories'||segment==='/posts/new'||segment==='/posts/polls/new')chain=[root,ancestor(root+'/posts'),underlying]
+  else {
+    const post=/^\/posts\/([1-9]\d*)(\/edit)?$/.exec(segment)
+    const recruit=/^\/recruitments\/(new|[1-9]\d*)(\/edit)?$/.exec(segment)
+    if(post){
+      chain=[root,ancestor(root+'/posts')]
+      if(post[2])chain.push(ancestor(root+'/posts/'+post[1]))
+      chain.push(underlying)
+    }else if(recruit){
+      const fromBoard=(state as {fromBoard?:boolean}|null)?.fromBoard===true ||
+        (known.some(p=>pathOnly(p)===root+'/posts') && known.some(p=>pathOnly(p)===root+'/recruitments/'+recruit[1]))
+      chain=fromBoard?[root,ancestor(root+'/posts')]:[root+'?view=recruitment']
+      if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
+      chain.push(underlying)
+    }else if(segment==='/report')chain=[root,underlying]
+    else return null
+  }
+  if(meeting){overlay.set('meetingDate',meeting);chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
+  if(chat){overlay.set('chat','1');chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
+  // Preserve the requested leaf's exact query encoding/order (and hash).
+  chain[chain.length-1]=target
+  return chain
 }
 
-/** Keep one anchor entry and one replaceable tab entry; do not push a fake home entry.
- * The location.state marker alone cannot prove adjacency: detail -> list can PUSH
- * a new entry while copying state. Compare React Router's browser-history idx.
- * If the index is unavailable or stale, prefer a regular navigation over a wrong POP.
- */
-export function planAndroidPwaTab(
-  groupId: number, current: TabLocation, target: string, enabled = isAndroidStandalonePwa(),
-): TabAction {
-  if (!enabled) return { replace: false, back: false }
-  const tabs = mainPaths(groupId)
-  if (!tabs.includes(target)) return { replace: false, back: false }
-  // Leaving a detail page for an unrelated tab must discard that detail entry.
-  // Preserve its actual parent list below the newly selected tab.
-  if (!tabs.includes(current.pathname)) {
-    const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
-    const raw = current.historyIndex ?? (typeof window === 'undefined' ? undefined : window.history.state?.idx)
-    const parentPath = typeof origin?.path === 'string' ? origin.path.split('?')[0] : undefined
-    if (origin && parentPath && tabs.includes(parentPath) &&
-        Number.isSafeInteger(raw) && raw === origin.index + 1 &&
-        (isPwaDetailDrilldown(parentPath, current.pathname) ||
-          (parentPath === '/groups/' + groupId + '/manage' &&
-            ['members', 'invite', 'settings', 'help'].some(segment => current.pathname === '/groups/' + groupId + '/' + segment)) ||
-          (parentPath === '/groups/' + groupId + '/posts' &&
-            ['categories', 'posts/new', 'posts/polls/new'].some(segment => current.pathname === '/groups/' + groupId + '/' + segment)) ||
-          (parentPath === '/groups/' + groupId && current.pathname === parentPath + '/recruitments/new'))) {
-      // The board tab returns to the filtered list rather than opening a duplicate.
-      if (target === parentPath)
-        return { replace: false, back: true }
-      // Replace the detail only. Preserve its actual parent, and avoid a
-      // second navigation racing an asynchronous browser POP.
-      return { replace: true, back: false, state: {
-        partySyncPwaTabAnchor: { version: 2, groupId, path: origin.path, tabHistoryIndex: raw as number },
-      } }
-    }
-    return { replace: false, back: false }
+export function readPartyHistory(path:string,index:unknown,raw:unknown):PartyHistory|null {
+  const value=raw as PartyHistory|null
+  if(!value || value.version!==3 || !validIndex(index) || !validIndex(value.baseIndex) ||
+    !Array.isArray(value.paths) || value.paths.length<1 || value.paths.length>8 ||
+    value.baseIndex+value.paths.length-1!==index || value.paths.at(-1)!==path ||
+    !value.paths.every(p=>localPath(p)&&groupRoot(p)===groupRoot(path)) ||
+    pathOnly(value.paths[0])!=='/groups/'+groupRoot(path))return null
+  return value
+}
+function childState(paths:string[],index:number,requested:unknown):Record<string,unknown> {
+  const state={...(requested&&typeof requested==='object'?requested:{})} as Record<string,unknown>
+  delete state.partySyncPwaTabAnchor
+  delete state.partySyncPwaDetailOrigin
+  delete state.partySyncChatAnchor
+  delete state.partySyncMeetingAnchor
+  const path=paths.at(-1)!
+  const parent=paths.at(-2)
+  if(parent)state.partySyncPwaDetailOrigin={path:parent,index:index-1}
+  const id=groupRoot(path),board=paths.find(p=>pathOnly(p)==='/groups/'+id+'/posts')
+  if(board){
+    state.postListSearch=new URL(board,'https://partysync.invalid').search
+    if(pathOnly(path).includes('/recruitments/'))state.fromBoard=true
   }
-  const rawIndex = current.historyIndex ?? (typeof window === 'undefined' ? undefined : window.history.state?.idx)
-  const historyIndex = Number.isSafeInteger(rawIndex) && rawIndex >= 0 ? rawIndex as number : null
-  const candidate = (current.state as {partySyncPwaTabAnchor?: unknown} | null)?.partySyncPwaTabAnchor
-  const anchor = candidate && typeof candidate === 'object' ? candidate as TabAnchor : null
-  const valid = anchor?.version === 2 && anchor.groupId === groupId
-    && typeof anchor.path === 'string' && tabs.includes(anchor.path.split('?')[0])
-    && historyIndex !== null && anchor.tabHistoryIndex === historyIndex
-  if (current.pathname === target) {
-    // Re-selecting an active tab may clear its query but must not create a history entry.
-    return { replace: true, state: valid ? { partySyncPwaTabAnchor: anchor! } : undefined, back: false }
+  const url=new URL(path,'https://partysync.invalid')
+  if(url.searchParams.get('chat')==='1')state.partySyncChatAnchor={path:url.pathname,index}
+  if(url.searchParams.has('meetingDate'))state.partySyncMeetingAnchor={date:url.searchParams.get('meetingDate'),path:url.pathname+url.search,index}
+  return state
+}
+
+/** Reuse the shared prefix, discard peer branches, and append only the
+ * canonical descendants. POP is followed by a committed-location check,
+ * never by an unsequenced navigate(-n); navigate(target). */
+export function planPartyHistory(current:PartyHistory|null,index:number,target:string,state:unknown):PartyHistoryStep[]|null {
+  const desired=partyRouteChain(target,state,current?.paths)
+  if(!desired || !validIndex(index))return null
+  const base=current?.baseIndex??index
+  const existing=current?.paths??[]
+  let common=0
+  while(common<existing.length&&common<desired.length&&existing[common]===desired[common])common++
+  const steps:PartyHistoryStep[]=[]
+  if(common===desired.length && common<=existing.length){
+    const destination=base+common-1
+    if(destination<index)steps.push({action:'POP',path:desired.at(-1)!,index:destination,paths:desired,delta:destination-index})
+    return steps
   }
-  if (valid) {
-    if (anchor!.path.split('?')[0] === target) return { replace: false, back: true }
-    return { replace: true, state: { partySyncPwaTabAnchor: anchor! }, back: false }
+  let next=common
+  if(common<existing.length || existing.length===0){
+    const destination=base+common
+    if(destination<index)steps.push({action:'POP',path:existing[common],index:destination,paths:existing.slice(0,common+1),delta:destination-index})
+    steps.push({action:'REPLACE',path:desired[common],index:destination,paths:desired.slice(0,common+1),state:childState(desired.slice(0,common+1),destination,common===desired.length-1?state:null)})
+    next++
   }
-  if (historyIndex === null) return { replace: false, back: false }
-  return { replace: false, state: {
-    partySyncPwaTabAnchor: { version: 2, groupId, path: current.pathname + current.search,
-      tabHistoryIndex: historyIndex + 1 },
-  }, back: false }
+  for(let i=next;i<desired.length;i++)steps.push({action:'PUSH',path:desired[i],index:base+i,paths:desired.slice(0,i+1),state:childState(desired.slice(0,i+1),base+i,i===desired.length-1?state:null)})
+  return steps
+}
+export const nativePartyPath=()=>window.location.pathname+window.location.search+window.location.hash
+export function stampPartyHistory(step:PartyHistoryStep) {
+  if(window.history.state?.idx!==step.index||nativePartyPath()!==step.path)return
+  window.history.replaceState({...window.history.state,partySyncHierarchy:{version:3,baseIndex:step.index-step.paths.length+1,paths:step.paths}},'')
+}
+/** Cold/direct entry: create canonical parents before React Router attaches its
+ * popstate listener. Never rewrite an existing validated hierarchy on reload. */
+export function prepareAndroidPartyHistory() {
+  if(!isAndroidStandalonePwa())return
+  const path=nativePartyPath(),old=window.history.state
+  const idx=validIndex(old?.idx)?old.idx:0
+  if(readPartyHistory(path,idx,old?.partySyncHierarchy))return
+  const paths=partyRouteChain(path,old?.usr)
+  if(!paths)return
+  for(let i=0;i<paths.length;i++){
+    const state={idx:idx+i,key:crypto.randomUUID(),usr:childState(paths.slice(0,i+1),idx+i,i===paths.length-1?old?.usr:null),
+      partySyncHierarchy:{version:3,baseIndex:idx,paths:paths.slice(0,i+1)}}
+    if(i===0)window.history.replaceState(state,'',paths[i])
+    else window.history.pushState(state,'',paths[i])
+  }
 }
