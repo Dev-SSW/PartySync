@@ -130,7 +130,7 @@ export function PostEditor({ editing = false, poll = false }: { editing?: boolea
 }
 function PostForm({ initial, categories, pollForm = false }: { initial?: PostDetails; categories: { categoryId: number; name: string }[]; pollForm?: boolean }) {
   const { session, me, key } = useGroupSession()
-  const navigate = useNavigate(), client = useQueryClient()
+  const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const pollEnabled = pollForm && !initial
   const draftKey = postRecoveryKey(session!.groupId, session!.accountUserId,
     initial ? 'edit:' + initial.postId : pollEnabled ? 'new-poll' : 'new-post')
@@ -194,7 +194,13 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const base = `/groups/${session!.groupId}`
 
   return <section className="page board-page board-composer-page">
-    <Link className="back-link" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
+    <Link className="back-link" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}
+      onClick={event=>{
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (initial && canPopPwaDetail(location, base + '/posts/' + initial.postId)) {
+          event.preventDefault(); navigate(-1)
+        }
+      }}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
     {restored && <p className="feedback" role="status">인증을 복구한 뒤 작성 중이던 초안을 되살렸습니다. 저장 전 내용을 확인해 주세요.</p>}
     <div className="board-composer-intro">
       <h1>{initial ? '게시글 수정' : pollEnabled ? '새 게시판 투표' : '게시글 작성'}</h1>

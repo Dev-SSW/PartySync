@@ -1,6 +1,14 @@
-import { isAndroidStandalonePwa, isPwaDetailDrilldown, planAndroidPwaTab } from '../features/pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa, isPwaDetailDrilldown, planAndroidPwaTab } from '../features/pwa/navigation'
 
 const origin=(pathname:string,search='',state:unknown=null,historyIndex=0)=>({pathname,search,state,historyIndex})
+it('상세 상단 복귀는 직전 목록 기록이 유효한 경우에만 POP한다', () => {
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
+  const state={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=2',index:1}}
+  expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,2),'/groups/1/posts?page=2')).toBe(true)
+  expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,3),'/groups/1/posts?page=2')).toBe(false)
+  expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,2),'/groups/1/posts')).toBe(false)
+})
 it('상세 진입과 수정은 부모 페이지 복귀를 우선하고 무관한 이동은 압축한다', () => {
   expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/posts/9')).toBe(true)
   expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/recruitments/9')).toBe(true)

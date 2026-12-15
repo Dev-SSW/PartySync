@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useUnsaved } from '../../hooks/useUnsaved'
+import { canPopPwaDetail, pwaDetailOrigin } from '../pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
@@ -147,7 +148,12 @@ export function RecruitmentDetail() {
   const own = item.authorMemberId === me.data!.memberId
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
+    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'} onClick={event=>{
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')) {
+        event.preventDefault(); navigate(-1)
+      }
+    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
     <article className="card recruitment-detail-card">
       <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
       <h1>{item.title}</h1>
@@ -176,7 +182,8 @@ export function RecruitmentDetail() {
       {locked && <p className="feedback">응답 기간이 종료됐습니다.</p>}
       <RecruitmentResults item={item}/>
       <div className="recruitment-manage-actions">
-        {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}>모임 수정</Link>}
+        {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
+          state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
           onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
         {canManage && <button className="button danger" disabled={remove.isPending}
@@ -335,7 +342,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
 }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
-  const navigate = useNavigate(), client = useQueryClient()
+  const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
   const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
@@ -452,8 +459,13 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   if (editing && editBaseline!.authorMemberId !== me.data!.memberId)
     return <p role="alert">작성자만 수정할 수 있습니다.</p>
   return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
-    {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
-      <ArrowLeft size={17}/>모임으로 돌아가기</Link>}
+    {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}
+       onClick={event=>{
+         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+         if (editing && canPopPwaDetail(location, base + '/recruitments/' + id)) {
+           event.preventDefault(); navigate(-1)
+         }
+       }}><ArrowLeft size={17}/>모임으로 돌아가기</Link>}
     {!embedded && <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>}
     <p className="muted recruitment-form-intro">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
     <form className="card recruitment-form recruitment-form-compact" onSubmit={save}>
