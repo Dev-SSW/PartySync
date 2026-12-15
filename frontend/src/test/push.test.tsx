@@ -4,16 +4,20 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PartyNotificationControl, PartyNotifications } from '../features/pwa/PartyNotifications'
-import { notificationChoiceKey } from '../features/pwa/notificationChoice'
+import { notificationChoiceKey, reconnectDismissKey } from '../features/pwa/notificationChoice'
 
 const session = { groupId: 1, token: 'A'.repeat(43), revision: 'push-one', name: 'Party' }
 vi.mock('../features/member/Auth', () => ({ useGroupSession: () => ({ session, key: ['group', 1, 'push-one'] }) }))
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 
-function setup({ granted = true, subscribed = false, configured = true, failSave = false, firstVisit = false, standalone = true, agent = 'Mozilla/5.0 Chrome/144.0.0.0', memberId = 10 } = {}) {
-  if (!firstVisit) localStorage.setItem(notificationChoiceKey(memberId), 'later')
+function setup({ granted = true, subscribed = false, browserSubscription = false, configured = true, failSave = false, firstVisit = false, standalone = true, agent = 'Mozilla/5.0 Chrome/144.0.0.0', memberId = 10, choice = null, permission = 'default' }: {
+  granted?: boolean; subscribed?: boolean; browserSubscription?: boolean; configured?: boolean; failSave?: boolean; firstVisit?: boolean; standalone?: boolean; agent?: string; memberId?: number; choice?: 'enabled' | 'disabled' | 'later' | null; permission?: 'default' | 'granted' | 'denied'
+} = {}) {
+  sessionStorage.removeItem(reconnectDismissKey(memberId))
+  if (choice) localStorage.setItem(notificationChoiceKey(memberId),choice)
+  else if (!firstVisit) localStorage.setItem(notificationChoiceKey(memberId), 'later')
   let savingFails = failSave
-  let current: ReturnType<typeof makeSubscription> | null = subscribed ? makeSubscription() : null
+  let current: ReturnType<typeof makeSubscription> | null = subscribed || browserSubscription ? makeSubscription() : null
   let active = subscribed
   const categories = new Map<string, boolean>([
     ['SCHEDULE',true],['RECRUITMENT',true],['BOARD_POLL',true],
@@ -30,7 +34,7 @@ function setup({ granted = true, subscribed = false, configured = true, failSave
   vi.stubGlobal('matchMedia', () => ({ matches: standalone }))
   vi.stubGlobal('PushManager', class {})
   const requestPermission = vi.fn(async () => granted ? 'granted' : 'denied')
-  vi.stubGlobal('Notification', { permission: 'default', requestPermission })
+  vi.stubGlobal('Notification', { permission, requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
     if (url.endsWith('/events')) return json([
       {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
@@ -274,6 +278,47 @@ it('선택 저장이 차단되어도 나중에를 누르면 현재 화면에서 
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Blocked') })
   await userEvent.click(screen.getByRole('button', { name: '나중에' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('기존 동의 상태에서 브라우저 구독만 남아 있으면 서버 연결을 자동 복구하고 권한은 다시 요청하지 않는다', async () => {
+  const {fetch,requestPermission,subscribe} = setup({choice:'enabled',browserSubscription:true,permission:'granted'})
+  await screen.findByRole('button',{name:'이 파티 알림 끄기'})
+  expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/subscription') && opts.method==='PUT')).toBe(true)
+  expect(requestPermission).not.toHaveBeenCalled()
+  expect(subscribe).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog',{name:'파티 알림 연결이 끊겼습니다'})).not.toBeInTheDocument()
+})
+it('기존 동의자에게 브라우저 구독이 없으면 재연결을 안내하고 버튼으로만 재구독한다', async () => {
+  const {requestPermission,subscribe} = setup({choice:'enabled',permission:'granted'})
+  const dialog = await screen.findByRole('dialog',{name:'파티 알림 연결이 끊겼습니다'})
+  expect(requestPermission).not.toHaveBeenCalled()
+  expect(subscribe).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button',{name:'알림 다시 연결'}))
+  await screen.findByRole('button',{name:'이 파티 알림 끄기'})
+  expect(subscribe).toHaveBeenCalledOnce()
+  expect(requestPermission).not.toHaveBeenCalled()
+  expect(dialog).not.toBeInTheDocument()
+})
+it('기존 동의자가 재연결 안내를 닫아도 동의를 삭제하지 않으며 설정에 끊김 상태가 표시된다', async () => {
+  setup({choice:'enabled',permission:'denied'})
+  await screen.findByRole('dialog',{name:'파티 알림 연결이 끊겼습니다'})
+  await userEvent.click(screen.getByRole('button',{name:'나중에'}))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByText('알림 연결 끊김 · 재연결 필요')).toBeInTheDocument()
+  expect(localStorage.getItem(notificationChoiceKey(10))).toBe('enabled')
+})
+it('사용자가 직접 알림을 끈 상태에서는 재구독과 재연결 안내가 실행되지 않는다', async () => {
+  const {fetch,requestPermission}=setup({choice:'disabled',permission:'granted',browserSubscription:true})
+  await screen.findByRole('button',{name:'이 파티 알림 켜기'})
+  expect(fetch.mock.calls.some(([url,opts])=>url.endsWith('/subscription') && opts.method==='PUT')).toBe(false)
+  expect(requestPermission).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+it('명시적으로 끄면 이후에 자동 복구하지 않도록 선택을 구분해 저장한다', async () => {
+  setup({choice:'enabled',subscribed:true,permission:'granted'})
+  await userEvent.click(await screen.findByRole('button',{name:'이 파티 알림 끄기'}))
+  await screen.findByRole('button',{name:'이 파티 알림 켜기'})
+  expect(localStorage.getItem(notificationChoiceKey(10))).toBe('disabled')
 })
 
 type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string } }; waitUntil: (value: Promise<unknown>) => void }

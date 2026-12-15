@@ -468,7 +468,7 @@ class PushApiIntegrationTest {
         var actual=new java.util.ArrayList<String>();
         for(String payload:titles.getAllValues())
             actual.add(json.readTree(payload).get("title").asText());
-        assertThat(actual).contains("Raid · 새 파티 공지","Raid · 게시판 투표 마감","Raid · 모임 투표 마감");
+        assertThat(actual).contains("Raid · 고정 공지","Raid · 게시판 투표 마감","Raid · 모임 투표 마감");
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
             WHERE kind='NOTICE' AND delivered_at IS NOT NULL
