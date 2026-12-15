@@ -157,7 +157,7 @@ public class EngagementPushNotifications {
         db.update("""
             INSERT INTO engagement_push_delivery(
                 subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
-            SELECT s.id,m.id,?,'POLL_CREATED',?,'board-poll-created:' || ?,now()+interval '3 seconds'
+            SELECT s.id,m.id,?,'POLL_CREATED',?,'board-poll-created:' || ?,now()
             FROM push_subscription s
             JOIN group_member m ON m.id=s.group_member_id
             LEFT JOIN user_session u ON u.id=s.user_session_id
@@ -173,7 +173,7 @@ public class EngagementPushNotifications {
             """,groupId,postId,postId,groupId,actor.groupMemberId());
     }
 
-    /** Coalesce comment/notice notifications into two-minute digests; poll closes stay independent. */
+    /** Batch comments in 30-second windows; send all other event types promptly. */
     @Transactional
     public void enqueueInbox(long groupId,String key,String kind) {
         if(!gateway.enabled()) return;
@@ -190,8 +190,9 @@ public class EngagementPushNotifications {
             case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
             default -> "BOARD_POLL_CLOSED";
         };
-        String deliveryKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)?"inbox:"+key:
-            "digest:"+kind+":"+(Instant.now().getEpochSecond()/120);
+        String deliveryKey=kind.equals("COMMENT")
+            ? "digest:COMMENT:"+(Instant.now().getEpochSecond()/30)
+            : "inbox:"+key;
         db.update("""
             WITH recipients AS (
                 SELECT s.id AS subscription_id,n.id AS notification_id,
@@ -212,9 +213,9 @@ public class EngagementPushNotifications {
                 INSERT INTO engagement_push_delivery(
                   subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
                 SELECT subscription_id,recipient_id,group_id,?,target_id,?,
-                  CASE WHEN ?::text IN ('COMMENT','NOTICE')
-                    THEN to_timestamp((floor(extract(epoch from now())/120)+1)*120+5)
-                    ELSE now()+interval '1 minute' END
+                  CASE WHEN ?::text='COMMENT'
+                    THEN to_timestamp((floor(extract(epoch from now())/30)+1)*30+1)
+                    ELSE now() END
                 FROM recipients
                 WHERE true
                 ON CONFLICT(subscription_id,event_key) DO UPDATE
@@ -405,13 +406,14 @@ public class EngagementPushNotifications {
                 WHERE p.id=? AND p.group_id=? AND p.author_id<>?
                 """,job.targetId(),job.groupId(),job.memberId());
             if(boardPoll.isEmpty()) { complete(job); return; }
-            title=member.get("name")+" · 새 게시판 투표";
+            title="PartySync · 새 게시판 투표";
             body="새 게시판 투표가 등록됐어요: "+boardPoll.getFirst().get("title");
             url="/groups/"+job.groupId()+"/posts/"+job.targetId();
         } else if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
-            String notificationKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())
-                ? job.key().substring("inbox:".length()) : null;
-            boolean digest=job.kind().equals("COMMENT")||job.kind().equals("NOTICE");
+            boolean digest=job.kind().equals("COMMENT");
+            // Immediate pushes use the exact originating inbox event. A second
+            // notice must never reuse the latest unread notice's payload.
+            String notificationKey=digest?null:job.key().substring("inbox:".length());
             // Read only items recorded for this delivery (or its still-pending sibling
             // digests). Old unread notifications are never a fallback for a new event.
             var inbox=digest ? db.queryForList("""
@@ -442,7 +444,7 @@ public class EngagementPushNotifications {
                     job.kind().equals("RECRUITMENT_CLOSED")?"RECRUITMENT":job.kind(),
                 notificationKey,notificationKey,job.kind(),job.kind());
             if(inbox.isEmpty()) {complete(job);return;}
-            title=member.get("name")+" · "+(job.kind().equals("NOTICE")?"공지":
+            title="PartySync · "+(job.kind().equals("NOTICE")?"공지":
                 job.kind().equals("COMMENT")?"댓글":
                 job.kind().equals("RECRUITMENT_CLOSED")?"모임 모집":"게시판 투표");
             int currentCount=digest?inbox.size():job.count();
@@ -486,7 +488,7 @@ public class EngagementPushNotifications {
                 : !"OPEN".equals(r.get("status")) || deadline.isBefore(now.plus(Duration.ofHours(12))))) {
                 complete(job);return;
             }
-            title=member.get("name")+(starting?" · 모임 시작 알림":" · 모임 투표 미응답");
+            title="PartySync · "+(starting?"모임 시작 알림":"모임 투표 미응답");
             body=starting?"참여 중인 모임이 곧 시작해요: "+r.get("title"):
                 "아직 응답하지 않은 모임이 있어요: "+r.get("title");
             url="/groups/"+job.groupId()+"/recruitments/"+job.targetId();
@@ -505,7 +507,7 @@ public class EngagementPushNotifications {
             if(status==404||status==410) {
                 db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
             } else if(status>=200&&status<300) {
-                if(List.of("COMMENT","NOTICE").contains(job.kind()))
+                if(job.kind().equals("COMMENT"))
                     db.update("""
                         UPDATE engagement_push_delivery SET sent_at=now(),delivered_at=now()
                         WHERE subscription_id=? AND kind=? AND sent_at IS NULL

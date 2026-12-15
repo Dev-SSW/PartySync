@@ -71,13 +71,15 @@ class RecruitmentPushIntegrationTest {
         var first=recruitments.create(owner.group().groupId(),ownerPrincipal,event,data);
         recruitments.create(owner.group().groupId(),ownerPrincipal,event,data);
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isEqualTo(1);
-        db.update("update recruitment_push_delivery set due_at=now()-interval '1 second'");
+        assertThat(db.queryForObject("SELECT due_at<=now() FROM recruitment_push_delivery",Boolean.class)).isTrue();
         push.dispatch();
         assertThat(db.queryForObject("select count(*) from recruitment_push_delivery",Long.class)).isZero();
         var captured=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(gateway).send(eq(ENDPOINT),eq(KEY),eq(AUTH),captured.capture());
         assertThat(json.readTree(captured.getValue()).get("url").asText())
             .isEqualTo("/groups/"+owner.group().groupId()+"/recruitments/"+first.recruitmentId());
+        assertThat(json.readTree(captured.getValue()).get("title").asText())
+            .isEqualTo("PartySync · 새 모임 모집");
     }
     @Test void optOutPreventsNewPushAndFullEventTargetsOnlyInterestedMembers() {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);

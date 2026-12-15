@@ -34,7 +34,7 @@ public class RecruitmentPushNotifications {
         if(!gateway.enabled()) return;
         db.update("""
             INSERT INTO recruitment_push_delivery(recruitment_id,group_id,subscription_id,event_key,kind,due_at)
-            SELECT ?,?,s.id,?,?,now()+interval '3 seconds'
+            SELECT ?,?,s.id,?,?,now()
             FROM push_subscription s
             JOIN group_member m ON m.id=s.group_member_id
             LEFT JOIN user_session us ON us.id=s.user_session_id
@@ -115,7 +115,7 @@ public class RecruitmentPushNotifications {
         };
         try {
             String payload=json.writeValueAsString(Map.of(
-                "title",row.get("name")+" · "+switch(job.kind()) {
+                "title","PartySync · "+switch(job.kind()) {
                     case "CREATED" -> "새 모임 모집";
                     case "FULL" -> "모임 정원 충족";
                     default -> "모임 일정 변경";

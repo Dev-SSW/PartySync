@@ -222,7 +222,7 @@ public class BoardPollService {
         engagement.enqueueInbox(groupId,"board-poll-closed:"+postId,"POLL_CLOSED");
     }
 
-    @Scheduled(fixedDelay=60000,initialDelay=60000)
+    @Scheduled(fixedDelay=15000,initialDelay=15000)
     public void notifyExpiredPolls() {
         var ids=db.query("""
             SELECT post_id FROM board_poll WHERE closes_at<=now() AND closed_notified_at IS NULL

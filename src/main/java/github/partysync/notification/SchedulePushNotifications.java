@@ -29,7 +29,7 @@ public class SchedulePushNotifications {
         if (!gateway.enabled()) return;
         jdbc.update("""
             insert into push_delivery(actor_id,subscription_id,due_at)
-            select a.id,s.id,now()+interval '20 seconds'
+            select a.id,s.id,now()+interval '30 seconds'
             from group_member a join group_member m on m.group_id=a.group_id
             join push_subscription s on s.group_member_id=m.id
             left join notification_push_preference pref on pref.member_id=m.id and pref.category='SCHEDULE'
@@ -42,7 +42,7 @@ public class SchedulePushNotifications {
                         AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             for key share of s
             on conflict(subscription_id) do update set actor_id=excluded.actor_id,
-               due_at=excluded.due_at, attempts=0
+               due_at=least(push_delivery.due_at,excluded.due_at), attempts=0
             """, actor.groupMemberId());
     }
 
@@ -63,17 +63,7 @@ public class SchedulePushNotifications {
     }
 
     private void deliver(Delivery delivery) {
-        // A previously sent digest establishes a two-minute cooldown.
-        // Updates made during the quiet period remain queued as a single item.
-        var blockedUntil = jdbc.query("""
-            select next_allowed_at from schedule_push_throttle where subscription_id=?
-              and next_allowed_at>now()
-            """, (rs,i) -> rs.getTimestamp(1), delivery.subscriptionId());
-        if (!blockedUntil.isEmpty()) {
-            jdbc.update("update push_delivery set due_at=? where id=? and due_at=?",
-                        blockedUntil.getFirst(), delivery.id(), delivery.lease());
-            return;
-        }
+        // The first change opens a bounded 30-second batching window.
         var rows=jdbc.queryForList("""
             select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id
             from push_subscription s join group_member m on m.id=s.group_member_id
@@ -95,18 +85,13 @@ public class SchedulePushNotifications {
             return;
         }
         try {
-            String payload=json.writeValueAsString(Map.of("title",row.get("name")+" · 일정 알림",
+            String payload=json.writeValueAsString(Map.of("title","PartySync · 일정 알림",
                     "body",row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
                     "url","/groups/"+row.get("group_id"),"tag","schedule-"+row.get("group_id")));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),(String)row.get("auth"),payload);
             if (status==404 || status==410) {
                 jdbc.update("delete from push_subscription where id=?",delivery.subscriptionId());
             } else if (status>=200 && status<300) {
-                jdbc.update("""
-                    insert into schedule_push_throttle(subscription_id,next_allowed_at)
-                    values(?,now()+interval '2 minutes')
-                    on conflict(subscription_id) do update set next_allowed_at=excluded.next_allowed_at
-                    """, delivery.subscriptionId());
                 complete(delivery);
             }
             else if (status==429 || status>=500) retry(delivery);
