@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MonthlyAvailability } from '../features/availability/MonthlyAvailability'
@@ -9,7 +9,7 @@ const session={groupId:1,token:'A'.repeat(43),revision:'history',name:'Sample'}
 vi.mock('../features/member/Auth',()=>({
   useGroupSession:()=>({session,key:['group',1,'history'],me:{data:{memberId:10,role:'OWNER'}}}),
 }))
-function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true){
+function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true,browser=false){
   vi.spyOn(navigator,'userAgent','get').mockReturnValue(androidPwa?'Android Chrome/144':'Android Chrome/144')
   vi.stubGlobal('matchMedia',(query:string)=>({
     matches:androidPwa&&query==='(display-mode: standalone)',
@@ -24,9 +24,11 @@ function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true){
     throw new Error('Unexpected '+url)
   }))
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
-  const router=createMemoryRouter([{path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><MonthlyAvailability
+  const routes=[{path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><MonthlyAvailability
     members={[{memberId:10,nickname:'Host',role:'OWNER',joinedAt:''}]}
-    memberId={10} onBusy={vi.fn()} /></>}],{initialEntries:[initialPath]})
+    memberId={10} onBusy={vi.fn()} /></>}]
+  if(browser)window.history.replaceState({idx:0,usr:null,key:'default'},'',initialPath)
+  const router=browser?createBrowserRouter(routes):createMemoryRouter(routes,{initialEntries:[initialPath]})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   return router
 }
@@ -68,3 +70,20 @@ it('외부에서 모달 URL로 직접 들어와 닫으면 가짜 이전 화면�
   expect(router.state.location.search).toBe('?date=2030-01-01')
   expect(router.state.historyAction).toBe('REPLACE')
 })
+
+it('실제 브라우저에서 모임 모달 반복 닫기는 원래 캘린더 이력 하나만 남긴다',async()=>{
+  const before=window.location.pathname+window.location.search
+  const router=setup('/groups/1?date=2030-01-01',true,true)
+  try{
+    for(let i=0;i<3;i++){
+      await userEvent.click(await screen.findByRole('button',{name:'모임 투표'}))
+      const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
+      expect(window.history.state?.idx).toBe(1)
+      await userEvent.click(within(dialog).getByRole('button',{name:'닫기'}))
+      await waitFor(()=>{
+        expect(router.state.location.search).toBe('?date=2030-01-01')
+        expect(window.history.state?.idx).toBe(0)
+      })
+    }
+  }finally{router.dispose();window.history.replaceState(null,'',before)}
+},15000)

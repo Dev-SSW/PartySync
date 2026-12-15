@@ -54,6 +54,13 @@ export function mockApi(url,method,mode='owner',empty=false){
   if(p==='/service/tickets')return json([serviceTicket,privacyTicket,reportTicket]);
   if(p==='/service/tickets/1')return json(serviceTicket);
   if(p==='/service/admin/me')return json({isAdmin:mode==='admin'});
+  if(p==='/service/admin/tickets/page'){
+   const items=[serviceTicket,privacyTicket,reportTicket];
+   const page=Math.max(0,Number(q.get('page')||0));
+   const size=Math.min(100,Math.max(1,Number(q.get('size')||20)));
+   const start=page*size;
+   return json({content:items.slice(start,start+size),page,size,totalElements:items.length,hasNext:start+size<items.length});
+  }
   if(p==='/service/admin/tickets')return json([serviceTicket,privacyTicket,reportTicket]);
   if(p==='/service/admin/notices')return json([serviceNotice]);
   if(p==='/service/admin/audit')return json([serviceAudit]);

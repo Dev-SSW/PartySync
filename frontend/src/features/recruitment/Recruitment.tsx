@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useUnsaved } from '../../hooks/useUnsaved'
+import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath } from '../pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
@@ -66,7 +67,9 @@ function summary(item: Recruitment) {
 }
 function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] }
 function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
-  return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}>
+  const location = useLocation()
+  return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}
+    state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
     <div className="recruitment-card-heading">{cardStatus(item)}<strong>{item.title}</strong></div>
     <p className="recruitment-muted">{item.description || '모임 안내가 없습니다.'}</p>
     <div className="recruitment-card-meta">{summary(item)}</div>
@@ -78,6 +81,7 @@ function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
 /** Displayed within the existing calendar tab, without changing availability rules. */
 export function RecruitmentList() {
   const { session, key } = useGroupSession(), client = useQueryClient()
+  const location = useLocation()
   const [filter, setFilter] = useState<'OPEN' | 'CLOSED'>('OPEN')
   const [page, setPage] = useState(0)
   const base = '/groups/' + session!.groupId
@@ -89,7 +93,7 @@ export function RecruitmentList() {
     <div className="recruitment-toolbar">
       <div><h2>모임 모집·참여 투표</h2>
         <p className="muted">가능 시간을 등록하지 않아도 누구나 모임에 응답할 수 있어요.</p></div>
-      <Link className="button primary" to={base + '/recruitments/new'}><CalendarPlus size={18} />모임 모집</Link>
+      <Link className="button primary" to={base + '/recruitments/new'} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><CalendarPlus size={18} />모임 모집</Link>
     </div>
     <div className="recruitment-tabs" role="group" aria-label="모임 모집 상태">
       <button type="button" className={filter === 'OPEN' ? 'active' : ''} onClick={() => { setFilter('OPEN'); setPage(0) }}>모집 중</button>
@@ -145,7 +149,14 @@ export function RecruitmentDetail() {
   const own = item.authorMemberId === me.data!.memberId
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
+    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')}
+      onClick={event=>{
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')) {
+        event.preventDefault(); navigate(-1)
+      }
+    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
     <article className="card recruitment-detail-card">
       <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
       <h1>{item.title}</h1>
@@ -174,7 +185,8 @@ export function RecruitmentDetail() {
       {locked && <p className="feedback">응답 기간이 종료됐습니다.</p>}
       <RecruitmentResults item={item}/>
       <div className="recruitment-manage-actions">
-        {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}>모임 수정</Link>}
+        {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
+          state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
           onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
         {canManage && <button className="button danger" disabled={remove.isPending}
@@ -252,7 +264,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
             <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
         </div>
-  return <Modal title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
+  return <Modal historyManaged={historyManaged} title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
     {tab==='list'&&selectedId!==null&&<aside className="recruitment-date-sidebar" aria-label="선택 날짜 모임 목록"><h3>{dayLabel} 모임</h3>{dateList}</aside>}
     {selectedId!==null ? <div className="recruitment-modal-detail">
@@ -333,7 +345,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
 }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
-  const navigate = useNavigate(), client = useQueryClient()
+  const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
   const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
@@ -411,9 +423,20 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   useEffect(() => {
     if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
   }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
+  const saveNavigationStarted = useRef(false)
+  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : base + '?view=recruitment')
+  const popParent = canPopPwaDetail(location, returnPath)
   useEffect(() => {
-    if (savedDestination) navigate(savedDestination, { replace: true })
-  }, [savedDestination, navigate])
+    if (!savedDestination || saveNavigationStarted.current) return
+    saveNavigationStarted.current = true
+    if (editing && popParent) navigate(-1)
+    else navigate(savedDestination, { replace: true, state: editing ? undefined : location.state })
+  }, [savedDestination, navigate, editing, popParent, location.state])
+  const returnOptions = { replace: isAndroidStandalonePwa() && !popParent,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (popParent) { event.preventDefault(); navigate(-1) }
+    } }
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)
@@ -450,8 +473,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   if (editing && editBaseline!.authorMemberId !== me.data!.memberId)
     return <p role="alert">작성자만 수정할 수 있습니다.</p>
   return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
-    {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>
-      <ArrowLeft size={17}/>모임으로 돌아가기</Link>}
+    {!embedded && <Link className="back-link" to={returnPath} {...returnOptions}><ArrowLeft size={17}/>모임으로 돌아가기</Link>}
     {!embedded && <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>}
     <p className="muted recruitment-form-intro">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
     <form className="card recruitment-form recruitment-form-compact" onSubmit={save}>
@@ -534,7 +556,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       {submit.error && <Feedback error={submit.error}/>}
       <div className="recruitment-form-actions">
         {embedded ? <button type="button" className="button" onClick={onClose} disabled={submit.isPending}>취소</button> :
-          <Link className="button" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}>취소</Link>}
+          <Link className="button" to={returnPath} {...returnOptions}>취소</Link>}
         <button className="button primary" type="submit" disabled={submit.isPending}>
           {submit.isPending ? '저장 중…' : editing ? '수정 저장' : '모임 모집 시작'}
         </button>

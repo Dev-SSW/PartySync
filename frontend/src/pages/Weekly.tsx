@@ -1,23 +1,36 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { isAndroidStandalonePwa } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Save, RotateCcw } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { WeeklySlotEditor } from '../components/SlotEditor'
-import { addDays, cellsToSlots, cellsToWeekly, DAY_LABELS, emptyCells, monday, seoulToday, slotsToCells, weekDates, weeklyToCells } from '../utils/schedule'
+import { addDays, cellsToSlots, cellsToWeekly, DAY_LABELS, emptyCells, sunday, seoulToday, slotsToCells, weekDates, weekdayIndex, weeklyToCells } from '../utils/schedule'
 import { useUnsaved } from '../hooks/useUnsaved'
 import type { WeeklySchedule, OverrideSchedule } from '../types/api'
 
 export function Weekly() {
   const { session, key } = useGroupSession()
-  const [mode, setMode] = useState<'repeating' | 'week'>('week')
-  const [weekStart, setWeekStart] = useState(() => monday(seoulToday()))
+  const [localMode, setMode] = useState<'repeating' | 'week'>('week')
+  const [params,setParams]=useSearchParams()
+  const location=useLocation()
+  const android=isAndroidStandalonePwa()
+  const mode=android?(params.get('mode')==='repeating'?'repeating':'week'):localMode
+  const [weekStart, setWeekStart] = useState(() => sunday(seoulToday()))
   const [dirty, setDirty] = useState(false)
   const query = useQuery({ queryKey: [...key, 'weekly'], queryFn: () => api.weekly(session!) })
   function switchMode(next: 'repeating' | 'week') {
     if (next === mode) return
+    if(android){
+      // The shared guard protects dirty drafts on URL navigation, including Back.
+      const updated=new URLSearchParams(params)
+      if(next==='repeating')updated.set('mode','repeating')
+      else updated.delete('mode')
+      setParams(updated,{state:location.state})
+      return
+    }
     if (dirty && !window.confirm('저장하지 않은 일정 변경사항이 있습니다. 이동할까요?')) return
     setDirty(false)
     setMode(next)
@@ -159,7 +172,10 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
 }) {
   const {session,key}=useGroupSession()
   const client=useQueryClient()
-  const weeklyCells=useMemo(()=>weeklyToCells(weekly.slots),[weekly.slots])
+  const weeklyCells=useMemo(()=>{
+    const canonical=weeklyToCells(weekly.slots)
+    return days.map(date=>canonical[weekdayIndex(date)])
+  },[days,weekly.slots])
   const baseline=useMemo(()=>days.map((date,i)=>{
     const override=overrides.find(row=>row.date===date)
     return override ? slotsToCells(override.slots) : [...weeklyCells[i]]
@@ -220,7 +236,7 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
       </div>
     </div>
     <WeeklySlotEditor cells={cells} disabled={save.isPending||copyPreviousWeek.isPending}
-      headings={days.map((date,i)=>date.slice(8)+' '+DAY_LABELS[i])}
+      headings={days.map(date=>date.slice(8)+' '+DAY_LABELS[weekdayIndex(date)])}
       onChange={next=>{setCells(next);setSuccess(false)}}/>
     <div className="editor-bottom"><span className="small-text muted">
         {dirty ? changedDays.length+'개 날짜에 저장하지 않은 변경사항이 있습니다.' : '저장된 주간 일정입니다.'}

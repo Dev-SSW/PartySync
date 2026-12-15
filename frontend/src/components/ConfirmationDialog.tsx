@@ -1,3 +1,4 @@
+import { useOverlayBack } from '../features/pwa/overlayBack'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -6,6 +7,7 @@ export function ConfirmationDialog({ title, busy = false, onClose, children }: {
   title: string; busy?: boolean; onClose: () => void; children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null), id = useId(), state = useRef({ busy, onClose })
+  useOverlayBack(ref,()=>{if(!busy)onClose()})
   useEffect(() => { state.current = { busy, onClose } }, [busy, onClose])
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null, node = ref.current!
@@ -13,7 +15,7 @@ export function ConfirmationDialog({ title, busy = false, onClose, children }: {
     document.body.style.overflow = 'hidden'
     node.querySelector<HTMLElement>('button')?.focus()
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !state.current.busy) { event.preventDefault(); state.current.onClose() }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if(!state.current.busy)state.current.onClose(); return }
       if (event.key !== 'Tab') return
       // Include actionable links as well as buttons/fields in the modal's focus loop.
       const items = [...node.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')]

@@ -1,5 +1,5 @@
 import type { Session } from '../member/storage'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, ChevronDown } from 'lucide-react'
 import { pushApi, type PushCategory, type PushEvent, type QuietHours } from '../../api/push'
@@ -9,7 +9,7 @@ import { Modal } from '../../components/Modal'
 import './notificationCategories.css'
 import { InstallHint } from '../../components/InstallHint'
 import { InstallGuide } from '../../components/InstallGuide'
-import { readNotificationChoice, saveNotificationChoice, type NotificationChoice } from './notificationChoice'
+import { readNotificationChoice, reconnectDismissKey, saveNotificationChoice, type NotificationChoice } from './notificationChoice'
 
 /** 알림 권한은 사용자가 버튼을 눌렀을 때만 요청한다. 구독은 기기·파티별로 관리한다. */
 interface Presentation { memberId: number; promptOnly?: boolean; promptFirstVisit?: boolean }
@@ -28,6 +28,17 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const [expandedGroups,setExpandedGroups] = useState<Record<string,boolean>>({})
   const [choice, setChoice] = useState(() => readNotificationChoice(memberId))
   const [installGuide, setInstallGuide] = useState(false)
+  // Only an earlier explicit opt-in may be restored. An explicit OFF is never re-enabled.
+  const [restoreState,setRestoreState] = useState<'idle' | 'checking' | 'restored' | 'manual'>('idle')
+  const [reconnectDismissed,setReconnectDismissed] = useState(() => {
+    try { return sessionStorage.getItem(reconnectDismissKey(memberId)) === '1' }
+    catch { return false }
+  })
+  function dismissReconnect() {
+    setReconnectDismissed(true)
+    try { sessionStorage.setItem(reconnectDismissKey(memberId), '1') }
+    catch { /* The reminder can still be dismissed for this render. */ }
+  }
   function choose(value: NotificationChoice) {
     saveNotificationChoice(memberId, value)
     setChoice(value)
@@ -93,6 +104,45 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       return { ...config, subscribed: status.subscribed }
     },
   })
+  const missingEarlierSubscription = choice === 'enabled' && support === 'ready'
+    && query.isSuccess && query.data.enabled && !query.data.subscribed
+  useEffect(() => {
+    if (!missingEarlierSubscription) return
+    if (Notification.permission !== 'granted') {
+      setRestoreState('manual')
+      return
+    }
+    let cancelled = false
+    setRestoreState('checking')
+    void (async () => {
+      // Reuse only an existing browser subscription. Creating a new subscription or
+      // requesting notification permission needs an explicit user action.
+      const registration = await readyServiceWorker()
+      const subscription = await registration.pushManager.getSubscription()
+      if (!subscription) { if (!cancelled) setRestoreState('manual'); return }
+      const publicKey = applicationServerKey(query.data!.publicKey)
+      const subscribedKey = subscription.options.applicationServerKey
+      if (subscribedKey) {
+        const actual = new Uint8Array(subscribedKey)
+        if (actual.length !== publicKey.length || !actual.every((v,i) => v === publicKey[i])) {
+          if (!cancelled) setRestoreState('manual')
+          return
+        }
+      }
+      if (cancelled || readNotificationChoice(memberId) !== 'enabled') {
+        if (!cancelled) setRestoreState('manual')
+        return
+      }
+      await pushApi.subscribe(session, subscription.toJSON())
+      if (cancelled) return
+      setRestoreState('restored')
+      await client.invalidateQueries({ queryKey: [...key, 'push'] })
+    })().catch(() => { if (!cancelled) setRestoreState('manual') })
+    return () => { cancelled = true }
+  // Session/status changes may cancel an earlier attempt. Do not gate on its
+  // previous checking state, which would strand the replacement attempt.
+  }, [missingEarlierSubscription, query.data?.publicKey, query.dataUpdatedAt, memberId, session.revision, client])
+  const reconnectRequired = missingEarlierSubscription && restoreState === 'manual'
   const action = useMutation({
     mutationFn: async () => {
       setMessage('')
@@ -104,7 +154,8 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
         setMessage('이 기기에서 이 파티의 알림을 껐습니다.')
         return 'disabled' as const
       }
-      const permission = await Notification.requestPermission()
+      // Avoid re-prompting when permission has already been granted.
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
       if (permission !== 'granted') { setMessage('알림 권한이 허용되지 않았어요. 기기의 앱·브라우저 설정에서 알림을 허용해 주세요.'); return 'denied' as const }
       const registration = await readyServiceWorker()
       let subscription = await registration.pushManager.getSubscription()
@@ -118,16 +169,25 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       return 'enabled' as const
     },
     onSuccess: async result => {
-      if (result === 'enabled') choose('enabled')
-      if (result === 'disabled' || result === 'denied') choose('later')
+      if (result === 'enabled') {
+        choose('enabled')
+        setRestoreState('restored')
+        setReconnectDismissed(false)
+        try { sessionStorage.removeItem(reconnectDismissKey(memberId)) } catch { /* ignore */ }
+      }
+      if (result === 'disabled') choose('disabled')
+      if (result === 'denied' && choice !== 'enabled') choose('later')
       await client.invalidateQueries({ queryKey: [...key, 'push'] })
     },
   })
   const firstVisit = choice === null || (choice === 'install' && support === 'ready')
-  const asking = installGuide || (promptFirstVisit && firstVisit && (support === 'install' || (support === 'ready' && query.isSuccess && query.data.enabled && !query.data.subscribed)))
+  const asking = installGuide || (promptFirstVisit && !reconnectDismissed &&
+    (reconnectRequired || (firstVisit && (support === 'install' ||
+      (support === 'ready' && query.isSuccess && query.data.enabled && !query.data.subscribed)))))
   function dismiss() {
     if (action.isPending) return
     if (installGuide) setInstallGuide(false)
+    else if (reconnectRequired) dismissReconnect()
     else choose('later')
   }
   const feedback = <>
@@ -137,7 +197,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   return <>{!promptOnly && <section className="card party-push-control" aria-label="파티 푸시 알림">
     <div className="push-v2-subscription-head">
       <div><h2><Bell size={18} /> 파티 알림</h2>
-        <p className="small-text muted">{support!=='ready' ? '기기에서 설정 필요' : query.isPending ? '푸시 수신 상태 확인 중' : !query.data?.enabled ? '푸시 서비스 준비 중' : query.data.subscribed ? '이 기기에서 수신 중' : '이 기기에서 수신 꺼짐'}</p>
+        <p className="small-text muted">{support!=='ready' ? '기기에서 설정 필요' : query.isPending ? '푸시 수신 상태 확인 중' : !query.data?.enabled ? '푸시 서비스 준비 중' : query.data.subscribed ? '이 기기에서 수신 중' : restoreState==='checking' ? '이전 알림 연결 복구 중' : reconnectRequired ? '알림 연결 끊김 · 재연결 필요' : '이 기기에서 수신 꺼짐'}</p>
       </div>
     </div>
     <details className="push-v2-help">
@@ -152,7 +212,10 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
         : query.isPending ? <p className="muted small-text">알림 설정 확인 중…</p>
           : query.error ? <div><p className="feedback error">알림 설정을 불러오지 못했어요.</p><button className="button small" onClick={() => void query.refetch()}>알림 설정 다시 확인</button></div>
             : !query.data?.enabled ? <p className="muted small-text">아직 알림 서비스를 준비 중입니다.</p>
-              : <button className="button small" disabled={action.isPending} onClick={() => action.mutate()}>{action.isPending ? '알림 설정 중…' : query.data.subscribed ? '이 파티 알림 끄기' : '이 파티 알림 켜기'}</button>}
+              : <button className="button small" disabled={action.isPending || (missingEarlierSubscription && restoreState === 'checking')} onClick={() => action.mutate()}>{action.isPending ? '알림 설정 중…' : query.data.subscribed ? '이 파티 알림 끄기' : '이 파티 알림 켜기'}</button>}
+    {reconnectRequired && !promptOnly && <p className="feedback" role="status">
+      이전에 허용한 이 기기의 푸시 연결이 끊어졌습니다. '이 파티 알림 켜기'를 눌러 다시 연결해 주세요.
+    </p>}
     {!asking && feedback}
     <div className="party-push-categories" aria-label="알림 종류별 설정">
       <h3>알림 종류별 푸시 설정</h3>
@@ -225,8 +288,10 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       {(changePreference.error||changeEvent.error||changeQuiet.error)&&<p className="feedback error">설정을 저장하지 못했어요.</p>}
     </div>
   </section>}
-    {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : `${session!.name}의 파티 알림을 받을까요?`} onClose={dismiss}>
-      <p>모임 모집·시작, 다른 멤버의 일정 변경, 공지·댓글 등 파티 활동 알림을 받을 수 있습니다. 종류별 수신 여부는 알림 설정에서 변경할 수 있습니다.</p>
+    {asking && <Modal title={installGuide ? '앱 설치 후 알림을 켜 주세요' : reconnectRequired ? '파티 알림 연결이 끊겼습니다' : `${session!.name}의 파티 알림을 받을까요?`} onClose={dismiss}>
+      <p>{reconnectRequired
+        ? '이전에 허용한 푸시 수신이 현재 연결되지 않았습니다. 알림을 계속 받으려면 이 기기에서 다시 연결해 주세요. 기존 알림 종류별 설정은 유지됩니다.'
+        : '모임 모집·시작, 다른 멤버의 일정 변경, 공지·댓글 등 파티 활동 알림을 받을 수 있습니다. 종류별 수신 여부는 알림 설정에서 변경할 수 있습니다.'}</p>
       <p className="muted small-text">푸시 알림 이용 시 브라우저가 정하는 외부 푸시 서비스(Google·Apple·Mozilla·Microsoft 등)로 암호화된 알림이 전송됩니다. <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a></p>
       {installGuide ? <>
         <p className="muted">앱을 설치한 뒤 PartySync 아이콘으로 실행해 이 파티에 입장하면 알림 수신 여부를 다시 안내합니다. 비회원 참여 정보는 다른 브라우저나 설치된 앱으로 자동 이전되지 않을 수 있으므로 초대 링크를 보관해 주세요. 설치만으로 알림이 켜지지는 않으며, 앱에서 권한을 허용해야 해요.</p>
@@ -238,7 +303,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
           <button type="button" className="button primary" disabled={action.isPending} onClick={() => {
             if (support === 'install') { choose('install'); setInstallGuide(true) }
             else action.mutate()
-          }}>{action.isPending ? '알림 설정 중…' : '알림 받기'}</button>
+          }}>{action.isPending ? '알림 설정 중…' : reconnectRequired ? '알림 다시 연결' : '알림 받기'}</button>
           <button type="button" className="button" disabled={action.isPending} onClick={dismiss}>나중에</button>
         </div>
         {feedback}

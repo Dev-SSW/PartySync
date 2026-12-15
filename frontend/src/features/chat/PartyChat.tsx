@@ -101,7 +101,7 @@ export function PartyChat() {
       <MessageCircle size={20}/>
       {count > 0 && <span className="party-chat-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
     </button>
-    {open && <AdaptivePanel title="파티 공용 대화방" anchor={trigger.current} placement="right"
+    {open && <AdaptivePanel historyManaged={androidPwa} title="파티 공용 대화방" anchor={trigger.current} placement="right"
       onClose={closeChat}>
       <ChatConversation key={session!.revision} visible={visible}
         onDraftChange={value => { draftRef.current = value }}

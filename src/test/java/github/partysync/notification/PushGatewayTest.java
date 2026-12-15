@@ -39,6 +39,17 @@ class PushGatewayTest {
         assertThat(new String(prepared.getBody(),java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("private schedule");
         assertThat(prepared.getUrl()).startsWith("https://fcm.googleapis.com/wp/");
     }
+    @Test void actualHttpRequestRequestsUrgentUserVisibleDelivery() throws Exception {
+        var server=keys(); var receiver=keys();
+        var gateway=new PushGateway(server.publicKey(),server.privateKey(),"mailto:test@example.com");
+        var request=gateway.buildRequest("https://fcm.googleapis.com/fcm/send/device",
+            receiver.publicKey(),Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]),
+            "{\"title\":\"PartySync\"}");
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.headers().allValues("Urgency")).containsExactly("high");
+        assertThat(request.headers().firstValue("TTL")).contains("3600");
+        assertThat(request.headers().firstValue("Content-Encoding")).contains("aes128gcm");
+    }
     @Test void disabledAndMisconfiguredKeysDoNotExposeSecrets() throws Exception {
         assertThat(new PushGateway("","","").enabled()).isFalse();
         var a=keys(); var b=keys();

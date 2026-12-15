@@ -96,7 +96,7 @@ public class PostService {
         Post post = requirePost(groupId, postId);
         if (post.isPinned() != pinned) {
             post.setPinned(pinned); posts.flush();
-            if (pinned) inbox.emit(principal,"NOTICE","새 공지","파티장이 새 공지를 고정했어요: "+post.getTitle(),postId,null,null,null,"notice:"+java.util.UUID.randomUUID());
+            if (pinned) inbox.emit(principal,"NOTICE","고정 공지","파티장이 게시글을 공지로 고정했어요: "+post.getTitle(),postId,null,null,null,"notice:"+java.util.UUID.randomUUID());
         }
         return PostResponses.Details.from(post);
     }

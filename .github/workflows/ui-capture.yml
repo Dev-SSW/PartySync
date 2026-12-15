@@ -92,7 +92,7 @@ jobs:
             # orphan 브랜치는 인덱스가 비어 있으므로 git rm은 실행하지 않습니다.
             git clean -fdx >/dev/null
           fi
-          rm -rf desktop mobile mobile-viewport manifest.json README.md
+          rm -rf desktop desktop-* mobile mobile-* manifest.json README.md
           cp -R ../screenshots/. .
           python3 - <<'PY'
           import json, os

@@ -14,19 +14,30 @@ function safePath(input) {
   return base.test(input) || detail.test(input) || schedule.test(input) || poll.test(input) ? input : '/account/groups'
 }
 
+// Every user-visible Web Push uses the approved monochrome PartySync glyph.
+// The card icon has a purple contrast background; the status-bar badge keeps
+// the original transparent silhouette. Never take an icon/image from a payload.
+const notificationIcon = '/icons/notification-icon-96.png?v=monochrome-20261215'
+const notificationBadge = '/icons/notification-badge-96.png?v=monochrome-20261215'
+const messageText = (value, fallback) => typeof value === 'string' && value.trim() ? value : fallback
+
 self.addEventListener('push', event => {
   let message = {}
-  try { message = event.data?.json() || {} } catch { /* 잘못된 데이터에도 사용자에게 알림을 표시한다. */ }
+  try {
+    const parsed = event.data?.json()
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) message = parsed
+  } catch { /* A malformed payload still produces a visible notification. */ }
   const url = safePath(message.url)
-  event.waitUntil(self.registration.showNotification(message.title || 'PartySync 일정 알림', {
-    body: message.body || '파티원의 일정이 변경되었어요.',
-    icon: '/icons/icon-192.png?v=approved-20261204',
-    // Android displays the small badge as a monochrome silhouette, not an opaque square.
-    // Generated directly from the existing approved PartySync icon during the frontend build.
-    badge: '/icons/notification-badge-96.png?v=approved-20261211',
-    tag: message.tag || 'partysync-schedule',
+  // No open window, foreground polling, login/API request, or app startup is required.
+  const options = {
+    body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
+    icon: notificationIcon,
+    badge: notificationBadge,
     data: { url },
-  }))
+  }
+  // Missing tags must not collapse unrelated alerts into a generic notification.
+  if (typeof message.tag === 'string' && message.tag.trim()) options.tag = message.tag
+  event.waitUntil(self.registration.showNotification(messageText(message.title, 'PartySync 알림'), options))
 })
 
 self.addEventListener('notificationclick', event => {

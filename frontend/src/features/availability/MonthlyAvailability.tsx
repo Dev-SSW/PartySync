@@ -56,22 +56,28 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
   }, [])
   const [date, setDate] = useState<string | null>(initialDate)
   const [recruitmentDate, setRecruitmentDate] = useState<string | null>(null)
-  const openedMeeting = (location.state as {partySyncMeetingDate?: unknown} | null)?.partySyncMeetingDate
+  const openedMeeting = (location.state as {partySyncMeetingAnchor?: {date:string;path:string;index:number}} | null)?.partySyncMeetingAnchor
   const meetingDate = pwa ? modalFromUrl : recruitmentDate
   function openMeeting(date: string) {
     if (!pwa) { setRecruitmentDate(date); return }
     const next = new URLSearchParams(params)
     next.set('meetingDate', date)
     const previousState = location.state && typeof location.state === 'object' ? location.state : {}
-    setParams(next, { state: {...previousState, partySyncMeetingDate: date}, preventScrollReset: true })
+    const index = window.history.state?.idx
+    const anchor = Number.isSafeInteger(index) && index >= 0
+      ? {date, path: location.pathname + '?' + next.toString(), index:index+1} : undefined
+    setParams(next, { state: {...previousState, partySyncMeetingAnchor: anchor}, preventScrollReset: true })
   }
   function closeMeeting() {
     if (!pwa) { setRecruitmentDate(null); return }
-    if (openedMeeting === modalFromUrl) { navigateTo(-1); return }
+    if (openedMeeting && openedMeeting.date === modalFromUrl &&
+        openedMeeting.path === location.pathname + location.search &&
+        openedMeeting.index === window.history.state?.idx) { navigateTo(-1); return }
     // External direct URL entry has no internal modal entry to pop.
     const next = new URLSearchParams(params)
     next.delete('meetingDate')
-    setParams(next, { replace: true, preventScrollReset: true })
+    setParams(next, { replace: true, preventScrollReset: true,
+      state: {...(location.state && typeof location.state === 'object' ? location.state : {}), partySyncMeetingAnchor: undefined} })
   }
   const [hours, setHours] = useState<number[]>([])
   const [saved, setSaved] = useState(false)

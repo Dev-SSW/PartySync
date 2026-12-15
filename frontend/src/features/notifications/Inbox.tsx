@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, CalendarDays, MessageSquare, Pin } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin } from '../pwa/navigation'
+import { usePwaParentLink } from '../pwa/usePwaParentLink'
 import { api, request, type Credentials } from '../../api/client'
 import { accountApi } from '../../api/account'
 import { useAccount } from '../account/AccountAuth'
@@ -108,38 +110,56 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
  </div>
 }
 export function InboxPage({ groupId }: { groupId?: number }) {
- const list = usePartyList({ guestGroupId: groupId }), navigate = useNavigate()
+ const list = usePartyList({ guestGroupId: groupId }), navigate = useNavigate(), location = useLocation()
+ const parent = usePwaParentLink(groupId ? '/groups/' + groupId : '/account/groups', true)
+ const entryState = {partySyncPwaDetailOrigin:pwaDetailOrigin(location)}
  const parties = groupId ? list.parties.filter(p => p.groupId === groupId) : list.parties
- return <section className="page inbox-page"><div className="inbox-page-heading"><div><button className="button small" onClick={() => navigate(groupId ? '/groups/' + groupId : '/account/groups')}>돌아가기</button><h1>알림함</h1></div><Link className="button" to={groupId ? '/groups/' + groupId + '/notification-settings' : '/notification-settings'}>알림 설정</Link></div>
+ return <section className="page inbox-page"><div className="inbox-page-heading"><div><button className="button small" onClick={() => {
+      if (canPopPwaDetail(location, parent.to)) navigate(-1)
+      else navigate(parent.to, {replace:parent.replace})
+    }}>돌아가기</button><h1>알림함</h1></div><Link className="button" to={groupId ? '/groups/' + groupId + '/notification-settings' : '/notification-settings'} state={entryState}>알림 설정</Link></div>
   <p className="muted">푸시 수신 여부와 관계없이 알림이 보관됩니다.</p>
-  {groupId && <Link to="/notifications">모든 파티 알림 보기</Link>}
+  {groupId && <Link to="/notifications" state={entryState}>모든 파티 알림 보기</Link>}
   {list.waiting && <Loading />}{list.error && <Feedback error={list.error} retry={list.retry} />}
   {!list.waiting && !list.error && !parties.length && <div className="card inbox-empty"><Bell size={32} /><h2>참여한 파티가 없어요</h2><Link to="/account/groups">내 파티 확인</Link></div>}
   {parties.map(p => <div className="card" key={p.groupId}><NotificationList party={p} /></div>)}
  </section>
 }
 function PartyBell({ party }: { party: Party }) {
- const { credentials, key } = useInboxAccess(party), mobile = useMobile(), navigate = useNavigate()
+ const { credentials, key } = useInboxAccess(party), mobile = useMobile(), navigate = useNavigate(), location = useLocation()
  const [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null)
  const count = useQuery({ queryKey: [...key, 'count'], queryFn: async () => notificationApi.count(await credentials()), retry: false, refetchInterval: 30000 })
  const path = '/groups/' + party.groupId + '/notifications'
- return <><button className="icon-button header-bell" ref={anchor} aria-label="알림함" aria-haspopup={mobile ? undefined : 'dialog'} aria-expanded={open} onClick={() => { if (mobile) navigate(path); else setOpen(v => !v) }}><Bell size={22} />{!!count.data?.count && <span className="inbox-count" aria-label={'읽지 않은 알림 ' + count.data.count + '개'}>{count.data.count > 99 ? '99+' : count.data.count}</span>}</button>
+ return <><button className="icon-button header-bell" ref={anchor} aria-label="알림함" aria-haspopup={mobile ? undefined : 'dialog'} aria-expanded={open} onClick={() => { if (mobile) {
+    if (!isAndroidStandalonePwa()) navigate(path)
+    else if (location.pathname !== path) {
+      if (canPopPwaDetail(location, path)) navigate(-1)
+      else navigate(path, {state:{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}})
+    }
+  } else setOpen(v => !v) }}><Bell size={22} />{!!count.data?.count && <span className="inbox-count" aria-label={'읽지 않은 알림 ' + count.data.count + '개'}>{count.data.count > 99 ? '99+' : count.data.count}</span>}</button>
   {open && <AdaptivePanel title="최근 알림" anchor={anchor.current} onClose={() => setOpen(false)}><div className="inbox-popover-scroll"><NotificationList party={party} compact onNavigate={() => setOpen(false)} /></div><Link className="button inbox-full-link" to={path} onClick={() => setOpen(false)}>전체 알림함 보기</Link><Link className="inbox-settings-link" to={'/groups/' + party.groupId + '/notification-settings'} onClick={() => setOpen(false)}>알림 설정</Link></AdaptivePanel>}
  </>
 }
 export function NotificationBell({ groupId }: { groupId?: number }) {
  const { sessions } = useAuth()
+ const location = useLocation()
  const session = sessions.find(s => s.groupId === groupId)
  const me = useQuery({ queryKey: session ? ['group', groupId, session.revision, 'me'] : ['absent-group-session', groupId], queryFn: () => api.me(session!), enabled: !!session, staleTime: 30000 })
  const party: Party | undefined = session && me.data && me.data.groupId === groupId && !me.error ? { groupId: groupId!, name: session.name, memberId: me.data.memberId, nickname: me.data.nickname, role: me.data.role, kind: session.accountUserId ? 'account' : 'guest', session } : undefined
  if (!groupId) return <GlobalBell />
- return party ? <PartyBell key={party.groupId} party={party} /> : <Link className="icon-button header-bell" aria-label="알림함" to={groupId ? '/groups/' + groupId + '/notifications' : '/notifications'}><Bell size={22} /></Link>
+ return party ? <PartyBell key={party.groupId} party={party} /> : <Link className="icon-button header-bell" aria-label="알림함" to={groupId ? '/groups/' + groupId + '/notifications' : '/notifications'} replace={isAndroidStandalonePwa() && location.pathname === '/groups/' + groupId + '/notifications'} state={location.pathname === '/groups/' + groupId + '/notifications' ? location.state : {partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Bell size={22} /></Link>
 }
 
 function GlobalBell() {
- const mobile = useMobile(), navigate = useNavigate(), anchor = useRef<HTMLButtonElement>(null)
+ const mobile = useMobile(), navigate = useNavigate(), anchor = useRef<HTMLButtonElement>(null), location = useLocation()
  const [open, setOpen] = useState(false)
- return <><button className="icon-button header-bell" ref={anchor} aria-label="알림함" aria-haspopup={mobile ? undefined : 'dialog'} aria-expanded={open} onClick={() => { if (mobile) navigate('/notifications'); else setOpen(v => !v) }}><Bell size={22} /></button>
+ return <><button className="icon-button header-bell" ref={anchor} aria-label="알림함" aria-haspopup={mobile ? undefined : 'dialog'} aria-expanded={open} onClick={() => { if (mobile) {
+    if (!isAndroidStandalonePwa()) navigate('/notifications')
+    else if (location.pathname !== '/notifications') {
+      if (canPopPwaDetail(location, '/notifications')) navigate(-1)
+      else navigate('/notifications', {state:{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}})
+    }
+  } else setOpen(v => !v) }}><Bell size={22} /></button>
  {open && <AdaptivePanel title="최근 알림" anchor={anchor.current} onClose={() => setOpen(false)}><div className="inbox-popover-scroll"><RecentParties onNavigate={() => setOpen(false)} /></div><Link className="button inbox-full-link" to="/notifications" onClick={() => setOpen(false)}>전체 알림함 보기</Link><Link className="inbox-settings-link" to="/notification-settings" onClick={() => setOpen(false)}>알림 설정</Link></AdaptivePanel>}</>
 }
 function RecentParties({ onNavigate }: { onNavigate: () => void }) {

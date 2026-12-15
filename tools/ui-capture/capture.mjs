@@ -71,7 +71,8 @@ const overlays = [
  {id:'P-calendar-day',url:'/groups/1',mode:'owner',ready:'.day-hour-row',action:'date'},
  {id:'R-recruitment-modal',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
- {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week'},
+ {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week',expectedText:'주간 일정 설정'},
+ {id:'S-repeating-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'repeating',expectedText:'반복 일정 적용 안내'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
  {id:'M-member-transfer',url:'/groups/1/members',mode:'owner',ready:'[role="dialog"]',action:'transfer'}
@@ -107,7 +108,7 @@ const adminScreens = [
  {id:'AD-00-access-denied',url:'/admin',mode:'owner',ready:'.service-desk-page',expectedText:'접근 권한 없음'},
  {id:'AD-01-dashboard',url:'/admin',mode:'admin',ready:'.admin-v1-page .desk-list',expectedText:'관리자 설정'},
  {id:'AD-02-tickets',url:'/admin/tickets',mode:'admin',ready:'.desk-list',expectedText:'파티 이용 문의'},
- {id:'AD-03-notices',url:'/admin/notices',mode:'admin',ready:'.desk-form',expectedText:'전체 공지 작성'},
+ {id:'AD-03-notices',url:'/admin/notices',mode:'admin',ready:'.desk-admin-notice-editor',expectedText:'서비스 공지 작성'},
  {id:'AD-04-audit',url:'/admin/audit',mode:'admin',ready:'.desk-audit',expectedText:'문의 처리 상태를 검토했습니다'},
  {id:'AD-05-members',url:'/admin/members',mode:'admin',ready:'.desk-members-list',expectedText:'capture_member'},
  {id:'AD-06-appeals',url:'/admin/appeals',mode:'admin',ready:'.desk-members-list',expectedText:'capture_member'},
@@ -194,6 +195,8 @@ async function interact(page,scenario){
    break;
   case 'week':
    await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
+  case 'repeating':
+   await page.getByRole('button',{name:'반복 일정 설정'}).click();break;
   case 'recovery':
    await page.getByRole('button',{name:/복구 코드 관리/}).first().click();break;
   case 'chat':
@@ -361,8 +364,9 @@ async function capture(browser,viewport,scenario){
   await mkdir(join(out,viewport.id),{recursive:true});
   if(viewport.isMobile){
     // 하단 네비게이션은 실제 휴대폰 뷰포트의 하단에 있어야 한다.
-    entry.viewportFile=join('mobile-viewport',scenario.id+'.png');
-    await mkdir(join(out,'mobile-viewport'),{recursive:true});
+    const viewportDir=viewport.id==='mobile'?'mobile-viewport':viewport.id+'-viewport';
+    entry.viewportFile=join(viewportDir,scenario.id+'.png');
+    await mkdir(join(out,viewportDir),{recursive:true});
     await tab.screenshot({path:join(out,entry.viewportFile),fullPage:false,animations:'disabled'});
     // 전체 페이지 이미지에서는 고정 메뉴가 본문 중간에 중첩되지 않도록 숨긴다.
     if(await tab.locator('.party-bottom-nav').count()) {
@@ -374,6 +378,7 @@ async function capture(browser,viewport,scenario){
  finally{await ctx.close();}
  results.push(entry);
  console.log(viewport.id+' '+scenario.id+' '+entry.status+(entry.error?' '+entry.error.slice(0,75):''));
+ if(entry.status!=='ok' && entry.warnings.length) console.error('  '+entry.warnings.join(' | '));
 }
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true});
@@ -388,7 +393,7 @@ try{
  const counts=Object.fromEntries(['ok','partial','failed'].map(status=>[status,results.filter(x=>x.status===status).length]));
  await writeFile(join(out,'manifest.json'),JSON.stringify({source:'PartySync React source + mock API',sourceRef:revision,usedRealServer:false,counts,screens:results},null,2));
  console.log('RESULT',counts);
- // 실패/누락 화면은 manifest에 공개하되, 성공 이미지가 있다면 아카이브는 갱신한다.
- // 실서비스 화면 검증 및 승인과는 별개의 자료 수집이다.
- if(counts.failed || counts.partial)process.exitCode=1;
+ // 누락/부분 캡처는 CI 실패로 표시하고 결과 ZIP만 보관한다.
+ // 모든 시나리오가 성공한 경우에만 main 아카이브를 갱신한다.
+ if(!results.length || counts.failed || counts.partial)process.exitCode=1;
 }
