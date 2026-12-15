@@ -54,7 +54,11 @@ it('설치형 Android에서도 일회성 복구 코드 state를 확인창 없이
   const view=render(<RouterProvider router={router}/>)
   try{
     expect(await screen.findByText('01')).toBeInTheDocument()
-    await waitFor(()=>expect(window.history.state?.usr).not.toHaveProperty('codes'))
+    await waitFor(()=>{
+      expect(window.history.state?.usr?.codes).toBeUndefined()
+      expect(router.state.location.state?.codes).toBeUndefined()
+      expect(window.history.state?.partySyncHierarchy?.paths).toEqual(['/','/account','/account/recovery/issued'])
+    })
     expect(confirm).not.toHaveBeenCalled()
     expect(window.history.state?.partySyncHierarchy?.paths).toEqual(['/','/account','/account/recovery/issued'])
     await act(async()=>{await router.navigate('/account')})

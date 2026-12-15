@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
-import { isAndroidStandalonePwa, nativePartyPath, planPartyHistory, readPartyHistory, stampPartyHistory, type PartyHistoryStep } from '../features/pwa/navigation'
+import { isAndroidStandalonePwa, nativePartyPath, planPartyHistory, readPartyHistory, stampPartyHistory, type PartyHistory, type PartyHistoryStep } from '../features/pwa/navigation'
 import { useUpdateSafety } from '../features/pwa/updateSafety'
 
 const drafts = new Map<symbol, string>()
@@ -25,6 +25,7 @@ export function UnsavedNavigationGuard() {
   // switching out of global utility pages reuse the app root rather than
   // leaving another party or a global menu underneath the new calendar.
   const appBase=useRef<{index:number;path:string}|null>(null)
+  const committedHierarchy=useRef<PartyHistory|null>(null)
   const transaction=useRef<{remaining:PartyHistoryStep[];expected:PartyHistoryStep;timer?:number}|null>(null)
   function cancelTransaction(){
     if(transaction.current?.timer!==undefined)window.clearTimeout(transaction.current.timer)
@@ -88,7 +89,18 @@ export function UnsavedNavigationGuard() {
       if(expected.action!=='POP')stampPartyHistory(expected)
     }
     if(isAndroidStandalonePwa()&&nativePartyPath()===path&&Number.isSafeInteger(index)&&index>=0){
-      const history=readPartyHistory(path,index,window.history.state?.partySyncHierarchy)
+      let history=readPartyHistory(path,index,window.history.state?.partySyncHierarchy)
+      // A mount-time state-only replacement can precede React Router's blocker
+      // registration (e.g. recovery-code scrubbing). Restore only our verified
+      // URL/index metadata, never the previous router user state or secrets.
+      if(!history){
+        const previous=readPartyHistory(path,index,committedHierarchy.current)
+        if(previous){
+          stampPartyHistory({action:'REPLACE',path,index,paths:previous.paths})
+          history=previous
+        }
+      }
+      committedHierarchy.current=history
       if(!appBase.current)appBase.current=history?{index:history.baseIndex,path:history.paths[0]}:{index,path}
       else if(index<=appBase.current.index)appBase.current={index,path}
     }
