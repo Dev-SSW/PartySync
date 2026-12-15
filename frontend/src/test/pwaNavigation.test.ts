@@ -9,6 +9,17 @@ it('상세 상단 복귀는 직전 목록 기록이 유효한 경우에만 POP�
   expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,3),'/groups/1/posts?page=2')).toBe(false)
   expect(canPopPwaDetail(origin('/groups/1/posts/9','',state,2),'/groups/1/posts')).toBe(false)
 })
+it('상세에서 다른 모바일 탭으로 이동하면 상세 기록을 제거하고 캘린더 앵커를 유지한다', () => {
+  const state={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=3',index:1}}
+  const detail=origin('/groups/1/posts/9','',state,2)
+  expect(planAndroidPwaTab(1,detail,'/groups/1/posts',true)).toMatchObject({back:true})
+  expect(planAndroidPwaTab(1,detail,'/groups/1/lounge',true))
+    .toMatchObject({back:false,replace:true,collapseDetail:true})
+  const calendarOrigin={partySyncPwaDetailOrigin:{path:'/groups/1?view=recruitment',index:0}}
+  expect(planAndroidPwaTab(1,origin('/groups/1/recruitments/9','',calendarOrigin,1),'/groups/1',true))
+    .toMatchObject({back:false,replace:true,collapseDetail:true})
+  expect(planAndroidPwaTab(1,detail,'/groups/1/lounge',false)).toMatchObject({back:false,replace:false})
+})
 it('상세 진입과 수정은 부모 페이지 복귀를 우선하고 무관한 이동은 압축한다', () => {
   expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/posts/9')).toBe(true)
   expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/recruitments/9')).toBe(true)

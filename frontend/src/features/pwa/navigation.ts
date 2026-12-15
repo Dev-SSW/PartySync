@@ -42,7 +42,7 @@ export function canPopPwaDetail(current: TabLocation, target: string): boolean {
 type TabAnchor = { version: 2; groupId: number; path: string; tabHistoryIndex: number }
 type TabState = { partySyncPwaTabAnchor: TabAnchor }
 
-export type TabAction = { replace: boolean; state?: TabState; back: boolean }
+export type TabAction = { replace: boolean; state?: TabState; back: boolean; collapseDetail?: boolean }
 const mainPaths = (groupId: number) => {
   const root = '/groups/' + groupId
   return [root, root + '/schedule/weekly', root + '/posts', root + '/lounge', root + '/manage']
@@ -58,8 +58,24 @@ export function planAndroidPwaTab(
 ): TabAction {
   if (!enabled) return { replace: false, back: false }
   const tabs = mainPaths(groupId)
-  if (!tabs.includes(target) || !tabs.includes(current.pathname))
+  if (!tabs.includes(target)) return { replace: false, back: false }
+  // Leaving a detail page for an unrelated tab must discard that detail entry.
+  // Otherwise hardware Back incorrectly returns to its old parent list.
+  if (!tabs.includes(current.pathname)) {
+    const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
+    const raw = current.historyIndex ?? (typeof window === 'undefined' ? undefined : window.history.state?.idx)
+    const parentPath = origin?.path.split('?')[0]
+    if (origin && parentPath && tabs.includes(parentPath) &&
+        Number.isSafeInteger(raw) && raw === origin.index + 1 &&
+        isPwaDetailDrilldown(parentPath, current.pathname)) {
+      // The board tab returns to the filtered list rather than opening a duplicate.
+      if (target === parentPath && parentPath !== '/groups/' + groupId)
+        return { replace: false, back: true }
+      // Pop the detail, then replace its parent tab if a calendar anchor exists.
+      return { replace: origin.index > 0 || target === parentPath, back: false, collapseDetail: true }
+    }
     return { replace: false, back: false }
+  }
   const rawIndex = current.historyIndex ?? (typeof window === 'undefined' ? undefined : window.history.state?.idx)
   const historyIndex = Number.isSafeInteger(rawIndex) && rawIndex >= 0 ? rawIndex as number : null
   const candidate = (current.state as {partySyncPwaTabAnchor?: unknown} | null)?.partySyncPwaTabAnchor

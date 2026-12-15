@@ -4,6 +4,7 @@ import { isAndroidStandalonePwa, isPwaDetailDrilldown } from '../features/pwa/na
 import { useUpdateSafety } from '../features/pwa/updateSafety'
 
 const drafts = new Map<symbol, string>()
+export const hasPendingUnsavedDrafts = () => drafts.size > 0
 const defaultMessage = '저장하지 않은 변경 사항이 있습니다. 나가시겠어요?'
 
 function pendingMessage(): string | null {

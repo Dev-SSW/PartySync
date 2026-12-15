@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { isAndroidStandalonePwa, planAndroidPwaTab } from '../features/pwa/navigation'
+import { hasPendingUnsavedDrafts } from '../hooks/useUnsaved'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
@@ -77,7 +78,12 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
           const action = planAndroidPwaTab(groupId, location, to)
           event.preventDefault()
           if (action.back) navigate(-1)
-          else navigate(to, { replace: action.replace, state: action.state })
+          else if (action.collapseDetail && !hasPendingUnsavedDrafts()) {
+            // Data-router navigate(-1) resolves after the parent list is restored.
+            // Discard that list when switching tabs, but keep the calendar anchor.
+            void Promise.resolve(navigate(-1)).then(() =>
+              navigate(to, { replace: action.replace, state: action.state }))
+          } else navigate(to, { replace: action.replace, state: action.state })
         }}><Icon size={21}/><span>{label}</span></Link>)}
     </nav>
   </div>
