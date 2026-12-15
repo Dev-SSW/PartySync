@@ -475,6 +475,66 @@ class PushApiIntegrationTest {
             """,Long.class)).isEqualTo(2);
     }
 
+    @Test void adjacentThirtySecondCommentWindowsAreSentSeparately() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long post=notificationTestPost();
+        long firstComment=notificationTestComment(post,"First window comment");
+        notificationTestInbox(post,firstComment,"first-comment-window","First window only");
+        engagement.enqueueInbox(owner.group().groupId(),"first-comment-window","COMMENT");
+        // Simulate the first window becoming due while the next 30-second
+        // window is already queued. This reproduces the old 60-second overlap.
+        jdbc.update("""
+            UPDATE engagement_push_delivery
+            SET event_key='digest:COMMENT:previous-window',
+                due_at=now()-interval '1 second'
+            WHERE kind='COMMENT'
+            """);
+        long secondComment=notificationTestComment(post,"Second window comment");
+        notificationTestInbox(post,secondComment,"second-comment-window","Second window only");
+        engagement.enqueueInbox(owner.group().groupId(),"second-comment-window","COMMENT");
+        // A deterministic future due time within the old, erroneous +60s range.
+        // Avoid a flaky test when wall-clock time is near a 30-second boundary.
+        jdbc.update("""
+            UPDATE engagement_push_delivery SET due_at=now()+interval '45 seconds'
+            WHERE kind='COMMENT' AND event_key<>'digest:COMMENT:previous-window'
+            """);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='COMMENT'
+            """,Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND sent_at IS NULL AND due_at>now()
+            """,Long.class)).isEqualTo(1);
+
+        engagement.dispatch();
+        var payloads=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),payloads.capture());
+        assertThat(json.readTree(payloads.getValue()).get("body").asText())
+            .isEqualTo("First window only");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND sent_at IS NULL
+            """,Long.class)).isEqualTo(1);
+
+        jdbc.update("""
+            UPDATE engagement_push_delivery
+            SET due_at=now()-interval '1 second'
+            WHERE kind='COMMENT' AND sent_at IS NULL
+            """);
+        engagement.dispatch();
+        verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),payloads.capture());
+        assertThat(json.readTree(payloads.getAllValues().getLast()).get("body").asText())
+            .isEqualTo("Second window only");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(2);
+    }
+
     @Test void digestNeverFallsBackToOldUnreadOrDeletedComments() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
         long post=notificationTestPost();

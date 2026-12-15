@@ -422,8 +422,9 @@ public class EngagementPushNotifications {
             // Immediate pushes use the exact originating inbox event. A second
             // notice must never reuse the latest unread notice's payload.
             String notificationKey=digest?null:job.key().substring("inbox:".length());
-            // Read only items recorded for this delivery (or its still-pending sibling
-            // digests). Old unread notifications are never a fallback for a new event.
+            // Each 30-second comment window has its own durable delivery ID.
+            // Never include the following window, even if its due_at is within
+            // 60 seconds: doing so merges messages and can suppress the next push.
             var inbox=digest ? db.queryForList("""
                 SELECT DISTINCT n.id,n.body,n.target_id FROM engagement_push_inbox_item link
                 JOIN engagement_push_delivery d ON d.id=link.delivery_id
@@ -431,14 +432,11 @@ public class EngagementPushNotifications {
                 JOIN post item ON item.id=n.target_id AND item.group_id=n.group_id
                 LEFT JOIN post_comment c ON c.id=n.comment_id AND c.post_id=item.id
                   AND c.group_id=n.group_id
-                WHERE d.subscription_id=? AND d.kind=? AND d.sent_at IS NULL
-                  AND (d.due_at<=now()+interval '60 seconds' OR d.id=?)
-                  AND n.recipient_id=? AND n.group_id=? AND n.type=? AND n.read_at IS NULL
-                  AND (?::text<>'NOTICE' OR item.pinned)
-                  AND (?::text<>'COMMENT' OR (n.comment_id IS NOT NULL AND c.id IS NOT NULL))
+                WHERE d.id=? AND d.kind='COMMENT' AND d.sent_at IS NULL
+                  AND n.recipient_id=? AND n.group_id=? AND n.type='COMMENT' AND n.read_at IS NULL
+                  AND n.comment_id IS NOT NULL AND c.id IS NOT NULL
                 ORDER BY n.id DESC
-                """,job.subscriptionId(),job.kind(),job.id(),job.memberId(),job.groupId(),
-                job.kind(),job.kind(),job.kind()) : db.queryForList("""
+                """,job.id(),job.memberId(),job.groupId()) : db.queryForList("""
                 SELECT n.title,n.body,n.target_id FROM in_app_notification n
                 LEFT JOIN post item ON item.id=n.target_id AND item.group_id=n.group_id
                 WHERE n.recipient_id=? AND n.group_id=?
@@ -520,13 +518,9 @@ public class EngagementPushNotifications {
             if(status==404||status==410) {
                 db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
             } else if(status>=200&&status<300) {
-                if(job.kind().equals("COMMENT"))
-                    db.update("""
-                        UPDATE engagement_push_delivery SET sent_at=now(),delivered_at=now()
-                        WHERE subscription_id=? AND kind=? AND sent_at IS NULL
-                          AND due_at<=now()+interval '60 seconds'
-                        """,job.subscriptionId(),job.kind());
-                else delivered(job);
+                // Completion is scoped to the claimed delivery and lease.
+                // Adjacent comment windows remain pending until their own due time.
+                delivered(job);
             }
             else if(status==429||status>=500) retry(job);
             else complete(job);
