@@ -83,3 +83,24 @@ it('작성 및 수정 복귀는 실제 인접 부모의 필터와 상세 쿼리�
   const detail={partySyncPwaDetailOrigin:{path:'/groups/1/posts/9?comment=1',index:2}}
   expect(pwaReturnPath(origin('/groups/1/posts/9/edit','',detail,3),'/groups/1/posts/9')).toBe('/groups/1/posts/9?comment=1')
 })
+
+it('상세에서 나온 뒤 탭을 100회 전환해도 부모가 보존되고 추가 기록을 생성하지 않는다', () => {
+  const parent={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=3',index:7}}
+  const leave=planAndroidPwaTab(1,origin('/groups/1/posts/9','',parent,8),'/groups/1/lounge',true)
+  expect(leave).toMatchObject({replace:true,back:false,state:{partySyncPwaTabAnchor:{version:2,groupId:1,path:'/groups/1/posts?page=3',tabHistoryIndex:8}}})
+  let path='/groups/1/lounge', state=leave.state
+  for(let i=0;i<100;i++){
+    const target=['/groups/1/manage','/groups/1/schedule/weekly','/groups/1/lounge'][i%3]
+    const action=planAndroidPwaTab(1,origin(path,'',state,8),target,true)
+    expect(action).toMatchObject({replace:true,back:false,state:leave.state})
+    path=target;state=action.state
+  }
+  expect(planAndroidPwaTab(1,origin(path,'',state,8),'/groups/1/posts',true)).toMatchObject({back:true})
+})
+it('관리 세부 및 작성 화면에서도 확인된 부모 탭으로만 POP한다',()=>{
+  const parent={partySyncPwaDetailOrigin:{path:'/groups/1/manage',index:5}}
+  expect(planAndroidPwaTab(1,origin('/groups/1/members','',parent,6),'/groups/1/manage',true)).toMatchObject({back:true})
+  expect(planAndroidPwaTab(1,origin('/groups/1/members','',parent,9),'/groups/1/manage',true)).toMatchObject({back:false,replace:false})
+  const form={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=2',index:3}}
+  expect(planAndroidPwaTab(1,origin('/groups/1/posts/polls/new','',form,4),'/groups/1/posts',true)).toMatchObject({back:true})
+})

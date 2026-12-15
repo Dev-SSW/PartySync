@@ -1,7 +1,9 @@
 import { NotificationSettings } from '../features/notifications/NotificationSettings'
 import { InboxPage } from '../features/notifications/Inbox'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { pwaDetailOrigin } from '../features/pwa/navigation'
+import { usePwaParentLink } from '../features/pwa/usePwaParentLink'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, CircleHelp, Copy, Crown, LogOut, MailPlus, Settings, Star, UsersRound } from 'lucide-react'
 import { api } from '../api/client'
@@ -18,15 +20,17 @@ import '../features/party/management.css'
 
 const dateLabel = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value)) : '—'
 
-/** Explicit parent route for iOS standalone and direct links, without history.back(). */
+/** Restore the adjacent management page; direct entry uses the canonical parent. */
 function ManagementBackLink() {
   const { session } = useGroupSession()
-  return <Link className="back-link" to={'/groups/'+session!.groupId+'/manage'}>
+  const parent = usePwaParentLink('/groups/'+session!.groupId+'/manage')
+  return <Link className="back-link" {...parent}>
     <ArrowLeft size={16}/>파티 관리로
   </Link>
 }
 export function PartyManagement() {
   const { session } = useGroupSession()
+  const location = useLocation()
   const base = `/groups/${session!.groupId}`
   return <section className="page management-page"><h1>파티 관리</h1><p className="muted">파티원과 초대 정보를 관리하세요.</p>
     <div className="management-links">{[
@@ -34,7 +38,7 @@ export function PartyManagement() {
       { path: '/invite', label: '초대하기', icon: MailPlus, description: '초대 링크와 코드' },
       { path: '/settings', label: '파티 설정', icon: Settings, description: '파티 정보와 기본 파티 설정' },
       { path: '/help', label: '도움말', icon: CircleHelp, description: '일정과 파티 이용 안내' },
-    ].map(({ path, label, icon: Icon, description }) => <Link className="card management-link" key={path} to={base + path}><Icon size={24} /><span><strong>{label}</strong><span className="muted small-text">{description}</span></span></Link>)}</div>
+    ].map(({ path, label, icon: Icon, description }) => <Link className="card management-link" key={path} to={base + path} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Icon size={24} /><span><strong>{label}</strong><span className="muted small-text">{description}</span></span></Link>)}</div>
   </section>
 }
 export function PartyMembers() {

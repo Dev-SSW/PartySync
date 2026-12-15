@@ -39,14 +39,17 @@ export function canPopPwaDetail(current: TabLocation, target: string): boolean {
   return !!origin && origin.path === target && Number.isSafeInteger(index)
     && index === origin.index + 1
 }
-/** Prefer the real adjacent parent including its filter/date query. Never
- * trust a stale origin or use it to jump to a different route. */
-export function pwaReturnPath(current: TabLocation, fallback: string): string {
+/** A locally recorded, adjacent entry is required before any programmatic POP. */
+export function pwaAdjacentOrigin(current: TabLocation): string | undefined {
   const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
-  if (origin && typeof origin.path === 'string' &&
-      origin.path.split('?')[0] === fallback.split('?')[0] &&
+  if (origin && typeof origin.path === 'string' && origin.path.startsWith('/') &&
+      !origin.path.startsWith('//') && !origin.path.includes('\\') &&
       canPopPwaDetail(current, origin.path)) return origin.path
-  return fallback
+}
+/** Prefer the real adjacent parent including its filter/date query. */
+export function pwaReturnPath(current: TabLocation, fallback: string): string {
+  const parent = pwaAdjacentOrigin(current)
+  return parent && parent.split('?')[0] === fallback.split('?')[0] ? parent : fallback
 }
 type TabAnchor = { version: 2; groupId: number; path: string; tabHistoryIndex: number }
 type TabState = { partySyncPwaTabAnchor: TabAnchor }
@@ -73,16 +76,23 @@ export function planAndroidPwaTab(
   if (!tabs.includes(current.pathname)) {
     const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
     const raw = current.historyIndex ?? (typeof window === 'undefined' ? undefined : window.history.state?.idx)
-    const parentPath = origin?.path.split('?')[0]
+    const parentPath = typeof origin?.path === 'string' ? origin.path.split('?')[0] : undefined
     if (origin && parentPath && tabs.includes(parentPath) &&
         Number.isSafeInteger(raw) && raw === origin.index + 1 &&
-        isPwaDetailDrilldown(parentPath, current.pathname)) {
+        (isPwaDetailDrilldown(parentPath, current.pathname) ||
+          (parentPath === '/groups/' + groupId + '/manage' &&
+            ['members', 'invite', 'settings', 'help'].some(segment => current.pathname === '/groups/' + groupId + '/' + segment)) ||
+          (parentPath === '/groups/' + groupId + '/posts' &&
+            ['categories', 'posts/new', 'posts/polls/new'].some(segment => current.pathname === '/groups/' + groupId + '/' + segment)) ||
+          (parentPath === '/groups/' + groupId && current.pathname === parentPath + '/recruitments/new'))) {
       // The board tab returns to the filtered list rather than opening a duplicate.
       if (target === parentPath)
         return { replace: false, back: true }
       // Replace the detail only. Preserve its actual parent, and avoid a
       // second navigation racing an asynchronous browser POP.
-      return { replace: true, back: false }
+      return { replace: true, back: false, state: {
+        partySyncPwaTabAnchor: { version: 2, groupId, path: origin.path, tabHistoryIndex: raw as number },
+      } }
     }
     return { replace: false, back: false }
   }
