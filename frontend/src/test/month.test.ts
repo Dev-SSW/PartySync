@@ -9,16 +9,16 @@ describe('KST 날짜 전용 월간 계산', () => {
     expect(moveMonth('2027-01-01', -1)).toBe('2026-12-01')
     expect(monthDates('2028-02-01')).toContain('2028-02-29')
   })
-  it.each(['2026-02-01', '2026-03-01', '2026-12-01', '2027-01-01', '2028-02-01', '2021-02-01'])('%s는 월요일 시작 7열과 최대 6주이며 날짜 누락이 없다', month => {
+  it.each(['2026-02-01', '2026-03-01', '2026-12-01', '2027-01-01', '2028-02-01', '2021-02-01'])('%s는 일요일 시작 7열과 최대 6주이며 날짜 누락이 없다', month => {
     const dates = monthDates(month)
     expect([28, 35, 42]).toContain(dates.length)
-    expect(new Date(dates[0] + 'T00:00:00Z').getUTCDay()).toBe(1)
-    expect(new Date(dates.at(-1)! + 'T00:00:00Z').getUTCDay()).toBe(0)
+    expect(new Date(dates[0] + 'T00:00:00Z').getUTCDay()).toBe(0)
+    expect(new Date(dates.at(-1)! + 'T00:00:00Z').getUTCDay()).toBe(6)
     expect(new Set(dates).size).toBe(dates.length)
     expect(dates.every((date, index) => index === 0 || date === addDays(dates[index - 1], 1))).toBe(true)
   })
   it('42일도 31+11일로 나누고 겹치거나 빠진 날짜가 없다', () => {
-    const ranges = monthRanges('2026-03-01')
+    const ranges = monthRanges('2026-05-01')
     expect(ranges).toHaveLength(2)
     const combined = ranges.flatMap(range => {
       const dates = []
@@ -26,7 +26,8 @@ describe('KST 날짜 전용 월간 계산', () => {
       expect(dates.length).toBeLessThanOrEqual(31)
       return dates
     })
-    expect(combined).toEqual(monthDates('2026-03-01'))
+    expect(combined).toEqual(monthDates('2026-05-01'))
+    expect(combined).toHaveLength(42)
   })
 })
 describe('서울 자정 일정 갱신', () => {
@@ -78,4 +79,12 @@ describe('시간 교집합·월간 히트맵·추천', () => {
       .toEqual(['2026-12-08','2026-12-09','2026-12-10'])
     expect(recommendedDates(candidates,'2026-12-11')).toEqual([])
   })
+})
+
+it('일요일 시작과 토요일 종료 월은 여분의 주를 추가하지 않는다',()=>{
+  const dates=monthDates('2026-02-01')
+  expect(dates).toHaveLength(28)
+  expect(dates[0]).toBe('2026-02-01')
+  expect(dates.at(-1)).toBe('2026-02-28')
+  expect(monthDates('2027-01-01')[0]).toBe('2026-12-27')
 })

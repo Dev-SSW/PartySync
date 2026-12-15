@@ -138,6 +138,9 @@ describe('월간 캘린더 조회와 시간 선택', () => {
       expect((Date.parse(params.get('to')!) - Date.parse(params.get('from')!)) / 86400000).toBeLessThanOrEqual(30)
     }
     expect(document.querySelectorAll('.month-date')).toHaveLength(dates.length)
+    expect(Array.from(document.querySelectorAll('.month-weekdays span')).map(el=>el.textContent)).toEqual(['일','월','화','수','목','금','토'])
+    expect(document.querySelector('.month-date:first-child .date-number')).toHaveClass('calendar-sunday')
+    expect(document.querySelector('.month-date:nth-child(7) .date-number')).toHaveClass('calendar-saturday')
   })
   it('서버 배열 순서에 관계없이 날짜별 인원을 표시한다', async () => {
     const { date } = setup({ shuffled: true })

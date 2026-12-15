@@ -1,4 +1,4 @@
-import { addDays, monday, seoulToday, summarizeWeek, type ScheduleDay } from './schedule'
+import { addDays, sunday, seoulToday, summarizeWeek, type ScheduleDay } from './schedule'
 import type { CommonAvailability } from '../types/api'
 
 export const monthStart = (date: string) => date.slice(0, 7) + '-01'
@@ -15,7 +15,7 @@ export function moveMonth(month: string, delta: number) {
 }
 export function monthDates(month: string) {
   const first = monthStart(month), last = addDays(moveMonth(first, 1), -1)
-  const from = monday(first), to = addDays(monday(last), 6)
+  const from = sunday(first), to = addDays(sunday(last), 6)
   const dates: string[] = []
   for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
   return dates
