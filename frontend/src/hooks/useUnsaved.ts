@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router-dom'
-import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { isAndroidStandalonePwa, isPwaDetailDrilldown } from '../features/pwa/navigation'
 import { useUpdateSafety } from '../features/pwa/updateSafety'
 
 const drafts = new Map<symbol, string>()
@@ -24,8 +24,13 @@ export function UnsavedNavigationGuard() {
       currentLocation.search !== nextLocation.search
     if (!changed) return false
     if (drafts.size > 0) return true
+    // A list -> detail or detail -> edit entry must survive hardware Back.
+    // All other ordinary tab visits remain compressed to avoid a long exit chain.
+    // This is lower priority than unsaved drafts and higher than tab compaction.
+    if (isAndroidStandalonePwa() && historyAction === 'PUSH' &&
+        isPwaDetailDrilldown(currentLocation.pathname, nextLocation.pathname)) return false
     // Once Android's installed PWA has a home entry, replace subsequent
-    // page visits instead of accumulating a chain of detail/list routes.
+    // unrelated visits instead of accumulating a chain of tab routes.
     // Real browser history and iOS navigation must remain untouched.
     if (!isAndroidStandalonePwa() || historyAction !== 'PUSH') return false
     // Opening a standalone policy document from another screen must preserve

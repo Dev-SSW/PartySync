@@ -10,6 +10,35 @@ export function isAndroidStandalonePwa(): boolean {
 }
 
 export type TabLocation = { pathname: string; search: string; state: unknown; historyIndex?: number }
+export type DetailOrigin = { path: string; index: number }
+
+/** Keep a single list entry below its detail page, without preserving a chain
+ * of unrelated tabs. Direct notification/deep-link entries have no list origin. */
+export function pwaDetailOrigin(location: Pick<TabLocation, 'pathname' | 'search'>): DetailOrigin | undefined {
+  if (!isAndroidStandalonePwa()) return undefined
+  const index = window.history.state?.idx
+  return Number.isSafeInteger(index) && index >= 0
+    ? { path: location.pathname + location.search, index } : undefined
+}
+
+export function isPwaDetailDrilldown(currentPath: string, nextPath: string): boolean {
+  const post = /^\/groups\/([1-9]\d*)\/posts\/([1-9]\d+)$/.exec(nextPath)
+  if (post && currentPath === '/groups/' + post[1] + '/posts') return true
+  const recruitment = /^\/groups\/([1-9]\d*)\/recruitments\/([1-9]\d+)$/.exec(nextPath)
+  if (recruitment && (currentPath === '/groups/' + recruitment[1] ||
+    currentPath === '/groups/' + recruitment[1] + '/posts')) return true
+  // A detail -> edit transition is another meaningful layer for hardware Back.
+  const edit = /^\/groups\/([1-9]\d*)\/(posts|recruitments)\/([1-9]\d+)\/edit$/.exec(nextPath)
+  return !!edit && currentPath === '/groups/' + edit[1] + '/' + edit[2] + '/' + edit[3]
+}
+
+export function canPopPwaDetail(current: TabLocation, target: string): boolean {
+  if (!isAndroidStandalonePwa()) return false
+  const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
+  const index = current.historyIndex ?? window.history.state?.idx
+  return !!origin && origin.path === target && Number.isSafeInteger(index)
+    && index === origin.index + 1
+}
 type TabAnchor = { version: 2; groupId: number; path: string; tabHistoryIndex: number }
 type TabState = { partySyncPwaTabAnchor: TabAnchor }
 

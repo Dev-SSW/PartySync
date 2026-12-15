@@ -29,18 +29,40 @@ function setup(initialEntries = ['/groups/1', '/groups/1/posts'], initialIndex =
 }
 afterEach(() => { window.history.replaceState(null, '') })
 
-it('Android 설치형 PWA에서는 여러 상세·탭 PUSH가 초기 홈 뒤 한 기록에 압축되어 한 번에 홈으로 복귀한다', async () => {
+it('Android 설치형 PWA에서는 관련 없는 여러 화면 이동을 한 기록에 압축한다', async () => {
   mockDevice()
   const router = setup()
   await act(async () => { await router.navigate('/groups/1/posts/12') })
+  expect(router.state.historyAction).toBe('PUSH')
+  await act(async () => { await router.navigate(-1) })
+  expect(router.state.location.pathname).toBe('/groups/1/posts')
+  await act(async () => { await router.navigate('/groups/1/posts/12') })
+  expect(router.state.historyAction).toBe('PUSH')
+  await act(async () => { await router.navigate('/groups/1/lounge') })
   await waitFor(() => expect(router.state.historyAction).toBe('REPLACE'))
+  // An unrelated tab transition compresses its own entry, not the parent list.
+  await act(async () => { await router.navigate(-1) })
+  expect(router.state.location.pathname).toBe('/groups/1/posts')
+  await act(async () => { await router.navigate('/groups/1/posts/12') })
   expect(router.state.location.pathname).toBe('/groups/1/posts/12')
   await act(async () => { await router.navigate('/groups/1/schedule/weekly') })
   await waitFor(() => expect(router.state.historyAction).toBe('REPLACE'))
   await act(async () => { await router.navigate('/groups/1/lounge') })
   expect(router.state.location.pathname).toBe('/groups/1/lounge')
   await act(async () => { await router.navigate(-1) })
-  await waitFor(() => expect(router.state.location.pathname).toBe('/groups/1'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/groups/1/posts'))
+  await act(async () => { await router.navigate(-1) })
+  expect(router.state.location.pathname).toBe('/groups/1')
+})
+it('Android 설치형 PWA에서 게시판 목록 → 상세 → 목록 → 캘린더 순서를 유지한다', async () => {
+  mockDevice()
+  const router = setup()
+  await act(async () => { await router.navigate('/groups/1/posts/12') })
+  expect(router.state.historyAction).toBe('PUSH')
+  await act(async () => { await router.navigate(-1) })
+  expect(router.state.location.pathname).toBe('/groups/1/posts')
+  await act(async () => { await router.navigate(-1) })
+  expect(router.state.location.pathname).toBe('/groups/1')
 })
 it('Android 설치형 PWA에서는 캘린더 모임 모달의 PUSH 이력을 보존해 뒤로가기로 모달만 닫는다', async () => {
   mockDevice()

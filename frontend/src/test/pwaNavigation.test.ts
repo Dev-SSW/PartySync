@@ -1,6 +1,16 @@
-import { isAndroidStandalonePwa, planAndroidPwaTab } from '../features/pwa/navigation'
+import { isAndroidStandalonePwa, isPwaDetailDrilldown, planAndroidPwaTab } from '../features/pwa/navigation'
 
 const origin=(pathname:string,search='',state:unknown=null,historyIndex=0)=>({pathname,search,state,historyIndex})
+it('상세 진입과 수정은 부모 페이지 복귀를 우선하고 무관한 이동은 압축한다', () => {
+  expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/posts/9')).toBe(true)
+  expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/recruitments/9')).toBe(true)
+  expect(isPwaDetailDrilldown('/groups/1','/groups/1/recruitments/9')).toBe(true)
+  expect(isPwaDetailDrilldown('/groups/1/posts/9','/groups/1/posts/9/edit')).toBe(true)
+  expect(isPwaDetailDrilldown('/groups/1/posts/9','/groups/1/lounge')).toBe(false)
+  expect(isPwaDetailDrilldown('/groups/2/posts','/groups/1/posts/9')).toBe(false)
+  expect(isPwaDetailDrilldown('/groups/1/posts','/groups/1/posts/new')).toBe(false)
+})
+
 describe('설치형 PWA 주요 탭 탐색 결정',()=>{
   it('첫 이동은 기존 화면을 보존하고 이후 이동은 탭 기록 하나만 사용한다',()=>{
     const first=planAndroidPwaTab(3,origin('/groups/3','?view=recruitment'),'/groups/3/posts',true)

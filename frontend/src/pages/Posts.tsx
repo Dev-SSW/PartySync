@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3, CalendarDays } from 'lucide-react'
 import { boardApi } from '../api/board'
@@ -55,7 +55,7 @@ export function PostList() {
     return <li key={'meeting-'+item.recruitmentId}
       className={'board-recruitment-row '+(closed?'closed-poll-post':'active-poll-post')}>
       <Link to={base+'/recruitments/'+item.recruitmentId}
-        state={{fromBoard:true,postListSearch:location.search}}>
+        state={{fromBoard:true,postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
         <span className="post-list-title">
           <span className="poll-list-badge"><CalendarDays size={16}/>
             {closed?'마감된 모임 투표':item.status==='FULL'?'정원 충족 모임 투표':'모집 중 모임 투표'}
@@ -84,7 +84,7 @@ export function PostList() {
       {showMeetings&&closedMeetings.error&&<Feedback error={closedMeetings.error} retry={()=>void closedMeetings.refetch()}/>}
       {posts.isPending ? <Loading /> : posts.error ? <Feedback error={posts.error} retry={() => void posts.refetch()} /> : <><div className="post-list-head"><span>제목</span><span>작성자</span><span>작성일</span></div>{(posts.data.content.length>0||meetingCount>0) ? <ul className="post-list">
       {activeMeetings.map(meetingRow)}
-      {posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`} state={{...(location.state && typeof location.state === 'object' ? location.state : {}),postListSearch:location.search}}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}
+      {posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`} state={{...(location.state && typeof location.state === 'object' ? location.state : {}),postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}
       {endedMeetings.map(meetingRow)}
       </ul> : <p className="board-empty">{showMeetings&&(openMeetings.isPending||closedMeetings.isPending)?'모임 투표를 불러오는 중입니다.':'게시글과 모임 투표가 없습니다.'}</p>}<div className="pagination"><button className="button small" disabled={page === 0} onClick={() => changePage(page - 1)}>이전 페이지</button><span>{page + 1} / {Math.max(posts.data.totalPages, 1)} · 게시글 {posts.data.totalElements}개</span><button className="button small" disabled={!posts.data.hasNext} onClick={() => changePage(page + 1)}>다음 페이지</button></div></>}
     </div></section>
@@ -107,7 +107,14 @@ export function PostDetail() {
   if (post.isPending) return <Loading />
   if (post.error) return <div className="page"><Feedback error={post.error} retry={() => void post.refetch()} /></div>
   const data = post.data, own = data.authorId === me.data!.memberId, canDelete = own || me.data!.role === 'OWNER'
-  return <article className="page board-page"><Link className="back-link" to={`/groups/${session!.groupId}/posts${listSearch}`} state={location.state}><ArrowLeft size={16} /> 게시글 목록</Link><div className="card post-detail"><div className="post-detail-top"><span className="badge">{data.categoryName}</span><div className="actions wrap">{data.pinned && <span className="pin-badge"><Pin size={16} />고정 공지</span>}{me.data!.role === 'OWNER' && <button className="button pin-button" disabled={pin.isPending} onClick={() => pin.mutate(!data.pinned)}><Pin size={17} />{data.pinned ? '공지 고정 해제' : '공지 고정'}</button>}</div></div><h1>{data.title}</h1><div className="post-meta"><span>{data.authorNickname}</span><span>작성 {postDate(data.createdAt)}</span>{data.updatedAt !== data.createdAt && <span>수정 {postDate(data.updatedAt)}</span>}</div><FormattedContent content={data.content || ''} format={data.contentFormat} /><PollPanel postId={id}/><div className="post-actions"><button type="button" className="button" onClick={()=>setReportOpen(true)}>게시글 신고</button>{own && <Link className="button" to={`/groups/${session!.groupId}/posts/${id}/edit`}>게시글 수정</Link>}{canDelete && <button className="button danger" disabled={remove.isPending} onClick={() => { if (window.confirm('이 게시글을 삭제할까요? 삭제한 내용은 복구할 수 없습니다.')) remove.mutate() }}>{remove.isPending ? '삭제 중…' : '게시글 삭제'}</button>}</div>{remove.error && <Feedback error={remove.error} />}{pin.error && <Feedback error={pin.error} />}</div>{notificationParams.has('comment') && <p role="status" className="muted small-text">댓글 알림에서 이동했어요. 댓글이 보이지 않으면 더 보기를 확인하세요. 삭제된 댓글은 표시되지 않습니다.</p>}<Comments postId={id} />{reportOpen&&<TargetReportDialog targetType="POST" targetId={id} targetLabel={`게시글: ${data.title}`} onClose={()=>setReportOpen(false)}/>}</article>
+  return <article className="page board-page"><Link className="back-link" to={`/groups/${session!.groupId}/posts${listSearch}`} state={location.state}
+      onClick={event=>{
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (canPopPwaDetail(location, `/groups/${session!.groupId}/posts${listSearch}`)) {
+          event.preventDefault(); navigate(-1)
+        }
+      }}><ArrowLeft size={16} /> 게시글 목록</Link><div className="card post-detail"><div className="post-detail-top"><span className="badge">{data.categoryName}</span><div className="actions wrap">{data.pinned && <span className="pin-badge"><Pin size={16} />고정 공지</span>}{me.data!.role === 'OWNER' && <button className="button pin-button" disabled={pin.isPending} onClick={() => pin.mutate(!data.pinned)}><Pin size={17} />{data.pinned ? '공지 고정 해제' : '공지 고정'}</button>}</div></div><h1>{data.title}</h1><div className="post-meta"><span>{data.authorNickname}</span><span>작성 {postDate(data.createdAt)}</span>{data.updatedAt !== data.createdAt && <span>수정 {postDate(data.updatedAt)}</span>}</div><FormattedContent content={data.content || ''} format={data.contentFormat} /><PollPanel postId={id}/><div className="post-actions"><button type="button" className="button" onClick={()=>setReportOpen(true)}>게시글 신고</button>{own && <Link className="button" to={`/groups/${session!.groupId}/posts/${id}/edit`}
+        state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>게시글 수정</Link>}{canDelete && <button className="button danger" disabled={remove.isPending} onClick={() => { if (window.confirm('이 게시글을 삭제할까요? 삭제한 내용은 복구할 수 없습니다.')) remove.mutate() }}>{remove.isPending ? '삭제 중…' : '게시글 삭제'}</button>}</div>{remove.error && <Feedback error={remove.error} />}{pin.error && <Feedback error={pin.error} />}</div>{notificationParams.has('comment') && <p role="status" className="muted small-text">댓글 알림에서 이동했어요. 댓글이 보이지 않으면 더 보기를 확인하세요. 삭제된 댓글은 표시되지 않습니다.</p>}<Comments postId={id} />{reportOpen&&<TargetReportDialog targetType="POST" targetId={id} targetLabel={`게시글: ${data.title}`} onClose={()=>setReportOpen(false)}/>}</article>
 }
 
 export function PostEditor({ editing = false, poll = false }: { editing?: boolean; poll?: boolean }) {

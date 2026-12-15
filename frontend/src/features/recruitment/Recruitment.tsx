@@ -66,7 +66,9 @@ function summary(item: Recruitment) {
 }
 function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] }
 function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
-  return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}>
+  const location = useLocation()
+  return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}
+    state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
     <div className="recruitment-card-heading">{cardStatus(item)}<strong>{item.title}</strong></div>
     <p className="recruitment-muted">{item.description || '모임 안내가 없습니다.'}</p>
     <div className="recruitment-card-meta">{summary(item)}</div>
