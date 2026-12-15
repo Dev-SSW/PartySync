@@ -54,3 +54,30 @@ it('직전 목록 경로와 인덱스가 유효한 경우에만 명시적 POP를
   vi.spyOn(navigator,'userAgent','get').mockReturnValue('iPhone Safari')
   expect(isAndroidStandalonePwa()).toBe(false)
 })
+
+it('전역 화면도 동급 메뉴와 상위 계층을 구분한다',()=>{
+  const base=history([root,root+'/posts?page=2'])
+  expect(planPartyHistory(base,1,'/admin/tickets',null)).toMatchObject([
+    {action:'REPLACE',path:'/admin',index:1},{action:'PUSH',path:'/admin/tickets',index:2}
+  ])
+  expect(partyRouteChain('/admin/appeals',null,[root,'/admin','/admin/members'])).toEqual([root,'/admin','/admin/members','/admin/appeals'])
+  expect(partyRouteChain('/account/groups',null,[root,'/account'])).toEqual([root,'/account/groups'])
+  expect(partyRouteChain('/groups/new',null,[root,'/account/groups'])).toEqual([root,'/account/groups','/groups/new'])
+  expect(partyRouteChain('/notification-settings',null)).toEqual(['/','/notifications','/notification-settings'])
+  expect(partyRouteChain('/support/12?groupId=1',null)).toEqual([root,'/support?groupId=1','/support/12?groupId=1'])
+  expect(partyRouteChain('/legal/terms?groupId=1',null)).toEqual([root,'/service-info?groupId=1','/legal/terms?groupId=1'])
+  expect(partyRouteChain('/unknown',null)).toEqual(['/','/unknown'])
+  expect(partyRouteChain('/launch',null)).toBeNull()
+})
+it('인증과 복구 코드 경로는 이전 보호 페이지 또는 일회성 페이지를 부모로 남기지 않는다',()=>{
+  expect(partyRouteChain('/login',null,[root,'/account'])).toEqual(['/','/login'])
+  expect(partyRouteChain('/recover?returnTo=%2Fjoin',null)).toEqual(['/','/login?returnTo=%2Fjoin','/recover?returnTo=%2Fjoin'])
+  expect(partyRouteChain('/register?returnTo=%2Fjoin&policy=terms',null)).toEqual(['/','/register?returnTo=%2Fjoin','/register?returnTo=%2Fjoin&policy=terms'])
+  const welcome=history(['/','/account','/account/recovery/welcome'])
+  const issued=planPartyHistory(welcome,2,'/account/recovery/issued',{initial:true,codes:['secret']})!
+  expect(issued).toMatchObject([{action:'REPLACE',index:2,paths:['/','/account','/account/recovery/issued']}])
+  const scrub=planPartyHistory(history(issued[0].paths),2,'/account/recovery/issued',null)!
+  expect(scrub[0].state).not.toHaveProperty('codes')
+  expect(scrub[0].state).not.toHaveProperty('initial')
+  expect(readPartyHistory('/account/recovery/issued',2,history(issued[0].paths))).not.toBeNull()
+})

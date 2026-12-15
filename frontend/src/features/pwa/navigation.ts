@@ -52,19 +52,64 @@ export function pwaReturnPath(current: TabLocation, fallback: string): string {
   return parent && parent.split('?')[0] === fallback.split('?')[0] ? parent : fallback
 }
 
-/** Android party hierarchy. The calendar is the root; peer menu entries are
- * mutually exclusive. Search parameters survive only on retained ancestors. */
+/** Android app hierarchy. Home or the active party calendar is the root;
+ * peer menu entries are mutually exclusive. */
 export type PartyHistory = {version:3; baseIndex:number; paths:string[]}
 export type PartyHistoryStep = {action:'PUSH'|'REPLACE'|'POP'; path:string; index:number; paths:string[]; delta?:number; state?:unknown}
 const pathOnly = (path:string) => path.split(/[?#]/)[0]
 const groupRoot = (path:string) => /^\/groups\/([1-9]\d*)(?:\/|$)/.exec(pathOnly(path))?.[1]
 const validIndex = (value:unknown):value is number => typeof value==='number' && Number.isSafeInteger(value) && value>=0
 const localPath = (path:unknown):path is string => typeof path==='string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
+/** Global pages use the active calendar when entered from a party, or home
+ * on cold entry. Auth transitions deliberately do not retain protected pages. */
+function globalRouteChain(url:URL,target:string,state:unknown,previous:string[]):string[]|null {
+  const path=url.pathname
+  if(path==='/launch')return null // transient startup redirect
+  if(path==='/')return [target]
+  const oldRoot=previous[0]
+  const oldGroup=oldRoot?groupRoot(oldRoot):undefined
+  const params=new URLSearchParams(url.search)
+  const group=params.get('groupId')
+  const context=group&&/^[1-9]\d*$/.test(group)&&Number.isSafeInteger(Number(group))?'?groupId='+group:''
+  const support=path==='/support'||path.startsWith('/support/')||path==='/service-info'||path==='/help'||path.startsWith('/legal/')
+  const root=support&&context?'/groups/'+group:oldGroup?'/groups/'+oldGroup:'/'
+  const auth=path==='/login'||path==='/register'||path==='/recover'||path==='/join'||path.startsWith('/join/')
+  const recovery=path.startsWith('/account/recovery')
+  const base=auth||recovery||path==='/restricted'?'/':root
+  const policy=params.get('policy')
+  const policyModal=(path==='/register'||path==='/login'||path==='/join'||path.startsWith('/join/'))&&(policy==='terms'||policy==='privacy')
+  if(policyModal)params.delete('policy')
+  const underlying=path+(params.size?'?'+params.toString():'')+url.hash
+  let chain:string[]
+  if(['/account','/account/groups','/admin','/notifications','/service-info','/support','/restricted','/login','/register'].includes(path))chain=[base,underlying]
+  else if(path==='/groups/new')chain=[base,'/account/groups',underlying]
+  else if(path==='/join'||/^\/join\/[^/]+$/.test(path))chain=[base,underlying]
+  else if(path==='/recover'){
+    const returnTo=params.get('returnTo')
+    chain=[base,'/login'+(returnTo?'?returnTo='+encodeURIComponent(returnTo):''),underlying]
+  }
+  else if(path==='/account/recovery')chain=[base,'/account',underlying]
+  else if(path==='/account/recovery/welcome')chain=[base,'/account',underlying]
+  else if(path==='/account/recovery/issued'){
+    const initial=(state as {initial?:boolean}|null)?.initial===true || previous.includes('/account/recovery/welcome') ||
+      (previous.at(-1)==='/account/recovery/issued'&&!previous.includes('/account/recovery'))
+    chain=initial?[base,'/account',underlying]:[base,'/account','/account/recovery',underlying]
+  }
+  else if(path==='/notification-settings')chain=[base,'/notifications',underlying]
+  else if(['/admin/tickets','/admin/notices','/admin/audit','/admin/members'].includes(path))chain=[base,'/admin',underlying]
+  else if(path==='/admin/appeals')chain=[base,'/admin','/admin/members',underlying]
+  else if(path==='/help'||['/legal/privacy','/legal/terms','/legal/community'].includes(path))chain=[base,'/service-info'+context,underlying]
+  else if(path==='/support/new'||path==='/support/report'||/^\/support\/[1-9]\d*$/.test(path))chain=[base,'/support'+context,underlying]
+  else chain=[base,underlying] // not-found: canonical root, not unrelated history
+  if(policyModal)chain.push(target)
+  else chain[chain.length-1]=target
+  return chain
+}
 export function partyRouteChain(target:string, state:unknown, previous:string[]=[]):string[]|null {
   if(!localPath(target))return null
   const url=new URL(target,'https://partysync.invalid')
   const id=groupRoot(url.pathname)
-  if(!id)return null
+  if(!id)return globalRouteChain(url,target,state,previous)
   const root='/groups/'+id
   const segment=url.pathname.slice(root.length)
   const known=previous.filter(path=>groupRoot(path)===id)
@@ -97,7 +142,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
       if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
       chain.push(underlying)
     }else if(segment==='/report')chain=[root,underlying]
-    else return null
+    else chain=[root,underlying] // invalid party route -> calendar
   }
   if(meeting){overlay.set('meetingDate',meeting);chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
   if(chat){overlay.set('chat','1');chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
@@ -111,8 +156,9 @@ export function readPartyHistory(path:string,index:unknown,raw:unknown):PartyHis
   if(!value || value.version!==3 || !validIndex(index) || !validIndex(value.baseIndex) ||
     !Array.isArray(value.paths) || value.paths.length<1 || value.paths.length>8 ||
     value.baseIndex+value.paths.length-1!==index || value.paths.at(-1)!==path ||
-    !value.paths.every(p=>localPath(p)&&groupRoot(p)===groupRoot(path)) ||
-    pathOnly(value.paths[0])!=='/groups/'+groupRoot(path))return null
+    !value.paths.every(p=>localPath(p)) ||
+    (pathOnly(value.paths[0])!=='/' && pathOnly(value.paths[0])!=='/groups/'+groupRoot(value.paths[0])) ||
+    value.paths.some(p=>groupRoot(p)!==undefined && groupRoot(p)!==groupRoot(value.paths[0])))return null
   return value
 }
 function childState(paths:string[],index:number,requested:unknown):Record<string,unknown> {
@@ -121,6 +167,7 @@ function childState(paths:string[],index:number,requested:unknown):Record<string
   delete state.partySyncPwaDetailOrigin
   delete state.partySyncChatAnchor
   delete state.partySyncMeetingAnchor
+  delete state.partySyncPolicyModal
   const path=paths.at(-1)!
   const parent=paths.at(-2)
   if(parent)state.partySyncPwaDetailOrigin={path:parent,index:index-1}
@@ -132,6 +179,8 @@ function childState(paths:string[],index:number,requested:unknown):Record<string
   const url=new URL(path,'https://partysync.invalid')
   if(url.searchParams.get('chat')==='1')state.partySyncChatAnchor={path:url.pathname,index}
   if(url.searchParams.has('meetingDate'))state.partySyncMeetingAnchor={date:url.searchParams.get('meetingDate'),path:url.pathname+url.search,index}
+  const policy=url.searchParams.get('policy')
+  if((policy==='terms'||policy==='privacy')&&parent&&pathOnly(parent)===url.pathname)state.partySyncPolicyModal=policy
   return state
 }
 
@@ -143,6 +192,11 @@ export function planPartyHistory(current:PartyHistory|null,index:number,target:s
   if(!desired || !validIndex(index))return null
   const base=current?.baseIndex??index
   const existing=current?.paths??[]
+  // State-only replacement (notably scrubbing one-time recovery codes) must
+  // preserve the history metadata while actually updating router state.
+  if(existing.at(-1)===target){
+    return [{action:'REPLACE',path:target,index,paths:existing,state:childState(existing,index,state)}]
+  }
   let common=0
   while(common<existing.length&&common<desired.length&&existing[common]===desired[common])common++
   const steps:PartyHistoryStep[]=[]

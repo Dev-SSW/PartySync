@@ -52,7 +52,13 @@ export function UnsavedNavigationGuard() {
     if(isAndroidStandalonePwa()&&historyAction!=='POP'&&nativePartyPath()===current){
       const index=window.history.state?.idx
       const history=readPartyHistory(current,index,window.history.state?.partySyncHierarchy)
-      if(current===next && history){planned.current=[];return true}
+      if(current===next && history){
+        if(historyAction==='REPLACE'){
+          // Recovery screens explicitly clear sensitive state on the same URL.
+          planned.current=planPartyHistory(history,index,next,nextLocation.state)
+        }else planned.current=[]
+        return true
+      }
       if(current!==next){
         const base=appBase.current
         const rewind=!history && base && Number.isSafeInteger(index) && index>base.index
