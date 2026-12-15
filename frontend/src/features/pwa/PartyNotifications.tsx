@@ -120,7 +120,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       const registration = await readyServiceWorker()
       const subscription = await registration.pushManager.getSubscription()
       if (!subscription) { if (!cancelled) setRestoreState('manual'); return }
-      const publicKey = applicationServerKey(query.data.publicKey)
+      const publicKey = applicationServerKey(query.data!.publicKey)
       const subscribedKey = subscription.options.applicationServerKey
       if (subscribedKey) {
         const actual = new Uint8Array(subscribedKey)
@@ -129,13 +129,16 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
           return
         }
       }
+      if (cancelled) return
       await pushApi.subscribe(session, subscription.toJSON())
       if (cancelled) return
+      setRestoreState('restored')
       await client.invalidateQueries({ queryKey: [...key, 'push'] })
-      if (!cancelled) setRestoreState('restored')
     })().catch(() => { if (!cancelled) setRestoreState('manual') })
     return () => { cancelled = true }
-  }, [missingEarlierSubscription, restoreState, query.data?.publicKey, session, client, key])
+  // Do not depend on restoreState (set to 'checking' above): that would cancel
+  // the in-flight repair in this effect's cleanup before it can complete.
+  }, [missingEarlierSubscription, query.data?.publicKey, memberId, session.revision, client])
   const reconnectRequired = missingEarlierSubscription && restoreState === 'manual'
   const action = useMutation({
     mutationFn: async () => {
