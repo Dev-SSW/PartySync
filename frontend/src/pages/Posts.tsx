@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -150,6 +150,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const [pollOptions, setPollOptions] = useState(restored?.pollOptions ?? ['', ''])
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
   const [destination, setDestination] = useState<number | null>(null)
+  const saveNavigationStarted = useRef(false)
   const [original] = useState(() => JSON.stringify({
     category: defaultCategory, title: initial?.title ?? '', content: initial?.content ?? '',
     contentFormat: defaultFormat, pollEnabled, pollVisibility: 'PUBLIC', pollMode: 'SINGLE',
@@ -195,7 +196,8 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const returnPath = pwaReturnPath(location, initial ? base + '/posts/' + initial.postId : base + '/posts')
   const popParent = canPopPwaDetail(location, returnPath)
   useEffect(() => {
-    if (!saved || destination === null) return
+    if (!saved || destination === null || saveNavigationStarted.current) return
+    saveNavigationStarted.current = true
     // Saving an edit must return to the existing detail, not replace the
     // edit entry with a second identical detail. New posts keep their list origin.
     if (initial && popParent) navigate(-1)

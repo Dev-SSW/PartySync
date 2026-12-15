@@ -81,6 +81,7 @@ function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
 /** Displayed within the existing calendar tab, without changing availability rules. */
 export function RecruitmentList() {
   const { session, key } = useGroupSession(), client = useQueryClient()
+  const location = useLocation()
   const [filter, setFilter] = useState<'OPEN' | 'CLOSED'>('OPEN')
   const [page, setPage] = useState(0)
   const base = '/groups/' + session!.groupId
@@ -422,10 +423,12 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   useEffect(() => {
     if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
   }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
+  const saveNavigationStarted = useRef(false)
   const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : base + '?view=recruitment')
   const popParent = canPopPwaDetail(location, returnPath)
   useEffect(() => {
-    if (!savedDestination) return
+    if (!savedDestination || saveNavigationStarted.current) return
+    saveNavigationStarted.current = true
     if (editing && popParent) navigate(-1)
     else navigate(savedDestination, { replace: true, state: editing ? undefined : location.state })
   }, [savedDestination, navigate, editing, popParent, location.state])
