@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { routes } from '../App'
 import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions } from '../features/member/storage'
@@ -15,7 +15,7 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
 const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
   memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response> } = {}) {
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   if (options.account !== false) {
     storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
@@ -55,11 +55,68 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   })
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 }, mutations: { retry: false } } })
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
-  render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { router, fetch }
+  if (options.browser) window.history.replaceState({idx:0,usr:null,key:'default'},'',path)
+  const router = options.browser ? createBrowserRouter(routes) : createMemoryRouter(routes, { initialEntries: [path] })
+  const view = render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
+  return { router, fetch, view }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('Android 실제 브라우저 이력에서 관리·알림·탭을 반복 방문해도 필터 목록과 직전 부모를 보존한다', async()=>{
+    const before = window.location.pathname + window.location.search
+    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+    const {router,view}=setup('/groups/1/posts?page=2',{browser:true,mobile:true})
+    const route=async(path:string,index:number)=>{
+      await waitFor(()=>{
+        expect(router.state.location.pathname+router.state.location.search).toBe(path)
+        expect(window.history.state?.idx).toBe(index)
+      })
+    }
+    const tab=async(name:string)=>{
+      await userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name}))
+    }
+    const managementChild=async(name:string)=>{
+      const heading=await screen.findByRole('heading',{name:'파티 관리',exact:true})
+      await userEvent.click(within(heading.closest('section')!).getByRole('link',{name:new RegExp(name)}))
+    }
+    const backManagement=async()=>{
+      await userEvent.click(await screen.findByRole('link',{name:'파티 관리로'}))
+      await route('/groups/1/manage',1)
+    }
+    try {
+      await tab('파티 관리')
+      await route('/groups/1/manage',1)
+      for(const [name,segment] of [['멤버 관리','members'],['초대하기','invite'],['파티 설정','settings'],['도움말','help'],['멤버 관리','members']]){
+        await managementChild(name)
+        await route('/groups/1/'+segment,2)
+        await backManagement()
+      }
+      await managementChild('멤버 관리')
+      await route('/groups/1/members',2)
+      await userEvent.click(await screen.findByRole('button',{name:'알림함'}))
+      await route('/groups/1/notifications',3)
+      for(let i=0;i<3;i++){
+        await userEvent.click(await screen.findByRole('button',{name:'알림함'}))
+        await route('/groups/1/notifications',3)
+        await userEvent.click(await screen.findByRole('link',{name:'알림 설정',exact:true}))
+        await route('/groups/1/notification-settings',4)
+        await userEvent.click(await screen.findByRole('link',{name:'알림함으로 돌아가기'}))
+        await route('/groups/1/notifications',3)
+      }
+      await userEvent.click(await screen.findByRole('button',{name:'돌아가기',exact:true}))
+      await route('/groups/1/members',2)
+      await tab('라운지')
+      await route('/groups/1/lounge',2)
+      await tab('일정 설정')
+      await route('/groups/1/schedule/weekly',2)
+      await tab('파티 관리')
+      await route('/groups/1/manage',1)
+      await act(async()=>{await router.navigate(-1)})
+      await route('/groups/1/posts?page=2',0)
+    } finally {
+      view.unmount(); router.dispose()
+      window.history.replaceState(null,'',before)
+    }
+  },30000)
   it('Android 설치형 PWA에서 주요 탭의 중간 방문 기록을 정리하고 캘린더로 돌아간다',async()=>{
     vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/144.0 Mobile')
     vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
