@@ -406,7 +406,7 @@ public class EngagementPushNotifications {
                 WHERE p.id=? AND p.group_id=? AND p.author_id<>?
                 """,job.targetId(),job.groupId(),job.memberId());
             if(boardPoll.isEmpty()) { complete(job); return; }
-            title="PartySync · 새 게시판 투표";
+            title=PushTitles.party(member.get("name"),"새 게시판 투표");
             body="새 게시판 투표가 등록됐어요: "+boardPoll.getFirst().get("title");
             url="/groups/"+job.groupId()+"/posts/"+job.targetId();
         } else if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
@@ -444,9 +444,12 @@ public class EngagementPushNotifications {
                     job.kind().equals("RECRUITMENT_CLOSED")?"RECRUITMENT":job.kind(),
                 notificationKey,notificationKey,job.kind(),job.kind());
             if(inbox.isEmpty()) {complete(job);return;}
-            title="PartySync · "+(job.kind().equals("NOTICE")?"공지":
-                job.kind().equals("COMMENT")?"댓글":
-                job.kind().equals("RECRUITMENT_CLOSED")?"모임 모집":"게시판 투표");
+            title=PushTitles.party(member.get("name"),switch(job.kind()) {
+                case "NOTICE" -> "새 파티 공지";
+                case "COMMENT" -> "새 댓글";
+                case "RECRUITMENT_CLOSED" -> "모임 투표 마감";
+                default -> "게시판 투표 마감";
+            });
             int currentCount=digest?inbox.size():job.count();
             body=digest&&currentCount>1
                 ? (job.kind().equals("COMMENT")?"새 댓글":"새 공지")+" "+currentCount+"건이 등록되었어요."
@@ -458,7 +461,9 @@ public class EngagementPushNotifications {
         } else if(job.kind().equals("WEEKLY")) {
             var groups=remainingWeeklyGroups(job,member);
             if(groups.isEmpty()) {complete(job);return;}
-            title="PartySync · 이번 주 일정 확인";
+            title=groups.size()==1
+                ? PushTitles.party(groups.getFirst().get("name"),"이번 주 일정 확인")
+                : "PartySync · 이번 주 일정 확인";
             body=groups.size()==1 ? groups.getFirst().get("name")+"의 이번 주 가능한 시간을 확인해 주세요."
                 : groups.size()+"개 파티의 이번 주 가능한 시간을 확인해 주세요.";
             url=groups.size()==1?"/groups/"+groups.getFirst().get("id"):"/";
@@ -488,7 +493,7 @@ public class EngagementPushNotifications {
                 : !"OPEN".equals(r.get("status")) || deadline.isBefore(now.plus(Duration.ofHours(12))))) {
                 complete(job);return;
             }
-            title="PartySync · "+(starting?"모임 시작 알림":"모임 투표 미응답");
+            title=PushTitles.party(member.get("name"),starting?"모임 시작 알림":"모임 투표 미응답");
             body=starting?"참여 중인 모임이 곧 시작해요: "+r.get("title"):
                 "아직 응답하지 않은 모임이 있어요: "+r.get("title");
             url="/groups/"+job.groupId()+"/recruitments/"+job.targetId();

@@ -79,7 +79,7 @@ class RecruitmentPushIntegrationTest {
         assertThat(json.readTree(captured.getValue()).get("url").asText())
             .isEqualTo("/groups/"+owner.group().groupId()+"/recruitments/"+first.recruitmentId());
         assertThat(json.readTree(captured.getValue()).get("title").asText())
-            .isEqualTo("PartySync · 새 모임 모집");
+            .isEqualTo("Push group · 새 모임 투표");
     }
     @Test void optOutPreventsNewPushAndFullEventTargetsOnlyInterestedMembers() {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);

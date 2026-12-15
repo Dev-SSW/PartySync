@@ -2,6 +2,7 @@ package github.partysync.recruitment;
 
 import github.partysync.notification.PushGateway;
 import github.partysync.notification.PushDeliveryRules;
+import github.partysync.notification.PushTitles;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -109,17 +110,17 @@ public class RecruitmentPushNotifications {
             return;
         }
         String body=switch(job.kind()) {
-            case "CREATED" -> "새 모임이 등록됐어요: "+row.get("title");
+            case "CREATED" -> "새 모임 투표가 등록됐어요: "+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");
             default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
             String payload=json.writeValueAsString(Map.of(
-                "title","PartySync · "+switch(job.kind()) {
-                    case "CREATED" -> "새 모임 모집";
+                "title",PushTitles.party(row.get("name"),switch(job.kind()) {
+                    case "CREATED" -> "새 모임 투표";
                     case "FULL" -> "모임 정원 충족";
                     default -> "모임 일정 변경";
-                },
+                }),
                 "body",body,
                 "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
                 "tag","recruitment-"+job.recruitmentId()

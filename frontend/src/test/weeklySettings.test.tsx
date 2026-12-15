@@ -59,6 +59,11 @@ it('지난주 일정 가져오기는 저장 전에는 DB를 변경하지 않고 
  await userEvent.click(await screen.findByRole('button',{name:'주간 일정 설정'}))
  const hour=await screen.findByRole('checkbox',{name:'월요일 19:00~20:00'})
  expect(hour).toHaveAttribute('aria-checked','false')
+ const actions=screen.getByRole('button',{name:'지난주 일정 가져오기'}).parentElement
+ expect(actions).toHaveClass('schedule-week-import-actions')
+ expect(actions?.querySelectorAll('button')).toHaveLength(2)
+ expect(actions?.textContent).toContain('반복 일정 불러오기')
+ expect(actions?.textContent).toContain('지난주 일정 가져오기')
  await userEvent.click(screen.getByRole('button',{name:'지난주 일정 가져오기'}))
  await waitFor(()=>expect(hour).toHaveAttribute('aria-checked','true'))
  expect(confirmation).toHaveBeenCalledOnce()

@@ -88,7 +88,7 @@ class PushApiIntegrationTest {
         var payload=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
         verify(gateway,never()).send(eq(authorEndpoint),anyString(),anyString(),anyString());
-        assertThat(json.readTree(payload.getValue()).get("title").asText()).isEqualTo("PartySync · 새 게시판 투표");
+        assertThat(json.readTree(payload.getValue()).get("title").asText()).isEqualTo("Raid · 새 게시판 투표");
         assertThat(json.readTree(payload.getValue()).get("body").asText()).contains("Game night push");
         assertThat(json.readTree(payload.getValue()).get("url").asText())
             .isEqualTo("/groups/"+owner.group().groupId()+"/posts/"+postId);
@@ -468,7 +468,7 @@ class PushApiIntegrationTest {
         var actual=new java.util.ArrayList<String>();
         for(String payload:titles.getAllValues())
             actual.add(json.readTree(payload).get("title").asText());
-        assertThat(actual).contains("PartySync · 공지","PartySync · 게시판 투표","PartySync · 모임 모집");
+        assertThat(actual).contains("Raid · 새 파티 공지","Raid · 게시판 투표 마감","Raid · 모임 투표 마감");
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
             WHERE kind='NOTICE' AND delivered_at IS NOT NULL
