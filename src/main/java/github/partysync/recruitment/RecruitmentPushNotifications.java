@@ -3,6 +3,7 @@ package github.partysync.recruitment;
 import github.partysync.notification.PushGateway;
 import github.partysync.notification.PushDeliveryRules;
 import github.partysync.notification.PushTitles;
+import github.partysync.notification.PushDispatchWakeup;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

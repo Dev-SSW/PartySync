@@ -5,6 +5,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import jakarta.annotation.PostConstruct;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 
 @Configuration
 @EnableScheduling
@@ -21,6 +23,10 @@ public class PushDispatchScheduler {
     }
     @PostConstruct
     public void installWorker() { wakeup.setDispatcher(this::dispatch); }
+    // Existing durable jobs should not wait for the first 60s recovery sweep
+    // after a restart or deployment.
+    @EventListener(ApplicationReadyEvent.class)
+    public void recoverAtStartup() { wakeup.signal(); }
 
     @Scheduled(fixedDelay=60000,initialDelay=60000)
     public void enqueueEngagement() { engagement.enqueueDue(); }
