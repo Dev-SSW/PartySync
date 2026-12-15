@@ -1,6 +1,11 @@
 import { DAYS, type CommonAvailability, type CountedSlot, type Slot, type WeeklySlot } from '../types/api'
 
+// Keep API/weekly slot indices Monday-first; calendar presentation is Sunday-first.
 export const DAY_LABELS = ['월', '화', '수', '목', '금', '토', '일']
+export const SUNDAY_FIRST_INDICES = [6, 0, 1, 2, 3, 4, 5] as const
+export const CALENDAR_DAY_LABELS = SUNDAY_FIRST_INDICES.map(index => DAY_LABELS[index])
+export const calendarWeekdayClass = (label: string) =>
+  label === '일' ? 'calendar-sunday' : label === '토' ? 'calendar-saturday' : undefined
 export const time = (minute: number) =>
   `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
 export const seoulToday = () =>
@@ -20,6 +25,10 @@ export function addDays(date: string, amount: number): string {
 export function monday(date: string): string {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay()
   return addDays(date, -((day + 6) % 7))
+}
+/** Sunday-first date range for calendar views; server weekly policies are unchanged. */
+export function sunday(date: string): string {
+  return addDays(date, -new Date(`${date}T00:00:00Z`).getUTCDay())
 }
 export const weekDates = (start: string) => Array.from({ length: 7 }, (_, i) => addDays(start, i))
 /** API 배열 순서 대신 날짜에서 월요일 기준 요일을 구한다. */

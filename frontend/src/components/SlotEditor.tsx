@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { useSlotDrag } from '../hooks/useSlotDrag'
 import { TimeGrid } from './TimeGrid'
-import { DAY_LABELS, hourState, setHour, time } from '../utils/schedule'
+import { CALENDAR_DAY_LABELS, SUNDAY_FIRST_INDICES, calendarWeekdayClass, hourState, setHour, time } from '../utils/schedule'
 
 export function SlotEditor({
   cells,
@@ -34,11 +34,18 @@ export function WeeklySlotEditor({
   disabled?: boolean
   headings?: string[]
 }) {
+  // Repeating schedules retain canonical Monday-first arrays. Dated schedules
+  // already follow their chronological Sunday-first date range.
+  const displayed = headings ? cells : SUNDAY_FIRST_INDICES.map(index => cells[index])
+  function change(next: boolean[][]) {
+    if (headings) onChange(next)
+    else onChange(cells.map((_, index) => next[SUNDAY_FIRST_INDICES.indexOf(index as typeof SUNDAY_FIRST_INDICES[number])]))
+  }
   return (
     <SelectionGrid
-      days={cells}
-      labels={DAY_LABELS.map((day) => `${day}요일`)}
-      onChange={onChange}
+      days={displayed}
+      labels={CALENDAR_DAY_LABELS.map(day => `${day}요일`)}
+      onChange={change}
       disabled={disabled}
       fullDay
       headings={headings}
@@ -79,7 +86,7 @@ function SelectionGrid({
         sum + Array.from({ length: 24 }, (_, hour) => hourState(day, hour) === 'full').filter(Boolean).length, 0) : 0}
       label="가능 시간 선택"
       hiddenNote={(col) => (days[col].slice(4, 16).some(Boolean) ? '선택 있음' : undefined)}
-      columns={labels.map((label, index) => ({ id: label, label, header: fullDay ? (headings?.[index] ?? DAY_LABELS[index]) : undefined }))}
+      columns={labels.map((label, index) => ({ id: label, label, header: fullDay ? <span className={calendarWeekdayClass(CALENDAR_DAY_LABELS[index])}>{headings?.[index] ?? CALENDAR_DAY_LABELS[index]}</span> : undefined }))}
       renderCell={(col, row) => (
         <button
           type="button"

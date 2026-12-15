@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { GroupAvailability } from '../../types/api'
-import { DAY_LABELS, seoulToday, type ScheduleDay } from '../../utils/schedule'
+import { CALENDAR_DAY_LABELS, calendarWeekdayClass, DAY_LABELS, seoulToday, weekdayIndex, type ScheduleDay } from '../../utils/schedule'
 import { monthDates } from '../../utils/month'
 
 export function MonthCalendar({ month, days, availability, memberId, selected, busy, onSelect, onMonth }: {
@@ -22,7 +22,7 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
       </div>
       <div className="month-heat-legend" aria-label="1시간 전체 동시 가능 최대 인원 비율"><span>동시 가능 인원 (최대 {totalMembers}명)</span><span className="heat-colors" aria-hidden="true">{legendCounts.map(count => <span key={count}><i style={{ '--heat': totalMembers ? count / totalMembers : 0 } as CSSProperties} /><small>{count}명</small></span>)}</span></div>
     </div>
-    <div className="month-weekdays" aria-hidden="true">{DAY_LABELS.map(day => <span key={day}>{day}</span>)}</div>
+    <div className="month-weekdays" aria-hidden="true">{CALENDAR_DAY_LABELS.map(day => <span key={day} className={calendarWeekdayClass(day)}>{day}</span>)}</div>
     <div className="month-date-grid">
       {dates.map(date => {
         const day = byDate.get(date), peak = day?.peak || 0, total = day?.totalMembers || 0
@@ -33,7 +33,7 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
           aria-label={`${date} 최대 ${peak}/${total}명${date === today ? ', 오늘' : ''}`}
           aria-current={date === today ? 'date' : undefined} aria-pressed={selected === date}
           disabled={busy} onClick={() => onSelect(date)}>
-          <span className="date-number">{Number(date.slice(8))}</span>
+          <span className={`date-number ${calendarWeekdayClass(DAY_LABELS[weekdayIndex(date)]) || ''}`.trim()}>{Number(date.slice(8))}</span>
           {own?.slots.length ? <i className="own-day-dot" aria-label="내 일정 있음" /> : null}
           <span className="date-peak">{peak}/{total}<span className="date-count-unit">명</span></span>
         </button>
