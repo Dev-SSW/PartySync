@@ -1,3 +1,5 @@
+import { accountReturnTo } from '../../utils/accountNavigation'
+
 /**
  * Android installed PWA only. Normal mobile browsers, desktop and iOS
  * continue to use their browser/native history behavior unchanged.
@@ -76,16 +78,19 @@ function globalRouteChain(url:URL,target:string,state:unknown,previous:string[])
   const auth=path==='/login'||path==='/register'||path==='/recover'||path==='/join'||path.startsWith('/join/')
   const base=auth||path==='/restricted'?'/':root
   const policy=params.get('policy')
-  const policyModal=(path==='/register'||path==='/login'||path==='/join'||path.startsWith('/join/'))&&(policy==='terms'||policy==='privacy')
+  const policyModal=(path==='/register'||path==='/login'||path==='/groups/new'||path==='/join'||path.startsWith('/join/'))&&(policy==='terms'||policy==='privacy')
   if(policyModal)params.delete('policy')
   const underlying=path+(params.size?'?'+params.toString():'')+url.hash
+  const returnTo=accountReturnTo(params.get('returnTo'))
+  const authParent=returnTo.startsWith('/join')?[base,returnTo]:[base]
   let chain:string[]
-  if(['/account','/account/groups','/admin','/notifications','/service-info','/support','/restricted','/login','/register'].includes(path))chain=[base,underlying]
+  if(path==='/login'||path==='/register')chain=[...authParent,underlying]
+  else if(['/account','/account/groups','/admin','/notifications','/service-info','/support','/restricted'].includes(path))chain=[base,underlying]
   else if(path==='/groups/new')chain=[base,'/account/groups',underlying]
   else if(path==='/join'||/^\/join\/[^/]+$/.test(path))chain=[base,underlying]
   else if(path==='/recover'){
-    const returnTo=params.get('returnTo')
-    chain=[base,'/login'+(returnTo?'?returnTo='+encodeURIComponent(returnTo):''),underlying]
+    const login='/login'+(params.has('returnTo')?'?returnTo='+encodeURIComponent(returnTo):'')
+    chain=[...authParent,login,underlying]
   }
   else if(path==='/account/recovery')chain=[base,'/account',underlying]
   else if(path==='/account/recovery/welcome')chain=[base,'/account',underlying]

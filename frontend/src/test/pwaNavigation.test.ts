@@ -71,8 +71,8 @@ it('전역 화면도 동급 메뉴와 상위 계층을 구분한다',()=>{
 })
 it('인증과 복구 코드 경로는 이전 보호 페이지 또는 일회성 페이지를 부모로 남기지 않는다',()=>{
   expect(partyRouteChain('/login',null,[root,'/account'])).toEqual(['/','/login'])
-  expect(partyRouteChain('/recover?returnTo=%2Fjoin',null)).toEqual(['/','/login?returnTo=%2Fjoin','/recover?returnTo=%2Fjoin'])
-  expect(partyRouteChain('/register?returnTo=%2Fjoin&policy=terms',null)).toEqual(['/','/register?returnTo=%2Fjoin','/register?returnTo=%2Fjoin&policy=terms'])
+  expect(partyRouteChain('/recover?returnTo=%2Fjoin',null)).toEqual(['/','/join','/login?returnTo=%2Fjoin','/recover?returnTo=%2Fjoin'])
+  expect(partyRouteChain('/register?returnTo=%2Fjoin&policy=terms',null)).toEqual(['/','/join','/register?returnTo=%2Fjoin','/register?returnTo=%2Fjoin&policy=terms'])
   const welcome=history(['/','/account','/account/recovery/welcome'])
   const issued=planPartyHistory(welcome,2,'/account/recovery/issued',{initial:true,codes:['secret']})!
   expect(issued).toMatchObject([{action:'REPLACE',index:2,paths:['/','/account','/account/recovery/issued']}])
@@ -80,4 +80,10 @@ it('인증과 복구 코드 경로는 이전 보호 페이지 또는 일회성 �
   expect(scrub[0].state).not.toHaveProperty('codes')
   expect(scrub[0].state).not.toHaveProperty('initial')
   expect(readPartyHistory('/account/recovery/issued',2,history(issued[0].paths))).not.toBeNull()
+})
+
+it('초대 경로 인증 및 파티 생성 약관 모달은 해당 부모를 보존한다',()=>{
+  expect(partyRouteChain('/login?returnTo=%2Fjoin%2Fabc',null)).toEqual(['/','/join/abc','/login?returnTo=%2Fjoin%2Fabc'])
+  expect(partyRouteChain('/login?returnTo=https%3A%2F%2Fevil.example',null)).toEqual(['/','/login?returnTo=https%3A%2F%2Fevil.example'])
+  expect(partyRouteChain('/groups/new?policy=terms',null,[root,'/account/groups'])).toEqual([root,'/account/groups','/groups/new','/groups/new?policy=terms'])
 })

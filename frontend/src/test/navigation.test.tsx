@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { createPartyBrowserRouter, routes } from '../App'
+import { partyRouteChain } from '../features/pwa/navigation'
+import type { RouteObject } from 'react-router-dom'
 import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions } from '../features/member/storage'
 import { storeAccount, readAccount } from '../features/account/accountStorage'
@@ -296,4 +298,67 @@ describe('공통 프레임과 내비게이션', () => {
     expect(readSessions().every(session => !session.accountUserId)).toBe(true)
     expect(readSessions()[0].token).toBe(guestToken)
   })
+})
+
+it('App.tsx 전체 라우트가 명시된 뒤로가기 계층 계약에 포함된다',()=>{
+  const root='/groups/1'
+  const contract:Record<string,string[]|null>={
+    '/':['/'], '/launch':null,
+    '/service-info':['/','/service-info'],
+    '/legal/privacy':['/','/service-info','/legal/privacy'],
+    '/legal/terms':['/','/service-info','/legal/terms'],
+    '/legal/community':['/','/service-info','/legal/community'],
+    '/help':['/','/service-info','/help'],
+    '/support':['/','/support'],
+    '/support/new':['/','/support','/support/new'],
+    '/support/report':['/','/support','/support/report'],
+    '/support/:id':['/','/support','/support/9'],
+    '/admin':['/','/admin'],
+    '/admin/tickets':['/','/admin','/admin/tickets'],
+    '/admin/notices':['/','/admin','/admin/notices'],
+    '/admin/audit':['/','/admin','/admin/audit'],
+    '/admin/members':['/','/admin','/admin/members'],
+    '/admin/appeals':['/','/admin','/admin/members','/admin/appeals'],
+    '/restricted':['/','/restricted'],
+    '/login':['/','/login'],
+    '/register':['/','/register'],
+    '/recover':['/','/login','/recover'],
+    '/account/recovery':['/','/account','/account/recovery'],
+    '/account/recovery/issued':['/','/account','/account/recovery','/account/recovery/issued'],
+    '/account/recovery/welcome':['/','/account','/account/recovery/welcome'],
+    '/account':['/','/account'],
+    '/account/groups':['/','/account/groups'],
+    '/notifications':['/','/notifications'],
+    '/notification-settings':['/','/notifications','/notification-settings'],
+    '/groups/new':['/','/account/groups','/groups/new'],
+    '/join':['/','/join'],
+    '/join/:inviteCode':['/','/join/abc'],
+    '/groups/:groupId':[root],
+    '/groups/:groupId/schedule/weekly':[root,root+'/schedule/weekly'],
+    '/groups/:groupId/recruitments/new':[root+'?view=recruitment',root+'/recruitments/new'],
+    '/groups/:groupId/recruitments/:id/edit':[root+'?view=recruitment',root+'/recruitments/9',root+'/recruitments/9/edit'],
+    '/groups/:groupId/recruitments/:id':[root+'?view=recruitment',root+'/recruitments/9'],
+    '/groups/:groupId/lounge':[root,root+'/lounge'],
+    '/groups/:groupId/posts':[root,root+'/posts'],
+    '/groups/:groupId/posts/new':[root,root+'/posts',root+'/posts/new'],
+    '/groups/:groupId/posts/polls/new':[root,root+'/posts',root+'/posts/polls/new'],
+    '/groups/:groupId/posts/:postId':[root,root+'/posts',root+'/posts/9'],
+    '/groups/:groupId/posts/:postId/edit':[root,root+'/posts',root+'/posts/9',root+'/posts/9/edit'],
+    '/groups/:groupId/categories':[root,root+'/posts',root+'/categories'],
+    '/groups/:groupId/manage':[root,root+'/manage'],
+    '/groups/:groupId/members':[root,root+'/manage',root+'/members'],
+    '/groups/:groupId/invite':[root,root+'/manage',root+'/invite'],
+    '/groups/:groupId/settings':[root,root+'/manage',root+'/settings'],
+    '/groups/:groupId/help':[root,root+'/manage',root+'/help'],
+    '/groups/:groupId/report':[root,root+'/report'],
+    '/groups/:groupId/notifications':[root,root+'/notifications'],
+    '/groups/:groupId/notification-settings':[root,root+'/notifications',root+'/notification-settings'],
+    '*':['/','/not-found-example'],
+  }
+  const flatten=(rows:RouteObject[]):string[]=>rows.flatMap(row=>[...(row.path?[row.path]:[]),...flatten(row.children??[])])
+  expect(flatten(routes).sort()).toEqual(Object.keys(contract).sort())
+  for(const [pattern,chain] of Object.entries(contract)){
+    const path=pattern==='*'?'/not-found-example':pattern.replace(':groupId','1').replace(':postId','9').replace(':id','9').replace(':inviteCode','abc')
+    expect(partyRouteChain(path,null),pattern).toEqual(chain)
+  }
 })
