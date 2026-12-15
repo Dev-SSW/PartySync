@@ -1,13 +1,15 @@
+import { useOverlayBack } from '../features/pwa/overlayBack'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useMobile } from '../hooks/useMobile'
 
 /** 같은 내용과 포커스 규칙을 쓰는 PC 드롭다운 / 모바일 바텀시트. */
-export function AdaptivePanel({ title, anchor, onClose, children, placement }: {
-  title: string; anchor: HTMLElement | null; onClose: () => void; children: ReactNode; placement?: 'anchor' | 'right'
+export function AdaptivePanel({ title, anchor, onClose, children, placement, historyManaged = false }: {
+  title: string; anchor: HTMLElement | null; onClose: () => void; children: ReactNode; placement?: 'anchor' | 'right'; historyManaged?: boolean
 }) {
   const mobile = useMobile(), id = useId(), panel = useRef<HTMLDivElement>(null)
+  useOverlayBack(panel,onClose,historyManaged)
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose }, [onClose])
   useEffect(() => {
@@ -17,7 +19,7 @@ export function AdaptivePanel({ title, anchor, onClose, children, placement }: {
     document.body.style.overflow = 'hidden'
     node.querySelector<HTMLElement>('button:not(:disabled),a[href]')?.focus()
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); close.current(); return }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close.current(); return }
       if (event.key !== 'Tab') return
       const selector = 'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]'
       const items = [...node.querySelectorAll<HTMLElement>(selector)].filter(item =>

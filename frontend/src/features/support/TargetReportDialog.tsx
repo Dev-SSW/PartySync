@@ -13,11 +13,12 @@ const targetNames: Record<ReportTargetType,string> = {
   POST: '게시글', COMMENT: '댓글', CHAT: '채팅 메시지', MEMBER: '파티원'
 }
 
-export function TargetReportDialog({ targetType, targetId, targetLabel, onClose }: {
+export function TargetReportDialog({ targetType, targetId, targetLabel, onClose, historyManaged = false }: {
   targetType: ReportTargetType
   targetId: number
   targetLabel?: string
   onClose: () => void
+  historyManaged?: boolean
 }) {
   const { session } = useGroupSession()
   const groupId = session!.groupId
@@ -52,7 +53,7 @@ export function TargetReportDialog({ targetType, targetId, targetLabel, onClose 
     onClose()
   }
   return createPortal(
-    <Modal title={targetNames[targetType]+' 신고'} onClose={close} className="support-compose-modal">
+    <Modal historyManaged={historyManaged} title={targetNames[targetType]+' 신고'} onClose={close} className="support-compose-modal">
       <p className="muted">신고 대상: <strong>{targetLabel || targetNames[targetType]+' #'+targetId}</strong></p>
       <p className="muted small-text">해당 대상을 신고합니다. 다른 파티나 다른 콘텐츠로 접수되지 않습니다.</p>
       <form className="desk-form" onSubmit={(event:FormEvent)=>{event.preventDefault();if (!mutation.isPending) mutation.mutate()}}>

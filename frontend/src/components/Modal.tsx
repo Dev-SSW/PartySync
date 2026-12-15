@@ -1,3 +1,4 @@
+import { useOverlayBack } from '../features/pwa/overlayBack'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 export function Modal({
@@ -5,13 +6,16 @@ export function Modal({
   onClose,
   children,
   className = '',
+  historyManaged = false,
 }: {
   title: string
   onClose: () => void
   children: ReactNode
   className?: string
+  historyManaged?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  useOverlayBack(ref,onClose,historyManaged)
   const closeRef = useRef(onClose)
   useEffect(() => {
     closeRef.current = onClose
@@ -26,6 +30,7 @@ export function Modal({
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
         closeRef.current()
       }
       if (e.key !== 'Tab') return

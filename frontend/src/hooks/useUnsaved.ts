@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { isAndroidStandalonePwa, nativePartyPath, planPartyHistory, readPartyHistory, stampPartyHistory, type PartyHistory, type PartyHistoryStep } from '../features/pwa/navigation'
 import { useUpdateSafety } from '../features/pwa/updateSafety'
+import { closeTopLocalOverlay, hasLocalOverlayWithoutWatcher } from '../features/pwa/overlayBack'
 
 const drafts = new Map<symbol, string>()
 export const hasPendingUnsavedDrafts = () => drafts.size > 0
@@ -21,6 +22,8 @@ function pendingMessage(): string | null {
 export function UnsavedNavigationGuard() {
   const navigate = useNavigate(), location = useLocation()
   const planned=useRef<PartyHistoryStep[]|null>(null)
+  const overlayBack=useRef(false)
+  const committedIndex=useRef<number|null>(null)
   // Track the first observed app entry. This lets entry from account/home and
   // switching out of global utility pages reuse the app root rather than
   // leaving another party or a global menu underneath the new calendar.
@@ -48,6 +51,12 @@ export function UnsavedNavigationGuard() {
     if(active && active.expected.path===next && active.expected.action===historyAction)return false
     if(active)cancelTransaction()
     planned.current=null
+    overlayBack.current=false
+    if(isAndroidStandalonePwa()&&historyAction==='POP'&&nativePartyPath()===next&&
+      committedIndex.current!==null&&Number.isSafeInteger(window.history.state?.idx)&&
+      window.history.state.idx<committedIndex.current&&hasLocalOverlayWithoutWatcher()){
+      overlayBack.current=true;return true
+    }
     // Native history only: memory-router tests and ordinary browsers keep their
     // existing behavior. Avoid same-URL REPLACE dropping our metadata.
     if(isAndroidStandalonePwa()&&historyAction!=='POP'&&nativePartyPath()===current){
@@ -101,6 +110,7 @@ export function UnsavedNavigationGuard() {
         }
       }
       committedHierarchy.current=history
+      committedIndex.current=index
       if(!appBase.current)appBase.current=history?{index:history.baseIndex,path:history.paths[0]}:{index,path}
       else if(index<=appBase.current.index)appBase.current={index,path}
     }
@@ -109,6 +119,9 @@ export function UnsavedNavigationGuard() {
   },[location.key])
   useEffect(() => {
     if (blocker.state !== 'blocked') return
+    if(overlayBack.current){
+      overlayBack.current=false;blocker.reset();closeTopLocalOverlay();return
+    }
     const steps=planned.current;planned.current=null
     if(steps && steps.length===0){blocker.reset();return}
     const sameAddress=blocker.location.pathname===location.pathname &&

@@ -95,7 +95,7 @@ export function PolicyModalLink({kind, children}:{kind:'privacy'|'terms';childre
     <button type="button" className="policy-inline-link" aria-haspopup="dialog"
       onClick={showPolicy}>{children}</button>
     {open && createPortal(
-      <Modal title={doc.title} className="policy-preview-modal" onClose={hidePolicy}>
+      <Modal historyManaged={pwa} title={doc.title} className="policy-preview-modal" onClose={hidePolicy}>
         <p className="muted">{doc.description}</p>
         <p className="policy-preview-version">버전 v1.0 · 시행일 2026년 12월 10일</p>
         <div className="policy-preview-body">

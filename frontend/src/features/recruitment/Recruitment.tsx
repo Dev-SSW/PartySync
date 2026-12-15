@@ -264,7 +264,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
             <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
         </div>
-  return <Modal title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
+  return <Modal historyManaged={historyManaged} title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
     {tab==='list'&&selectedId!==null&&<aside className="recruitment-date-sidebar" aria-label="선택 날짜 모임 목록"><h3>{dayLabel} 모임</h3>{dateList}</aside>}
     {selectedId!==null ? <div className="recruitment-modal-detail">

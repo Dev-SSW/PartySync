@@ -110,7 +110,7 @@ export function SupportForm(){
  useEffect(()=>{if(destination)nav(destination,{replace:true,state:location.state})},[destination,nav,location.state])
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{kind,category:kind==='PRIVACY'?'PRIVACY':category,title:title.trim(),content:content.trim(),...(auth&&'groupId' in auth?{groupId:auth.groupId}:{})}}),
    onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});setDestination('/support/'+t.id+('groupId' in (auth||{}) ? '?groupId='+(auth as Credentials).groupId : ''))}})
- return <><SupportCenter/>{createPortal(<Modal title="문의 작성" onClose={close} className="support-compose-modal support-compose-v2">
+ return <><SupportCenter/>{createPortal(<Modal historyManaged title="문의 작성" onClose={close} className="support-compose-modal support-compose-v2">
  <p className="muted desk-compose-intro">문의 내용과 처리 결과는 내 문의·신고 내역에서 확인합니다.</p>
  {kind==='PRIVACY'&&<p className="muted small-text desk-privacy-help">삭제·정정 대상의 파티명, 게시글/댓글/채팅 위치, 작성일과 삭제를 원하는 개인정보 종류를 알려 주세요. 본인 여부를 확인한 뒤 원칙적으로 접수일로부터 10일 이내에 처리 결과 또는 제한 사유와 이의제기 방법을 안내합니다. 회원 탈퇴 후에는 이메일(partysync2@gmail.com)로 문의할 수 있습니다.</p>}
  {!auth?<p className="feedback error">계정 로그인 또는 기존 파티 참여 인증정보가 필요합니다.</p>:
@@ -144,7 +144,7 @@ export function SupportReportForm(){
  const mutation=useMutation({mutationFn:()=>request<Ticket>('/service/tickets',{auth,method:'POST',body:{
    kind:'REPORT',category,title:title.trim(),content:content.trim(),...(partyId!==null?{groupId:partyId}:{})
   }}),onSuccess:t=>{void client.invalidateQueries({queryKey:['support','mine']});setDestination('/support/'+t.id+(partyId!==null?'?groupId='+partyId:''))}})
- return <><SupportCenter/>{createPortal(<Modal title="신고 작성" onClose={close} className="support-compose-modal support-compose-v2">
+ return <><SupportCenter/>{createPortal(<Modal historyManaged title="신고 작성" onClose={close} className="support-compose-modal support-compose-v2">
   <p className="muted desk-compose-intro">서비스 또는 파티 내 문제를 신고합니다.</p>
   {!auth?<div><p role="alert">신고하려면 계정 로그인 또는 참여 중인 파티의 인증정보가 필요합니다.</p><Link className="button" to="/login">로그인</Link></div>:
   <form className="desk-form desk-compose-form" onSubmit={e=>{e.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
@@ -187,7 +187,7 @@ export function ReportPage(){
  const close=()=>nav('/groups/'+groupId)
  return <section className="page service-desk-page">
   {!valid?<div className="card"><h1>신고 대상 확인</h1><p>유효한 신고 대상을 선택해 주세요.</p><Link to={'/groups/'+groupId} className="button">파티로 돌아가기</Link></div>:
-  <TargetReportDialog targetType={targetType as ReportTargetType} targetId={targetId} onClose={close}/>}
+  <TargetReportDialog historyManaged targetType={targetType as ReportTargetType} targetId={targetId} onClose={close}/>}
  </section>
 }
 const adminRoutes=[
