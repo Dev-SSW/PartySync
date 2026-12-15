@@ -33,9 +33,13 @@ export function UnsavedNavigationGuard() {
     // A calendar meeting modal is intentionally URL-backed. The hardware
     // Back button must still close it without leaving the calendar.
     if (currentLocation.pathname === nextLocation.pathname) {
-      const currentModal = new URLSearchParams(currentLocation.search).has('meetingDate')
-      const nextModal = new URLSearchParams(nextLocation.search).has('meetingDate')
-      if (currentModal !== nextModal) return false
+      const currentSearch = new URLSearchParams(currentLocation.search)
+      const nextSearch = new URLSearchParams(nextLocation.search)
+      // Chat and meeting dialogs intentionally PUSH their own URL history entry
+      // so that the hardware Back button dismisses the open overlay first.
+      for (const modalKey of ['meetingDate', 'chat']) {
+        if (currentSearch.has(modalKey) !== nextSearch.has(modalKey)) return false
+      }
     }
     return true
   })
