@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa } from '../features/pwa/navigation'
 import { Modal } from '../components/Modal'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
@@ -82,11 +82,13 @@ export function PolicyModalLink({kind, children}:{kind:'privacy'|'terms';childre
   }
   function hidePolicy(){
     if(!pwa){setLocalOpen(false);return}
-    if((location.state as {partySyncPolicyModal?:unknown}|null)?.partySyncPolicyModal===kind){
-      navigate(-1);return
-    }
     const next=new URLSearchParams(params)
     next.delete('policy')
+    const parent=location.pathname+(next.size?'?'+next.toString():'')
+    if((location.state as {partySyncPolicyModal?:unknown}|null)?.partySyncPolicyModal===kind &&
+      canPopPwaDetail(location,parent)){
+      navigate(-1);return
+    }
     setParams(next,{replace:true,preventScrollReset:true})
   }
   return <>

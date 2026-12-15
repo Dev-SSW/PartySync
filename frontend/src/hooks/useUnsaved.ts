@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { isAndroidStandalonePwa, nativePartyPath, planPartyHistory, readPartyHistory, stampPartyHistory, type PartyHistoryStep } from '../features/pwa/navigation'
 import { useUpdateSafety } from '../features/pwa/updateSafety'
@@ -78,7 +78,7 @@ export function UnsavedNavigationGuard() {
   })
   // BrowserRouter navigate(delta) completes asynchronously. Only a committed
   // matching location/index may advance the transaction.
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const path=location.pathname+location.search+location.hash
     const index=window.history.state?.idx
     const active=transaction.current
@@ -99,7 +99,9 @@ export function UnsavedNavigationGuard() {
     if (blocker.state !== 'blocked') return
     const steps=planned.current;planned.current=null
     if(steps && steps.length===0){blocker.reset();return}
-    const message = pendingMessage()
+    const sameAddress=blocker.location.pathname===location.pathname &&
+      blocker.location.search===location.search && blocker.location.hash===location.hash
+    const message = sameAddress ? null : pendingMessage()
     if (message && !window.confirm(message)) { blocker.reset(); return }
     if(steps){
       blocker.reset()

@@ -10,6 +10,17 @@ const routes = [{
   children: [
     { path: '/', element: page('홈') },
     { path: '/account/groups', element: page('내 파티') },
+    { path: '/account', element: page('내 계정') },
+    { path: '/admin', element: page('관리자') },
+    { path: '/admin/tickets', element: page('문의 관리') },
+    { path: '/admin/members', element: page('회원 관리') },
+    { path: '/admin/appeals', element: page('이의제기') },
+    { path: '/service-info', element: page('서비스 정보') },
+    { path: '/legal/:kind', element: page('약관') },
+    { path: '/support', element: page('문의·신고') },
+    { path: '/support/:id', element: page('문의 상세') },
+    { path: '/notifications', element: page('알림함') },
+    { path: '/notification-settings', element: page('알림 설정') },
     { path: '/groups/2', element: page('다른 파티 캘린더') },
     { path: '/groups/1', element: page('캘린더') },
     { path: '/groups/1/posts', element: page('게시판') },
@@ -158,5 +169,38 @@ it('홈에서 내 파티로 이동한 뒤 파티에 입장해도 캘린더 이�
     await act(async()=>{await router.navigate('/groups/2')})
     await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/2'))
     expect(window.history.state?.idx).toBe(0)
+  }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
+})
+
+it('전역 메뉴를 반복 이용해도 파티 캘린더와 현재 화면의 계층만 남긴다',async()=>{
+  mockDevice()
+  const before=window.location.pathname+window.location.search
+  window.history.replaceState({idx:0,usr:null,key:'default'},'', '/groups/1/posts?page=2')
+  prepareAndroidPartyHistory()
+  const router=createBrowserRouter(routes)
+  const view=render(<RouterProvider router={router}/>)
+  const go=async(path:string,idx:number)=>{
+    await act(async()=>{await router.navigate(path)})
+    await waitFor(()=>{expect(router.state.location.pathname+router.state.location.search).toBe(path);expect(window.history.state?.idx).toBe(idx)})
+  }
+  const back=async(path:string,idx:number)=>{
+    await act(async()=>{await router.navigate(-1)})
+    await waitFor(()=>{expect(router.state.location.pathname+router.state.location.search).toBe(path);expect(window.history.state?.idx).toBe(idx)})
+  }
+  try{
+    await go('/account',1)
+    await go('/account/groups',1)
+    await go('/admin/tickets',2)
+    await go('/admin/appeals',3)
+    await back('/admin/members',2)
+    await back('/admin',1)
+    await go('/legal/privacy?groupId=1',2)
+    await go('/legal/terms?groupId=1',2)
+    await back('/service-info?groupId=1',1)
+    await go('/support/12?groupId=1',2)
+    await back('/support?groupId=1',1)
+    await go('/notification-settings',2)
+    await back('/notifications',1)
+    await back('/groups/1',0)
   }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
 })

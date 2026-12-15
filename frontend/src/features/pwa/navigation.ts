@@ -74,8 +74,7 @@ function globalRouteChain(url:URL,target:string,state:unknown,previous:string[])
   const support=path==='/support'||path.startsWith('/support/')||path==='/service-info'||path==='/help'||path.startsWith('/legal/')
   const root=support&&context?'/groups/'+group:oldGroup?'/groups/'+oldGroup:'/'
   const auth=path==='/login'||path==='/register'||path==='/recover'||path==='/join'||path.startsWith('/join/')
-  const recovery=path.startsWith('/account/recovery')
-  const base=auth||recovery||path==='/restricted'?'/':root
+  const base=auth||path==='/restricted'?'/':root
   const policy=params.get('policy')
   const policyModal=(path==='/register'||path==='/login'||path==='/join'||path.startsWith('/join/'))&&(policy==='terms'||policy==='privacy')
   if(policyModal)params.delete('policy')
