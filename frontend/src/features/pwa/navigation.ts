@@ -22,13 +22,13 @@ export function pwaDetailOrigin(location: Pick<TabLocation, 'pathname' | 'search
 }
 
 export function isPwaDetailDrilldown(currentPath: string, nextPath: string): boolean {
-  const post = /^\/groups\/([1-9]\d*)\/posts\/([1-9]\d+)$/.exec(nextPath)
+  const post = /^\/groups\/([1-9]\d*)\/posts\/([1-9]\d*)$/.exec(nextPath)
   if (post && currentPath === '/groups/' + post[1] + '/posts') return true
-  const recruitment = /^\/groups\/([1-9]\d*)\/recruitments\/([1-9]\d+)$/.exec(nextPath)
+  const recruitment = /^\/groups\/([1-9]\d*)\/recruitments\/([1-9]\d*)$/.exec(nextPath)
   if (recruitment && (currentPath === '/groups/' + recruitment[1] ||
     currentPath === '/groups/' + recruitment[1] + '/posts')) return true
   // A detail -> edit transition is another meaningful layer for hardware Back.
-  const edit = /^\/groups\/([1-9]\d*)\/(posts|recruitments)\/([1-9]\d+)\/edit$/.exec(nextPath)
+  const edit = /^\/groups\/([1-9]\d*)\/(posts|recruitments)\/([1-9]\d*)\/edit$/.exec(nextPath)
   return !!edit && currentPath === '/groups/' + edit[1] + '/' + edit[2] + '/' + edit[3]
 }
 
