@@ -104,6 +104,35 @@ describe('공통 프레임과 내비게이션', () => {
       await back();await route('/groups/1',0)
     }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
   },30000)
+  it('Android 내부 탭은 동급 탭을 버리고 각 기본 화면으로 돌아간다',async()=>{
+    const before=window.location.pathname+window.location.search
+    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+    const {router,view}=setup('/groups/1/lounge',{browser:true,mobile:true})
+    const route=async(path:string,idx:number)=>waitFor(()=>{
+      expect(router.state.location.pathname+router.state.location.search).toBe(path)
+      expect(window.history.state?.idx).toBe(idx)
+    })
+    const click=async(name:string)=>userEvent.click(await screen.findByRole('button',{name}))
+    const back=async()=>{await act(async()=>{await router.navigate(-1)})}
+    try{
+      await route('/groups/1/lounge',1)
+      await click('파티 놀이');await route('/groups/1/lounge?tab=games',2)
+      await click('사다리 타기');await route('/groups/1/lounge?tab=games&game=ladder',3)
+      await click('팀 밸런서');await route('/groups/1/lounge?tab=games&game=balance',3)
+      await back();await route('/groups/1/lounge?tab=games',2)
+      expect(screen.getByRole('button',{name:'돌림판'})).toHaveClass('active')
+      await back();await route('/groups/1/lounge',1)
+      await userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name:'일정 설정'}))
+      await route('/groups/1/schedule/weekly',1)
+      await click('반복 일정 설정');await route('/groups/1/schedule/weekly?mode=repeating',2)
+      await back();await route('/groups/1/schedule/weekly',1)
+      expect(screen.getByRole('button',{name:'주간 일정 설정'})).toHaveAttribute('aria-pressed','true')
+      await back();await route('/groups/1',0)
+      await userEvent.click(within(await screen.findByRole('group',{name:'캘린더 보기 선택'})).getByRole('button',{name:'모임 투표'}))
+      await route('/groups/1?view=recruitment',1)
+      await back();await route('/groups/1',0)
+    }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
+  },30000)
   it.each([{agent:'Android Chrome/144',standalone:false},{agent:'iPhone Safari',standalone:true},{agent:'Windows Chrome',standalone:true}])(
     '일반 모바일·iOS PWA·PC에서는 주요 탭을 방문 기록에 남긴다 (%s)',async({agent,standalone})=>{
       vi.spyOn(navigator,'userAgent','get').mockReturnValue(agent)
