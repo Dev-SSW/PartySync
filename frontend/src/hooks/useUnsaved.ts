@@ -28,6 +28,12 @@ export function UnsavedNavigationGuard() {
     // page visits instead of accumulating a chain of detail/list routes.
     // Real browser history and iOS navigation must remain untouched.
     if (!isAndroidStandalonePwa() || historyAction !== 'PUSH') return false
+    // Opening a standalone policy document from another screen must preserve
+    // that screen as the hardware Back destination (including login/registration).
+    // Switching among policy documents continues to reuse the document entry.
+    const isPolicyDocument = (path: string) => path.startsWith('/legal/')
+    if (isPolicyDocument(nextLocation.pathname) && !isPolicyDocument(currentLocation.pathname))
+      return false
     const index = window.history.state?.idx
     if (!Number.isSafeInteger(index) || index < 1) return false
     // A calendar meeting modal is intentionally URL-backed. The hardware
