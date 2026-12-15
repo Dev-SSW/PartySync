@@ -1,7 +1,8 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, Link, Outlet } from 'react-router-dom'
 import { PolicyDocument, PolicyModalLink, ServiceInfo } from '../pages/ServicePages'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 
 describe('정식 개인정보 정책 표기', () => {
   it('시행 버전과 개인정보처리자를 명시하고 실제 수집 항목을 안내한다', () => {
@@ -61,6 +62,64 @@ it('Android 설치형 PWA의 약관 모달은 시스템 뒤로 가기로 닫히�
   await user.click(screen.getByRole('button',{name:'개인정보 처리방침'}))
   await user.click(screen.getByRole('button',{name:'확인하고 돌아가기'}))
   expect(router.state.location.search).toBe('?returnTo=%2Fjoin%2Finvite')
+})
+
+it('Android 설치형 PWA는 이미 방문 기록이 있는 회원가입 화면에서도 정책 모달을 PUSH로 열고 뒤로가기로 닫는다',async()=>{
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
+  window.history.replaceState({idx:1},'')
+  try {
+    const router=createMemoryRouter([
+      {path:'/login',element:<div>로그인</div>},
+      {path:'/register',element:<><UnsavedNavigationGuard/>
+        <label>가입 ID<input aria-label="가입 ID"/></label>
+        <PolicyModalLink kind="terms">서비스 이용약관</PolicyModalLink>
+      </>},
+    ],{initialEntries:['/login','/register'],initialIndex:1})
+    render(<RouterProvider router={router}/>)
+    await userEvent.type(screen.getByRole('textbox',{name:'가입 ID'}),'kept-draft')
+    await userEvent.click(screen.getByRole('button',{name:'서비스 이용약관'}))
+    expect(router.state.historyAction).toBe('PUSH')
+    expect(router.state.location.pathname).toBe('/register')
+    expect(router.state.location.search).toContain('policy=terms')
+    await act(async()=>{await router.navigate(-1)})
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'서비스 이용약관'})).not.toBeInTheDocument())
+    expect(router.state.location.pathname).toBe('/register')
+    expect(screen.getByRole('textbox',{name:'가입 ID'})).toHaveValue('kept-draft')
+  } finally {
+    window.history.replaceState(null,'')
+  }
+})
+
+it('Android 설치형 PWA는 로그인에서 연 독립 정책 페이지를 뒤로가기로 로그인에 복귀시킨다', async()=>{
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
+  window.history.replaceState({idx:1},'')
+  try {
+    const router=createMemoryRouter([{
+      element:<><UnsavedNavigationGuard/><Outlet/></>,
+      children:[
+        {path:'/',element:<p>홈</p>},
+        {path:'/login',element:<Link to="/legal/terms">약관 보기</Link>},
+        {path:'/legal/terms',element:<><p>이용약관 내용</p><Link to="/legal/privacy">개인정보</Link></>},
+        {path:'/legal/privacy',element:<p>개인정보 내용</p>},
+      ],
+    }],{initialEntries:['/','/login'],initialIndex:1})
+    render(<RouterProvider router={router}/>)
+    await userEvent.click(screen.getByRole('link',{name:'약관 보기'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/legal/terms'))
+    expect(router.state.historyAction).toBe('PUSH')
+    window.history.replaceState({idx:2},'')
+    await userEvent.click(screen.getByRole('link',{name:'개인정보'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/legal/privacy'))
+    expect(router.state.historyAction).toBe('REPLACE')
+    await act(async()=>{await router.navigate(-1)})
+    expect(router.state.location.pathname).toBe('/login')
+    await act(async()=>{await router.navigate(-1)})
+    expect(router.state.location.pathname).toBe('/')
+  } finally {
+    window.history.replaceState(null,'')
+  }
 })
 
 describe('운영 정책 문서 모바일 목차 UI/UX', () => {

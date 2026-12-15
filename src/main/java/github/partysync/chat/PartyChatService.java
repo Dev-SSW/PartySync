@@ -164,7 +164,7 @@ public class PartyChatService {
     }
 
     /** Bounded cleanup avoids large locks, and the query immediately hides expired rows. */
-    @Scheduled(fixedDelay=60000,initialDelay=60000)
+    @Scheduled(fixedDelay=900000,initialDelay=900000)
     @Transactional
     public int purgeExpired() {
         return db.update("""

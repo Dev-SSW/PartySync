@@ -192,7 +192,9 @@
 }
 
 .weekly-page .schedule-section-intro h2 { display:none; }
-.weekly-page .editor-card .section-head>div { display:none; }
+.weekly-page .editor-card .section-head>div:first-child { display:none; }
+.weekly-page .schedule-week-import-actions { display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap; }
+.weekly-page .schedule-week-import-actions .button { display:inline-flex;align-items:center;gap:5px; }
 .weekly-page .editor-card .section-head { justify-content:flex-end;margin-bottom:10px; }
 .weekly-page .editor-heading { margin-bottom:16px; }
 @media(max-width:760px) {
@@ -211,17 +213,16 @@
 /* Approved schedule settings v2: retain the seven-day grid, improve only mobile editing. */
 @media (max-width:760px) {
  .weekly-page .schedule-refined-grid { padding:0;min-width:0; }
- .weekly-page .schedule-refined-toolbar { display:flex;flex-direction:column;gap:9px;margin-bottom:11px;min-width:0; }
+ .weekly-page .schedule-refined-toolbar { margin-bottom:11px;min-width:0; }
+ .weekly-page .schedule-week-editor-head { width:100%; }
+ .weekly-page .schedule-week-import-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%; }
+ .weekly-page .schedule-week-import-actions .button { min-width:0;width:100%;justify-content:center;white-space:nowrap;padding:9px 4px;font-size:11px;letter-spacing:-.4px; }
+ .weekly-page .schedule-week-import-actions .button svg { display:none; }
  .weekly-page .schedule-refined-legend { display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0;color:#cfc3df;font-size:11px; }
  .weekly-page .schedule-refined-legend>span { display:inline-flex;gap:5px;align-items:center;white-space:nowrap; }
  .weekly-page .schedule-refined-swatch { width:11px;height:11px;border-radius:3px;border:1px solid #756388;background:#2e2943;flex:none; }
  .weekly-page .schedule-refined-swatch.is-selected { background:#9652dd;border-color:#c18aea; }
  .weekly-page .schedule-refined-total { margin-left:auto;font-weight:650;color:#dbc3ef; }
- .weekly-page .schedule-refined-controls { display:grid;grid-template-columns:52px 52px minmax(0,1fr);gap:6px;min-width:0; }
- .weekly-page .schedule-refined-controls>.button { min-width:0;min-height:35px;padding:7px 4px;justify-content:center;white-space:nowrap;color:#e8d7f7;background:#342940;border-color:#725985;font-size:11px; }
- .weekly-page .schedule-refined-controls>.schedule-refined-zoom { justify-self:end;min-width:92px;padding:7px 10px;background:#4a305f;border-color:#9473b1; }
- .weekly-page .schedule-refined-controls>.schedule-refined-zoom[aria-pressed=true] { background:#714899;border-color:#c18fea;color:#fff; }
- .weekly-page .schedule-refined-hint { margin:0;color:#cbb8db;font-size:11px;line-height:1.6;word-break:keep-all; }
  .weekly-page .schedule-refined-grid .time-grid-scroll { overflow-x:auto;overflow-y:auto;overscroll-behavior-x:contain; }
  .weekly-page .schedule-refined-grid .time-grid { gap:3px;grid-template-columns:39px repeat(7,minmax(0,1fr)) !important; }
  .weekly-page .schedule-week-editor .schedule-refined-grid .time-grid { grid-template-columns:39px repeat(7,minmax(0,1fr)) !important; }
@@ -235,28 +236,14 @@
  .weekly-page .schedule-refined-grid .selection-cell>span:last-child { display:none; }
  .weekly-page .schedule-refined-grid .selection-cell .my-check { width:auto;flex:none;font-size:17px;color:#fff;line-height:1; }
  .weekly-page .schedule-refined-grid .selection-cell:not(.selected):not(.partial) .my-check { visibility:hidden; }
- .weekly-page .schedule-refined-grid.is-zoomed .time-grid,
- .weekly-page .schedule-week-editor .schedule-refined-grid.is-zoomed .time-grid {
-   width:max-content;min-width:max-content;grid-template-columns:39px repeat(7,64px) !important;
- }
- /* Allow sideways touch panning in expanded mode without changing the click-to-edit policy. */
- .weekly-page .schedule-refined-grid.is-zoomed .selection-cell { touch-action:pan-x pan-y; }
- .weekly-page .schedule-refined-grid.is-zoomed .grid-time { position:sticky;left:0;z-index:3;background:#19172e; }
- .weekly-page .schedule-refined-grid.is-zoomed .grid-corner { position:sticky;left:0;z-index:8; }
- .weekly-page .schedule-refined-grid.is-zoomed .grid-heading { z-index:5; }
 }
 @media (max-width:360px) {
+ .weekly-page .schedule-week-import-actions .button {font-size:10px;letter-spacing:-.5px;padding-inline:2px}
  .weekly-page .schedule-refined-grid .time-grid,
  .weekly-page .schedule-week-editor .schedule-refined-grid .time-grid {
    grid-template-columns:35px repeat(7,minmax(0,1fr)) !important;
  }
- .weekly-page .schedule-refined-grid.is-zoomed .time-grid,
- .weekly-page .schedule-week-editor .schedule-refined-grid.is-zoomed .time-grid {
-   grid-template-columns:35px repeat(7,60px) !important;
- }
  .weekly-page .schedule-refined-grid .grid-heading { font-size:9px; }
- .weekly-page .schedule-refined-controls>.button { font-size:10px; }
- .weekly-page .schedule-refined-controls>.schedule-refined-zoom { min-width:86px; }
 }
 
 /* Schedule settings: violet cards, navigation and secondary actions; preserve hour-state semantics. */
