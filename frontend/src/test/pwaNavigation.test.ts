@@ -1,4 +1,4 @@
-import { canPopPwaDetail, isAndroidStandalonePwa, isPwaDetailDrilldown, planAndroidPwaTab } from '../features/pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa, isPwaDetailDrilldown, planAndroidPwaTab, pwaReturnPath } from '../features/pwa/navigation'
 
 const origin=(pathname:string,search='',state:unknown=null,historyIndex=0)=>({pathname,search,state,historyIndex})
 it('상세 상단 복귀는 직전 목록 기록이 유효한 경우에만 POP한다', () => {
@@ -71,4 +71,15 @@ it('동일 엔트리의 필터 변경은 허용하지만 다른 인덱스·잘�
   expect(planAndroidPwaTab(1,origin('/groups/1/posts','?page=3',first.state,5),'/groups/1',true).back).toBe(true)
   expect(planAndroidPwaTab(1,origin('/groups/1/posts','',first.state,6),'/groups/1',true).back).toBe(false)
   expect(planAndroidPwaTab(1,origin('/groups/1/posts','',first.state,-1),'/groups/1',true)).toMatchObject({back:false,replace:false})
+})
+
+it('작성 및 수정 복귀는 실제 인접 부모의 필터와 상세 쿼리를 보존한다', () => {
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)'}))
+  const list={partySyncPwaDetailOrigin:{path:'/groups/1/posts?page=2',index:1}}
+  expect(pwaReturnPath(origin('/groups/1/posts/new','',list,2),'/groups/1/posts')).toBe('/groups/1/posts?page=2')
+  expect(pwaReturnPath(origin('/groups/1/posts/new','',list,3),'/groups/1/posts')).toBe('/groups/1/posts')
+  expect(pwaReturnPath(origin('/groups/2/posts/new','',list,2),'/groups/2/posts')).toBe('/groups/2/posts')
+  const detail={partySyncPwaDetailOrigin:{path:'/groups/1/posts/9?comment=1',index:2}}
+  expect(pwaReturnPath(origin('/groups/1/posts/9/edit','',detail,3),'/groups/1/posts/9')).toBe('/groups/1/posts/9?comment=1')
 })

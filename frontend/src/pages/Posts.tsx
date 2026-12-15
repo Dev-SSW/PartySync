@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin } from '../features/pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3, CalendarDays } from 'lucide-react'
 import { boardApi } from '../api/board'
@@ -72,7 +72,7 @@ export function PostList() {
       </Link>
     </li>
   }
-  return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
+  return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`} state={{postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`} state={{postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
     <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({}, tabQueryOptions())}>모든 글</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) }, tabQueryOptions())}>{c.name}</button>)}</div><div className="card board-list">
       {categories.error && <Feedback error={categories.error} retry={() => void categories.refetch()} />}
       {categories.data?.length === 0 && <p className="feedback">기본 카테고리를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
@@ -191,18 +191,24 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
     await refreshPosts(client, key)
     return result.postId
   }, onSuccess: id => setDestination(id) })
-  useEffect(() => { if (saved && destination !== null) navigate(`/groups/${session!.groupId}/posts/${destination}`, { replace: true }) }, [saved, destination, navigate, session])
   const base = `/groups/${session!.groupId}`
+  const returnPath = pwaReturnPath(location, initial ? base + '/posts/' + initial.postId : base + '/posts')
+  const popParent = canPopPwaDetail(location, returnPath)
+  useEffect(() => {
+    if (!saved || destination === null) return
+    // Saving an edit must return to the existing detail, not replace the
+    // edit entry with a second identical detail. New posts keep their list origin.
+    if (initial && popParent) navigate(-1)
+    else navigate(base + '/posts/' + destination, { replace: true, state: initial ? undefined : location.state })
+  }, [saved, destination, navigate, base, initial, popParent, location.state])
+  const returnOptions = { replace: isAndroidStandalonePwa() && !popParent,
+    onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (popParent) { event.preventDefault(); navigate(-1) }
+    } }
 
   return <section className="page board-page board-composer-page">
-    <Link className="back-link" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}
-      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, initial ? base + '/posts/' + initial.postId : base + '/posts')}
-      onClick={event=>{
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        if (initial && canPopPwaDetail(location, base + '/posts/' + initial.postId)) {
-          event.preventDefault(); navigate(-1)
-        }
-      }}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
+    <Link className="back-link" to={returnPath} {...returnOptions}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
     {restored && <p className="feedback" role="status">인증을 복구한 뒤 작성 중이던 초안을 되살렸습니다. 저장 전 내용을 확인해 주세요.</p>}
     <div className="board-composer-intro">
       <h1>{initial ? '게시글 수정' : pollEnabled ? '새 게시판 투표' : '게시글 작성'}</h1>
@@ -330,7 +336,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
         {validation && <p role="alert" className="feedback error">{validation}</p>}
         {save.error && <Feedback error={save.error} />}
         <div className="post-form-actions">
-          <Link className="button" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}>취소</Link>
+          <Link className="button" to={returnPath} {...returnOptions}>취소</Link>
           <button className="button primary" disabled={save.isPending || saved}>
             {save.isPending ? '저장 중…' : pollEnabled ? '투표 등록' : '게시글 저장'}
           </button>

@@ -39,6 +39,15 @@ export function canPopPwaDetail(current: TabLocation, target: string): boolean {
   return !!origin && origin.path === target && Number.isSafeInteger(index)
     && index === origin.index + 1
 }
+/** Prefer the real adjacent parent including its filter/date query. Never
+ * trust a stale origin or use it to jump to a different route. */
+export function pwaReturnPath(current: TabLocation, fallback: string): string {
+  const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
+  if (origin && typeof origin.path === 'string' &&
+      origin.path.split('?')[0] === fallback.split('?')[0] &&
+      canPopPwaDetail(current, origin.path)) return origin.path
+  return fallback
+}
 type TabAnchor = { version: 2; groupId: number; path: string; tabHistoryIndex: number }
 type TabState = { partySyncPwaTabAnchor: TabAnchor }
 
@@ -60,7 +69,7 @@ export function planAndroidPwaTab(
   const tabs = mainPaths(groupId)
   if (!tabs.includes(target)) return { replace: false, back: false }
   // Leaving a detail page for an unrelated tab must discard that detail entry.
-  // Otherwise hardware Back incorrectly returns to its old parent list.
+  // Preserve its actual parent list below the newly selected tab.
   if (!tabs.includes(current.pathname)) {
     const origin = (current.state as {partySyncPwaDetailOrigin?: DetailOrigin} | null)?.partySyncPwaDetailOrigin
     const raw = current.historyIndex ?? (typeof window === 'undefined' ? undefined : window.history.state?.idx)
