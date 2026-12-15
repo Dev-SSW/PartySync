@@ -37,7 +37,7 @@ export function UnsavedNavigationGuard() {
       const nextSearch = new URLSearchParams(nextLocation.search)
       // Chat and meeting dialogs intentionally PUSH their own URL history entry
       // so that the hardware Back button dismisses the open overlay first.
-      for (const modalKey of ['meetingDate', 'chat']) {
+      for (const modalKey of ['meetingDate', 'chat', 'policy']) {
         if (currentSearch.has(modalKey) !== nextSearch.has(modalKey)) return false
       }
     }
