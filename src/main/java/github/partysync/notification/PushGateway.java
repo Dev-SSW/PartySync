@@ -12,11 +12,14 @@ import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** 라이브러리의 암호화·VAPID 서명을 사용하고 HTTPS 전송에는 시간 제한을 적용한다. */
 @Component
 public class PushGateway {
+    private static final Logger log = LoggerFactory.getLogger(PushGateway.class);
     private final String publicKey;
     private final PreparedPushService service;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
@@ -42,11 +45,27 @@ public class PushGateway {
     public String publicKey() { return enabled() ? publicKey : ""; }
 
     public int send(String endpoint, String p256dh, String auth, String payload) throws Exception {
+        var request = buildRequest(endpoint, p256dh, auth, payload);
+        long started = System.nanoTime();
+        int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+        // Acceptance by a push service is not a receipt from the device.
+        // Never log endpoint, payload, credentials, or user data.
+        if (status >= 200 && status < 300)
+            log.info("Web Push accepted by provider (HTTP {}, {} ms)", status, elapsedMs);
+        else
+            log.warn("Web Push provider response (HTTP {}, {} ms)", status, elapsedMs);
+        return status;
+    }
+
+    HttpRequest buildRequest(String endpoint, String p256dh, String auth, String payload) throws Exception {
         var prepared = prepare(endpoint, p256dh, auth, payload);
         var request = HttpRequest.newBuilder(URI.create(prepared.getUrl())).timeout(Duration.ofSeconds(10))
                 .POST(HttpRequest.BodyPublishers.ofByteArray(prepared.getBody()));
         prepared.getHeaders().forEach(request::header);
-        return client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        // All existing messages are user-visible notifications, not silent data sync.
+        // This affects provider delivery only after the durable job becomes due.
+        return request.setHeader("Urgency", "high").build();
     }
 
     nl.martijndwars.webpush.HttpRequest prepare(String endpoint, String p256dh, String auth, String payload) throws Exception {

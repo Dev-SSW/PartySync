@@ -451,7 +451,7 @@ public class EngagementPushNotifications {
                 notificationKey,notificationKey,job.kind(),job.kind());
             if(inbox.isEmpty()) {complete(job);return;}
             title=PushTitles.party(member.get("name"),switch(job.kind()) {
-                case "NOTICE" -> "새 파티 공지";
+                case "NOTICE" -> "고정 공지";
                 case "COMMENT" -> "새 댓글";
                 case "RECRUITMENT_CLOSED" -> "모임 투표 마감";
                 default -> "게시판 투표 마감";
@@ -512,7 +512,7 @@ public class EngagementPushNotifications {
         }
         try {
             String payload=json.writeValueAsString(Map.of("title",title,"body",body,
-                "url",url,"tag",job.kind()+":"+job.key()));
+                "url",url,"tag","engagement:"+job.groupId()+":"+job.kind()+":"+job.id()));
             int status=gateway.send((String)member.get("endpoint"),(String)member.get("p256dh"),
                 (String)member.get("auth"),payload);
             if(status==404||status==410) {

@@ -1,7 +1,9 @@
 import { useMobile } from '../../hooks/useMobile'
 import { useMutation } from '@tanstack/react-query'
 import { ArrowLeft, Bell, ChevronDown, ChevronRight, Gamepad2, ShieldCheck, Smartphone } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { pwaDetailOrigin } from '../pwa/navigation'
+import { usePwaParentLink } from '../pwa/usePwaParentLink'
 import { Feedback, Loading } from '../../components/Feedback'
 import { InstallHint } from '../../components/InstallHint'
 import { usePartyList, type Party } from '../party/usePartyList'
@@ -10,10 +12,11 @@ import { PartyNotifications } from '../pwa/PartyNotifications'
 import './notificationSettings.css'
 
 function GuidanceContent({groupId}:{groupId?:number}){
+ const parent = usePwaParentLink(groupId ? '/groups/'+groupId+'/notifications' : '/notifications')
  return <>
   <section className="card"><h2><Bell size={21}/>앱 내 알림</h2>
     <p>댓글·공지·일정 변경은 푸시 수신 여부와 관계없이 알림함에 보관됩니다.</p>
-    <Link to={groupId ? '/groups/'+groupId+'/notifications' : '/notifications'} className="board-text-link">알림함 보기</Link>
+    <Link {...parent} className="board-text-link">알림함 보기</Link>
   </section>
   <section className="card"><h2><ShieldCheck size={21}/>기기 알림 권한</h2>
     <p>브라우저에서 알림을 차단했다면 기기의 앱·브라우저 설정에서 허용해 주세요.</p>
@@ -28,10 +31,11 @@ function GuidanceContent({groupId}:{groupId?:number}){
 /** Navigation delegates entry validation and all subscription mutations to the existing flows. */
 export function NotificationSettings({ groupId, memberId }: { groupId?: number; memberId?: number }) {
   const mobile=useMobile()
-  const list = usePartyList({ guestGroupId: groupId }), enter = usePartyEntry(), navigate = useNavigate()
-  const open = useMutation({ mutationFn: (party: Party) => enter(party), onSuccess: id => navigate('/groups/' + id + '/notification-settings') })
+  const list = usePartyList({ guestGroupId: groupId }), enter = usePartyEntry(), navigate = useNavigate(), location = useLocation()
+  const parent = usePwaParentLink(groupId ? '/groups/' + groupId + '/notifications' : '/notifications', true)
+  const open = useMutation({ mutationFn: (party: Party) => enter(party), onSuccess: id => navigate('/groups/' + id + '/notification-settings', {state:{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}) })
   return <section className="page notification-settings-page notification-settings-v2">
-    <Link className="back-link" to={groupId ? '/groups/' + groupId + '/notifications' : '/notifications'}><ArrowLeft size={16} />알림함으로 돌아가기</Link>
+    <Link className="back-link" {...parent}><ArrowLeft size={16} />{parent.to.endsWith('/notification-settings') ? '이전 알림 설정으로' : '알림함으로 돌아가기'}</Link>
     <h1><Bell size={28} />알림 설정</h1><p className="muted settings-intro">파티별 수신 상태와 알림 종류를 관리합니다.</p>
     <div className="notification-settings-grid"><section className="card settings-parties"><h2><Bell size={21} />파티별 푸시 알림</h2>
       <p className="muted small-text">수신 여부·모임·일정·게시판 알림·조용한 시간을 파티별로 설정하세요.</p>

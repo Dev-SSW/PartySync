@@ -2,7 +2,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { routes } from '../App'
+import { createPartyBrowserRouter, routes } from '../App'
+import { partyRouteChain } from '../features/pwa/navigation'
+import type { RouteObject } from 'react-router-dom'
 import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions } from '../features/member/storage'
 import { storeAccount, readAccount } from '../features/account/accountStorage'
@@ -15,7 +17,7 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
 const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
   memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response> } = {}) {
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   if (options.account !== false) {
     storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
@@ -43,7 +45,9 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     }
     if (path.endsWith('/members')) return json([{ memberId: 10, nickname: '레온', role: 'OWNER', joinedAt: '' }, { memberId: 11, nickname: '다른 멤버', role: 'MEMBER', joinedAt: '' }])
     if (path.endsWith('/invite')) return json({ groupId: 1, inviteCode: 'invite-code' })
+    if (path.includes('override')) return json([])
     if (path.includes('availability')) return path.endsWith('weekly-availability') ? json({ slots: [] }) : json({ groupId: 1, days: [] })
+    if (path.endsWith('/recruitments')) return json({ content: [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
     if (path.endsWith('/posts')) return json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false })
     if (path.endsWith('/jukebox/playlists')) return json([])
     if (path.endsWith('/push/preferences') || path.endsWith('/push/events')) return json([])
@@ -55,71 +59,81 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   })
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 }, mutations: { retry: false } } })
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
-  render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { router, fetch }
+  if (options.browser) window.history.replaceState({idx:0,usr:null,key:'default'},'',path)
+  const router = options.browser ? createPartyBrowserRouter() : createMemoryRouter(routes, { initialEntries: [path] })
+  const view = render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
+  return { router, fetch, view }
 }
 describe('공통 프레임과 내비게이션', () => {
-  it('Android 설치형 PWA에서 주요 탭의 중간 방문 기록을 정리하고 캘린더로 돌아간다',async()=>{
-    vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/144.0 Mobile')
-    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
-    window.history.replaceState({idx:0},'')
-    const {router}=setup('/groups/1')
-    const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
-    await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
-    expect(router.state.location.pathname).toBe('/groups/1/posts')
-    expect(router.state.historyAction).toBe('PUSH')
-    window.history.replaceState({idx:1},'')
-    await userEvent.click(within(nav).getByRole('link',{name:'라운지'}))
-    expect(router.state.location.pathname).toBe('/groups/1/lounge')
-    expect(router.state.historyAction).toBe('REPLACE')
-    await userEvent.click(within(nav).getByRole('link',{name:'파티 관리'}))
-    expect(router.state.location.pathname).toBe('/groups/1/manage')
-    expect(router.state.historyAction).toBe('REPLACE')
-    await act(async()=>{await router.navigate(-1)})
-    window.history.replaceState({idx:0},'')
-    expect(router.state.location.pathname).toBe('/groups/1')
-    await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
-    window.history.replaceState({idx:1},'')
-    await userEvent.click(within(nav).getByRole('link',{name:'캘린더'}))
-    expect(router.state.location.pathname).toBe('/groups/1')
-    expect(router.state.historyAction).toBe('POP')
-    window.history.replaceState(null,'')
-  })
-  it('Android 설치형 PWA에서 알림 직접 진입 탭은 가짜 캘린더 기록을 만들지 않는다',async()=>{
+  it('Android 브라우저에서 장시간 메뉴 탐색 후 정해진 상위 계층과 캘린더로 복귀한다',async()=>{
+    const before=window.location.pathname+window.location.search
     vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
-    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
-    window.history.replaceState({idx:0},'')
-    const {router}=setup('/groups/1/posts?page=3')
-    const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
-    await userEvent.click(within(nav).getByRole('link',{name:'라운지'}))
-    expect(router.state.historyAction).toBe('PUSH')
-    window.history.replaceState({idx:1},'')
-    await userEvent.click(within(nav).getByRole('link',{name:'파티 관리'}))
-    expect(router.state.historyAction).toBe('REPLACE')
-    await act(async()=>{await router.navigate(-1)})
-    expect(router.state.location.pathname+router.state.location.search).toBe('/groups/1/posts?page=3')
-    window.history.replaceState(null,'')
-  })
-  it('Android PWA에서 게시글 상세를 거쳐 목록으로 PUSH한 뒤에는 캘린더 탭이 상세로 POP하지 않는다',async()=>{
+    const {router,view}=setup('/groups/1/posts?page=2',{browser:true,mobile:true})
+    const route=async(path:string,index:number)=>waitFor(()=>{
+      expect(router.state.location.pathname+router.state.location.search).toBe(path)
+      expect(window.history.state?.idx).toBe(index)
+    })
+    const tab=async(name:string)=>userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name}))
+    const back=async()=>{await act(async()=>{await router.navigate(-1)})}
+    try{
+      await route('/groups/1/posts?page=2',1)
+      await tab('파티 관리')
+      await route('/groups/1/manage',1)
+      for(const [name,segment] of [['멤버 관리','members'],['초대하기','invite'],['파티 설정','settings'],['도움말','help'],['멤버 관리','members']]){
+        const heading=await screen.findByRole('heading',{name:'파티 관리'})
+        await userEvent.click(within(heading.closest('section')!).getByRole('link',{name:new RegExp(name)}))
+        await route('/groups/1/'+segment,2)
+        await userEvent.click(await screen.findByRole('link',{name:'파티 관리로'}))
+        await route('/groups/1/manage',1)
+      }
+      const heading=await screen.findByRole('heading',{name:'파티 관리'})
+      await userEvent.click(within(heading.closest('section')!).getByRole('link',{name:/멤버 관리/}))
+      await route('/groups/1/members',2)
+      await tab('라운지')
+      await route('/groups/1/lounge',1)
+      await tab('파티 관리')
+      await route('/groups/1/manage',1)
+      await back()
+      await route('/groups/1',0)
+      await tab('게시판')
+      await route('/groups/1/posts',1)
+      await userEvent.click(await screen.findByRole('button',{name:'알림함'}))
+      await route('/groups/1/notifications',1)
+      await userEvent.click(await screen.findByRole('link',{name:'알림 설정'}))
+      await route('/groups/1/notification-settings',2)
+      await back();await route('/groups/1/notifications',1)
+      await back();await route('/groups/1',0)
+    }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
+  },30000)
+  it('Android 내부 탭은 동급 탭을 버리고 각 기본 화면으로 돌아간다',async()=>{
+    const before=window.location.pathname+window.location.search
     vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
-    vi.stubGlobal('matchMedia',(query:string)=>({matches:query==='(display-mode: standalone)',addEventListener:vi.fn(),removeEventListener:vi.fn()}))
-    window.history.replaceState({idx:0},'')
-    const {router}=setup('/groups/1')
-    const nav=await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
-    await userEvent.click(within(nav).getByRole('link',{name:'게시판'}))
-    const oldState=router.state.location.state
-    expect((oldState as {partySyncPwaTabAnchor?:unknown}).partySyncPwaTabAnchor).toBeDefined()
-    await act(async()=>{await router.navigate('/groups/1/posts/19',{state:oldState})})
-    await act(async()=>{await router.navigate('/groups/1/posts',{state:oldState})})
-    window.history.replaceState({idx:3},'')
-    await userEvent.click(within(nav).getByRole('link',{name:'캘린더'}))
-    expect(router.state.location.pathname).toBe('/groups/1')
-    // The outdated anchor must not POP into a detail page. With Android
-    // compact history enabled, the fallback replaces rather than pushes.
-    expect(router.state.historyAction).toBe('REPLACE')
-    window.history.replaceState(null,'')
-  })
+    const {router,view}=setup('/groups/1/lounge',{browser:true,mobile:true})
+    const route=async(path:string,idx:number)=>waitFor(()=>{
+      expect(router.state.location.pathname+router.state.location.search).toBe(path)
+      expect(window.history.state?.idx).toBe(idx)
+    })
+    const click=async(name:string)=>userEvent.click(await screen.findByRole('button',{name}))
+    const back=async()=>{await act(async()=>{await router.navigate(-1)})}
+    try{
+      await route('/groups/1/lounge',1)
+      await click('파티 놀이');await route('/groups/1/lounge?tab=games',2)
+      await click('사다리 타기');await route('/groups/1/lounge?tab=games&game=ladder',3)
+      await click('팀 밸런서');await route('/groups/1/lounge?tab=games&game=balance',3)
+      await back();await route('/groups/1/lounge?tab=games',2)
+      expect(screen.getByRole('button',{name:'돌림판'})).toHaveClass('active')
+      await back();await route('/groups/1/lounge',1)
+      await userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name:'일정 설정'}))
+      await route('/groups/1/schedule/weekly',1)
+      await click('반복 일정 설정');await route('/groups/1/schedule/weekly?mode=repeating',2)
+      await back();await route('/groups/1/schedule/weekly',1)
+      expect(screen.getByRole('button',{name:'주간 일정 설정'})).toHaveAttribute('aria-pressed','true')
+      await back();await route('/groups/1',0)
+      await userEvent.click(within(await screen.findByRole('group',{name:'캘린더 보기 선택'})).getByRole('button',{name:'모임 투표'}))
+      await route('/groups/1?view=recruitment',1)
+      await back();await route('/groups/1',0)
+    }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
+  },30000)
   it.each([{agent:'Android Chrome/144',standalone:false},{agent:'iPhone Safari',standalone:true},{agent:'Windows Chrome',standalone:true}])(
     '일반 모바일·iOS PWA·PC에서는 주요 탭을 방문 기록에 남긴다 (%s)',async({agent,standalone})=>{
       vi.spyOn(navigator,'userAgent','get').mockReturnValue(agent)
@@ -314,4 +328,67 @@ describe('공통 프레임과 내비게이션', () => {
     expect(readSessions().every(session => !session.accountUserId)).toBe(true)
     expect(readSessions()[0].token).toBe(guestToken)
   })
+})
+
+it('App.tsx 전체 라우트가 명시된 뒤로가기 계층 계약에 포함된다',()=>{
+  const root='/groups/1'
+  const contract:Record<string,string[]|null>={
+    '/':['/'], '/launch':null,
+    '/service-info':['/','/service-info'],
+    '/legal/privacy':['/','/service-info','/legal/privacy'],
+    '/legal/terms':['/','/service-info','/legal/terms'],
+    '/legal/community':['/','/service-info','/legal/community'],
+    '/help':['/','/service-info','/help'],
+    '/support':['/','/support'],
+    '/support/new':['/','/support','/support/new'],
+    '/support/report':['/','/support','/support/report'],
+    '/support/:id':['/','/support','/support/9'],
+    '/admin':['/','/admin'],
+    '/admin/tickets':['/','/admin','/admin/tickets'],
+    '/admin/notices':['/','/admin','/admin/notices'],
+    '/admin/audit':['/','/admin','/admin/audit'],
+    '/admin/members':['/','/admin','/admin/members'],
+    '/admin/appeals':['/','/admin','/admin/members','/admin/appeals'],
+    '/restricted':['/','/restricted'],
+    '/login':['/','/login'],
+    '/register':['/','/register'],
+    '/recover':['/','/login','/recover'],
+    '/account/recovery':['/','/account','/account/recovery'],
+    '/account/recovery/issued':['/','/account','/account/recovery','/account/recovery/issued'],
+    '/account/recovery/welcome':['/','/account','/account/recovery/welcome'],
+    '/account':['/','/account'],
+    '/account/groups':['/','/account/groups'],
+    '/notifications':['/','/notifications'],
+    '/notification-settings':['/','/notifications','/notification-settings'],
+    '/groups/new':['/','/account/groups','/groups/new'],
+    '/join':['/','/join'],
+    '/join/:inviteCode':['/','/join/abc'],
+    '/groups/:groupId':[root],
+    '/groups/:groupId/schedule/weekly':[root,root+'/schedule/weekly'],
+    '/groups/:groupId/recruitments/new':[root,root+'?view=recruitment',root+'/recruitments/new'],
+    '/groups/:groupId/recruitments/:id/edit':[root,root+'?view=recruitment',root+'/recruitments/9',root+'/recruitments/9/edit'],
+    '/groups/:groupId/recruitments/:id':[root,root+'?view=recruitment',root+'/recruitments/9'],
+    '/groups/:groupId/lounge':[root,root+'/lounge'],
+    '/groups/:groupId/posts':[root,root+'/posts'],
+    '/groups/:groupId/posts/new':[root,root+'/posts',root+'/posts/new'],
+    '/groups/:groupId/posts/polls/new':[root,root+'/posts',root+'/posts/polls/new'],
+    '/groups/:groupId/posts/:postId':[root,root+'/posts',root+'/posts/9'],
+    '/groups/:groupId/posts/:postId/edit':[root,root+'/posts',root+'/posts/9',root+'/posts/9/edit'],
+    '/groups/:groupId/categories':[root,root+'/posts',root+'/categories'],
+    '/groups/:groupId/manage':[root,root+'/manage'],
+    '/groups/:groupId/members':[root,root+'/manage',root+'/members'],
+    '/groups/:groupId/invite':[root,root+'/manage',root+'/invite'],
+    '/groups/:groupId/settings':[root,root+'/manage',root+'/settings'],
+    '/groups/:groupId/help':[root,root+'/manage',root+'/help'],
+    '/groups/:groupId/report':[root,root+'/report'],
+    '/groups/:groupId/notifications':[root,root+'/notifications'],
+    '/groups/:groupId/notification-settings':[root,root+'/notifications',root+'/notification-settings'],
+    '*':['/','/not-found-example'],
+  }
+  const flatten=(rows:RouteObject[]):string[]=>rows.flatMap(row=>[...(row.path?[row.path]:[]),...flatten(row.children??[])])
+  expect(flatten(routes).sort()).toEqual(Object.keys(contract).sort())
+  for(const [pattern,chain] of Object.entries(contract)){
+    const path=pattern==='*'?'/not-found-example':pattern.replace(':groupId','1').replace(':postId','9').replace(':id','9').replace(':inviteCode','abc')
+    expect(partyRouteChain(path,null),pattern).toEqual(chain)
+  }
 })

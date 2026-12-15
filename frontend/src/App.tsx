@@ -1,3 +1,4 @@
+import { prepareAndroidPartyHistory } from './features/pwa/navigation'
 import { PartyLounge } from './features/lounge/PartyLounge'
 import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
 import { NotificationSettings } from './features/notifications/NotificationSettings'
@@ -96,6 +97,10 @@ export const routes: RouteObject[] = [
     ],
   },
 ]
-export default function App() {
-  return <RouterProvider router={createBrowserRouter(routes)} />
+export function createPartyBrowserRouter(){
+  prepareAndroidPartyHistory()
+  return createBrowserRouter(routes)
+}
+export default function App({router}:{router:ReturnType<typeof createBrowserRouter>}) {
+  return <RouterProvider router={router} />
 }
