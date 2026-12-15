@@ -18,9 +18,18 @@ public class PushDeliveryRules {
             SELECT COALESCE((SELECT enabled FROM notification_event_preference
               WHERE member_id=? AND event_key=?),?::boolean)
             """,Boolean.class,memberId,event,
-            !event.equals("BOARD_POLL_CLOSED") && !event.equals("RECRUITMENT_CLOSED")));
+            true));
     }
 
+    /** Keep push consent intact but suppress activity during an account restriction. */
+    public boolean mayDeliver(long memberId) {
+        return !Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM group_member m
+              JOIN service_account_restriction r ON r.user_id=m.user_id
+              WHERE m.id=? AND r.lifted_at IS NULL
+                AND (r.ends_at IS NULL OR r.ends_at>now()))
+            """,Boolean.class,memberId));
+    }
     private static LocalTime toLocalTime(Object value) {
         if(value instanceof LocalTime time) return time;
         if(value instanceof java.sql.Time time) return time.toLocalTime();

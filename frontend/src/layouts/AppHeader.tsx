@@ -42,10 +42,10 @@ export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: 
     </div>
     {open && <AdaptivePanel title="프로필" anchor={trigger.current} onClose={() => { if (!logout.isPending) setOpen(false) }}>
       <nav className="profile-links" aria-label="프로필">
-        <Link to="/account/groups" onClick={() => setOpen(false)}><UsersRound size={19} />내 파티</Link>
-        <Link to="/account" onClick={() => setOpen(false)}><UserRound size={19} />내 계정</Link>
-        <button type="button" disabled={!account.ready || logout.isPending} onClick={() => logout.mutate()}><LogOut size={19} />{logout.isPending ? '로그아웃 중…' : '로그아웃'}</button>
-        {adminMenu.data?.isAdmin === true && <Link to="/admin" onClick={() => setOpen(false)}><Settings size={19} />관리자 설정</Link>}
+        <Link to="/account/groups" onClick={() => setOpen(false)}><UsersRound size={19} aria-hidden="true"/><span>내 파티</span></Link>
+        <Link to="/account" onClick={() => setOpen(false)}><UserRound size={19} aria-hidden="true"/><span>내 계정</span></Link>
+        {adminMenu.data?.isAdmin === true && <Link to="/admin" onClick={() => setOpen(false)}><Settings size={19} aria-hidden="true"/><span>관리자 설정</span></Link>}
+        <button type="button" disabled={!account.ready || logout.isPending} onClick={() => logout.mutate()}><LogOut size={19} aria-hidden="true"/><span>{logout.isPending ? '로그아웃 중…' : '로그아웃'}</span></button>
       </nav>
       {!account.ready && <p className="small-text muted panel-note">계정 로그인 상태가 아닙니다. 비회원 참여 정보는 유지됩니다.</p>}
       {logout.error && <Feedback error={logout.error} />}

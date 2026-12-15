@@ -37,6 +37,19 @@ public class EngagementPushNotifications {
               AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """);
+        db.update("""
+            INSERT INTO suppressed_push_event(user_id,event_key)
+            SELECT DISTINCT m.user_id,'start:' || r.id || ':' || extract(epoch from r.starts_at)::bigint
+            FROM recruitment r
+            JOIN recruitment_response rr ON rr.recruitment_id=r.id
+            JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
+            JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
+            WHERE m.active AND rr.response='PARTICIPATING'
+              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND restriction.lifted_at IS NULL
+              AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
+            ON CONFLICT(user_id,event_key) DO NOTHING
+            """);
         if(gateway.enabled()) {
             db.update("""
                 INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
@@ -51,6 +64,12 @@ public class EngagementPushNotifications {
                   AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
+                  AND NOT EXISTS(SELECT 1 FROM suppressed_push_event suppressed
+                      WHERE suppressed.user_id=m.user_id AND suppressed.event_key=
+                        'start:' || r.id || ':' || extract(epoch from r.starts_at)::bigint)
                 ON CONFLICT(subscription_id,event_key) DO NOTHING
                 """);
         }
@@ -75,6 +94,26 @@ public class EngagementPushNotifications {
                       WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
                 ON CONFLICT(recipient_id,event_key) DO NOTHING
                 """,suffix,Integer.valueOf(age),attempt);
+            db.update("""
+                INSERT INTO suppressed_push_event(user_id,event_key)
+                SELECT DISTINCT m.user_id,'unanswered:' || r.id || ':' || ?
+                FROM recruitment r
+                JOIN group_member m ON m.group_id=r.group_id AND m.active
+                JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
+                WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                  AND r.created_at<=now()-(?::int * interval '1 hour')
+                  AND (?::int=1 OR EXISTS(
+                    SELECT 1 FROM in_app_notification prior
+                    WHERE prior.recipient_id=m.id
+                      AND prior.event_key='unanswered:' || r.id || ':1'
+                      AND prior.created_at<=now()-interval '48 hours'
+                  ))
+                  AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
+                      WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
+                  AND restriction.lifted_at IS NULL
+                  AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
+                ON CONFLICT(user_id,event_key) DO NOTHING
+                """,suffix,Integer.valueOf(age),attempt);
             if(gateway.enabled()) {
                 db.update("""
                     INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
@@ -96,14 +135,45 @@ public class EngagementPushNotifications {
                           WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
                       AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                       AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
+                      AND NOT EXISTS(SELECT 1 FROM suppressed_push_event suppressed
+                          WHERE suppressed.user_id=m.user_id
+                            AND suppressed.event_key='unanswered:' || r.id || ':' || ?)
                     ON CONFLICT(subscription_id,event_key) DO NOTHING
-                    ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age),attempt);
+                    ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age),attempt,suffix);
             }
         }
         enqueueWeekly();
     }
 
-    /** Queue one ten-minute category digest for comments/notices, or one poll-close event. */
+    /** One prompt notification per created board poll and subscribed device (not a digest).
+     * It is enqueued atomically with the post, poll and chat system announcement. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void enqueueBoardPollCreated(long groupId,long postId,
+            github.partysync.groupmember.auth.MemberPrincipal actor) {
+        if(!gateway.enabled()) return;
+        db.update("""
+            INSERT INTO engagement_push_delivery(
+                subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
+            SELECT s.id,m.id,?,'POLL_CREATED',?,'board-poll-created:' || ?,now()+interval '3 seconds'
+            FROM push_subscription s
+            JOIN group_member m ON m.id=s.group_member_id
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='BOARD_POLL'
+            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='BOARD_POLL_CREATED'
+            WHERE m.group_id=? AND m.active AND m.id<>?
+              AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
+            ON CONFLICT(subscription_id,event_key) DO NOTHING
+            """,groupId,postId,postId,groupId,actor.groupMemberId());
+    }
+
+    /** Coalesce comment/notice notifications into two-minute digests; poll closes stay independent. */
     @Transactional
     public void enqueueInbox(long groupId,String key,String kind) {
         if(!gateway.enabled()) return;
@@ -121,7 +191,7 @@ public class EngagementPushNotifications {
             default -> "BOARD_POLL_CLOSED";
         };
         String deliveryKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)?"inbox:"+key:
-            "digest:"+kind+":"+(Instant.now().getEpochSecond()/600);
+            "digest:"+kind+":"+(Instant.now().getEpochSecond()/120);
         db.update("""
             WITH recipients AS (
                 SELECT s.id AS subscription_id,n.id AS notification_id,
@@ -135,12 +205,15 @@ public class EngagementPushNotifications {
                 WHERE n.group_id=? AND n.event_key=?
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,?::boolean)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ), queued AS (
                 INSERT INTO engagement_push_delivery(
                   subscription_id,member_id,group_id,kind,target_id,event_key,due_at)
                 SELECT subscription_id,recipient_id,group_id,?,target_id,?,
                   CASE WHEN ?::text IN ('COMMENT','NOTICE')
-                    THEN to_timestamp((floor(extract(epoch from now())/600)+1)*600+5)
+                    THEN to_timestamp((floor(extract(epoch from now())/120)+1)*120+5)
                     ELSE now()+interval '1 minute' END
                 FROM recipients
                 WHERE true
@@ -155,7 +228,7 @@ public class EngagementPushNotifications {
             FROM queued JOIN recipients ON recipients.subscription_id=queued.subscription_id
             ON CONFLICT DO NOTHING
             """,category,preference,groupId,key,
-            !List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind),
+            true,
             kind,deliveryKey,kind);
     }
 
@@ -198,6 +271,17 @@ public class EngagementPushNotifications {
             WHERE m.active AND """+missing+"""
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,week,week.toString(),week,week);
+        // Durable account/week suppression survives device or representative changes.
+        db.update("""
+            INSERT INTO suppressed_push_event(user_id,event_key)
+            SELECT DISTINCT m.user_id,'weekly:' || ?::text
+            FROM group_member m
+            JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
+            WHERE m.active AND restriction.lifted_at IS NULL
+              AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
+              AND """+missing+"""
+            ON CONFLICT(user_id,event_key) DO NOTHING
+            """,week.toString(),week,week);
         if(!gateway.enabled()) return;
         var raw=db.query("""
             SELECT m.id,m.group_id,m.user_id,s.endpoint_hash,s.id
@@ -207,11 +291,17 @@ public class EngagementPushNotifications {
             LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='WEEKLY_CHECK'
             WHERE m.active AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
+              AND NOT EXISTS(SELECT 1 FROM suppressed_push_event suppressed
+                  WHERE suppressed.user_id=m.user_id
+                    AND suppressed.event_key='weekly:' || ?::text)
               AND """+missing+"""
             ORDER BY m.id,s.id
             """,(rs,i)->new WeeklyCandidate(rs.getLong(1),rs.getLong(2),
                 (Long)rs.getObject(3),rs.getString(4),rs.getLong(5)),
-            week,week);
+            week.toString(),week,week);
         // One notification per account and device. Guest memberships remain independent.
         var grouped=new LinkedHashMap<String,List<WeeklyCandidate>>();
         for(var row:raw) {
@@ -271,6 +361,7 @@ public class EngagementPushNotifications {
                 WHEN 'COMMENT' THEN 'COMMENT'
                 WHEN 'NOTICE' THEN 'NOTICE'
                 WHEN 'POLL_CLOSED' THEN 'BOARD_POLL'
+                WHEN 'POLL_CREATED' THEN 'BOARD_POLL'
                 ELSE 'RECRUITMENT' END
             WHERE d.id=? AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
@@ -284,10 +375,11 @@ public class EngagementPushNotifications {
             case "COMMENT" -> "COMMENT_NEW";
             case "NOTICE" -> "NOTICE_NEW";
             case "POLL_CLOSED" -> "BOARD_POLL_CLOSED";
+            case "POLL_CREATED" -> "BOARD_POLL_CREATED";
             case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
             default -> throw new IllegalStateException("Unexpected push kind");
         };
-        if(!rules.enabled(job.memberId(),event)) {complete(job);return;}
+        if(!rules.mayDeliver(job.memberId()) || !rules.enabled(job.memberId(),event)) {complete(job);return;}
         if(job.kind().equals("WEEKLY") &&
             Boolean.TRUE.equals(db.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)
@@ -304,7 +396,19 @@ public class EngagementPushNotifications {
             complete(job);return;
         }
         String title,body,url;
-        if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
+        if(job.kind().equals("POLL_CREATED")) {
+            // A deleted poll must not trigger a stale notification; never reveal
+            // another party's post or send the author's own creation to themselves.
+            var boardPoll=db.queryForList("""
+                SELECT p.title FROM post p
+                JOIN board_poll bp ON bp.post_id=p.id AND bp.group_id=p.group_id
+                WHERE p.id=? AND p.group_id=? AND p.author_id<>?
+                """,job.targetId(),job.groupId(),job.memberId());
+            if(boardPoll.isEmpty()) { complete(job); return; }
+            title=member.get("name")+" · 새 게시판 투표";
+            body="새 게시판 투표가 등록됐어요: "+boardPoll.getFirst().get("title");
+            url="/groups/"+job.groupId()+"/posts/"+job.targetId();
+        } else if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
             String notificationKey=List.of("POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())
                 ? job.key().substring("inbox:".length()) : null;
             boolean digest=job.kind().equals("COMMENT")||job.kind().equals("NOTICE");
@@ -433,6 +537,9 @@ public class EngagementPushNotifications {
                    OR (?::bigint IS NULL AND m.id=?))
               AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
               AND """+weeklyWhere()+"""
             ORDER BY m.group_id
             """,subscriber.get("endpoint_hash"),account,account,account,job.memberId(),
@@ -453,6 +560,12 @@ public class EngagementPushNotifications {
               SELECT receipt_key FROM weekly_push_receipt
               WHERE delivered_at<now()-interval '400 days'
               ORDER BY delivered_at,receipt_key LIMIT 500 FOR UPDATE SKIP LOCKED)
+            """);
+        db.update("""
+            DELETE FROM suppressed_push_event WHERE (user_id,event_key) IN (
+              SELECT user_id,event_key FROM suppressed_push_event
+              WHERE suppressed_at<now()-interval '400 days'
+              ORDER BY suppressed_at,user_id,event_key LIMIT 500 FOR UPDATE SKIP LOCKED)
             """);
     }
 

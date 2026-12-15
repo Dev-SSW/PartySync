@@ -19,6 +19,39 @@ class ServiceDeskTest {
         assertThrows(ApiException.class,()->desk.adminTickets(new AccountPrincipal(12L,3L,"member")));
         verifyNoInteractions(jdbc);
     }
+    @Test void adminCanPageAllOrdinaryTicketsWithoutRequesterFiltering() {
+        ServiceDesk desk=new ServiceDesk(jdbc,"77");
+        var admin=new AccountPrincipal(77L,2L,"operator");
+        when(jdbc.queryForObject(contains("count(*) from service_ticket"),eq(Long.class)))
+            .thenReturn(125L);
+        var first=desk.adminTicketsPage(admin,0,50);
+        assertEquals(125L,first.totalElements());
+        assertTrue(first.hasNext());
+        assertEquals(0,first.page());
+        var last=desk.adminTicketsPage(admin,2,50);
+        assertFalse(last.hasNext());
+        verify(jdbc).query(contains("order by case when kind='PRIVACY'"),
+            any(org.springframework.jdbc.core.RowMapper.class),eq(50),eq(0L));
+        verify(jdbc).query(contains("order by case when kind='PRIVACY'"),
+            any(org.springframework.jdbc.core.RowMapper.class),eq(50),eq(100L));
+        assertThrows(ApiException.class,()->desk.adminTicketsPage(admin,-1,50));
+        assertThrows(ApiException.class,()->desk.adminTicketsPage(admin,0,101));
+        assertThrows(ApiException.class,()->desk.adminTicketsPage(
+            new AccountPrincipal(33L,2L,"member"),0,50));
+    }
+    @Test void noticeMutationRequiresAdminAndMissingRowsFail() {
+        ServiceDesk desk=new ServiceDesk(jdbc,"77");
+        var admin=new AccountPrincipal(77L,2L,"operator");
+        var normal=new AccountPrincipal(12L,2L,"member");
+        var input=new ServiceDesk.NoticeInput("변경 공지","내용을 수정합니다",true);
+        assertThrows(ApiException.class,()->desk.updateNotice(normal,12L,input));
+        assertThrows(ApiException.class,()->desk.deleteNotice(normal,12L));
+        verifyNoInteractions(jdbc);
+        assertThrows(ApiException.class,()->desk.updateNotice(admin,12L,input));
+        assertThrows(ApiException.class,()->desk.deleteNotice(admin,12L));
+        when(jdbc.update(eq("DELETE FROM service_notice WHERE id=?"),eq(12L))).thenReturn(1);
+        assertDoesNotThrow(()->desk.deleteNotice(admin,12L));
+    }
     @Test void adminIsAllowlistedByAccountIdOnly() {
         ServiceDesk desk=new ServiceDesk(jdbc,"22,77");
         assertTrue(desk.admin(new AccountPrincipal(22L,1L,"somebody")));

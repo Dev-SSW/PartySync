@@ -11,13 +11,28 @@ import type { PostComment, PostDetails } from '../features/board/types'
 const category = { categoryId: 1, name: '로스트아크', description: '레이드 공략', createdAt: '2026-11-01T10:00:00' }
 const post = { postId: 3, groupId: 1, categoryId: 1, categoryName: '로스트아크', authorId: 10, authorNickname: '작성자', title: '레이드 공략', content: '공략 본문\nhttps://example.com/guide', createdAt: '2026-11-01T10:00:00', updatedAt: '2026-11-01T10:00:00' }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean } = {}) {
+function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean; withMeetings?: boolean } = {}) {
   let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
   let comments: PostComment[] = options.manyComments ? Array.from({ length: 32 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
   let categories = options.emptyCategories ? [] : [category, { ...category, categoryId: 99, name: '공통' }]
+  const meeting = {recruitmentId:44,groupId:1,authorMemberId:10,authorNickname:'주최자',
+    title:'협동 게임 모임',description:'참여자 모집',startsAt:'2030-01-01T10:00:00Z',
+    responseDeadline:'2030-01-01T09:00:00Z',capacity:5,participatingCount:1,availableSeats:4,
+    status:'OPEN',myResponse:null,participants:[],version:0,
+    createdAt:'2026-12-14T02:00:00Z',updatedAt:'2026-12-14T02:00:00Z',
+    responseCounts:{PARTICIPATING:1,DECLINED:0,UNDECIDED:0},
+  }
   const fetch = vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
     const groupId = (init.headers as Record<string, string>).Authorization?.includes('B'.repeat(43)) ? 2 : 1
     if (url.endsWith('/members/me')) return json({ memberId: options.memberId || 10, groupId, nickname: '현재 멤버', role: options.role || 'MEMBER' })
+    if (url.includes('/recruitments?')) {
+      const status=new URL(url,'https://test.invalid').searchParams.get('status')
+      const items=options.withMeetings ? status==='OPEN'?[meeting]:
+        [{...meeting,recruitmentId:45,title:'종료된 모임',status:'CLOSED',closeReason:'MANUAL'}] : []
+      return json({content:items,page:0,size:12,totalElements:items.length,hasNext:false})
+    }
+    if (url.endsWith('/recruitments/44')) return json(meeting)
+    if (url.endsWith('/recruitments/45')) return json({...meeting,recruitmentId:45,status:'CLOSED',closeReason:'MANUAL'})
     if (url.includes('/categories')) {
       if (init.method === 'POST') { categories = [...categories, { ...category, categoryId: 2, ...JSON.parse(init.body as string) }]; return json(categories.at(-1), 201) }
       if (init.method === 'PUT') return json({ ...category, ...JSON.parse(init.body as string) })
@@ -66,6 +81,25 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
   return { fetch, router, client }
 }
 describe('게시판 화면과 API', () => {
+  it('게시판에 진행·마감 모임 투표를 표시하고 기존 모임 상세로 이동한다',async()=>{
+    const {router,fetch}=setup('/groups/1/posts',{withMeetings:true})
+    const active=await screen.findByRole('link',{name:/모집 중 모임 투표.*협동 게임 모임/})
+    expect(await screen.findByRole('link',{name:/마감된 모임 투표.*종료된 모임/})).toBeInTheDocument()
+    expect(screen.getByRole('link',{name:/레이드 공략/})).toBeInTheDocument()
+    await userEvent.click(active)
+    expect(router.state.location.pathname).toBe('/groups/1/recruitments/44')
+    expect(await screen.findByRole('heading',{name:'협동 게임 모임'})).toBeInTheDocument()
+    expect(screen.getByRole('link',{name:'게시판 목록'})).toHaveAttribute('href','/groups/1/posts')
+    expect(fetch.mock.calls.some(([url,init])=>String(url).includes('/posts')&&init?.method==='POST')).toBe(false)
+  })
+  it('게시판 카테고리를 선택하면 모임과 게시글의 분류가 섞이지 않는다',async()=>{
+    setup('/groups/1/posts',{withMeetings:true})
+    await screen.findByRole('link',{name:/모집 중 모임 투표/})
+    await userEvent.click(screen.getByRole('button',{name:'로스트아크'}))
+    await waitFor(()=>expect(screen.queryByRole('link',{name:/모집 중 모임 투표/})).not.toBeInTheDocument())
+    expect(screen.getByRole('link',{name:/레이드 공략/})).toBeInTheDocument()
+  })
+
   it('목록·카테고리 필터·페이지네이션을 API 쿼리에 반영한다', async () => {
     const { fetch } = setup()
     await screen.findByRole('link', { name: /레이드 공략/ })

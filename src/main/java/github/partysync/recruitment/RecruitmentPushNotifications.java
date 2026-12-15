@@ -43,6 +43,9 @@ public class RecruitmentPushNotifications {
               AND (?::bigint IS NULL OR m.id=?)
               AND (s.user_session_id IS NULL OR us.revoked_at IS NULL)
               AND coalesce(p.enabled,true)
+              AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
+                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
+                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ON CONFLICT(subscription_id,event_key) DO NOTHING
             """,recruitmentId,groupId,eventKey,kind,groupId,actor.groupMemberId(),onlyRecipient,onlyRecipient);
     }
@@ -98,7 +101,7 @@ public class RecruitmentPushNotifications {
             case "FULL" -> "RECRUITMENT_FULL";
             default -> "RECRUITMENT_CHANGED";
         };
-        if(!rules.enabled(recipient,event)) { complete(job); return; }
+        if(!rules.mayDeliver(recipient) || !rules.enabled(recipient,event)) { complete(job); return; }
         var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
         if(quietUntil!=null) {
             db.update("UPDATE recruitment_push_delivery SET due_at=? WHERE id=? AND due_at=?",

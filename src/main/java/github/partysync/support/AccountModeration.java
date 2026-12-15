@@ -145,6 +145,34 @@ public class AccountModeration {
         db.update("INSERT INTO service_audit_log(admin_user_id,action,ticket_id,detail) VALUES (?,?,?,?)",
             actor,action,ticketId,text);
     }
+    /** Suppress unsent activity on restriction without deleting push subscriptions or
+     * successful delivery/weekly de-duplication receipts. */
+    private void suppressPendingPushes(long userId) {
+        db.update("""
+            DELETE FROM push_delivery d USING push_subscription s,group_member m
+            WHERE d.subscription_id=s.id AND s.group_member_id=m.id AND m.user_id=?
+            """,userId);
+        db.update("""
+            DELETE FROM recruitment_push_delivery d USING push_subscription s,group_member m
+            WHERE d.subscription_id=s.id AND s.group_member_id=m.id AND m.user_id=?
+            """,userId);
+        // Preserve already-queued periodic event identities across suspension,
+        // including a change in representative device subscription.
+        db.update("""
+            INSERT INTO suppressed_push_event(user_id,event_key)
+            SELECT DISTINCT m.user_id,d.event_key
+            FROM engagement_push_delivery d
+            JOIN group_member m ON m.id=d.member_id
+            WHERE m.user_id=? AND d.sent_at IS NULL
+              AND d.kind IN ('START','UNANSWERED_1','UNANSWERED_2','WEEKLY')
+            ON CONFLICT(user_id,event_key) DO NOTHING
+            """,userId);
+        db.update("""
+            UPDATE engagement_push_delivery d SET sent_at=now()
+            FROM push_subscription s JOIN group_member m ON m.id=s.group_member_id
+            WHERE d.subscription_id=s.id AND m.user_id=? AND d.sent_at IS NULL
+            """,userId);
+    }
     @Transactional
     public Restriction restrict(Object principal,long userId,@Valid RestrictionInput input){
         AccountPrincipal actor=admin(principal);
@@ -166,6 +194,7 @@ public class AccountModeration {
             VALUES (?,?,?,?,?) RETURNING id
             """,Long.class,userId,actor.userId(),input.reason(),input.details().strip(),
             end==null?null:Timestamp.from(end));
+        suppressPendingPushes(userId);
         audit(actor.userId(),"ACCOUNT_RESTRICT",null,"계정 #"+userId+" 제재 #"+id+" ("+input.reason()+")");
         return byId(id);
     }

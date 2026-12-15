@@ -44,7 +44,7 @@ public class InAppNotifications {
 
     /**
      * Merge all actors' schedule changes per recipient and party into a fixed
-     * ten-minute window. A changed notification is marked unread again, while
+     * two-minute window. A changed notification is marked unread again, while
      * existing historical rows remain untouched.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -53,7 +53,7 @@ public class InAppNotifications {
             insert into in_app_notification(recipient_id,group_id,type,title,body,target_date,event_key)
             select m.id,m.group_id,'SCHEDULE','일정 변경',
                    '파티원의 가능한 시간이 변경되었어요.',?, 
-                   'schedule:10m:' || a.group_id || ':' || floor(extract(epoch from now()) / 600)::bigint
+                   'schedule:2m:' || a.group_id || ':' || floor(extract(epoch from now()) / 120)::bigint
             from group_member m
             join group_member a on a.id=? and a.group_id=m.group_id and a.active
             where m.group_id=? and m.active and m.id<>?
@@ -61,7 +61,7 @@ public class InAppNotifications {
             set event_count=in_app_notification.event_count+1,
                 latest_event_at=now(),
                 read_at=null,
-                body='최근 10분간 일정이 ' || (in_app_notification.event_count+1) || '회 변경되었어요.',
+                body='최근 2분간 일정이 ' || (in_app_notification.event_count+1) || '회 변경되었어요.',
                 target_date=case when in_app_notification.target_date is not distinct from excluded.target_date
                                  then in_app_notification.target_date else null end
             """, date, actor.groupMemberId(), actor.groupId(), actor.groupMemberId());

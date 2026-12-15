@@ -55,8 +55,8 @@ describe('관리자 모바일 1차 UI',()=>{
     expect(screen.queryByRole('navigation',{name:'관리자 메뉴'})).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
     await userEvent.click(trigger)
-    await userEvent.click(within(screen.getByRole('navigation',{name:'관리자 메뉴'})).getByRole('link',{name:/전체 공지/}))
-    expect(trigger).toHaveTextContent('전체 공지')
+    await userEvent.click(within(screen.getByRole('navigation',{name:'관리자 메뉴'})).getByRole('link',{name:/서비스 공지/}))
+    expect(trigger).toHaveTextContent('서비스 공지')
     expect(trigger).toHaveAttribute('aria-expanded','false')
   })
   it('PC에는 기존 다섯 개 탭을 남기고 모바일 선택 메뉴는 제거한다',()=>{
