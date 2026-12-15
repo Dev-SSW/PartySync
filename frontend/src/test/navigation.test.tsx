@@ -75,7 +75,7 @@ describe('공통 프레임과 내비게이션', () => {
       await userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name}))
     }
     const managementChild=async(name:string)=>{
-      const heading=await screen.findByRole('heading',{name:'파티 관리',exact:true})
+      const heading=await screen.findByRole('heading',{name:'파티 관리'})
       await userEvent.click(within(heading.closest('section')!).getByRole('link',{name:new RegExp(name)}))
     }
     const backManagement=async()=>{
@@ -97,12 +97,12 @@ describe('공통 프레임과 내비게이션', () => {
       for(let i=0;i<3;i++){
         await userEvent.click(await screen.findByRole('button',{name:'알림함'}))
         await route('/groups/1/notifications',3)
-        await userEvent.click(await screen.findByRole('link',{name:'알림 설정',exact:true}))
+        await userEvent.click(await screen.findByRole('link',{name:'알림 설정'}))
         await route('/groups/1/notification-settings',4)
         await userEvent.click(await screen.findByRole('link',{name:'알림함으로 돌아가기'}))
         await route('/groups/1/notifications',3)
       }
-      await userEvent.click(await screen.findByRole('button',{name:'돌아가기',exact:true}))
+      await userEvent.click(await screen.findByRole('button',{name:'돌아가기'}))
       await route('/groups/1/members',2)
       await tab('라운지')
       await route('/groups/1/lounge',2)
