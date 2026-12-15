@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useUnsaved } from '../../hooks/useUnsaved'
-import { canPopPwaDetail, pwaDetailOrigin } from '../pwa/navigation'
+import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin } from '../pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
@@ -148,7 +148,9 @@ export function RecruitmentDetail() {
   const own = item.authorMemberId === me.data!.memberId
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'} onClick={event=>{
+    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')}
+      onClick={event=>{
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       if (canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')) {
         event.preventDefault(); navigate(-1)
@@ -460,6 +462,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     return <p role="alert">작성자만 수정할 수 있습니다.</p>
   return <section className={embedded ? 'recruitment-form-page recruitment-embedded-form' : 'page recruitment-form-page'}>
     {!embedded && <Link className="back-link" to={editing ? base + '/recruitments/' + id : base + '?view=recruitment'}
+       replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, editing ? base + '/recruitments/' + id : base + '?view=recruitment')}
        onClick={event=>{
          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
          if (editing && canPopPwaDetail(location, base + '/recruitments/' + id)) {

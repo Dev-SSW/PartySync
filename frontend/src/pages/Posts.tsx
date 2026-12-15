@@ -108,6 +108,7 @@ export function PostDetail() {
   if (post.error) return <div className="page"><Feedback error={post.error} retry={() => void post.refetch()} /></div>
   const data = post.data, own = data.authorId === me.data!.memberId, canDelete = own || me.data!.role === 'OWNER'
   return <article className="page board-page"><Link className="back-link" to={`/groups/${session!.groupId}/posts${listSearch}`} state={location.state}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, `/groups/${session!.groupId}/posts${listSearch}`)}
       onClick={event=>{
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         if (canPopPwaDetail(location, `/groups/${session!.groupId}/posts${listSearch}`)) {
@@ -195,6 +196,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
 
   return <section className="page board-page board-composer-page">
     <Link className="back-link" to={initial ? base + '/posts/' + initial.postId : base + '/posts'}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, initial ? base + '/posts/' + initial.postId : base + '/posts')}
       onClick={event=>{
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         if (initial && canPopPwaDetail(location, base + '/posts/' + initial.postId)) {
