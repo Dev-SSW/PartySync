@@ -29,30 +29,19 @@ function setup(initialEntries = ['/groups/1', '/groups/1/posts'], initialIndex =
 }
 afterEach(() => { window.history.replaceState(null, '') })
 
-it('Android 설치형 PWA에서는 관련 없는 여러 화면 이동을 한 기록에 압축한다', async () => {
+it('Android 설치형 PWA에서 일반 링크와 알림 이동은 직전 화면을 건너뛰지 않는다', async () => {
   mockDevice()
   const router = setup()
   await act(async () => { await router.navigate('/groups/1/posts/12') })
   expect(router.state.historyAction).toBe('PUSH')
-  await act(async () => { await router.navigate(-1) })
-  expect(router.state.location.pathname).toBe('/groups/1/posts')
-  await act(async () => { await router.navigate('/groups/1/posts/12') })
+  await act(async () => { await router.navigate('/groups/1/lounge') })
   expect(router.state.historyAction).toBe('PUSH')
-  await act(async () => { await router.navigate('/groups/1/lounge') })
-  await waitFor(() => expect(router.state.historyAction).toBe('REPLACE'))
-  // An unrelated tab transition compresses its own entry, not the parent list.
-  await act(async () => { await router.navigate(-1) })
-  expect(router.state.location.pathname).toBe('/groups/1/posts')
-  await act(async () => { await router.navigate('/groups/1/posts/12') })
-  expect(router.state.location.pathname).toBe('/groups/1/posts/12')
   await act(async () => { await router.navigate('/groups/1/schedule/weekly') })
-  await waitFor(() => expect(router.state.historyAction).toBe('REPLACE'))
-  await act(async () => { await router.navigate('/groups/1/lounge') })
-  expect(router.state.location.pathname).toBe('/groups/1/lounge')
-  await act(async () => { await router.navigate(-1) })
-  await waitFor(() => expect(router.state.location.pathname).toBe('/groups/1/posts'))
-  await act(async () => { await router.navigate(-1) })
-  expect(router.state.location.pathname).toBe('/groups/1')
+  expect(router.state.historyAction).toBe('PUSH')
+  for (const path of ['/groups/1/lounge','/groups/1/posts/12','/groups/1/posts','/groups/1']) {
+    await act(async () => { await router.navigate(-1) })
+    expect(router.state.location.pathname).toBe(path)
+  }
 })
 it('Android 설치형 PWA에서 게시판 목록 → 상세 → 목록 → 캘린더 순서를 유지한다', async () => {
   mockDevice()

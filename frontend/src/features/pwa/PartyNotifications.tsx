@@ -107,7 +107,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const missingEarlierSubscription = choice === 'enabled' && support === 'ready'
     && query.isSuccess && query.data.enabled && !query.data.subscribed
   useEffect(() => {
-    if (!missingEarlierSubscription || restoreState !== 'idle') return
+    if (!missingEarlierSubscription) return
     if (Notification.permission !== 'granted') {
       setRestoreState('manual')
       return
@@ -136,8 +136,8 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
       await client.invalidateQueries({ queryKey: [...key, 'push'] })
     })().catch(() => { if (!cancelled) setRestoreState('manual') })
     return () => { cancelled = true }
-  // Do not depend on restoreState (set to 'checking' above): that would cancel
-  // the in-flight repair in this effect's cleanup before it can complete.
+  // Session/status changes may cancel an earlier attempt. Do not gate on its
+  // previous checking state, which would strand the replacement attempt.
   }, [missingEarlierSubscription, query.data?.publicKey, memberId, session.revision, client])
   const reconnectRequired = missingEarlierSubscription && restoreState === 'manual'
   const action = useMutation({
@@ -209,7 +209,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
         : query.isPending ? <p className="muted small-text">알림 설정 확인 중…</p>
           : query.error ? <div><p className="feedback error">알림 설정을 불러오지 못했어요.</p><button className="button small" onClick={() => void query.refetch()}>알림 설정 다시 확인</button></div>
             : !query.data?.enabled ? <p className="muted small-text">아직 알림 서비스를 준비 중입니다.</p>
-              : <button className="button small" disabled={action.isPending} onClick={() => action.mutate()}>{action.isPending ? '알림 설정 중…' : query.data.subscribed ? '이 파티 알림 끄기' : '이 파티 알림 켜기'}</button>}
+              : <button className="button small" disabled={action.isPending || restoreState === 'checking'} onClick={() => action.mutate()}>{action.isPending ? '알림 설정 중…' : query.data.subscribed ? '이 파티 알림 끄기' : '이 파티 알림 켜기'}</button>}
     {reconnectRequired && !promptOnly && <p className="feedback" role="status">
       이전에 허용한 이 기기의 푸시 연결이 끊어졌습니다. '이 파티 알림 켜기'를 눌러 다시 연결해 주세요.
     </p>}

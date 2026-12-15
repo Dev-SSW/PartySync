@@ -42,7 +42,7 @@ export function canPopPwaDetail(current: TabLocation, target: string): boolean {
 type TabAnchor = { version: 2; groupId: number; path: string; tabHistoryIndex: number }
 type TabState = { partySyncPwaTabAnchor: TabAnchor }
 
-export type TabAction = { replace: boolean; state?: TabState; back: boolean; collapseDetail?: boolean }
+export type TabAction = { replace: boolean; state?: TabState; back: boolean }
 const mainPaths = (groupId: number) => {
   const root = '/groups/' + groupId
   return [root, root + '/schedule/weekly', root + '/posts', root + '/lounge', root + '/manage']
@@ -69,10 +69,11 @@ export function planAndroidPwaTab(
         Number.isSafeInteger(raw) && raw === origin.index + 1 &&
         isPwaDetailDrilldown(parentPath, current.pathname)) {
       // The board tab returns to the filtered list rather than opening a duplicate.
-      if (target === parentPath && parentPath !== '/groups/' + groupId)
+      if (target === parentPath)
         return { replace: false, back: true }
-      // Pop the detail, then replace its parent tab if a calendar anchor exists.
-      return { replace: origin.index > 0 || target === parentPath, back: false, collapseDetail: true }
+      // Replace the detail only. Preserve its actual parent, and avoid a
+      // second navigation racing an asynchronous browser POP.
+      return { replace: true, back: false }
     }
     return { replace: false, back: false }
   }
