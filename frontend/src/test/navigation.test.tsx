@@ -47,6 +47,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     if (path.endsWith('/invite')) return json({ groupId: 1, inviteCode: 'invite-code' })
     if (path.includes('override')) return json([])
     if (path.includes('availability')) return path.endsWith('weekly-availability') ? json({ slots: [] }) : json({ groupId: 1, days: [] })
+    if (path.endsWith('/recruitments')) return json({ content: [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
     if (path.endsWith('/posts')) return json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false })
     if (path.endsWith('/jukebox/playlists')) return json([])
     if (path.endsWith('/push/preferences') || path.endsWith('/push/events')) return json([])
