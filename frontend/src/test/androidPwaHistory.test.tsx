@@ -1,12 +1,16 @@
 import { act, render, waitFor } from '@testing-library/react'
 import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
-import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
+import { UnsavedNavigationGuard, useUnsaved } from '../hooks/useUnsaved'
 import { prepareAndroidPartyHistory } from '../features/pwa/navigation'
 
 const page = (text: string) => <p>{text}</p>
+function Draft(){useUnsaved(true);return page('작성 중인 게시글')}
 const routes = [{
   element: <><UnsavedNavigationGuard /><Outlet /></>,
   children: [
+    { path: '/', element: page('홈') },
+    { path: '/account/groups', element: page('내 파티') },
+    { path: '/groups/2', element: page('다른 파티 캘린더') },
     { path: '/groups/1', element: page('캘린더') },
     { path: '/groups/1/posts', element: page('게시판') },
     { path: '/groups/1/posts/:postId', element: page('게시글 상세') },
@@ -14,7 +18,7 @@ const routes = [{
     { path: '/groups/1/lounge', element: page('라운지') },
     { path: '/groups/1/manage', element: page('파티 관리') },
     { path: '/groups/1/members', element: page('멤버 관리') },
-    { path: '/groups/1/posts/new', element: page('게시글 작성') },
+    { path: '/groups/1/posts/new', element: <Draft/> },
     { path: '/groups/1/posts/:postId/edit', element: page('게시글 수정') },
     { path: '/groups/1/notifications', element: page('알림함') },
     { path: '/groups/1/notification-settings', element: page('알림 설정') },
@@ -112,4 +116,47 @@ it('브라우저 history POP에서도 수정 → 상세 → 필터 목록 → �
     view.unmount(); router.dispose()
     window.history.replaceState(null,'',before)
   }
+})
+
+it('브라우저에서 초안 이탈 취소는 전체 계층을 유지하고 승인 후 동급 메뉴만 남긴다',async()=>{
+  mockDevice()
+  const before=window.location.pathname+window.location.search
+  window.history.replaceState({idx:0,usr:null,key:'default'},'', '/groups/1/posts/new')
+  prepareAndroidPartyHistory()
+  const router=createBrowserRouter(routes)
+  const view=render(<RouterProvider router={router}/>)
+  try{
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+    await act(async()=>{await router.navigate('/groups/1/manage')})
+    await waitFor(()=>expect(confirm).toHaveBeenCalledTimes(1))
+    expect(router.state.location.pathname).toBe('/groups/1/posts/new')
+    expect(window.history.state?.idx).toBe(2)
+    confirm.mockReturnValue(true)
+    await act(async()=>{await router.navigate('/groups/1/manage')})
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/manage'))
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(window.history.state?.idx).toBe(1)
+    await act(async()=>{await router.navigate(-1)})
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1'))
+    expect(window.history.state?.idx).toBe(0)
+  }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
+})
+it('홈에서 내 파티로 이동한 뒤 파티에 입장해도 캘린더 이전에 다른 메뉴를 남기지 않는다',async()=>{
+  mockDevice()
+  const before=window.location.pathname+window.location.search
+  window.history.replaceState({idx:0,usr:null,key:'default'},'', '/')
+  const router=createBrowserRouter(routes)
+  const view=render(<RouterProvider router={router}/>)
+  try{
+    await act(async()=>{await router.navigate('/account/groups')})
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/account/groups'))
+    await act(async()=>{await router.navigate('/groups/1/manage')})
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/manage'))
+    expect(window.history.state?.idx).toBe(1)
+    await act(async()=>{await router.navigate('/groups/1/manage')})
+    expect(window.history.state?.partySyncHierarchy?.paths).toEqual(['/groups/1','/groups/1/manage'])
+    await act(async()=>{await router.navigate('/groups/2')})
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/2'))
+    expect(window.history.state?.idx).toBe(0)
+  }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
 })

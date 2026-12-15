@@ -21,6 +21,10 @@ function pendingMessage(): string | null {
 export function UnsavedNavigationGuard() {
   const navigate = useNavigate(), location = useLocation()
   const planned=useRef<PartyHistoryStep[]|null>(null)
+  // Track the first observed app entry. This lets entry from account/home and
+  // switching out of global utility pages reuse the app root rather than
+  // leaving another party or a global menu underneath the new calendar.
+  const appBase=useRef<{index:number;path:string}|null>(null)
   const transaction=useRef<{remaining:PartyHistoryStep[];expected:PartyHistoryStep;timer?:number}|null>(null)
   function cancelTransaction(){
     if(transaction.current?.timer!==undefined)window.clearTimeout(transaction.current.timer)
@@ -43,15 +47,23 @@ export function UnsavedNavigationGuard() {
     if(active && active.expected.path===next && active.expected.action===historyAction)return false
     if(active)cancelTransaction()
     planned.current=null
-    if(current===next)return false
     // Native history only: memory-router tests and ordinary browsers keep their
-    // existing behavior. The browser idx and recorded chain are both required.
+    // existing behavior. Avoid same-URL REPLACE dropping our metadata.
     if(isAndroidStandalonePwa()&&historyAction!=='POP'&&nativePartyPath()===current){
       const index=window.history.state?.idx
       const history=readPartyHistory(current,index,window.history.state?.partySyncHierarchy)
-      const steps=planPartyHistory(history,index,next,nextLocation.state)
-      if(steps?.length){planned.current=steps;return true}
+      if(current===next && history){planned.current=[];return true}
+      if(current!==next){
+        const base=appBase.current
+        const rewind=!history && base && Number.isSafeInteger(index) && index>base.index
+        const steps=planPartyHistory(history,rewind?base.index:index,next,nextLocation.state)
+        if(steps){
+          planned.current=rewind?[{action:'POP',path:base.path,index:base.index,paths:[],delta:base.index-index},...steps]:steps
+          return true
+        }
+      }
     }
+    if(current===next)return false
     if(drafts.size>0)return true
     return isAndroidStandalonePwa() && historyAction==='PUSH' &&
       currentLocation.pathname.startsWith('/legal/') &&
@@ -61,21 +73,29 @@ export function UnsavedNavigationGuard() {
   // BrowserRouter navigate(delta) completes asynchronously. Only a committed
   // matching location/index may advance the transaction.
   useEffect(()=>{
+    const path=location.pathname+location.search+location.hash
+    const index=window.history.state?.idx
     const active=transaction.current
-    if(!active)return
-    const expected=active.expected
-    if(location.pathname+location.search+location.hash!==expected.path||
-      window.history.state?.idx!==expected.index){cancelTransaction();return}
-    if(expected.action!=='POP')stampPartyHistory(expected)
-    execute(active.remaining)
+    if(active){
+      const expected=active.expected
+      if(path!==expected.path||index!==expected.index){cancelTransaction();return}
+      if(expected.action!=='POP')stampPartyHistory(expected)
+    }
+    if(isAndroidStandalonePwa()&&nativePartyPath()===path&&Number.isSafeInteger(index)&&index>=0){
+      const history=readPartyHistory(path,index,window.history.state?.partySyncHierarchy)
+      if(!appBase.current)appBase.current=history?{index:history.baseIndex,path:history.paths[0]}:{index,path}
+      else if(index<=appBase.current.index)appBase.current={index,path}
+    }
+    if(active)execute(active.remaining)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[location.key])
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     const steps=planned.current;planned.current=null
+    if(steps && steps.length===0){blocker.reset();return}
     const message = pendingMessage()
     if (message && !window.confirm(message)) { blocker.reset(); return }
-    if(steps?.length){
+    if(steps){
       blocker.reset()
       execute(steps)
       return

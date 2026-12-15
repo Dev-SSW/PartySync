@@ -71,7 +71,10 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   const ancestor=(path:string)=>known.find(entry=>pathOnly(entry)===path && !new URL(entry,'https://partysync.invalid').searchParams.has('chat') && !new URL(entry,'https://partysync.invalid').searchParams.has('meetingDate')) ?? path
   const overlay=new URLSearchParams(url.search)
   const chat=overlay.get('chat')==='1'
-  const meeting=segment===''?overlay.get('meetingDate'):null
+  const requestedMeeting=overlay.get('meetingDate')
+  const meeting=segment===''&&overlay.get('view')!=='recruitment'&&requestedMeeting&&
+    /^\d{4}-\d{2}-\d{2}$/.test(requestedMeeting)&&Number.isFinite(Date.parse(requestedMeeting))&&
+    new Date(requestedMeeting).toISOString().slice(0,10)===requestedMeeting?requestedMeeting:null
   overlay.delete('chat'); overlay.delete('meetingDate')
   const underlying=url.pathname+(overlay.size?'?'+overlay.toString():'')+url.hash
   let chain:string[]
