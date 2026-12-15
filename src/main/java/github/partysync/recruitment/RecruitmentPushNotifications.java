@@ -57,8 +57,8 @@ public class RecruitmentPushNotifications {
 
     private record Delivery(long id,long subscriptionId,long recruitmentId,String kind,int attempts,Timestamp lease) {}
 
-    public void dispatch() {
-        if(!gateway.enabled()) return;
+    public boolean dispatch() {
+        if(!gateway.enabled()) return false;
         for(int i=0;i<20;i++) {
             List<Delivery> claimed=db.query("""
                 WITH next AS (
@@ -70,9 +70,10 @@ public class RecruitmentPushNotifications {
                 RETURNING d.id,d.subscription_id,d.recruitment_id,d.kind,d.attempts,d.due_at
                 """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
                     rs.getString(4),rs.getInt(5),rs.getTimestamp(6)));
-            if(claimed.isEmpty()) return;
+            if(claimed.isEmpty()) return false;
             deliver(claimed.getFirst());
         }
+        return true; // Batch limit reached; more due rows may remain.
     }
 
     private void deliver(Delivery job) {

@@ -338,8 +338,8 @@ public class EngagementPushNotifications {
                             String kind,Long targetId,String key,int attempts,int count,
                             String dedupKey,Timestamp lease) {}
 
-    public void dispatch() {
-        if(!gateway.enabled()) return;
+    public boolean dispatch() {
+        if(!gateway.enabled()) return false;
         for(int i=0;i<20;i++) {
             List<Delivery> claims=db.query("""
                 WITH next AS (SELECT id FROM engagement_push_delivery WHERE due_at<=now() AND sent_at IS NULL
@@ -351,9 +351,10 @@ public class EngagementPushNotifications {
                 """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
                     rs.getLong(4),rs.getString(5),(Long)rs.getObject(6),rs.getString(7),
                     rs.getInt(8),rs.getInt(9),rs.getString(10),rs.getTimestamp(11)));
-            if(claims.isEmpty())return;
+            if(claims.isEmpty())return false;
             deliver(claims.getFirst());
         }
+        return true; // Batch limit reached; more due rows may remain.
     }
 
     private void deliver(Delivery job) {

@@ -35,5 +35,12 @@ public class PushDispatchScheduler {
     // Recovery sweep only; transactions signal the worker after commit.
     @Scheduled(fixedDelay=60000, initialDelay=60000)
     public void recoverDispatch() { wakeup.signal(); }
-    private void dispatch() { notifications.dispatch(); recruitments.dispatch(); engagement.dispatch(); }
+    // Each queue drains at most 20 jobs per pass. Immediately schedule another
+    // pass if any queue hits that limit; do not strand burst traffic until recovery.
+    void dispatch() {
+        boolean more=notifications.dispatch();
+        more |= recruitments.dispatch();
+        more |= engagement.dispatch();
+        if (more) wakeup.signal();
+    }
 }

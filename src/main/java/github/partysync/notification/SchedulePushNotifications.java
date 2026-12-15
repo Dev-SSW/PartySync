@@ -52,8 +52,8 @@ public class SchedulePushNotifications {
 
     private record Delivery(long id, long actorId, long subscriptionId, int attempts, Timestamp lease) { }
 
-    public void dispatch() {
-        if (!gateway.enabled()) return;
+    public boolean dispatch() {
+        if (!gateway.enabled()) return false;
         // 한 건씩 발송권을 얻고 네트워크 대기 중에는 일정 저장의 행 잠금을 유지하지 않는다.
         for (int count=0; count<20; count++) {
             List<Delivery> claimed = jdbc.query("""
@@ -61,9 +61,10 @@ public class SchedulePushNotifications {
                 update push_delivery d set due_at=now()+interval '60 seconds'
                 from candidate c where d.id=c.id returning d.id,d.actor_id,d.subscription_id,d.attempts,d.due_at
                 """, (row, index) -> new Delivery(row.getLong(1),row.getLong(2),row.getLong(3),row.getInt(4),row.getTimestamp(5)));
-            if (claimed.isEmpty()) return;
+            if (claimed.isEmpty()) return false;
             deliver(claimed.getFirst());
         }
+        return true; // Batch limit reached; more due rows may remain.
     }
 
     private void deliver(Delivery delivery) {
