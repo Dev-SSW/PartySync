@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -24,9 +25,10 @@ public class RecruitmentPushNotifications {
     private final PushGateway gateway;
     private final ObjectMapper json;
     private final PushDeliveryRules rules;
+    private final PushDispatchWakeup wakeup;
 
-    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules) {
-        this.db=db; this.gateway=gateway; this.json=json; this.rules=rules;
+    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules,PushDispatchWakeup wakeup) {
+        this.db=db; this.gateway=gateway; this.json=json; this.rules=rules; this.wakeup=wakeup;
     }
 
     @Transactional(propagation=Propagation.MANDATORY)
@@ -49,6 +51,7 @@ public class RecruitmentPushNotifications {
                         AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ON CONFLICT(subscription_id,event_key) DO NOTHING
             """,recruitmentId,groupId,eventKey,kind,groupId,actor.groupMemberId(),onlyRecipient,onlyRecipient);
+        wakeup.afterCommit(Duration.ZERO);
     }
 
     private record Delivery(long id,long subscriptionId,long recruitmentId,String kind,int attempts,Timestamp lease) {}

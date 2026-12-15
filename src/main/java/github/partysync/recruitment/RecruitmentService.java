@@ -369,7 +369,7 @@ public class RecruitmentService {
         engagement.enqueueInbox(groupId,"recruitment-closed:"+id,"RECRUITMENT_CLOSED");
     }
 
-    @Scheduled(fixedDelay=15000, initialDelay=15000)
+    @Scheduled(fixedDelay=30000, initialDelay=30000)
     public void closeExpired() {
         // Database time is the authority; get/list/vote enforce expiry without waiting for this task.
         var ids=db.queryForList("""

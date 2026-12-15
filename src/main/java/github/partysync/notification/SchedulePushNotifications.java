@@ -1,6 +1,7 @@
 package github.partysync.notification;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import github.partysync.groupmember.auth.MemberPrincipal;
@@ -20,8 +21,9 @@ public class SchedulePushNotifications {
     private final PushGateway gateway;
     private final ObjectMapper json;
     private final PushDeliveryRules rules;
-    public SchedulePushNotifications(JdbcTemplate jdbc, PushGateway gateway, ObjectMapper json,PushDeliveryRules rules) {
-        this.jdbc=jdbc; this.gateway=gateway; this.json=json; this.rules=rules;
+    private final PushDispatchWakeup wakeup;
+    public SchedulePushNotifications(JdbcTemplate jdbc, PushGateway gateway, ObjectMapper json,PushDeliveryRules rules, PushDispatchWakeup wakeup) {
+        this.jdbc=jdbc; this.gateway=gateway; this.json=json; this.rules=rules; this.wakeup=wakeup;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -44,6 +46,8 @@ public class SchedulePushNotifications {
             on conflict(subscription_id) do update set actor_id=excluded.actor_id,
                due_at=least(push_delivery.due_at,excluded.due_at), attempts=0
             """, actor.groupMemberId());
+        // First change is due after 30s; later changes cannot postpone the wakeup.
+        wakeup.afterCommit(Duration.ofSeconds(32));
     }
 
     private record Delivery(long id, long actorId, long subscriptionId, int attempts, Timestamp lease) { }

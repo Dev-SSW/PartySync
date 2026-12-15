@@ -19,9 +19,10 @@ public class EngagementPushNotifications {
     private final PushGateway gateway;
     private final PushDeliveryRules rules;
     private final ObjectMapper json;
+    private final PushDispatchWakeup wakeup;
 
-    public EngagementPushNotifications(JdbcTemplate db,PushGateway gateway,PushDeliveryRules rules,ObjectMapper json) {
-        this.db=db;this.gateway=gateway;this.rules=rules;this.json=json;
+    public EngagementPushNotifications(JdbcTemplate db,PushGateway gateway,PushDeliveryRules rules,ObjectMapper json,PushDispatchWakeup wakeup) {
+        this.db=db;this.gateway=gateway;this.rules=rules;this.json=json;this.wakeup=wakeup;
     }
 
     @Transactional
@@ -146,6 +147,7 @@ public class EngagementPushNotifications {
             }
         }
         enqueueWeekly();
+        wakeup.afterCommit(java.time.Duration.ZERO);
     }
 
     /** One prompt notification per created board poll and subscribed device (not a digest).
@@ -171,6 +173,7 @@ public class EngagementPushNotifications {
                         AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ON CONFLICT(subscription_id,event_key) DO NOTHING
             """,groupId,postId,postId,groupId,actor.groupMemberId());
+        wakeup.afterCommit(java.time.Duration.ZERO);
     }
 
     /** Batch comments in 30-second windows; send all other event types promptly. */
@@ -231,6 +234,10 @@ public class EngagementPushNotifications {
             """,category,preference,groupId,key,
             true,
             kind,deliveryKey,kind);
+        // Comments are due at the next 30-second wall-clock boundary (+1s).
+        long delay = kind.equals("COMMENT")
+            ? 30 - Math.floorMod(Instant.now().getEpochSecond(), 30) + 2 : 0;
+        wakeup.afterCommit(java.time.Duration.ofSeconds(delay));
     }
 
     static String weeklyWhere() {
