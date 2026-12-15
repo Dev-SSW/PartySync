@@ -1,5 +1,5 @@
 import { act, render, waitFor } from '@testing-library/react'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 
 const page = (text: string) => <p>{text}</p>
@@ -11,6 +11,12 @@ const routes = [{
     { path: '/groups/1/posts/:postId', element: page('게시글 상세') },
     { path: '/groups/1/schedule/weekly', element: page('일정 설정') },
     { path: '/groups/1/lounge', element: page('라운지') },
+    { path: '/groups/1/manage', element: page('파티 관리') },
+    { path: '/groups/1/members', element: page('멤버 관리') },
+    { path: '/groups/1/posts/new', element: page('게시글 작성') },
+    { path: '/groups/1/posts/:postId/edit', element: page('게시글 수정') },
+    { path: '/groups/1/notifications', element: page('알림함') },
+    { path: '/groups/1/notification-settings', element: page('알림 설정') },
   ],
 }]
 
@@ -69,4 +75,38 @@ it('iPhone PWA 및 일반 Android 브라우저는 방문 기록을 그대로 유
   await act(async () => { await router.navigate('/groups/1/lounge') })
   await act(async () => { await router.navigate(-1) })
   expect(router.state.location.pathname).toBe('/groups/1/posts/12')
+})
+
+it('파티 관리와 알림 설정의 실제 상위 페이지를 보존한다', async () => {
+  mockDevice()
+  const router=setup(['/groups/1','/groups/1/manage'],1)
+  await act(async()=>{await router.navigate('/groups/1/members')})
+  expect(router.state.historyAction).toBe('PUSH')
+  await act(async()=>{await router.navigate(-1)})
+  expect(router.state.location.pathname).toBe('/groups/1/manage')
+  await act(async()=>{await router.navigate('/groups/1/notifications')})
+  await act(async()=>{await router.navigate('/groups/1/notification-settings')})
+  expect(router.state.historyAction).toBe('PUSH')
+  await act(async()=>{await router.navigate(-1)})
+  expect(router.state.location.pathname).toBe('/groups/1/notifications')
+})
+it('브라우저 history POP에서도 수정 → 상세 → 필터 목록 → 캘린더 순서를 유지한다', async () => {
+  mockDevice()
+  const before=window.location.pathname+window.location.search
+  window.history.replaceState({idx:0,usr:null,key:'default'},'', '/groups/1')
+  const router=createBrowserRouter(routes)
+  const view=render(<RouterProvider router={router}/>)
+  try {
+    for(const path of ['/groups/1/posts?page=2','/groups/1/posts/12','/groups/1/posts/12/edit']){
+      await act(async()=>{await router.navigate(path)})
+      expect(router.state.historyAction).toBe('PUSH')
+    }
+    for(const path of ['/groups/1/posts/12','/groups/1/posts?page=2','/groups/1']){
+      await act(async()=>{await router.navigate(-1)})
+      await waitFor(()=>expect(router.state.location.pathname+router.state.location.search).toBe(path))
+    }
+  } finally {
+    view.unmount(); router.dispose()
+    window.history.replaceState(null,'',before)
+  }
 })

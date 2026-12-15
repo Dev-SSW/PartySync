@@ -324,7 +324,7 @@ it('명시적으로 끄면 이후에 자동 복구하지 않도록 선택을 구
 type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string } }; waitUntil: (value: Promise<unknown>) => void }
 function worker(windows: Array<{url:string;focus:()=>Promise<unknown>;navigate?: (url:string)=>Promise<unknown>;postMessage?: (payload:unknown, ports:unknown[])=>void}> = [], withChannel = false) {
   const listeners: Record<string, (event: WorkerEvent) => void> = {}
-  const showNotification = vi.fn(async (_title:string,_options:Record<string,unknown>) => undefined)
+  const showNotification = vi.fn<(_title:string,_options:Record<string,unknown>) => Promise<void>>().mockResolvedValue(undefined)
   const openWindow = vi.fn(async () => undefined)
   const focus = vi.fn(async () => undefined)
   const self = { addEventListener: (name: string, listener: (event: WorkerEvent) => void) => { listeners[name] = listener }, registration: { showNotification }, location: { origin: 'https://party.example' }, clients: { matchAll: async () => windows, openWindow }, skipWaiting: vi.fn() }
