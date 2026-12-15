@@ -512,7 +512,7 @@ public class EngagementPushNotifications {
         }
         try {
             String payload=json.writeValueAsString(Map.of("title",title,"body",body,
-                "url",url,"tag",job.kind()+":"+job.key()));
+                "url",url,"tag","engagement:"+job.groupId()+":"+job.kind()+":"+job.id()));
             int status=gateway.send((String)member.get("endpoint"),(String)member.get("p256dh"),
                 (String)member.get("auth"),payload);
             if(status==404||status==410) {

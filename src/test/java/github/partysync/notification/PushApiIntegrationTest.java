@@ -511,6 +511,7 @@ class PushApiIntegrationTest {
         verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),payloads.capture());
         assertThat(json.readTree(payloads.getValue()).get("body").asText())
             .isEqualTo("First window only");
+        String firstTag=json.readTree(payloads.getValue()).get("tag").asText();
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
             WHERE kind='COMMENT' AND delivered_at IS NOT NULL
@@ -529,6 +530,8 @@ class PushApiIntegrationTest {
         verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),payloads.capture());
         assertThat(json.readTree(payloads.getAllValues().getLast()).get("body").asText())
             .isEqualTo("Second window only");
+        assertThat(json.readTree(payloads.getAllValues().getLast()).get("tag").asText())
+            .isNotEqualTo(firstTag);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
             WHERE kind='COMMENT' AND delivered_at IS NOT NULL
@@ -627,6 +630,10 @@ class PushApiIntegrationTest {
         assertThat(json.readTree(payload.getValue()).get("url").asText()).isEqualTo("/groups/"+owner.group().groupId());
         assertThat(json.readTree(payload.getValue()).get("body").asText()).contains("Owner");
         assertThat(count("push_delivery")).isZero();
+        String firstTag=json.readTree(payload.getValue()).get("tag").asText();
+        saveWeekly(240); due(); notifications.dispatch();
+        verify(gateway,times(2)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getAllValues().getLast()).get("tag").asText()).isNotEqualTo(firstTag);
     }
 
     @Test void overrideChangeAndDeletionNotifyButRepeatedIdenticalOrMissingDeletionDoNot() throws Exception {

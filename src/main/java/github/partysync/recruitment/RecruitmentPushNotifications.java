@@ -128,7 +128,7 @@ public class RecruitmentPushNotifications {
                 }),
                 "body",body,
                 "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
-                "tag","recruitment-"+job.recruitmentId()
+                "tag","recruitment:"+row.get("group_id")+":"+job.kind()+":"+job.id()
             ));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
                                     (String)row.get("auth"),payload);

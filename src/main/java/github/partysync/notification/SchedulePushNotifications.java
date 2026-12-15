@@ -92,7 +92,7 @@ public class SchedulePushNotifications {
         try {
             String payload=json.writeValueAsString(Map.of("title",PushTitles.party(row.get("name"),"일정 변경"),
                     "body",row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
-                    "url","/groups/"+row.get("group_id"),"tag","schedule-"+row.get("group_id")));
+                    "url","/groups/"+row.get("group_id"),"tag","schedule:"+row.get("group_id")+":"+delivery.id()));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),(String)row.get("auth"),payload);
             if (status==404 || status==410) {
                 jdbc.update("delete from push_subscription where id=?",delivery.subscriptionId());
