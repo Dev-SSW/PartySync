@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { isAndroidStandalonePwa } from '../features/pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Save, RotateCcw } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
@@ -12,12 +13,24 @@ import type { WeeklySchedule, OverrideSchedule } from '../types/api'
 
 export function Weekly() {
   const { session, key } = useGroupSession()
-  const [mode, setMode] = useState<'repeating' | 'week'>('week')
+  const [localMode, setMode] = useState<'repeating' | 'week'>('week')
+  const [params,setParams]=useSearchParams()
+  const location=useLocation()
+  const android=isAndroidStandalonePwa()
+  const mode=android?(params.get('mode')==='repeating'?'repeating':'week'):localMode
   const [weekStart, setWeekStart] = useState(() => monday(seoulToday()))
   const [dirty, setDirty] = useState(false)
   const query = useQuery({ queryKey: [...key, 'weekly'], queryFn: () => api.weekly(session!) })
   function switchMode(next: 'repeating' | 'week') {
     if (next === mode) return
+    if(android){
+      // The shared guard protects dirty drafts on URL navigation, including Back.
+      const updated=new URLSearchParams(params)
+      if(next==='repeating')updated.set('mode','repeating')
+      else updated.delete('mode')
+      setParams(updated,{state:location.state})
+      return
+    }
     if (dirty && !window.confirm('저장하지 않은 일정 변경사항이 있습니다. 이동할까요?')) return
     setDirty(false)
     setMode(next)

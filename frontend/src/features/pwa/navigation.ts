@@ -127,8 +127,15 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   overlay.delete('chat'); overlay.delete('meetingDate')
   const underlying=url.pathname+(overlay.size?'?'+overlay.toString():'')+url.hash
   let chain:string[]
-  if(segment==='')chain=[underlying]
-  else if(['/posts','/lounge','/schedule/weekly','/manage','/notifications'].includes(segment))chain=[root,underlying]
+  if(segment==='')chain=overlay.get('view')==='recruitment'?[root,underlying]:[underlying]
+  else if(segment==='/schedule/weekly'){
+    chain=overlay.get('mode')==='repeating'?[root,root+segment,underlying]:[root,underlying]
+  }else if(segment==='/lounge'){
+    const games=overlay.get('tab')==='games'
+    const game=overlay.get('game')
+    chain=games?(game==='ladder'||game==='balance'?[root,root+segment,root+segment+'?tab=games',underlying]:[root,root+segment,underlying]):[root,underlying]
+  }
+  else if(['/posts','/manage','/notifications'].includes(segment))chain=[root,underlying]
   else if(['/members','/invite','/settings','/help'].includes(segment))chain=[root,root+'/manage',underlying]
   else if(segment==='/notification-settings')chain=[root,root+'/notifications',underlying]
   else if(segment==='/categories'||segment==='/posts/new'||segment==='/posts/polls/new')chain=[root,ancestor(root+'/posts'),underlying]
@@ -142,7 +149,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
     }else if(recruit){
       const fromBoard=(state as {fromBoard?:boolean}|null)?.fromBoard===true ||
         (known.some(p=>pathOnly(p)===root+'/posts') && known.some(p=>pathOnly(p)===root+'/recruitments/'+recruit[1]))
-      chain=fromBoard?[root,ancestor(root+'/posts')]:[root+'?view=recruitment']
+      chain=fromBoard?[root,ancestor(root+'/posts')]:[root,root+'?view=recruitment']
       if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
       chain.push(underlying)
     }else if(segment==='/report')chain=[root,underlying]

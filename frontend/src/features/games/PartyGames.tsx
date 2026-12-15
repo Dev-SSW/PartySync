@@ -9,6 +9,7 @@ import { TeamBalancer } from './TeamBalancer'
 import './games.css'
 
 type GameMode = 'wheel'|'ladder'
+export type PartyGameMode=GameMode|'balance'
 interface HistoryRow { id:string; mode: GameMode; summary: string; at: string }
 const palette=['#805ad5','#2d9ca5','#a56da8','#ca8e56','#628bc5','#65a47e','#ad707c','#6479a8','#ad926d','#8b6fba','#58a0a8','#ad6898']
 function editable(items:string[], set:(value:string[])=>void, min:number,max:number,base:string,disabled:boolean) {
@@ -22,10 +23,16 @@ function editable(items:string[], set:(value:string[])=>void, min:number,max:num
     <Plus size={15}/>{base} 추가 ({items.length}/{max})</button></div>
 }
 
-export function PartyGames() {
+export function PartyGames({mode:controlledMode,onModeChange}:{mode?:PartyGameMode;onModeChange?:(mode:PartyGameMode)=>void}={}) {
   const {session,key}=useGroupSession()
   const client=useQueryClient()
-  const [mode,setMode]=useState<GameMode|'balance'>('wheel')
+  const [localMode,setLocalMode]=useState<PartyGameMode>('wheel')
+  const mode=controlledMode??localMode
+  function setMode(next:PartyGameMode){
+    if(next===mode)return
+    if(onModeChange)onModeChange(next)
+    else setLocalMode(next)
+  }
   const [wheelItems,setWheelItems]=useState(['첫 번째 선택지','두 번째 선택지','세 번째 선택지','네 번째 선택지'])
   const [names,setNames]=useState(['참가자 1','참가자 2','참가자 3','참가자 4'])
   const [outcomes,setOutcomes]=useState(['당첨','다음 기회','간식 담당','면제'])

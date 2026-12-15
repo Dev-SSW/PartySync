@@ -30,7 +30,7 @@ it('상세와 수정은 실제 상위 목록의 필터만 유지한다',()=>{
 })
 it('알림 직접 진입과 파티 전환도 정해진 계층을 구성한다',()=>{
   expect(partyRouteChain(root+'/notification-settings',null)).toEqual([root,root+'/notifications',root+'/notification-settings'])
-  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root+'?view=recruitment',root+'/recruitments/9'])
+  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root,root+'?view=recruitment',root+'/recruitments/9'])
   expect(partyRouteChain(root+'/recruitments/9',{fromBoard:true},[root,root+'/posts?page=2'])).toEqual([root,root+'/posts?page=2',root+'/recruitments/9'])
   expect(planPartyHistory(history([root,root+'/manage',root+'/members']),2,'/groups/2',null)).toMatchObject([{action:'POP',index:0,delta:-2},{action:'REPLACE',path:'/groups/2',index:0,paths:['/groups/2']}])
 })
@@ -86,4 +86,15 @@ it('초대 경로 인증 및 파티 생성 약관 모달은 해당 부모를 보
   expect(partyRouteChain('/login?returnTo=%2Fjoin%2Fabc',null)).toEqual(['/','/join/abc','/login?returnTo=%2Fjoin%2Fabc'])
   expect(partyRouteChain('/login?returnTo=https%3A%2F%2Fevil.example',null)).toEqual(['/','/login?returnTo=https%3A%2F%2Fevil.example'])
   expect(partyRouteChain('/groups/new?policy=terms',null,[root,'/account/groups'])).toEqual([root,'/account/groups','/groups/new','/groups/new?policy=terms'])
+})
+
+it('캘린더·일정·라운지 내부 탭은 각 기본 화면 아래 계층으로 복귀한다',()=>{
+  expect(partyRouteChain(root+'?view=recruitment',null)).toEqual([root,root+'?view=recruitment'])
+  const weekly=root+'/schedule/weekly'
+  expect(partyRouteChain(weekly+'?mode=repeating',null)).toEqual([root,weekly,weekly+'?mode=repeating'])
+  const lounge=root+'/lounge',games=lounge+'?tab=games'
+  expect(partyRouteChain(games+'&game=balance',null)).toEqual([root,lounge,games,games+'&game=balance'])
+  expect(planPartyHistory(history([root,lounge,games,games+'&game=balance']),3,games+'&game=ladder',null)).toMatchObject([{action:'REPLACE',index:3,paths:[root,lounge,games,games+'&game=ladder']}])
+  expect(planPartyHistory(history([root,lounge,games,games+'&game=balance']),3,games,null)).toMatchObject([{action:'POP',index:2,delta:-1}])
+  expect(partyRouteChain(games+'&game=ladder&chat=1',null)).toEqual([root,lounge,games,games+'&game=ladder',games+'&game=ladder&chat=1'])
 })
