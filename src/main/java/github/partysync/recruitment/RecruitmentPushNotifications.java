@@ -2,6 +2,8 @@ package github.partysync.recruitment;
 
 import github.partysync.notification.PushGateway;
 import github.partysync.notification.PushDeliveryRules;
+import github.partysync.notification.PushTitles;
+import github.partysync.notification.PushDispatchWakeup;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -23,9 +26,10 @@ public class RecruitmentPushNotifications {
     private final PushGateway gateway;
     private final ObjectMapper json;
     private final PushDeliveryRules rules;
+    private final PushDispatchWakeup wakeup;
 
-    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules) {
-        this.db=db; this.gateway=gateway; this.json=json; this.rules=rules;
+    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules,PushDispatchWakeup wakeup) {
+        this.db=db; this.gateway=gateway; this.json=json; this.rules=rules; this.wakeup=wakeup;
     }
 
     @Transactional(propagation=Propagation.MANDATORY)
@@ -34,7 +38,7 @@ public class RecruitmentPushNotifications {
         if(!gateway.enabled()) return;
         db.update("""
             INSERT INTO recruitment_push_delivery(recruitment_id,group_id,subscription_id,event_key,kind,due_at)
-            SELECT ?,?,s.id,?,?,now()+interval '3 seconds'
+            SELECT ?,?,s.id,?,?,now()
             FROM push_subscription s
             JOIN group_member m ON m.id=s.group_member_id
             LEFT JOIN user_session us ON us.id=s.user_session_id
@@ -48,12 +52,13 @@ public class RecruitmentPushNotifications {
                         AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             ON CONFLICT(subscription_id,event_key) DO NOTHING
             """,recruitmentId,groupId,eventKey,kind,groupId,actor.groupMemberId(),onlyRecipient,onlyRecipient);
+        wakeup.afterCommit(Duration.ZERO);
     }
 
     private record Delivery(long id,long subscriptionId,long recruitmentId,String kind,int attempts,Timestamp lease) {}
 
-    public void dispatch() {
-        if(!gateway.enabled()) return;
+    public boolean dispatch() {
+        if(!gateway.enabled()) return false;
         for(int i=0;i<20;i++) {
             List<Delivery> claimed=db.query("""
                 WITH next AS (
@@ -65,9 +70,10 @@ public class RecruitmentPushNotifications {
                 RETURNING d.id,d.subscription_id,d.recruitment_id,d.kind,d.attempts,d.due_at
                 """,(rs,n)->new Delivery(rs.getLong(1),rs.getLong(2),rs.getLong(3),
                     rs.getString(4),rs.getInt(5),rs.getTimestamp(6)));
-            if(claimed.isEmpty()) return;
+            if(claimed.isEmpty()) return false;
             deliver(claimed.getFirst());
         }
+        return true; // Batch limit reached; more due rows may remain.
     }
 
     private void deliver(Delivery job) {
@@ -109,17 +115,17 @@ public class RecruitmentPushNotifications {
             return;
         }
         String body=switch(job.kind()) {
-            case "CREATED" -> "새 모임이 등록됐어요: "+row.get("title");
+            case "CREATED" -> "새 모임 투표가 등록됐어요: "+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");
             default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
             String payload=json.writeValueAsString(Map.of(
-                "title",row.get("name")+" · "+switch(job.kind()) {
-                    case "CREATED" -> "새 모임 모집";
+                "title",PushTitles.party(row.get("name"),switch(job.kind()) {
+                    case "CREATED" -> "새 모임 투표";
                     case "FULL" -> "모임 정원 충족";
                     default -> "모임 일정 변경";
-                },
+                }),
                 "body",body,
                 "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
                 "tag","recruitment-"+job.recruitmentId()

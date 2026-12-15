@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllThirtySevenVersions() { verifyUpgrade(null); }
+    @Test void emptyDatabaseAppliesAndValidatesAllThirtyEightVersions() { verifyUpgrade(null); }
     @Test void v24LegacyReportSurvivesTargetMigration() { verifyUpgrade("24"); }
     @Test void v33LegacyReportSurvivesTargetMigration() { verifyUpgrade("33"); }
     @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
@@ -75,11 +75,17 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("37");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(37);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("38");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(38);
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=? AND table_name='suppressed_push_event'
+                """,Integer.class,schema)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_indexes
+                WHERE schemaname=? AND tablename='engagement_push_delivery'
+                  AND indexname='ix_engagement_push_pending_due'
+                  AND indexdef ILIKE '%sent_at IS NULL%'
                 """,Integer.class,schema)).isEqualTo(1);
             jdbc.update("insert into " + schema + ".service_ticket(kind,category,title,content) " +
                 "values('REPORT','ABUSE','General report','No specific target')");

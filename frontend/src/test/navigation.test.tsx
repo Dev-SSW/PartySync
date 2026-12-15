@@ -115,7 +115,9 @@ describe('공통 프레임과 내비게이션', () => {
     window.history.replaceState({idx:3},'')
     await userEvent.click(within(nav).getByRole('link',{name:'캘린더'}))
     expect(router.state.location.pathname).toBe('/groups/1')
-    expect(router.state.historyAction).toBe('PUSH')
+    // The outdated anchor must not POP into a detail page. With Android
+    // compact history enabled, the fallback replaces rather than pushes.
+    expect(router.state.historyAction).toBe('REPLACE')
     window.history.replaceState(null,'')
   })
   it.each([{agent:'Android Chrome/144',standalone:false},{agent:'iPhone Safari',standalone:true},{agent:'Windows Chrome',standalone:true}])(

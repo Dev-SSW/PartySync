@@ -72,7 +72,7 @@ class PushApiIntegrationTest {
             WHERE kind='POLL_CREATED' AND event_key=?
             """,Long.class,key)).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
-            SELECT due_at > now() FROM engagement_push_delivery WHERE event_key=?
+            SELECT due_at <= now() FROM engagement_push_delivery WHERE event_key=?
             """,Boolean.class,key)).isTrue();
         new org.springframework.transaction.support.TransactionTemplate(transactionManager)
             .executeWithoutResult(status->engagement.enqueueBoardPollCreated(
@@ -88,7 +88,7 @@ class PushApiIntegrationTest {
         var payload=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(gateway,times(1)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
         verify(gateway,never()).send(eq(authorEndpoint),anyString(),anyString(),anyString());
-        assertThat(json.readTree(payload.getValue()).get("title").asText()).contains("새 게시판 투표");
+        assertThat(json.readTree(payload.getValue()).get("title").asText()).isEqualTo("Raid · 새 게시판 투표");
         assertThat(json.readTree(payload.getValue()).get("body").asText()).contains("Game night push");
         assertThat(json.readTree(payload.getValue()).get("url").asText())
             .isEqualTo("/groups/"+owner.group().groupId()+"/posts/"+postId);
@@ -412,6 +412,129 @@ class PushApiIntegrationTest {
         verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
     }
 
+
+    @Test void commentsUseThirtySecondWindowWhileNoticesAndClosuresAreImmediate() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long group=owner.group().groupId(), recipient=member.member().memberId();
+        long post=notificationTestPost();
+        jdbc.update("UPDATE post SET pinned=true WHERE id=?",post);
+        for(int i=1;i<=2;i++) {
+            String key="immediate-notice-"+i;
+            jdbc.update("""
+                INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+                VALUES (?,?,'NOTICE','New notice','Pinned post',?,?)
+                """,recipient,group,post,key);
+            engagement.enqueueInbox(group,key,"NOTICE");
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='NOTICE' AND due_at<=now() AND sent_at IS NULL
+            """,Long.class)).isEqualTo(2);
+
+        long poll=createBoardPoll();
+        String pollKey="board-poll-closed:"+poll;
+        jdbc.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+            VALUES (?,?,'BOARD_POLL','Poll closed','Results ready',?,?)
+            """,recipient,group,poll,pollKey);
+        engagement.enqueueInbox(group,pollKey,"POLL_CLOSED");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='POLL_CLOSED' AND due_at<=now() AND sent_at IS NULL
+            """,Long.class)).isEqualTo(1);
+
+        String recruitKey="recruitment-closed:987654";
+        jdbc.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+            VALUES (?,?,'RECRUITMENT','Recruitment closed','Recruitment ended',987654,?)
+            """,recipient,group,recruitKey);
+        engagement.enqueueInbox(group,recruitKey,"RECRUITMENT_CLOSED");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='RECRUITMENT_CLOSED' AND due_at<=now() AND sent_at IS NULL
+            """,Long.class)).isEqualTo(1);
+
+        long comment=notificationTestComment(post,"Thirty second comment");
+        notificationTestInbox(post,comment,"comment-30-second","Comment");
+        engagement.enqueueInbox(group,"comment-30-second","COMMENT");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND due_at>now() AND due_at<=now()+interval '32 seconds'
+            """,Long.class)).isEqualTo(1);
+
+        engagement.dispatch();
+        var titles=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,atLeast(4)).send(eq(ENDPOINT),anyString(),anyString(),titles.capture());
+        var actual=new java.util.ArrayList<String>();
+        for(String payload:titles.getAllValues())
+            actual.add(json.readTree(payload).get("title").asText());
+        assertThat(actual).contains("Raid · 새 파티 공지","Raid · 게시판 투표 마감","Raid · 모임 투표 마감");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='NOTICE' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(2);
+    }
+
+    @Test void adjacentThirtySecondCommentWindowsAreSentSeparately() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long post=notificationTestPost();
+        long firstComment=notificationTestComment(post,"First window comment");
+        notificationTestInbox(post,firstComment,"first-comment-window","First window only");
+        engagement.enqueueInbox(owner.group().groupId(),"first-comment-window","COMMENT");
+        // Simulate the first window becoming due while the next 30-second
+        // window is already queued. This reproduces the old 60-second overlap.
+        jdbc.update("""
+            UPDATE engagement_push_delivery
+            SET event_key='digest:COMMENT:previous-window',
+                due_at=now()-interval '1 second'
+            WHERE kind='COMMENT'
+            """);
+        long secondComment=notificationTestComment(post,"Second window comment");
+        notificationTestInbox(post,secondComment,"second-comment-window","Second window only");
+        engagement.enqueueInbox(owner.group().groupId(),"second-comment-window","COMMENT");
+        // A deterministic future due time within the old, erroneous +60s range.
+        // Avoid a flaky test when wall-clock time is near a 30-second boundary.
+        jdbc.update("""
+            UPDATE engagement_push_delivery SET due_at=now()+interval '45 seconds'
+            WHERE kind='COMMENT' AND event_key<>'digest:COMMENT:previous-window'
+            """);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery WHERE kind='COMMENT'
+            """,Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND sent_at IS NULL AND due_at>now()
+            """,Long.class)).isEqualTo(1);
+
+        engagement.dispatch();
+        var payloads=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),payloads.capture());
+        assertThat(json.readTree(payloads.getValue()).get("body").asText())
+            .isEqualTo("First window only");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND sent_at IS NULL
+            """,Long.class)).isEqualTo(1);
+
+        jdbc.update("""
+            UPDATE engagement_push_delivery
+            SET due_at=now()-interval '1 second'
+            WHERE kind='COMMENT' AND sent_at IS NULL
+            """);
+        engagement.dispatch();
+        verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),payloads.capture());
+        assertThat(json.readTree(payloads.getAllValues().getLast()).get("body").asText())
+            .isEqualTo("Second window only");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM engagement_push_delivery
+            WHERE kind='COMMENT' AND delivered_at IS NOT NULL
+            """,Long.class)).isEqualTo(2);
+    }
+
     @Test void digestNeverFallsBackToOldUnreadOrDeletedComments() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
         long post=notificationTestPost();
@@ -565,7 +688,6 @@ class PushApiIntegrationTest {
         notifications.dispatch();
         assertThat(count("push_delivery")).isEqualTo(1);
         when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(201);
-        jdbc.update("update schedule_push_throttle set next_allowed_at=now()-interval '1 second'");
         due(); notifications.dispatch();
         assertThat(count("push_delivery")).isZero();
     }
@@ -594,20 +716,24 @@ class PushApiIntegrationTest {
         assertThat(count("push_delivery")).isEqualTo(1);
     }
 
-    @Test void schedulePushIsCoalescedPerDeviceAndThrottledForTwoMinutes() throws Exception {
+    @Test void schedulePushIsCoalescedWithinThirtySecondsWithoutTwoMinuteCooldown() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
-        saveWeekly(60); due(); notifications.dispatch();
-        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+        saveWeekly(60);
         assertThat(jdbc.queryForObject("""
-            SELECT next_allowed_at BETWEEN now()+interval '110 seconds'
-                AND now()+interval '130 seconds'
-            FROM schedule_push_throttle
+            SELECT due_at BETWEEN now()+interval '27 seconds' AND now()+interval '31 seconds'
+            FROM push_delivery
             """,Boolean.class)).isTrue();
-        saveWeekly(120); due(); notifications.dispatch();
+        saveWeekly(120); saveWeekly(180);
         assertThat(count("push_delivery")).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select due_at>now() from push_delivery",Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            SELECT due_at<=now()+interval '31 seconds' FROM push_delivery
+            """,Boolean.class)).isTrue();
+        due(); notifications.dispatch();
         verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
-        jdbc.update("update schedule_push_throttle set next_allowed_at=now()-interval '1 second'");
+        // A later change is sent within the next 30-second window, with no
+        // lingering two-minute cooldown from the previous digest.
+        saveWeekly(240);
+        assertThat(count("push_delivery")).isEqualTo(1);
         due(); notifications.dispatch();
         verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
         assertThat(count("push_delivery")).isZero();
