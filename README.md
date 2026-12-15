@@ -3,8 +3,8 @@
 > GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.
 > 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.
 
-- 기준 커밋: 2e1a385f88f6ce0502f5456a9c9aa13d19e100a4
-- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/49245818448
+- 기준 커밋: c5401d7dba322e2f0345ccd35f33545126fc199f
+- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/49592595843
 - 전체 기록: [manifest.json](manifest.json)
 
 | 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |
@@ -101,4 +101,5 @@
 | R-recruitment-create-modal | [PNG](desktop/R-recruitment-create-modal.png) | [PNG](mobile/R-recruitment-create-modal.png) | [PNG](mobile-viewport/R-recruitment-create-modal.png) | desktop:ok, mobile:ok |
 | R-recruitment-modal | [PNG](desktop/R-recruitment-modal.png) | [PNG](mobile/R-recruitment-modal.png) | [PNG](mobile-viewport/R-recruitment-modal.png) | desktop:ok, mobile:ok |
 | S-01-schedule | [PNG](desktop/S-01-schedule.png) | [PNG](mobile/S-01-schedule.png) | [PNG](mobile-viewport/S-01-schedule.png) | desktop:ok, mobile:ok |
+| S-repeating-tab | [PNG](desktop/S-repeating-tab.png) | [PNG](mobile/S-repeating-tab.png) | [PNG](mobile-viewport/S-repeating-tab.png) | desktop:ok, mobile:ok |
 | S-week-tab | [PNG](desktop/S-week-tab.png) | [PNG](mobile/S-week-tab.png) | [PNG](mobile-viewport/S-week-tab.png) | desktop:ok, mobile:ok |
