@@ -564,6 +564,10 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_inbox_item
             """,Long.class)).isEqualTo(2);
+        // Both notifications may straddle a real 30-second wall-clock boundary.
+        // This test checks stale/deleted item filtering, not same-window batching.
+        long queued=jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='COMMENT'",Long.class);
+        assertThat(queued).isBetween(1L,2L);
         jdbc.update("UPDATE in_app_notification SET read_at=now() WHERE id=?",newId);
         jdbc.update("DELETE FROM post_comment WHERE id=?",deletedComment);
         jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE kind='COMMENT'");
@@ -572,7 +576,7 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
             WHERE kind='COMMENT' AND sent_at IS NOT NULL
-            """,Long.class)).isEqualTo(1);
+            """,Long.class)).isEqualTo(queued);
     }
 
     @Test void digestCountsOnlyCurrentlyValidLinkedInboxItems() throws Exception {
