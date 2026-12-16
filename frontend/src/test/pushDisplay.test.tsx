@@ -126,8 +126,7 @@ it('100건부터 99+ 표시와 안전한 요약을 유지한다',async()=>{
 })
 it.each([['balanced','individual','NOTICE_NEW'],['individual','balanced','NOTICE_NEW'],
   ['balanced','summary','RECRUITMENT_CREATED'],['summary','balanced','RECRUITMENT_CREATED'],
-  ['summary','individual','COMMENT_NEW'],['individual','summary','COMMENT_NEW']])
-('모드 %s → %s 변경 뒤 동일 %s 재수신은 기존 카드만 갱신한다',async(from,to,event)=>{
+  ['summary','individual','COMMENT_NEW'],['individual','summary','COMMENT_NEW']])('모드 %s → %s 변경 뒤 동일 %s 재수신은 기존 카드만 갱신한다',async(from,to,event)=>{
   const w=worker(from)
   const first=message(event,1)
   await w.push(first)
