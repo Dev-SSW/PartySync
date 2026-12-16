@@ -7,7 +7,7 @@ import { displayCache, displayKey, readPushDisplayMode, savePushDisplayMode } fr
 
 const important = ['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_FULL','RECRUITMENT_START']
 const general = ['RECRUITMENT_UNANSWERED','RECRUITMENT_CLOSED','BOARD_POLL_CREATED','BOARD_POLL_CLOSED','NOTICE_NEW','COMMENT_NEW','SCHEDULE_CHANGED','WEEKLY_CHECK']
-type Card = {title:string;tag?:string;body:string;renotify?:boolean;data:{url:string;summary?:{id:string;event:string;party:string;group:string}[]}}
+type Card = {title:string;tag?:string;body:string;renotify?:boolean;data:{url:string;scope?:string;eventId?:string;overflowIds?:string[];summary?:{id:string;event:string;party:string;group:string}[]}}
 type Message = {title:string;body:string;url:string;tag:string;event:string;group:string;party:string;scope:string}
 function message(event:string,id:number,group='1',party='친구 파티',scope='account:1'): Message {
   return {title:party+' · '+event,body:'원래 본문',url:'/groups/'+group+'/posts/1',
@@ -23,10 +23,10 @@ function worker(initialMode='balanced') {
     await Promise.resolve()
     cards.set(options.tag||'untagged:'+ ++sequence,{title,...options})
   })
-  const getNotifications=vi.fn(async({tag}:{tag:string})=>{
+  const getNotifications=vi.fn(async({tag}:{tag?:string}={})=>{
     if(failure)throw new Error('unsupported')
     await Promise.resolve()
-    return Array.from(cards.values()).filter(card=>card.tag===tag)
+    return Array.from(cards.values()).filter(card=>tag===undefined||card.tag===tag)
   })
   const openWindow=vi.fn(async()=>undefined)
   const self={addEventListener:(name:string,handler:typeof listeners[string])=>{listeners[name]=handler},
@@ -123,6 +123,62 @@ it('100건부터 99+ 표시와 안전한 요약을 유지한다',async()=>{
   expect(card.title).toBe('새로운 소식 99+건')
   expect(card.data.summary).toHaveLength(100)
   expect(w.cards.size).toBe(1)
+})
+it.each([['balanced','individual','NOTICE_NEW'],['individual','balanced','NOTICE_NEW'],
+  ['balanced','summary','RECRUITMENT_CREATED'],['summary','balanced','RECRUITMENT_CREATED'],
+  ['summary','individual','COMMENT_NEW'],['individual','summary','COMMENT_NEW']])
+('모드 %s → %s 변경 뒤 동일 %s 재수신은 기존 카드만 갱신한다',async(from,to,event)=>{
+  const w=worker(from)
+  const first=message(event,1)
+  await w.push(first)
+  const existing=Array.from(w.cards.values())[0]
+  w.mode(to)
+  await w.push(first)
+  expect(w.cards.size).toBe(1)
+  expect(w.cards.get(existing.tag!)).toMatchObject({
+    title:existing.title,body:existing.body,tag:existing.tag,data:{url:existing.data.url},renotify:false,
+  })
+  expect(w.showNotification).toHaveBeenCalledTimes(2)
+  expect(w.cards.get(existing.tag!)?.data.summary).toEqual(existing.data.summary)
+  w.cards.delete(existing.tag!)
+  await w.push(first)
+  expect(w.cards.size).toBe(1)
+})
+it('일정 발송 세대는 별개로 집계하며 동일 세대 재시도만 중복 제외한다',async()=>{
+  const w=worker()
+  const first={...message('SCHEDULE_CHANGED',1),tag:'schedule:1:42'}
+  const second={...first,tag:'schedule:1:42:1'}
+  await w.push(first)
+  await w.push(second)
+  await w.push(second)
+  expect(w.cards.get(summaryTag)?.title).toBe('새로운 소식 2건')
+  expect(w.cards.get(summaryTag)?.data.summary?.map(e=>e.id)).toEqual([first.tag,second.tag])
+})
+it('이전 워커 개별 카드도 같은 전역 발송 태그를 유지하며 중복 통합하지 않는다',async()=>{
+  const w=worker('summary')
+  const first=message('NOTICE_NEW',1)
+  w.cards.set(first.tag,{title:first.title,tag:first.tag,body:first.body,data:{url:first.url}})
+  await w.push(first)
+  expect(w.cards.size).toBe(1)
+  expect(w.cards.get(first.tag)?.data.scope).toBe('account:1')
+  expect(w.cards.has(summaryTag)).toBe(false)
+})
+it('99+ 통합 카드의 최근 초과 이벤트도 모드 전환 후 중복 표시하지 않는다',async()=>{
+  const w=worker()
+  await Promise.all(Array.from({length:103},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
+  const overflow=message('NOTICE_NEW',103)
+  expect(w.cards.get(summaryTag)?.data.overflowIds).toContain(overflow.tag)
+  w.mode('individual')
+  await w.push(overflow)
+  expect(w.cards.size).toBe(1)
+  expect(w.cards.get(summaryTag)?.title).toBe('새로운 소식 99+건')
+})
+it('다른 신분의 요약 카드가 같은 이벤트 ID를 포함해도 새 신분의 수신은 억제하지 않는다',async()=>{
+  const w=worker()
+  await w.push(message('NOTICE_NEW',1))
+  await w.push(message('NOTICE_NEW',1,'1','다른 계정','account:2'))
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get('partysync:summary:v1:account:2')?.data.scope).toBe('account:2')
 })
 function fakeCache() {
   let stored:string|undefined
