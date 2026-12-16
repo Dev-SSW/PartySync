@@ -98,8 +98,12 @@ class PushApiIntegrationTest {
             SELECT count(*) FROM engagement_push_delivery
             WHERE event_key=? AND delivered_at IS NOT NULL
             """,Long.class,key)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification",Long.class))
-            .isZero(); // The canonical in-app announcement is the chat system message.
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=? AND type='BOARD_POLL'
+            """,Long.class,key,member.member().memberId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=?",
+            Long.class,key,owner.member().memberId())).isZero();
+        assertThat(json.readTree(payload.getValue()).get("event").asText()).isEqualTo("BOARD_POLL_CREATED");
     }
 
     @Test void boardPollCreationPushRespectsCategoryAndEventOptOutAndDeletedPosts() throws Exception {
@@ -112,6 +116,8 @@ class PushApiIntegrationTest {
         long categoryOff=createBoardPoll();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",
             Long.class,"board-poll-created:"+categoryOff)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=?",
+            Long.class,"board-poll-created:"+categoryOff,member.member().memberId())).isEqualTo(1);
         mvc.perform(put(base+"preferences/BOARD_POLL")
                 .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
                 .contentType("application/json").content("{\"enabled\":true}"))
