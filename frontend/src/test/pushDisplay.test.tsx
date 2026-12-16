@@ -7,24 +7,25 @@ import { displayCache, displayKey, readPushDisplayMode, savePushDisplayMode } fr
 
 const important = ['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_FULL','RECRUITMENT_START']
 const general = ['RECRUITMENT_UNANSWERED','RECRUITMENT_CLOSED','BOARD_POLL_CREATED','BOARD_POLL_CLOSED','NOTICE_NEW','COMMENT_NEW','SCHEDULE_CHANGED','WEEKLY_CHECK']
-type Card = {title:string;tag?:string;body:string;renotify?:boolean;data:{url:string;scope?:string;eventId?:string;overflowIds?:string[];summary?:{id:string;event:string;party:string;group:string}[]}}
+type Card = {title:string;tag?:string;body:string;renotify?:boolean;data:{url:string;scope?:string;eventId?:string;summaryVersion?:number;incomplete?:boolean;overflowIds?:string[];summary?:{id:string;event:string;party:string;group:string}[]}}
 type Message = {title:string;body:string;url:string;tag:string;event:string;group:string;party:string;scope:string}
 function message(event:string,id:number,group='1',party='친구 파티',scope='account:1'): Message {
   return {title:party+' · '+event,body:'원래 본문',url:'/groups/'+group+'/posts/1',
     tag:'engagement:'+group+':'+id,event,group,party,scope}
 }
-function worker(initialMode='balanced') {
+function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=new Map<string,string>()) {
   let mode=initialMode
   let failure=false
-  const cards=new Map<string,Card>()
-  const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;data:Card['data']}})=>void>={}
+  let listFailure=false
+  let now=Date.now()
+  const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;tag?:string;data:Card['data']}})=>void>={}
   let sequence=0
   const showNotification=vi.fn(async(title:string,options:Omit<Card,'title'>)=>{
     await Promise.resolve()
     cards.set(options.tag||'untagged:'+ ++sequence,{title,...options})
   })
   const getNotifications=vi.fn(async({tag}:{tag?:string}={})=>{
-    if(failure)throw new Error('unsupported')
+    if(failure||(listFailure&&tag===undefined))throw new Error('unsupported')
     await Promise.resolve()
     return Array.from(cards.values()).filter(card=>tag===undefined||card.tag===tag)
   })
@@ -32,8 +33,12 @@ function worker(initialMode='balanced') {
   const self={addEventListener:(name:string,handler:typeof listeners[string])=>{listeners[name]=handler},
     registration:{showNotification,getNotifications},location:{origin:'https://party.example'},
     clients:{matchAll:async()=>[],openWindow},skipWaiting:vi.fn()}
-  const cache={open:async()=>({match:async()=>({text:async()=>mode})})}
-  runInNewContext(readFileSync('public/sw.js','utf8'),{self,URL,caches:cache})
+  const cache={open:async(name:string)=>name===displayCache
+    ? {match:async()=>({text:async()=>mode})}
+    : {match:async(key:string)=>storage.has(key)?new Response(storage.get(key)):undefined,
+       put:async(key:string,response:Response)=>{storage.set(key,await response.text())},
+       delete:async(key:string)=>storage.delete(key)}}
+  runInNewContext(readFileSync('public/sw.js','utf8'),{self,URL,Response,caches:cache,Date:{now:()=>now}})
   function push(data:unknown) {
     let work:Promise<unknown>=Promise.resolve()
     listeners.push({data:{json:()=>data},waitUntil:p=>{work=p}})
@@ -41,10 +46,18 @@ function worker(initialMode='balanced') {
   }
   function click(card:Card) {
     let work:Promise<unknown>=Promise.resolve()
-    listeners.notificationclick({notification:{close:()=>cards.delete(card.tag!),data:card.data},waitUntil:p=>{work=p}})
+    listeners.notificationclick({notification:{close:()=>cards.delete(card.tag!),tag:card.tag,data:card.data},waitUntil:p=>{work=p}})
     return work
   }
-  return {cards,push,click,openWindow,showNotification,mode:(value:string)=>{mode=value},fail:()=>{failure=true}}
+  function dismiss(card:Card) {
+    cards.delete(card.tag!)
+    let work:Promise<unknown>=Promise.resolve()
+    listeners.notificationclose({notification:{close:()=>{},tag:card.tag,data:card.data},waitUntil:p=>{work=p}})
+    return work
+  }
+  return {cards,storage,push,click,dismiss,openWindow,showNotification,mode:(value:string)=>{mode=value},
+    fail:()=>{failure=true},recover:()=>{failure=false;listFailure=false},failList:()=>{listFailure=true},
+    advance:(ms:number)=>{now+=ms}}
 }
 const summaryTag='partysync:summary:v1:account:1'
 
@@ -175,15 +188,19 @@ it('이전 워커 개별 카드도 같은 전역 발송 태그를 유지하며 �
   expect(w.cards.get(first.tag)?.data.scope).toBe('account:1')
   expect(w.cards.has(summaryTag)).toBe(false)
 })
-it('99+ 통합 카드의 최근 초과 이벤트도 모드 전환 후 중복 표시하지 않는다',async()=>{
+it('99+ 카드의 256개를 초과한 과거 ID도 워커 재시작 및 모드 전환 후 중복 표시하지 않는다',async()=>{
   const w=worker()
-  await Promise.all(Array.from({length:103},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
-  const overflow=message('NOTICE_NEW',103)
+  await Promise.all(Array.from({length:357},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
+  const overflow=message('NOTICE_NEW',101)
   expect(w.cards.get(summaryTag)?.data.overflowIds).toContain(overflow.tag)
-  w.mode('individual')
-  await w.push(overflow)
+  expect(w.cards.get(summaryTag)?.data.overflowIds).toHaveLength(257)
+  const restarted=worker('individual',w.cards,w.storage)
+  await restarted.push(overflow)
   expect(w.cards.size).toBe(1)
   expect(w.cards.get(summaryTag)?.title).toBe('새로운 소식 99+건')
+  await restarted.push(message('NOTICE_NEW',358))
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get(message('NOTICE_NEW',358).tag)).toBeDefined()
 })
 it('다른 신분의 요약 카드가 같은 이벤트 ID를 포함해도 새 신분의 수신은 억제하지 않는다',async()=>{
   const w=worker()
@@ -191,6 +208,124 @@ it('다른 신분의 요약 카드가 같은 이벤트 ID를 포함해도 새 �
   await w.push(message('NOTICE_NEW',1,'1','다른 계정','account:2'))
   expect(w.cards.size).toBe(2)
   expect(w.cards.get('partysync:summary:v1:account:2')?.data.scope).toBe('account:2')
+})
+it.each([0,256])('구버전 99+ 카드의 누락 ID는 제거 전까지 기존 요약에 안전하게 유지한다 (보존 초과 ID %s개)',async count=>{
+  const w=worker()
+  await Promise.all(Array.from({length:357},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
+  const legacy=w.cards.get(summaryTag)!
+  delete legacy.data.summaryVersion
+  legacy.data.overflowIds=legacy.data.overflowIds!.slice(257-count)
+  w.mode('individual')
+  await w.push(message('NOTICE_NEW',101))
+  expect(w.cards.size).toBe(1)
+  expect(w.cards.get(summaryTag)?.data.incomplete).toBe(true)
+  expect(w.cards.get(summaryTag)?.title).toBe('새로운 소식 99+건')
+  const importantEvent=message('RECRUITMENT_CREATED',358)
+  await w.push(importantEvent)
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get(importantEvent.tag)?.data.url).toBe(importantEvent.url)
+  w.cards.delete(summaryTag)
+  await w.push(message('RECRUITMENT_CREATED',359))
+  expect(w.cards.has(message('RECRUITMENT_CREATED',359).tag)).toBe(true)
+  expect(w.cards.has(summaryTag)).toBe(false)
+})
+it('전체 조회 실패 시 태그 조회로 활성 통합·개별 카드를 확인한다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.failList()
+  w.mode('individual')
+  await w.push(first)
+  expect(w.cards.size).toBe(1)
+  const second=message('NOTICE_NEW',2)
+  await w.push(second)
+  w.mode('summary')
+  await w.push(second)
+  expect(w.cards.size).toBe(2)
+})
+it('워커 재시작 뒤 모든 활성 조회가 실패해도 최근 정상 조회 스냅샷에서 중복을 확인한다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.mode('individual')
+  const second=message('NOTICE_NEW',2)
+  await w.push(second)
+  const restarted=worker('individual',w.cards,w.storage)
+  restarted.fail()
+  await restarted.push(first)
+  restarted.mode('summary')
+  await restarted.push(second)
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+  restarted.recover()
+  w.cards.delete(summaryTag)
+  await restarted.push(message('NOTICE_NEW',3))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('조회 실패 중 새 이벤트는 삭제됐을 수 있는 기존 집계를 복원하지 않는다',async()=>{
+  const w=worker()
+  await w.push(message('NOTICE_NEW',1))
+  w.cards.delete(summaryTag)
+  w.fail()
+  const next=message('NOTICE_NEW',2)
+  await w.push(next)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.get(next.tag)?.data.url).toBe(next.url)
+  w.recover()
+  await w.push(message('NOTICE_NEW',3))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('조회 실패 중 신규 개별 표시가 이전 카드의 유효기간을 연장하지 않는다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.cards.delete(summaryTag)
+  w.fail()
+  w.advance(119*60*1000)
+  await w.push(message('NOTICE_NEW',2))
+  w.advance(2*60*1000)
+  await w.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(first.tag)).toBe(true)
+})
+it('조회 실패 중 구버전 포화 카드도 미확인 신규 이벤트로 복원하지 않는다',async()=>{
+  const w=worker()
+  await Promise.all(Array.from({length:100},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
+  const legacy=w.cards.get(summaryTag)!
+  delete legacy.data.summaryVersion
+  // A successful query/refresh snapshots the legacy data.
+  await w.push(message('NOTICE_NEW',1))
+  w.cards.delete(summaryTag)
+  w.fail()
+  const next=message('NOTICE_NEW',101)
+  await w.push(next)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(next.tag)).toBe(true)
+})
+it('조회 실패 중 카드 제거 이벤트가 전달되면 스냅샷을 제거한다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.fail()
+  await w.dismiss(w.cards.get(summaryTag)!)
+  const restarted=worker('individual',w.cards,w.storage)
+  restarted.fail()
+  await restarted.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(first.tag)).toBe(true)
+})
+it('카드 데이터 크기 제한으로 신규 집계가 실패해도 기존 카드 유지 및 개별 fallback 중복 방지',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  const second=message('NOTICE_NEW',2)
+  await w.push(first)
+  w.showNotification.mockRejectedValueOnce(new Error('data too large'))
+  await w.push(second)
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+  await w.push(second)
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
 })
 function fakeCache() {
   let stored:string|undefined

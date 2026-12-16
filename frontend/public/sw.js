@@ -34,7 +34,10 @@ const eventLabels = {
   WEEKLY_CHECK: '이번 주 일정 확인',
 }
 const summaryLimit = 100
-const overflowIdLimit = 256
+const snapshotCache = 'partysync-push-active-v2'
+const snapshotLifetime = 2 * 60 * 60 * 1000
+const recentSnapshots = new Map()
+let lastSnapshotPrune = 0
 async function displayMode() {
   try {
     const cache = await caches.open(displayCache)
@@ -74,16 +77,114 @@ function savedEntries(notification) {
 }
 function savedOverflowIds(notification) {
   const saved = notification?.data?.overflowIds
-  return Array.isArray(saved) ? saved.filter(id => typeof id === 'string').slice(-overflowIdLimit) : []
+  return Array.isArray(saved) ? [...new Set(saved.filter(id => typeof id === 'string'))] : []
 }
-function refreshExisting(notification, scope) {
-  // A user-visible push must still display a notification. Reuse its original
-  // tag, content and route; never create another card or change the count.
-  return self.registration.showNotification(notification.title, {
-    body: notification.body, icon: notificationIcon, badge: notificationBadge,
+function cardSnapshot(notification, now) {
+  return { title: notification.title, body: notification.body, tag: notification.tag,
+    data: notification.data,
+    confirmedAt: Number.isFinite(notification.confirmedAt) ? notification.confirmedAt : now }
+}
+function freshSnapshotCards(snapshot, now) {
+  if (!Array.isArray(snapshot?.cards) || !(snapshot.expiresAt > now)) return []
+  // Old v2 snapshots had a shared expiry. Do not renew it during migration.
+  return snapshot.cards.filter(card => card && typeof card.tag === 'string')
+    .map(card => cardSnapshot(card, snapshot.expiresAt - snapshotLifetime))
+    .filter(card => card.confirmedAt + snapshotLifetime > now)
+}
+function belongsToScope(notification, scope, eventId) {
+  return notification.tag === 'partysync:summary:v1:' + scope ||
+    notification.data?.scope === scope ||
+    (notification.tag === eventId && notification.data?.scope == null)
+}
+function snapshotKey(scope) {
+  return '/__partysync__/push-active/' + encodeURIComponent(scope)
+}
+async function pruneSnapshots(cache, now) {
+  // Expired fallback content is also physically removed on subsequent activity.
+  // The browser provides no autonomous Cache Storage TTL.
+  if (now - lastSnapshotPrune < 10 * 60 * 1000 || typeof cache.keys !== 'function') return
+  lastSnapshotPrune = now
+  for (const key of await cache.keys()) {
+    const response = await cache.match(key)
+    const expiresAt = Number(response?.headers.get('x-partysync-expires-at'))
+    if (!Number.isFinite(expiresAt) || expiresAt <= now) await cache.delete(key)
+  }
+}
+async function rememberActive(scope, cards) {
+  const now = Date.now()
+  for (const [key, value] of recentSnapshots) {
+    if (value.expiresAt <= now) recentSnapshots.delete(key)
+  }
+  const fresh = cards.map(card => cardSnapshot(card, now))
+    .filter(card => card.confirmedAt + snapshotLifetime > now)
+  const snapshot = { expiresAt: fresh.length
+    ? Math.max(...fresh.map(card => card.confirmedAt)) + snapshotLifetime
+    : now + snapshotLifetime, cards: fresh }
+  // Keep an empty in-memory observation as a tombstone. A failed persistent
+  // delete must not immediately reload the dismissed card in this worker.
+  recentSnapshots.set(scope, snapshot)
+  // This is only a short-lived fallback for a failed OS query, not the source
+  // of truth for counting or deciding whether an OS card is still active.
+  try {
+    const cache = await caches.open(snapshotCache)
+    // Persist an empty observation as well, so a successful write supersedes
+    // an earlier snapshot even if deleting the cache entry is unavailable.
+    await cache.put(snapshotKey(scope), new Response(JSON.stringify(snapshot), {
+      headers: { 'x-partysync-expires-at': String(snapshot.expiresAt) },
+    }))
+    await pruneSnapshots(cache, now)
+  } catch { /* Storage failures must not block delivery. */ }
+}
+async function lastKnownActive(scope) {
+  const now = Date.now()
+  const cached = recentSnapshots.get(scope)
+  if (cached?.expiresAt > now) return freshSnapshotCards(cached, now)
+  try {
+    const cache = await caches.open(snapshotCache)
+    const response = await cache.match(snapshotKey(scope))
+    if (response) {
+      const snapshot = await response.json()
+      if (snapshot?.expiresAt > now && Array.isArray(snapshot.cards)) {
+        return freshSnapshotCards(snapshot, now).filter(card => belongsToScope(card, scope, null))
+      }
+      await cache.delete(snapshotKey(scope))
+    }
+  } catch { /* No reliable fallback available. */ }
+  return null
+}
+async function readActive(scope, eventId) {
+  const tag = 'partysync:summary:v1:' + scope
+  try {
+    const cards = await self.registration.getNotifications()
+    return { cards: cards.filter(card => belongsToScope(card, scope, eventId)), observed: true }
+  } catch {
+    // Some implementations may fail enumeration but still support tag filters.
+    try {
+      const [summary, individual] = await Promise.all([
+        self.registration.getNotifications({ tag }),
+        self.registration.getNotifications({ tag: eventId }),
+      ])
+      const found = [...summary, ...individual].filter(card =>
+        (card.tag === tag || card.tag === eventId) && belongsToScope(card, scope, eventId))
+      const prior = await lastKnownActive(scope)
+      // Only the requested tags were authoritatively checked; preserve other
+      // snapshots for a later failed query, but never consult them for this event.
+      const others = (prior || []).filter(card => card.tag !== tag && card.tag !== eventId)
+      return { cards: found, observed: true, others }
+    } catch {
+      return { cards: await lastKnownActive(scope), observed: false }
+    }
+  }
+}
+function existingOptions(notification, scope) {
+  return { body: notification.body, icon: notificationIcon, badge: notificationBadge,
     tag: notification.tag, renotify: false,
-    data: { ...notification.data, url: safePath(notification.data?.url), scope },
-  })
+    data: { ...notification.data, url: safePath(notification.data?.url), scope } }
+}
+async function showAndRemember(title, options, scope, active, others = []) {
+  await self.registration.showNotification(title, options)
+  await rememberActive(scope, [...others, ...active.filter(card => card.tag !== options.tag),
+    { title, body: options.body, tag: options.tag, data: options.data }])
 }
 async function displayPush(message) {
   const url = safePath(message.url)
@@ -96,45 +197,70 @@ async function displayPush(message) {
   const scope = message.scope
   options.data.scope = scope
   options.data.eventId = entry.id
-  try {
-    // Look across both card types BEFORE applying the current display mode.
-    // Server tags are globally unique per delivery; the unscoped-tag match
-    // supports individual cards created by the previous worker version.
-    const tag = 'partysync:summary:v1:' + scope
-    const active = await self.registration.getNotifications()
-    const current = active.find(n => n.tag === tag)
-    let entries = savedEntries(current)
-    let overflowIds = savedOverflowIds(current)
-    const individual = active.find(n => n.tag === entry.id &&
-      (n.data?.scope == null || n.data.scope === scope))
-    // If refreshing a known duplicate fails, do not fall back to a new
-    // individual card. The original notification already exists.
-    if (individual) return refreshExisting(individual, scope)
-    if (entries.some(e => e.id === entry.id) || overflowIds.includes(entry.id)) {
-      return refreshExisting(current, scope)
-    }
+  const { cards: active, observed, others } = await readActive(scope, entry.id)
+  // With neither an OS view nor a recent successful snapshot, delivery wins:
+  // there is no way to determine whether a card already contains this event.
+  if (!active) return showAndRemember(title, options, scope, [])
+  const tag = 'partysync:summary:v1:' + scope
+  const current = active.find(n => n.tag === tag)
+  let entries = savedEntries(current)
+  let overflowIds = savedOverflowIds(current)
+  const individual = active.find(n => n.tag === entry.id &&
+    (n.data?.scope == null || n.data.scope === scope))
+  // On a failed query, use only a known matching card; do not trust a stale
+  // snapshot for counting a new event that may arrive after dismissal.
+  if (individual) return showAndRemember(individual.title, existingOptions(individual, scope), scope, active, others)
+  if (entries.some(e => e.id === entry.id) || overflowIds.includes(entry.id)) {
+    return showAndRemember(current.title, existingOptions(current, scope), scope, active, others)
+  }
 
-    const mode = await displayMode()
-    if (mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
-      return await self.registration.showNotification(title, options)
-    }
+  // A new event must not revive a summary that may have been dismissed while
+  // enumeration failed. This also applies to old saturated cards.
+  if (!observed) return showAndRemember(title, options, scope, active, others)
 
-    // The active OS notification is the only aggregation state. Dismissing it
-    // resets the next push to one without relying on notificationclose support.
-    if (entries.length < summaryLimit) entries = [...entries, entry]
-    else overflowIds = [...overflowIds, entry.id].slice(-overflowIdLimit)
-    if (entries.length === 1) {
-      return await self.registration.showNotification(title, { ...options, tag,
-        renotify: false, data: { url, scope, summary: entries } })
-    }
+  const mode = await displayMode()
+  const separate = mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))
+  // Old saturated cards did not retain all overflow IDs. For unknown general
+  // events keep the original summary until dismissal. Never swallow a possible
+  // new important event that the current mode requires to be individual.
+  const incomplete = !!current && entries.length === summaryLimit &&
+    (current.data?.summaryVersion !== 2 || current.data?.incomplete === true)
+  if (incomplete && !(separate && importantEvents.has(entry.event))) {
+    const preserved = existingOptions(current, scope)
+    preserved.data = { ...preserved.data, summaryVersion: 2, incomplete: true,
+      summary: entries, overflowIds }
+    return showAndRemember(current.title, preserved, scope, active, others)
+  }
+
+  if (separate) {
+    return showAndRemember(title, options, scope, active, others)
+  }
+
+  // The active OS notification is the normal aggregation state. The 99+
+  // display limit does not truncate event identity. Store IDs, not additional
+  // party names or bodies, beyond the first 100 entries.
+  if (entries.length < summaryLimit) entries = [...entries, entry]
+  else overflowIds = [...overflowIds, entry.id]
+  let summaryOptions
+  let summaryTitle
+  if (entries.length === 1) {
+    summaryTitle = title
+    summaryOptions = { ...options, tag, renotify: false,
+      data: { url, scope, summaryVersion: 2, summary: entries, overflowIds } }
+  } else {
     const count = entries.length === summaryLimit ? '99+' : String(entries.length)
-    return await self.registration.showNotification('새로운 소식 ' + count + '건', {
-      ...options, tag, renotify: false, body: entries.length === summaryLimit ? '많은 소식이 도착했어요. 전체 알림함에서 확인해 주세요.' : summaryBody(entries),
-      data: { url: '/notifications', scope, summary: entries, overflowIds },
-    })
+    summaryTitle = '새로운 소식 ' + count + '건'
+    summaryOptions = { ...options, tag, renotify: false,
+      body: entries.length === summaryLimit ? '많은 소식이 도착했어요. 전체 알림함에서 확인해 주세요.' : summaryBody(entries),
+      data: { url: '/notifications', scope, summaryVersion: 2, summary: entries, overflowIds } }
+  }
+  try {
+    return await showAndRemember(summaryTitle, summaryOptions, scope, active, others)
   } catch {
-    // Browsers unable to enumerate or update notifications still show the event.
-    return self.registration.showNotification(title, options)
+    // If the browser refuses additional notification data (e.g. a platform
+    // size limit), keep the original complete summary and display this new
+    // event separately. Its unique tag remains eligible for deduplication.
+    return showAndRemember(title, options, scope, active, others)
   }
 }
 
@@ -152,11 +278,33 @@ self.addEventListener('push', event => {
   event.waitUntil(work)
 })
 
+async function forgetClosed(notification) {
+  const scope = notification.data?.scope ||
+    (typeof notification.tag === 'string' ? /^partysync:summary:v1:((?:account|guest):[1-9][0-9]*)$/.exec(notification.tag)?.[1] : null)
+  if (typeof scope !== 'string' || !/^(account|guest):[1-9][0-9]*$/.test(scope)) return
+  try {
+    const active = await self.registration.getNotifications()
+    await rememberActive(scope, active.filter(card => belongsToScope(card, scope, null)))
+  } catch {
+    // A close/click is direct evidence that this card may no longer be active.
+    // Discard the fallback for its tag rather than resurrecting it.
+    const prior = await lastKnownActive(scope)
+    if (prior) await rememberActive(scope, prior.filter(card => card.tag !== notification.tag))
+  }
+}
+function queueClosed(notification) {
+  const work = displayQueue.then(() => forgetClosed(notification))
+  displayQueue = work.catch(() => {})
+  return work
+}
+self.addEventListener('notificationclose', event => event.waitUntil(queueClosed(event.notification)))
+
 self.addEventListener('notificationclick', event => {
   event.notification.close()
+  const cleanup = queueClosed(event.notification)
   const path = event.notification.data?.url
   const url = new URL(safePath(path), self.location.origin).href
-  event.waitUntil((async () => {
+  event.waitUntil(Promise.all([cleanup, (async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     // Reuse any same-origin PartySync window, not only an identical page URL.
     // Exact matches take priority; an open tab should not be duplicated for a new path.
@@ -190,5 +338,5 @@ self.addEventListener('notificationclick', event => {
       const navigated = await target.navigate(url)
       if (navigated) await navigated.focus()
     }
-  })())
+  })()]))
 })
