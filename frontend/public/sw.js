@@ -302,7 +302,9 @@ async function forgetClosed(notification) {
     // A close/click is direct evidence that this card may no longer be active.
     // Discard the fallback for its tag rather than resurrecting it.
     const prior = await lastKnownActive(scope)
-    if (prior) await rememberActive(scope, prior.filter(card => card.tag !== notification.tag))
+    // Even an unreadable snapshot must be superseded or invalidated. The
+    // user's close is known; an inaccessible old cache is not evidence.
+    await rememberActive(scope, (prior || []).filter(card => card.tag !== notification.tag))
   }
 }
 function queueClosed(notification) {
