@@ -7,6 +7,10 @@ public final class PushTitles {
     private PushTitles() {}
 
     public static String party(Object rawName, String event) {
+        return partyName(rawName) + " · " + event;
+    }
+
+    public static String partyName(Object rawName) {
         String party = rawName == null ? "" :
             rawName.toString().replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").trim()
                 .replaceAll(" +", " ");
@@ -14,6 +18,6 @@ public final class PushTitles {
         if (party.codePointCount(0,party.length()) > MAX_PARTY_LENGTH) {
             party = party.substring(0,party.offsetByCodePoints(0,MAX_PARTY_LENGTH-1)) + "…";
         }
-        return party + " · " + event;
+        return party;
     }
 }

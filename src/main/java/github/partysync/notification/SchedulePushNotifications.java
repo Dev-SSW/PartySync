@@ -70,7 +70,7 @@ public class SchedulePushNotifications {
     private void deliver(Delivery delivery) {
         // The first change opens a bounded 30-second batching window.
         var rows=jdbc.queryForList("""
-            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id
+            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id,m.user_id
             from push_subscription s join group_member m on m.id=s.group_member_id
             join group_member a on a.id=? and a.group_id=m.group_id
             left join notification_push_preference pref on pref.member_id=m.id and pref.category='SCHEDULE'
@@ -90,9 +90,10 @@ public class SchedulePushNotifications {
             return;
         }
         try {
-            String payload=json.writeValueAsString(Map.of("title",PushTitles.party(row.get("name"),"일정 변경"),
-                    "body",row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
-                    "url","/groups/"+row.get("group_id"),"tag","schedule:"+row.get("group_id")+":"+delivery.id()));
+            String payload=json.writeValueAsString(PushPayload.of(PushTitles.party(row.get("name"),"일정 변경"),
+                    row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
+                    "/groups/"+row.get("group_id"),"schedule:"+row.get("group_id")+":"+delivery.id(),
+                    "SCHEDULE_CHANGED",row.get("group_id"),row.get("name"),row.get("user_id"),recipient));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),(String)row.get("auth"),payload);
             if (status==404 || status==410) {
                 jdbc.update("delete from push_subscription where id=?",delivery.subscriptionId());

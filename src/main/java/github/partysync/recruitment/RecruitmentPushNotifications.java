@@ -3,6 +3,7 @@ package github.partysync.recruitment;
 import github.partysync.notification.PushGateway;
 import github.partysync.notification.PushDeliveryRules;
 import github.partysync.notification.PushTitles;
+import github.partysync.notification.PushPayload;
 import github.partysync.notification.PushDispatchWakeup;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import org.slf4j.Logger;
@@ -78,7 +79,7 @@ public class RecruitmentPushNotifications {
 
     private void deliver(Delivery job) {
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name,m.id AS recipient_id
+            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name,m.id AS recipient_id,m.user_id
             FROM recruitment_push_delivery d
             JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
             JOIN groups g ON g.id=r.group_id
@@ -120,15 +121,16 @@ public class RecruitmentPushNotifications {
             default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
-            String payload=json.writeValueAsString(Map.of(
-                "title",PushTitles.party(row.get("name"),switch(job.kind()) {
+            String payload=json.writeValueAsString(PushPayload.of(
+                PushTitles.party(row.get("name"),switch(job.kind()) {
                     case "CREATED" -> "새 모임 투표";
                     case "FULL" -> "모임 정원 충족";
                     default -> "모임 일정 변경";
                 }),
-                "body",body,
-                "url","/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
-                "tag","recruitment:"+row.get("group_id")+":"+job.kind()+":"+job.id()
+                body,
+                "/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
+                "recruitment:"+row.get("group_id")+":"+job.kind()+":"+job.id(),
+                event,row.get("group_id"),row.get("name"),row.get("user_id"),recipient
             ));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
                                     (String)row.get("auth"),payload);

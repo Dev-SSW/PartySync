@@ -5,7 +5,7 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 // Only same-origin, known party routes may be opened from an untrusted payload.
 function safePath(input) {
   if (typeof input !== 'string') return '/account/groups'
-  if (input === '/') return '/'
+  if (input === '/' || input === '/notifications') return input
   if (input === '/' || /^\/groups\/[1-9][0-9]*\/posts$/.test(input)) return input
   const base = /^\/groups\/[1-9]\d*$/
   const detail = /^\/groups\/[1-9]\d*\/(?:recruitments\/[1-9]\d*|posts\/[1-9]\d*|lounge)$/
@@ -21,23 +21,100 @@ const notificationIcon = '/icons/notification-icon-96.png?v=monochrome-20261215'
 const notificationBadge = '/icons/notification-badge-96.png?v=monochrome-20261215'
 const messageText = (value, fallback) => typeof value === 'string' && value.trim() ? value : fallback
 
+// Device-local preference shared with the settings page. No API response or credentials are cached.
+const displayCache = 'partysync-push-display-v1'
+const displayKey = '/__partysync__/push-display-mode'
+const importantEvents = new Set(['RECRUITMENT_CREATED', 'RECRUITMENT_CHANGED', 'RECRUITMENT_FULL', 'RECRUITMENT_START'])
+const eventLabels = {
+  RECRUITMENT_CREATED: '새 모임 투표', RECRUITMENT_CHANGED: '모임 일정 변경',
+  RECRUITMENT_FULL: '모임 정원 충족', RECRUITMENT_START: '모임 시작 알림',
+  RECRUITMENT_UNANSWERED: '모임 투표 미응답', RECRUITMENT_CLOSED: '모임 투표 마감',
+  BOARD_POLL_CREATED: '새 게시판 투표', BOARD_POLL_CLOSED: '게시판 투표 마감',
+  NOTICE_NEW: '고정 공지', COMMENT_NEW: '새 댓글', SCHEDULE_CHANGED: '일정 변경',
+  WEEKLY_CHECK: '이번 주 일정 확인',
+}
+const summaryLimit = 100
+async function displayMode() {
+  try {
+    const cache = await caches.open(displayCache)
+    const value = await (await cache.match(displayKey))?.text()
+    if (value === 'individual' || value === 'summary') return value
+  } catch { /* A blocked preference store must not block notification delivery. */ }
+  return 'balanced'
+}
+function summaryEntry(message) {
+  // Legacy servers and malformed payloads retain individual delivery.
+  if (typeof message.event !== 'string' || !Object.hasOwn(eventLabels, message.event) ||
+      typeof message.scope !== 'string' || !/^(account|guest):[1-9][0-9]*$/.test(message.scope) ||
+      typeof message.tag !== 'string' || !/^(schedule|recruitment|engagement):[A-Za-z0-9:_-]{1,120}$/.test(message.tag) ||
+      typeof message.group !== 'string' || !/^(multiple|[1-9][0-9]*)$/.test(message.group) ||
+      typeof message.party !== 'string' || !message.party.trim()) return null
+  return { id: message.tag, group: message.group, party: Array.from(message.party.trim()).slice(0, 16).join(''), event: message.event }
+}
+function summaryBody(entries) {
+  const groups = new Map()
+  for (const entry of entries) {
+    if (!groups.has(entry.group)) groups.set(entry.group, { party: entry.party, counts: new Map() })
+    const group = groups.get(entry.group)
+    group.party = entry.party
+    group.counts.set(entry.event, (group.counts.get(entry.event) || 0) + 1)
+  }
+  const lines = Array.from(groups.values()).slice(0, 3).map(group =>
+    group.party + ' · ' + Array.from(group.counts).map(([event, count]) =>
+      eventLabels[event] + (count > 1 ? ' ' + count + '건' : '')).join(', '))
+  if (groups.size > 3) lines.push('외 ' + (groups.size - 3) + '개 파티')
+  return lines.join('\n') + '\n전체 알림함에서 확인해 주세요.'
+}
+async function displayPush(message) {
+  const url = safePath(message.url)
+  const title = messageText(message.title, 'PartySync 알림')
+  const options = { body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
+    icon: notificationIcon, badge: notificationBadge, data: { url } }
+  if (typeof message.tag === 'string' && message.tag.trim() && !message.tag.startsWith('partysync:summary:')) options.tag = message.tag
+  const entry = summaryEntry(message)
+  const mode = entry ? await displayMode() : 'individual'
+  if (!entry || mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
+    return self.registration.showNotification(title, options)
+  }
+  try {
+    // The active OS notification is the only aggregation state. Dismissing it
+    // resets the next push to one without relying on notificationclose support.
+    const tag = 'partysync:summary:v1:' + message.scope
+    const current = (await self.registration.getNotifications({ tag })).find(n => n.tag === tag)
+    const saved = current?.data?.summary
+    let entries = Array.isArray(saved) ? saved.slice(0, summaryLimit).filter(e =>
+      e && typeof e.id === 'string' && typeof e.group === 'string' &&
+      typeof e.party === 'string' && Object.hasOwn(eventLabels, e.event)) : []
+    const duplicate = entries.some(e => e.id === entry.id)
+    if (!duplicate && entries.length < summaryLimit) entries = [...entries, entry]
+    if (entries.length === 1) {
+      // Keep the original detail URL for one event. A retry uses the same event ID.
+      return await self.registration.showNotification(title, { ...options, tag,
+        renotify: false, data: { url, summary: entries } })
+    }
+    const count = entries.length === summaryLimit ? '99+' : String(entries.length)
+    return await self.registration.showNotification('새로운 소식 ' + count + '건', {
+      ...options, tag, renotify: false, body: entries.length === summaryLimit ? '많은 소식이 도착했어요. 전체 알림함에서 확인해 주세요.' : summaryBody(entries),
+      data: { url: '/notifications', summary: entries },
+    })
+  } catch {
+    // Browsers unable to enumerate or update notifications still show the event.
+    return self.registration.showNotification(title, options)
+  }
+}
+
+// Push events can overlap while awaiting browser APIs. Serialize read/replace
+// operations within the worker, and keep it alive until each display completes.
+let displayQueue = Promise.resolve()
 self.addEventListener('push', event => {
   let message = {}
   try {
     const parsed = event.data?.json()
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) message = parsed
   } catch { /* A malformed payload still produces a visible notification. */ }
-  const url = safePath(message.url)
-  // No open window, foreground polling, login/API request, or app startup is required.
-  const options = {
-    body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
-    icon: notificationIcon,
-    badge: notificationBadge,
-    data: { url },
-  }
-  // Missing tags must not collapse unrelated alerts into a generic notification.
-  if (typeof message.tag === 'string' && message.tag.trim()) options.tag = message.tag
-  event.waitUntil(self.registration.showNotification(messageText(message.title, 'PartySync 알림'), options))
+  const work = displayQueue.then(() => displayPush(message))
+  displayQueue = work.catch(() => {})
+  event.waitUntil(work)
 })
 
 self.addEventListener('notificationclick', event => {

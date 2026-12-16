@@ -99,8 +99,11 @@ public class BoardPollService {
         for(int i=0;i<v.labels.size();i++)
             db.update("INSERT INTO board_poll_option(post_id,position,label) VALUES(?,?,?)",
                       postId,i,v.labels.get(i));
-        chats.announceBoardPoll(groupId,postId,actor,db.queryForObject(
-            "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId));
+        String title=db.queryForObject(
+            "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId);
+        chats.announceBoardPoll(groupId,postId,actor,title);
+        inbox.emit(actor,"BOARD_POLL","새 게시판 투표","새 게시판 투표가 등록됐어요: "+title,
+            postId,null,null,null,"board-poll-created:"+postId);
         engagement.enqueueBoardPollCreated(groupId,postId,actor);
     }
 

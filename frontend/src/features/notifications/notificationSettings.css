@@ -54,3 +54,17 @@
   background:#5a3a76;border-color:#c696e9;
 }
 .notification-settings-page .settings-guidance .board-text-link {color:#ddaefd}
+
+/* Device-wide display settings are independent from party-level push consent. */
+.settings-main {display:grid;gap:14px;min-width:0}
+.notification-settings-grid .push-display-settings h2 {margin-bottom:6px}
+.push-display-settings .push-display-options {display:grid;gap:8px;border:0;padding:0;margin:14px 0 0;min-width:0}
+.push-display-option {display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid #705584;background:#28233d;border-radius:10px;cursor:pointer}
+.push-display-option.selected {border-color:#c296f0;background:#3b2859}
+.push-display-option input {flex:0 0 auto;width:17px;height:17px;accent-color:#b387ef}
+.push-display-option span {display:grid;gap:4px;min-width:0}
+.push-display-option strong {font-size:13px;color:#f5edff}
+.push-display-option small {font-size:11px;line-height:1.5;color:#d7c6e9;word-break:keep-all}
+.push-display-option:focus-within {outline:2px solid #cfa4ff;outline-offset:2px}
+.push-display-settings .push-display-note {margin-top:10px;font-size:11px;line-height:1.5;word-break:keep-all}
+@media(max-width:760px){.settings-main{gap:11px}.push-display-option{padding:10px;gap:8px}.push-display-option strong{font-size:12px}}
