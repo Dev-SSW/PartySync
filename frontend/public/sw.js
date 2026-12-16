@@ -34,6 +34,7 @@ const eventLabels = {
   WEEKLY_CHECK: '이번 주 일정 확인',
 }
 const summaryLimit = 100
+const overflowIdLimit = 256
 async function displayMode() {
   try {
     const cache = await caches.open(displayCache)
@@ -65,6 +66,25 @@ function summaryBody(entries) {
   if (groups.size > 3) lines.push('외 ' + (groups.size - 3) + '개 파티')
   return lines.join('\n') + '\n전체 알림함에서 확인해 주세요.'
 }
+function savedEntries(notification) {
+  const saved = notification?.data?.summary
+  return Array.isArray(saved) ? saved.slice(0, summaryLimit).filter(e =>
+    e && typeof e.id === 'string' && typeof e.group === 'string' &&
+    typeof e.party === 'string' && typeof e.event === 'string' && Object.hasOwn(eventLabels, e.event)) : []
+}
+function savedOverflowIds(notification) {
+  const saved = notification?.data?.overflowIds
+  return Array.isArray(saved) ? saved.filter(id => typeof id === 'string').slice(-overflowIdLimit) : []
+}
+function refreshExisting(notification, scope) {
+  // A user-visible push must still display a notification. Reuse its original
+  // tag, content and route; never create another card or change the count.
+  return self.registration.showNotification(notification.title, {
+    body: notification.body, icon: notificationIcon, badge: notificationBadge,
+    tag: notification.tag, renotify: false,
+    data: { ...notification.data, url: safePath(notification.data?.url), scope },
+  })
+}
 async function displayPush(message) {
   const url = safePath(message.url)
   const title = messageText(message.title, 'PartySync 알림')
@@ -72,30 +92,45 @@ async function displayPush(message) {
     icon: notificationIcon, badge: notificationBadge, data: { url } }
   if (typeof message.tag === 'string' && message.tag.trim() && !message.tag.startsWith('partysync:summary:')) options.tag = message.tag
   const entry = summaryEntry(message)
-  const mode = entry ? await displayMode() : 'individual'
-  if (!entry || mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
-    return self.registration.showNotification(title, options)
-  }
+  if (!entry) return self.registration.showNotification(title, options)
+  const scope = message.scope
+  options.data.scope = scope
+  options.data.eventId = entry.id
   try {
+    // Look across both card types BEFORE applying the current display mode.
+    // Server tags are globally unique per delivery; the unscoped-tag match
+    // supports individual cards created by the previous worker version.
+    const tag = 'partysync:summary:v1:' + scope
+    const active = await self.registration.getNotifications()
+    const current = active.find(n => n.tag === tag)
+    let entries = savedEntries(current)
+    let overflowIds = savedOverflowIds(current)
+    const individual = active.find(n => n.tag === entry.id &&
+      (n.data?.scope == null || n.data.scope === scope))
+    // If refreshing a known duplicate fails, do not fall back to a new
+    // individual card. The original notification already exists.
+    if (individual) return refreshExisting(individual, scope)
+    if (entries.some(e => e.id === entry.id) || overflowIds.includes(entry.id)) {
+      return refreshExisting(current, scope)
+    }
+
+    const mode = await displayMode()
+    if (mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
+      return await self.registration.showNotification(title, options)
+    }
+
     // The active OS notification is the only aggregation state. Dismissing it
     // resets the next push to one without relying on notificationclose support.
-    const tag = 'partysync:summary:v1:' + message.scope
-    const current = (await self.registration.getNotifications({ tag })).find(n => n.tag === tag)
-    const saved = current?.data?.summary
-    let entries = Array.isArray(saved) ? saved.slice(0, summaryLimit).filter(e =>
-      e && typeof e.id === 'string' && typeof e.group === 'string' &&
-      typeof e.party === 'string' && Object.hasOwn(eventLabels, e.event)) : []
-    const duplicate = entries.some(e => e.id === entry.id)
-    if (!duplicate && entries.length < summaryLimit) entries = [...entries, entry]
+    if (entries.length < summaryLimit) entries = [...entries, entry]
+    else overflowIds = [...overflowIds, entry.id].slice(-overflowIdLimit)
     if (entries.length === 1) {
-      // Keep the original detail URL for one event. A retry uses the same event ID.
       return await self.registration.showNotification(title, { ...options, tag,
-        renotify: false, data: { url, summary: entries } })
+        renotify: false, data: { url, scope, summary: entries } })
     }
     const count = entries.length === summaryLimit ? '99+' : String(entries.length)
     return await self.registration.showNotification('새로운 소식 ' + count + '건', {
       ...options, tag, renotify: false, body: entries.length === summaryLimit ? '많은 소식이 도착했어요. 전체 알림함에서 확인해 주세요.' : summaryBody(entries),
-      data: { url: '/notifications', summary: entries },
+      data: { url: '/notifications', scope, summary: entries, overflowIds },
     })
   } catch {
     // Browsers unable to enumerate or update notifications still show the event.
