@@ -17,6 +17,7 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
   let mode=initialMode
   let failure=false
   let listFailure=false
+  let now=Date.now()
   const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;tag?:string;data:Card['data']}})=>void>={}
   let sequence=0
   const showNotification=vi.fn(async(title:string,options:Omit<Card,'title'>)=>{
@@ -37,7 +38,7 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
     : {match:async(key:string)=>storage.has(key)?new Response(storage.get(key)):undefined,
        put:async(key:string,response:Response)=>{storage.set(key,await response.text())},
        delete:async(key:string)=>storage.delete(key)}}
-  runInNewContext(readFileSync('public/sw.js','utf8'),{self,URL,Response,caches:cache})
+  runInNewContext(readFileSync('public/sw.js','utf8'),{self,URL,Response,caches:cache,Date:{now:()=>now}})
   function push(data:unknown) {
     let work:Promise<unknown>=Promise.resolve()
     listeners.push({data:{json:()=>data},waitUntil:p=>{work=p}})
@@ -55,7 +56,8 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
     return work
   }
   return {cards,storage,push,click,dismiss,openWindow,showNotification,mode:(value:string)=>{mode=value},
-    fail:()=>{failure=true},recover:()=>{failure=false;listFailure=false},failList:()=>{listFailure=true}}
+    fail:()=>{failure=true},recover:()=>{failure=false;listFailure=false},failList:()=>{listFailure=true},
+    advance:(ms:number)=>{now+=ms}}
 }
 const summaryTag='partysync:summary:v1:account:1'
 
@@ -218,8 +220,10 @@ it.each([0,256])('구버전 99+ 카드의 누락 ID는 제거 전까지 기존 �
   expect(w.cards.size).toBe(1)
   expect(w.cards.get(summaryTag)?.data.incomplete).toBe(true)
   expect(w.cards.get(summaryTag)?.title).toBe('새로운 소식 99+건')
-  await w.push(message('RECRUITMENT_CREATED',358))
-  expect(w.cards.size).toBe(1)
+  const importantEvent=message('RECRUITMENT_CREATED',358)
+  await w.push(importantEvent)
+  expect(w.cards.size).toBe(2)
+  expect(w.cards.get(importantEvent.tag)?.data.url).toBe(importantEvent.url)
   w.cards.delete(summaryTag)
   await w.push(message('RECRUITMENT_CREATED',359))
   expect(w.cards.has(message('RECRUITMENT_CREATED',359).tag)).toBe(true)
@@ -270,6 +274,33 @@ it('조회 실패 중 새 이벤트는 삭제됐을 수 있는 기존 집계를 
   w.recover()
   await w.push(message('NOTICE_NEW',3))
   expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('조회 실패 중 신규 개별 표시가 이전 카드의 유효기간을 연장하지 않는다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.cards.delete(summaryTag)
+  w.fail()
+  w.advance(119*60*1000)
+  await w.push(message('NOTICE_NEW',2))
+  w.advance(2*60*1000)
+  await w.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(first.tag)).toBe(true)
+})
+it('조회 실패 중 구버전 포화 카드도 미확인 신규 이벤트로 복원하지 않는다',async()=>{
+  const w=worker()
+  await Promise.all(Array.from({length:100},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
+  const legacy=w.cards.get(summaryTag)!
+  delete legacy.data.summaryVersion
+  // A successful query/refresh snapshots the legacy data.
+  await w.push(message('NOTICE_NEW',1))
+  w.cards.delete(summaryTag)
+  w.fail()
+  const next=message('NOTICE_NEW',101)
+  await w.push(next)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(next.tag)).toBe(true)
 })
 it('조회 실패 중 카드 제거 이벤트가 전달되면 스냅샷을 제거한다',async()=>{
   const w=worker()

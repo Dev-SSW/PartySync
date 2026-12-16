@@ -79,9 +79,17 @@ function savedOverflowIds(notification) {
   const saved = notification?.data?.overflowIds
   return Array.isArray(saved) ? [...new Set(saved.filter(id => typeof id === 'string'))] : []
 }
-function cardSnapshot(notification) {
+function cardSnapshot(notification, now) {
   return { title: notification.title, body: notification.body, tag: notification.tag,
-    data: notification.data }
+    data: notification.data,
+    confirmedAt: Number.isFinite(notification.confirmedAt) ? notification.confirmedAt : now }
+}
+function freshSnapshotCards(snapshot, now) {
+  if (!Array.isArray(snapshot?.cards) || !(snapshot.expiresAt > now)) return []
+  // Old v2 snapshots had a shared expiry. Do not renew it during migration.
+  return snapshot.cards.filter(card => card && typeof card.tag === 'string')
+    .map(card => cardSnapshot(card, snapshot.expiresAt - snapshotLifetime))
+    .filter(card => card.confirmedAt + snapshotLifetime > now)
 }
 function belongsToScope(notification, scope, eventId) {
   return notification.tag === 'partysync:summary:v1:' + scope ||
@@ -107,31 +115,37 @@ async function rememberActive(scope, cards) {
   for (const [key, value] of recentSnapshots) {
     if (value.expiresAt <= now) recentSnapshots.delete(key)
   }
-  const snapshot = { expiresAt: now + snapshotLifetime, cards: cards.map(cardSnapshot) }
-  if (cards.length) recentSnapshots.set(scope, snapshot)
-  else recentSnapshots.delete(scope)
+  const fresh = cards.map(card => cardSnapshot(card, now))
+    .filter(card => card.confirmedAt + snapshotLifetime > now)
+  const snapshot = { expiresAt: fresh.length
+    ? Math.max(...fresh.map(card => card.confirmedAt)) + snapshotLifetime
+    : now + snapshotLifetime, cards: fresh }
+  // Keep an empty in-memory observation as a tombstone. A failed persistent
+  // delete must not immediately reload the dismissed card in this worker.
+  recentSnapshots.set(scope, snapshot)
   // This is only a short-lived fallback for a failed OS query, not the source
   // of truth for counting or deciding whether an OS card is still active.
   try {
     const cache = await caches.open(snapshotCache)
-    if (cards.length) await cache.put(snapshotKey(scope), new Response(JSON.stringify(snapshot), {
+    // Persist an empty observation as well, so a successful write supersedes
+    // an earlier snapshot even if deleting the cache entry is unavailable.
+    await cache.put(snapshotKey(scope), new Response(JSON.stringify(snapshot), {
       headers: { 'x-partysync-expires-at': String(snapshot.expiresAt) },
     }))
-    else await cache.delete(snapshotKey(scope))
     await pruneSnapshots(cache, now)
   } catch { /* Storage failures must not block delivery. */ }
 }
 async function lastKnownActive(scope) {
+  const now = Date.now()
   const cached = recentSnapshots.get(scope)
-  if (cached?.expiresAt > Date.now()) return cached.cards
+  if (cached?.expiresAt > now) return freshSnapshotCards(cached, now)
   try {
     const cache = await caches.open(snapshotCache)
     const response = await cache.match(snapshotKey(scope))
     if (response) {
       const snapshot = await response.json()
-      if (snapshot?.expiresAt > Date.now() && Array.isArray(snapshot.cards)) {
-        return snapshot.cards.filter(card => card && typeof card.tag === 'string' &&
-          belongsToScope(card, scope, null))
+      if (snapshot?.expiresAt > now && Array.isArray(snapshot.cards)) {
+        return freshSnapshotCards(snapshot, now).filter(card => belongsToScope(card, scope, null))
       }
       await cache.delete(snapshotKey(scope))
     }
@@ -200,25 +214,25 @@ async function displayPush(message) {
     return showAndRemember(current.title, existingOptions(current, scope), scope, active, others)
   }
 
-  // Old saturated cards did not retain all overflow IDs. No exact distinction
-  // between a retry and a new event is possible until this card is dismissed.
-  // Keep it as one generic summary even across a mode switch. New cycles have
-  // a complete ID ledger and do not need this compatibility exception.
+  // A new event must not revive a summary that may have been dismissed while
+  // enumeration failed. This also applies to old saturated cards.
+  if (!observed) return showAndRemember(title, options, scope, active, others)
+
+  const mode = await displayMode()
+  const separate = mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))
+  // Old saturated cards did not retain all overflow IDs. For unknown general
+  // events keep the original summary until dismissal. Never swallow a possible
+  // new important event that the current mode requires to be individual.
   const incomplete = !!current && entries.length === summaryLimit &&
     (current.data?.summaryVersion !== 2 || current.data?.incomplete === true)
-  if (incomplete) {
+  if (incomplete && !(separate && importantEvents.has(entry.event))) {
     const preserved = existingOptions(current, scope)
     preserved.data = { ...preserved.data, summaryVersion: 2, incomplete: true,
       summary: entries, overflowIds }
     return showAndRemember(current.title, preserved, scope, active, others)
   }
 
-  // A new event must not revive a summary that may have been dismissed while
-  // enumeration failed. Keep its own delivery identity until OS lookup recovers.
-  if (!observed) return showAndRemember(title, options, scope, active, others)
-
-  const mode = await displayMode()
-  if (mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
+  if (separate) {
     return showAndRemember(title, options, scope, active, others)
   }
 
@@ -265,7 +279,8 @@ self.addEventListener('push', event => {
 })
 
 async function forgetClosed(notification) {
-  const scope = notification.data?.scope
+  const scope = notification.data?.scope ||
+    (typeof notification.tag === 'string' ? /^partysync:summary:v1:((?:account|guest):[1-9][0-9]*)$/.exec(notification.tag)?.[1] : null)
   if (typeof scope !== 'string' || !/^(account|guest):[1-9][0-9]*$/.test(scope)) return
   try {
     const active = await self.registration.getNotifications()
