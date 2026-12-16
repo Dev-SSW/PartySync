@@ -129,9 +129,16 @@ async function rememberActive(scope, cards) {
     const cache = await caches.open(snapshotCache)
     // Persist an empty observation as well, so a successful write supersedes
     // an earlier snapshot even if deleting the cache entry is unavailable.
-    await cache.put(snapshotKey(scope), new Response(JSON.stringify(snapshot), {
-      headers: { 'x-partysync-expires-at': String(snapshot.expiresAt) },
-    }))
+    const key = snapshotKey(scope)
+    try {
+      await cache.put(key, new Response(JSON.stringify(snapshot), {
+        headers: { 'x-partysync-expires-at': String(snapshot.expiresAt) },
+      }))
+    } catch {
+      // A failed overwrite must not leave a superseded snapshot available
+      // after a worker restart, especially after an observed dismissal.
+      try { await cache.delete(key) } catch { /* Both persistence operations failed. */ }
+    }
     await pruneSnapshots(cache, now)
   } catch { /* Storage failures must not block delivery. */ }
 }
@@ -158,22 +165,23 @@ async function readActive(scope, eventId) {
     const cards = await self.registration.getNotifications()
     return { cards: cards.filter(card => belongsToScope(card, scope, eventId)), observed: true }
   } catch {
-    // Some implementations may fail enumeration but still support tag filters.
-    try {
-      const [summary, individual] = await Promise.all([
-        self.registration.getNotifications({ tag }),
-        self.registration.getNotifications({ tag: eventId }),
-      ])
-      const found = [...summary, ...individual].filter(card =>
-        (card.tag === tag || card.tag === eventId) && belongsToScope(card, scope, eventId))
-      const prior = await lastKnownActive(scope)
-      // Only the requested tags were authoritatively checked; preserve other
-      // snapshots for a later failed query, but never consult them for this event.
-      const others = (prior || []).filter(card => card.tag !== tag && card.tag !== eventId)
-      return { cards: found, observed: true, others }
-    } catch {
-      return { cards: await lastKnownActive(scope), observed: false }
-    }
+    // Tag queries are independent observations. In particular, an empty
+    // successful result is authoritative even if the other tag query fails.
+    const tags = [tag, eventId]
+    const results = await Promise.allSettled(tags.map(async requestedTag =>
+      self.registration.getNotifications({ tag: requestedTag })))
+    const prior = await lastKnownActive(scope)
+    const found = results.flatMap((result, index) => {
+      const requestedTag = tags[index]
+      const candidates = result.status === 'fulfilled' ? result.value : (prior || [])
+      return candidates.filter(card =>
+        card.tag === requestedTag && belongsToScope(card, scope, eventId))
+    })
+    // Keep unrelated snapshots at their original confirmation time. They
+    // are not evidence for the current event or for a fresh aggregation.
+    const others = (prior || []).filter(card => !tags.includes(card.tag))
+    const observed = results.every(result => result.status === 'fulfilled')
+    return { cards: found, observed, others }
   }
 }
 function existingOptions(notification, scope) {
@@ -182,7 +190,14 @@ function existingOptions(notification, scope) {
     data: { ...notification.data, url: safePath(notification.data?.url), scope } }
 }
 async function showAndRemember(title, options, scope, active, others = []) {
-  await self.registration.showNotification(title, options)
+  try {
+    await self.registration.showNotification(title, options)
+  } catch (error) {
+    // Preserve query results even if rendering fails: a confirmed absence
+    // must not be lost merely because the next notification could not display.
+    await rememberActive(scope, [...others, ...active])
+    throw error
+  }
   await rememberActive(scope, [...others, ...active.filter(card => card.tag !== options.tag),
     { title, body: options.body, tag: options.tag, data: options.data }])
 }
@@ -198,9 +213,6 @@ async function displayPush(message) {
   options.data.scope = scope
   options.data.eventId = entry.id
   const { cards: active, observed, others } = await readActive(scope, entry.id)
-  // With neither an OS view nor a recent successful snapshot, delivery wins:
-  // there is no way to determine whether a card already contains this event.
-  if (!active) return showAndRemember(title, options, scope, [])
   const tag = 'partysync:summary:v1:' + scope
   const current = active.find(n => n.tag === tag)
   let entries = savedEntries(current)
@@ -214,8 +226,9 @@ async function displayPush(message) {
     return showAndRemember(current.title, existingOptions(current, scope), scope, active, others)
   }
 
-  // A new event must not revive a summary that may have been dismissed while
-  // enumeration failed. This also applies to old saturated cards.
+  // Both requested tags must be observed before aggregating a new event.
+  // A partial failure also takes the individual fallback to avoid extending
+  // a possibly stale summary or counting an unseen individual card twice.
   if (!observed) return showAndRemember(title, options, scope, active, others)
 
   const mode = await displayMode()

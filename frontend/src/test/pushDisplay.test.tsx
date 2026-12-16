@@ -17,6 +17,8 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
   let mode=initialMode
   let failure=false
   let listFailure=false
+  const failedTags=new Set<string>()
+  let putFailure=false
   let now=Date.now()
   const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;tag?:string;data:Card['data']}})=>void>={}
   let sequence=0
@@ -25,7 +27,7 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
     cards.set(options.tag||'untagged:'+ ++sequence,{title,...options})
   })
   const getNotifications=vi.fn(async({tag}:{tag?:string}={})=>{
-    if(failure||(listFailure&&tag===undefined))throw new Error('unsupported')
+    if(failure||(listFailure&&tag===undefined)||(tag!==undefined&&failedTags.has(tag)))throw new Error('unsupported')
     await Promise.resolve()
     return Array.from(cards.values()).filter(card=>tag===undefined||card.tag===tag)
   })
@@ -36,7 +38,10 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
   const cache={open:async(name:string)=>name===displayCache
     ? {match:async()=>({text:async()=>mode})}
     : {match:async(key:string)=>storage.has(key)?new Response(storage.get(key)):undefined,
-       put:async(key:string,response:Response)=>{storage.set(key,await response.text())},
+       put:async(key:string,response:Response)=>{
+         if(putFailure)throw new Error('cache put failed')
+         storage.set(key,await response.text())
+       },
        delete:async(key:string)=>storage.delete(key)}}
   runInNewContext(readFileSync('public/sw.js','utf8'),{self,URL,Response,caches:cache,Date:{now:()=>now}})
   function push(data:unknown) {
@@ -56,8 +61,8 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
     return work
   }
   return {cards,storage,push,click,dismiss,openWindow,showNotification,mode:(value:string)=>{mode=value},
-    fail:()=>{failure=true},recover:()=>{failure=false;listFailure=false},failList:()=>{listFailure=true},
-    advance:(ms:number)=>{now+=ms}}
+    fail:()=>{failure=true},recover:()=>{failure=false;listFailure=false;failedTags.clear()},failList:()=>{listFailure=true},
+    failTag:(tag:string)=>{failedTags.add(tag)},failPut:()=>{putFailure=true},advance:(ms:number)=>{now+=ms}}
 }
 const summaryTag='partysync:summary:v1:account:1'
 
@@ -308,6 +313,87 @@ it('조회 실패 중 카드 제거 이벤트가 전달되면 스냅샷을 제�
   await w.push(first)
   w.fail()
   await w.dismiss(w.cards.get(summaryTag)!)
+  const restarted=worker('individual',w.cards,w.storage)
+  restarted.fail()
+  await restarted.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(first.tag)).toBe(true)
+})
+it('통합 태그의 부재 확인은 개별 태그 조회 실패와 무관하게 반영한다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  await w.push(message('COMMENT_NEW',2))
+  w.cards.delete(summaryTag)
+  w.failList()
+  w.failTag(first.tag)
+  await w.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.get(first.tag)?.data.url).toBe(first.url)
+  const restarted=worker('balanced',w.cards,w.storage)
+  restarted.fail()
+  await restarted.push(message('COMMENT_NEW',2))
+  expect(w.cards.has(summaryTag)).toBe(false)
+  restarted.recover()
+  await restarted.push(message('NOTICE_NEW',3))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('개별 태그의 부재 확인도 통합 태그 조회 실패와 무관하게 반영한다',async()=>{
+  const w=worker('individual')
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.cards.delete(first.tag)
+  w.failList()
+  w.failTag(summaryTag)
+  w.showNotification.mockRejectedValueOnce(new Error('show failed'))
+  await expect(w.push(first)).rejects.toThrow('show failed')
+  const restarted=worker('summary',w.cards,w.storage)
+  restarted.recover()
+  await restarted.push(first)
+  expect(w.cards.has(first.tag)).toBe(false)
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('통합 태그 조회가 성공하면 개별 태그 조회 실패 중에도 보존된 중복을 갱신한다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  await w.push(message('NOTICE_NEW',2))
+  w.failList()
+  w.failTag(first.tag)
+  w.mode('individual')
+  await w.push(first)
+  expect(w.cards.size).toBe(1)
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(2)
+})
+it.each(['click','dismiss'] as const)('카드 %s 후 Cache.put 실패 시 이전 스냅샷을 삭제한다',async action=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  await w.push(message('COMMENT_NEW',2))
+  expect(w.storage.size).toBe(1)
+  w.failPut()
+  await w[action](w.cards.get(summaryTag)!)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.storage.size).toBe(0)
+  const restarted=worker('individual',w.cards,w.storage)
+  restarted.fail()
+  await restarted.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.get(first.tag)?.data.url).toBe(first.url)
+  restarted.recover()
+  restarted.mode('balanced')
+  await restarted.push(message('NOTICE_NEW',3))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('부분 조회로 부재를 확인한 뒤 표시도 실패하면 오래된 스냅샷을 복구하지 않는다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.cards.delete(summaryTag)
+  w.failList()
+  w.failTag(first.tag)
+  w.showNotification.mockRejectedValueOnce(new Error('show failed'))
+  await expect(w.push(first)).rejects.toThrow('show failed')
   const restarted=worker('individual',w.cards,w.storage)
   restarted.fail()
   await restarted.push(first)
