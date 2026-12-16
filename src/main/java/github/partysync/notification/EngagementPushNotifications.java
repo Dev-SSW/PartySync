@@ -405,6 +405,7 @@ public class EngagementPushNotifications {
             complete(job);return;
         }
         String title,body,url;
+        Object displayGroup=job.groupId(), displayParty=member.get("name");
         if(job.kind().equals("POLL_CREATED")) {
             // A deleted poll must not trigger a stale notification; never reveal
             // another party's post or send the author's own creation to themselves.
@@ -473,6 +474,10 @@ public class EngagementPushNotifications {
             body=groups.size()==1 ? groups.getFirst().get("name")+"의 이번 주 가능한 시간을 확인해 주세요."
                 : groups.size()+"개 파티의 이번 주 가능한 시간을 확인해 주세요.";
             url=groups.size()==1?"/groups/"+groups.getFirst().get("id"):"/";
+            if(groups.size()==1) {
+                displayGroup=groups.getFirst().get("id");
+                displayParty=groups.getFirst().get("name");
+            }
         } else {
             var recruit=db.queryForList("""
                 SELECT r.title,r.starts_at,r.response_deadline,r.status,
@@ -511,8 +516,9 @@ public class EngagementPushNotifications {
             return;
         }
         try {
-            String payload=json.writeValueAsString(Map.of("title",title,"body",body,
-                "url",url,"tag","engagement:"+job.groupId()+":"+job.kind()+":"+job.id()));
+            String payload=json.writeValueAsString(PushPayload.of(title,body,url,
+                "engagement:"+job.groupId()+":"+job.kind()+":"+job.id(),event,
+                displayGroup,displayParty,member.get("user_id"),job.memberId()));
             int status=gateway.send((String)member.get("endpoint"),(String)member.get("p256dh"),
                 (String)member.get("auth"),payload);
             if(status==404||status==410) {

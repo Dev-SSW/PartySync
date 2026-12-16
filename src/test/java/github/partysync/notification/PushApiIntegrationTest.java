@@ -98,8 +98,15 @@ class PushApiIntegrationTest {
             SELECT count(*) FROM engagement_push_delivery
             WHERE event_key=? AND delivered_at IS NOT NULL
             """,Long.class,key)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification",Long.class))
-            .isZero(); // The canonical in-app announcement is the chat system message.
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=? AND type='BOARD_POLL'
+            """,Long.class,key,member.member().memberId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=?",
+            Long.class,key,owner.member().memberId())).isZero();
+        assertThat(json.readTree(payload.getValue()).get("event").asText()).isEqualTo("BOARD_POLL_CREATED");
+        assertThat(json.readTree(payload.getValue()).get("party").asText()).isEqualTo("Raid");
+        assertThat(json.readTree(payload.getValue()).get("group").asText()).isEqualTo(String.valueOf(owner.group().groupId()));
+        assertThat(json.readTree(payload.getValue()).get("scope").asText()).matches("(account|guest):[1-9][0-9]*");
     }
 
     @Test void boardPollCreationPushRespectsCategoryAndEventOptOutAndDeletedPosts() throws Exception {
@@ -112,6 +119,8 @@ class PushApiIntegrationTest {
         long categoryOff=createBoardPoll();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",
             Long.class,"board-poll-created:"+categoryOff)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=?",
+            Long.class,"board-poll-created:"+categoryOff,member.member().memberId())).isEqualTo(1);
         mvc.perform(put(base+"preferences/BOARD_POLL")
                 .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
                 .contentType("application/json").content("{\"enabled\":true}"))
@@ -555,6 +564,10 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_inbox_item
             """,Long.class)).isEqualTo(2);
+        // Both notifications may straddle a real 30-second wall-clock boundary.
+        // This test checks stale/deleted item filtering, not same-window batching.
+        long queued=jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='COMMENT'",Long.class);
+        assertThat(queued).isBetween(1L,2L);
         jdbc.update("UPDATE in_app_notification SET read_at=now() WHERE id=?",newId);
         jdbc.update("DELETE FROM post_comment WHERE id=?",deletedComment);
         jdbc.update("UPDATE engagement_push_delivery SET due_at=now()-interval '1 second' WHERE kind='COMMENT'");
@@ -563,7 +576,7 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
             WHERE kind='COMMENT' AND sent_at IS NOT NULL
-            """,Long.class)).isEqualTo(1);
+            """,Long.class)).isEqualTo(queued);
     }
 
     @Test void digestCountsOnlyCurrentlyValidLinkedInboxItems() throws Exception {
@@ -683,6 +696,11 @@ class PushApiIntegrationTest {
             due(); notifications.dispatch();
             assertThat(count("push_delivery")).isEqualTo(attempt<3 ? 1 : 0);
         }
+        var payloads=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(3)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payloads.capture());
+        String tag=json.readTree(payloads.getValue()).get("tag").asText();
+        for(String payload:payloads.getAllValues())
+            assertThat(json.readTree(payload).get("tag").asText()).isEqualTo(tag);
         saveWeekly(120); due();
         when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(410);
         notifications.dispatch();
@@ -691,11 +709,49 @@ class PushApiIntegrationTest {
 
     @Test void newChangeDuringDeliveryIsNotLost() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT); saveWeekly(60); due();
-        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenAnswer(invocation -> { saveWeekly(120); return 201; });
+        long rowId=jdbc.queryForObject("select id from push_delivery",Long.class);
+        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenAnswer(invocation -> {
+            var lease=jdbc.queryForObject("select due_at from push_delivery",java.sql.Timestamp.class);
+            saveWeekly(120);
+            // Even a coinciding lease timestamp must not let the old completion
+            // delete the new generation of the reused queue row.
+            jdbc.update("update push_delivery set due_at=?",lease);
+            return 201;
+        });
         notifications.dispatch();
         assertThat(count("push_delivery")).isEqualTo(1);
-        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(201);
+        assertThat(jdbc.queryForObject("select id from push_delivery",Long.class)).isEqualTo(rowId);
+        assertThat(jdbc.queryForObject("select event_version from push_delivery",Long.class)).isEqualTo(1L);
+        doReturn(201).when(gateway).send(anyString(),anyString(),anyString(),anyString());
         due(); notifications.dispatch();
+        assertThat(count("push_delivery")).isZero();
+        var payloads=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(2)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payloads.capture());
+        String first=json.readTree(payloads.getAllValues().getFirst()).get("tag").asText();
+        String second=json.readTree(payloads.getAllValues().getLast()).get("tag").asText();
+        assertThat(first).isEqualTo("schedule:"+owner.group().groupId()+":"+rowId);
+        assertThat(second).isEqualTo(first+":1");
+    }
+
+    @Test void newScheduleGenerationIsNotOverwrittenByOldRetry() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT); saveWeekly(60); due();
+        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenAnswer(invocation -> {
+            var lease=jdbc.queryForObject("select due_at from push_delivery",java.sql.Timestamp.class);
+            saveWeekly(120);
+            jdbc.update("update push_delivery set due_at=?",lease);
+            return 503;
+        });
+        notifications.dispatch();
+        assertThat(count("push_delivery")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select attempts from push_delivery",Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select event_version from push_delivery",Long.class)).isEqualTo(1L);
+        doReturn(503,201).when(gateway).send(anyString(),anyString(),anyString(),anyString());
+        due(); notifications.dispatch();
+        due(); notifications.dispatch();
+        var payloads=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(3)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payloads.capture());
+        var tags=payloads.getAllValues().stream().map(payload->json.readTree(payload).get("tag").asText()).toList();
+        assertThat(tags.get(1)).isNotEqualTo(tags.get(0)).isEqualTo(tags.get(2));
         assertThat(count("push_delivery")).isZero();
     }
 
@@ -732,6 +788,7 @@ class PushApiIntegrationTest {
             """,Boolean.class)).isTrue();
         saveWeekly(120); saveWeekly(180);
         assertThat(count("push_delivery")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select event_version from push_delivery",Long.class)).isEqualTo(2L);
         assertThat(jdbc.queryForObject("""
             SELECT due_at<=now()+interval '31 seconds' FROM push_delivery
             """,Boolean.class)).isTrue();

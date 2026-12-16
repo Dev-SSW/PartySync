@@ -44,13 +44,22 @@ public class SchedulePushNotifications {
                         AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
             for key share of s
             on conflict(subscription_id) do update set actor_id=excluded.actor_id,
-               due_at=least(push_delivery.due_at,excluded.due_at), attempts=0
+               due_at=least(push_delivery.due_at,excluded.due_at), attempts=0,
+               event_version=push_delivery.event_version+1
             """, actor.groupMemberId());
         // First change is due after 30s; later changes cannot postpone the wakeup.
         wakeup.afterCommit(Duration.ofSeconds(32));
     }
 
-    private record Delivery(long id, long actorId, long subscriptionId, int attempts, Timestamp lease) { }
+    // Queue row identity stays stable, but every committed new change advances the
+    // event generation. Claims, quiet-hour deferrals and retries keep that generation.
+    private record Delivery(long id, long actorId, long subscriptionId, int attempts, Timestamp lease,
+                            long eventVersion) {
+        String tag(Object groupId) {
+            String legacy="schedule:"+groupId+":"+id;
+            return eventVersion==0 ? legacy : legacy+":"+eventVersion;
+        }
+    }
 
     public boolean dispatch() {
         if (!gateway.enabled()) return false;
@@ -59,8 +68,8 @@ public class SchedulePushNotifications {
             List<Delivery> claimed = jdbc.query("""
                 with candidate as (select id from push_delivery where due_at<=now() order by due_at,id for update skip locked limit 1)
                 update push_delivery d set due_at=now()+interval '60 seconds'
-                from candidate c where d.id=c.id returning d.id,d.actor_id,d.subscription_id,d.attempts,d.due_at
-                """, (row, index) -> new Delivery(row.getLong(1),row.getLong(2),row.getLong(3),row.getInt(4),row.getTimestamp(5)));
+                from candidate c where d.id=c.id returning d.id,d.actor_id,d.subscription_id,d.attempts,d.due_at,d.event_version
+                """, (row, index) -> new Delivery(row.getLong(1),row.getLong(2),row.getLong(3),row.getInt(4),row.getTimestamp(5),row.getLong(6)));
             if (claimed.isEmpty()) return false;
             deliver(claimed.getFirst());
         }
@@ -70,7 +79,7 @@ public class SchedulePushNotifications {
     private void deliver(Delivery delivery) {
         // The first change opens a bounded 30-second batching window.
         var rows=jdbc.queryForList("""
-            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id
+            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id,m.user_id
             from push_subscription s join group_member m on m.id=s.group_member_id
             join group_member a on a.id=? and a.group_id=m.group_id
             left join notification_push_preference pref on pref.member_id=m.id and pref.category='SCHEDULE'
@@ -85,14 +94,15 @@ public class SchedulePushNotifications {
         if(!rules.mayDeliver(recipient) || !rules.enabled(recipient,"SCHEDULE_CHANGED")) { complete(delivery); return; }
         var quietUntil=rules.quietUntil(recipient,java.time.Instant.now());
         if(quietUntil!=null) {
-            jdbc.update("UPDATE push_delivery SET due_at=? WHERE id=? AND due_at=?",
-                Timestamp.from(quietUntil),delivery.id(),delivery.lease());
+            jdbc.update("UPDATE push_delivery SET due_at=? WHERE id=? AND due_at=? AND event_version=?",
+                Timestamp.from(quietUntil),delivery.id(),delivery.lease(),delivery.eventVersion());
             return;
         }
         try {
-            String payload=json.writeValueAsString(Map.of("title",PushTitles.party(row.get("name"),"일정 변경"),
-                    "body",row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
-                    "url","/groups/"+row.get("group_id"),"tag","schedule:"+row.get("group_id")+":"+delivery.id()));
+            String payload=json.writeValueAsString(PushPayload.of(PushTitles.party(row.get("name"),"일정 변경"),
+                    row.get("nickname")+"님이 일정을 등록하거나 변경했어요.",
+                    "/groups/"+row.get("group_id"),delivery.tag(row.get("group_id")),
+                    "SCHEDULE_CHANGED",row.get("group_id"),row.get("name"),row.get("user_id"),recipient));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),(String)row.get("auth"),payload);
             if (status==404 || status==410) {
                 jdbc.update("delete from push_subscription where id=?",delivery.subscriptionId());
@@ -112,10 +122,12 @@ public class SchedulePushNotifications {
 
     private void complete(Delivery delivery) {
         // 발송 중 새로 저장된 변경은 다음 알림으로 남긴다.
-        jdbc.update("delete from push_delivery where id=? and due_at=?",delivery.id(),delivery.lease());
+        jdbc.update("delete from push_delivery where id=? and due_at=? and event_version=?",
+            delivery.id(),delivery.lease(),delivery.eventVersion());
     }
     private void retry(Delivery delivery) {
         if (delivery.attempts()>=2) { complete(delivery); return; }
-        jdbc.update("update push_delivery set attempts=attempts+1,due_at=now()+interval '1 minute' where id=? and due_at=?",delivery.id(),delivery.lease());
+        jdbc.update("update push_delivery set attempts=attempts+1,due_at=now()+interval '1 minute' where id=? and due_at=? and event_version=?",
+            delivery.id(),delivery.lease(),delivery.eventVersion());
     }
 }
