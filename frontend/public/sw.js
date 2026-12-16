@@ -37,6 +37,7 @@ const summaryLimit = 100
 const snapshotCache = 'partysync-push-active-v2'
 const snapshotLifetime = 2 * 60 * 60 * 1000
 const recentSnapshots = new Map()
+let lastSnapshotPrune = 0
 async function displayMode() {
   try {
     const cache = await caches.open(displayCache)
@@ -90,6 +91,17 @@ function belongsToScope(notification, scope, eventId) {
 function snapshotKey(scope) {
   return '/__partysync__/push-active/' + encodeURIComponent(scope)
 }
+async function pruneSnapshots(cache, now) {
+  // Expired fallback content is also physically removed on subsequent activity.
+  // The browser provides no autonomous Cache Storage TTL.
+  if (now - lastSnapshotPrune < 10 * 60 * 1000 || typeof cache.keys !== 'function') return
+  lastSnapshotPrune = now
+  for (const key of await cache.keys()) {
+    const response = await cache.match(key)
+    const expiresAt = Number(response?.headers.get('x-partysync-expires-at'))
+    if (!Number.isFinite(expiresAt) || expiresAt <= now) await cache.delete(key)
+  }
+}
 async function rememberActive(scope, cards) {
   const now = Date.now()
   for (const [key, value] of recentSnapshots) {
@@ -102,8 +114,11 @@ async function rememberActive(scope, cards) {
   // of truth for counting or deciding whether an OS card is still active.
   try {
     const cache = await caches.open(snapshotCache)
-    if (cards.length) await cache.put(snapshotKey(scope), new Response(JSON.stringify(snapshot)))
+    if (cards.length) await cache.put(snapshotKey(scope), new Response(JSON.stringify(snapshot), {
+      headers: { 'x-partysync-expires-at': String(snapshot.expiresAt) },
+    }))
     else await cache.delete(snapshotKey(scope))
+    await pruneSnapshots(cache, now)
   } catch { /* Storage failures must not block delivery. */ }
 }
 async function lastKnownActive(scope) {
@@ -194,9 +209,13 @@ async function displayPush(message) {
   if (incomplete) {
     const preserved = existingOptions(current, scope)
     preserved.data = { ...preserved.data, summaryVersion: 2, incomplete: true,
-      summary: entries, overflowIds: [...overflowIds, entry.id] }
+      summary: entries, overflowIds }
     return showAndRemember(current.title, preserved, scope, active, others)
   }
+
+  // A new event must not revive a summary that may have been dismissed while
+  // enumeration failed. Keep its own delivery identity until OS lookup recovers.
+  if (!observed) return showAndRemember(title, options, scope, active, others)
 
   const mode = await displayMode()
   if (mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
@@ -206,7 +225,6 @@ async function displayPush(message) {
   // The active OS notification is the normal aggregation state. The 99+
   // display limit does not truncate event identity. Store IDs, not additional
   // party names or bodies, beyond the first 100 entries.
-  if (!observed && !current) return showAndRemember(title, options, scope, active, others)
   if (entries.length < summaryLimit) entries = [...entries, entry]
   else overflowIds = [...overflowIds, entry.id]
   let summaryOptions

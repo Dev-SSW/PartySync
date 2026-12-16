@@ -17,7 +17,7 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
   let mode=initialMode
   let failure=false
   let listFailure=false
-  const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;data:Card['data']}})=>void>={}
+  const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;tag?:string;data:Card['data']}})=>void>={}
   let sequence=0
   const showNotification=vi.fn(async(title:string,options:Omit<Card,'title'>)=>{
     await Promise.resolve()
@@ -45,10 +45,16 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
   }
   function click(card:Card) {
     let work:Promise<unknown>=Promise.resolve()
-    listeners.notificationclick({notification:{close:()=>cards.delete(card.tag!),data:card.data},waitUntil:p=>{work=p}})
+    listeners.notificationclick({notification:{close:()=>cards.delete(card.tag!),tag:card.tag,data:card.data},waitUntil:p=>{work=p}})
     return work
   }
-  return {cards,storage,push,click,openWindow,showNotification,mode:(value:string)=>{mode=value},
+  function dismiss(card:Card) {
+    cards.delete(card.tag!)
+    let work:Promise<unknown>=Promise.resolve()
+    listeners.notificationclose({notification:{close:()=>{},tag:card.tag,data:card.data},waitUntil:p=>{work=p}})
+    return work
+  }
+  return {cards,storage,push,click,dismiss,openWindow,showNotification,mode:(value:string)=>{mode=value},
     fail:()=>{failure=true},recover:()=>{failure=false;listFailure=false},failList:()=>{listFailure=true}}
 }
 const summaryTag='partysync:summary:v1:account:1'
@@ -251,6 +257,31 @@ it('워커 재시작 뒤 모든 활성 조회가 실패해도 최근 정상 조�
   w.cards.delete(summaryTag)
   await restarted.push(message('NOTICE_NEW',3))
   expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('조회 실패 중 새 이벤트는 삭제됐을 수 있는 기존 집계를 복원하지 않는다',async()=>{
+  const w=worker()
+  await w.push(message('NOTICE_NEW',1))
+  w.cards.delete(summaryTag)
+  w.fail()
+  const next=message('NOTICE_NEW',2)
+  await w.push(next)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.get(next.tag)?.data.url).toBe(next.url)
+  w.recover()
+  await w.push(message('NOTICE_NEW',3))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('조회 실패 중 카드 제거 이벤트가 전달되면 스냅샷을 제거한다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.fail()
+  await w.dismiss(w.cards.get(summaryTag)!)
+  const restarted=worker('individual',w.cards,w.storage)
+  restarted.fail()
+  await restarted.push(first)
+  expect(w.cards.has(summaryTag)).toBe(false)
+  expect(w.cards.has(first.tag)).toBe(true)
 })
 it('카드 데이터 크기 제한으로 신규 집계가 실패해도 기존 카드 유지 및 개별 fallback 중복 방지',async()=>{
   const w=worker()
