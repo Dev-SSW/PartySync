@@ -44,7 +44,7 @@ async function displayMode() {
 }
 function summaryEntry(message) {
   // Legacy servers and malformed payloads retain individual delivery.
-  if (!Object.hasOwn(eventLabels, message.event) ||
+  if (typeof message.event !== 'string' || !Object.hasOwn(eventLabels, message.event) ||
       typeof message.scope !== 'string' || !/^(account|guest):[1-9][0-9]*$/.test(message.scope) ||
       typeof message.tag !== 'string' || !/^(schedule|recruitment|engagement):[A-Za-z0-9:_-]{1,120}$/.test(message.tag) ||
       typeof message.group !== 'string' || !/^(multiple|[1-9][0-9]*)$/.test(message.group) ||
@@ -70,7 +70,7 @@ async function displayPush(message) {
   const title = messageText(message.title, 'PartySync 알림')
   const options = { body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
     icon: notificationIcon, badge: notificationBadge, data: { url } }
-  if (typeof message.tag === 'string' && message.tag.trim()) options.tag = message.tag
+  if (typeof message.tag === 'string' && message.tag.trim() && !message.tag.startsWith('partysync:summary:')) options.tag = message.tag
   const entry = summaryEntry(message)
   const mode = entry ? await displayMode() : 'individual'
   if (!entry || mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))) {
@@ -94,7 +94,7 @@ async function displayPush(message) {
     }
     const count = entries.length === summaryLimit ? '99+' : String(entries.length)
     return await self.registration.showNotification('새로운 소식 ' + count + '건', {
-      ...options, tag, renotify: false, body: summaryBody(entries),
+      ...options, tag, renotify: false, body: entries.length === summaryLimit ? '많은 소식이 도착했어요. 전체 알림함에서 확인해 주세요.' : summaryBody(entries),
       data: { url: '/notifications', summary: entries },
     })
   } catch {

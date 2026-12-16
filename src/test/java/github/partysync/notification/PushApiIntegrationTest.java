@@ -104,6 +104,9 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=? AND recipient_id=?",
             Long.class,key,owner.member().memberId())).isZero();
         assertThat(json.readTree(payload.getValue()).get("event").asText()).isEqualTo("BOARD_POLL_CREATED");
+        assertThat(json.readTree(payload.getValue()).get("party").asText()).isEqualTo("Raid");
+        assertThat(json.readTree(payload.getValue()).get("group").asText()).isEqualTo(String.valueOf(owner.group().groupId()));
+        assertThat(json.readTree(payload.getValue()).get("scope").asText()).matches("(account|guest):[1-9][0-9]*");
     }
 
     @Test void boardPollCreationPushRespectsCategoryAndEventOptOutAndDeletedPosts() throws Exception {

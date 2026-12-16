@@ -1,0 +1,163 @@
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { PushDisplaySettings } from '../features/pwa/PushDisplaySettings'
+import { displayCache, displayKey, readPushDisplayMode, savePushDisplayMode } from '../features/pwa/pushDisplayMode'
+
+const important = ['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_FULL','RECRUITMENT_START']
+const general = ['RECRUITMENT_UNANSWERED','RECRUITMENT_CLOSED','BOARD_POLL_CREATED','BOARD_POLL_CLOSED','NOTICE_NEW','COMMENT_NEW','SCHEDULE_CHANGED','WEEKLY_CHECK']
+type Card = {title:string;tag?:string;body:string;renotify?:boolean;data:{url:string;summary?:{id:string;event:string;party:string;group:string}[]}}
+type Message = {title:string;body:string;url:string;tag:string;event:string;group:string;party:string;scope:string}
+function message(event:string,id:number,group='1',party='친구 파티',scope='account:1'): Message {
+  return {title:party+' · '+event,body:'원래 본문',url:'/groups/'+group+'/posts/1',
+    tag:'engagement:'+group+':'+id,event,group,party,scope}
+}
+function worker(initialMode='balanced') {
+  let mode=initialMode
+  let failure=false
+  const cards=new Map<string,Card>()
+  const listeners:Record<string,(event:{data?:{json:()=>unknown};waitUntil:(p:Promise<unknown>)=>void;notification?:{close:()=>void;data:Card['data']}})=>void>={}
+  let sequence=0
+  const showNotification=vi.fn(async(title:string,options:Omit<Card,'title'>)=>{
+    await Promise.resolve()
+    cards.set(options.tag||'untagged:'+ ++sequence,{title,...options})
+  })
+  const getNotifications=vi.fn(async({tag}:{tag:string})=>{
+    if(failure)throw new Error('unsupported')
+    await Promise.resolve()
+    return Array.from(cards.values()).filter(card=>card.tag===tag)
+  })
+  const openWindow=vi.fn(async()=>undefined)
+  const self={addEventListener:(name:string,handler:typeof listeners[string])=>{listeners[name]=handler},
+    registration:{showNotification,getNotifications},location:{origin:'https://party.example'},
+    clients:{matchAll:async()=>[],openWindow},skipWaiting:vi.fn()}
+  const cache={open:async()=>({match:async()=>({text:async()=>mode})})}
+  runInNewContext(readFileSync('public/sw.js','utf8'),{self,URL,caches:cache})
+  function push(data:unknown) {
+    let work:Promise<unknown>=Promise.resolve()
+    listeners.push({data:{json:()=>data},waitUntil:p=>{work=p}})
+    return work
+  }
+  function click(card:Card) {
+    let work:Promise<unknown>=Promise.resolve()
+    listeners.notificationclick({notification:{close:()=>cards.delete(card.tag!),data:card.data},waitUntil:p=>{work=p}})
+    return work
+  }
+  return {cards,push,click,openWindow,showNotification,mode:(value:string)=>{mode=value},fail:()=>{failure=true}}
+}
+const summaryTag='partysync:summary:v1:account:1'
+
+it('중요 4종은 개별, 나머지 8종은 하나의 카드로 통합한다',async()=>{
+  const w=worker()
+  await Promise.all([...important,...general].map((event,index)=>w.push(message(event,index+1))))
+  expect(w.cards.size).toBe(5)
+  const summary=w.cards.get(summaryTag)!
+  expect(summary.title).toBe('새로운 소식 8건')
+  expect(summary.data.summary?.map(e=>e.event)).toEqual(general)
+  expect(summary.data.url).toBe('/notifications')
+  expect(summary.renotify).toBe(false)
+  for(let i=0;i<important.length;i++)expect(w.cards.get('engagement:1:'+(i+1))?.data.url).toBe('/groups/1/posts/1')
+})
+it('최초 상세, 다른 파티 통합, 동시 수신, 동일 발송 재시도 및 제거 후 초기화',async()=>{
+  const w=worker()
+  const first=message('SCHEDULE_CHANGED',1)
+  await w.push(first)
+  expect(w.cards.get(summaryTag)).toMatchObject({title:first.title,body:first.body,data:{url:first.url}})
+  await Promise.all([w.push(message('BOARD_POLL_CREATED',2,'2','게임 파티')),w.push(message('COMMENT_NEW',3)),w.push(first)])
+  const summary=w.cards.get(summaryTag)!
+  expect(summary.title).toBe('새로운 소식 3건')
+  expect(summary.body).toContain('친구 파티 · 일정 변경, 새 댓글')
+  expect(summary.body).toContain('게임 파티 · 새 게시판 투표')
+  expect(summary.data.summary).toHaveLength(3)
+  w.cards.delete(summaryTag)
+  await w.push(message('NOTICE_NEW',4))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+  expect(w.cards.get(summaryTag)?.data.url).toBe('/groups/1/posts/1')
+})
+it('통합 클릭은 전체 알림함, 단일 클릭은 상세로 이동하고 새 집계는 1건부터 시작한다',async()=>{
+  const w=worker()
+  await w.push(message('NOTICE_NEW',1))
+  await w.click(w.cards.get(summaryTag)!)
+  expect(w.openWindow).toHaveBeenLastCalledWith('https://party.example/groups/1/posts/1')
+  await w.push(message('COMMENT_NEW',2))
+  await w.push(message('BOARD_POLL_CREATED',3))
+  await w.click(w.cards.get(summaryTag)!)
+  expect(w.openWindow).toHaveBeenLastCalledWith('https://party.example/notifications')
+  await w.push(message('WEEKLY_CHECK',4))
+  expect(w.cards.get(summaryTag)?.data.summary).toHaveLength(1)
+})
+it('기기 내 계정·게스트별 내용을 섞지 않는다',async()=>{
+  const w=worker()
+  await w.push(message('NOTICE_NEW',1,'1','계정 A'))
+  await w.push(message('NOTICE_NEW',2,'2','계정 B','account:2'))
+  await w.push(message('NOTICE_NEW',3,'3','게스트','guest:10'))
+  expect(w.cards.size).toBe(3)
+  expect(w.cards.get(summaryTag)?.data.summary?.[0].party).toBe('계정 A')
+})
+it('개별 및 전체 통합 모드에서 수신 이벤트를 재분류하고 기존 카드는 삭제하지 않는다',async()=>{
+  const w=worker('individual')
+  await w.push(message('NOTICE_NEW',1))
+  await w.push(message('RECRUITMENT_CREATED',2))
+  expect(w.cards.size).toBe(2)
+  w.mode('summary')
+  await w.push(message('RECRUITMENT_FULL',3))
+  await w.push(message('NOTICE_NEW',4))
+  expect(w.cards.size).toBe(3)
+  expect(w.cards.get(summaryTag)?.data.summary?.map(e=>e.event)).toEqual(['RECRUITMENT_FULL','NOTICE_NEW'])
+})
+it('미지원·구버전·손상된 메타데이터의 알림은 기존 개별 카드로 표시한다',async()=>{
+  const w=worker()
+  w.fail()
+  const valid=message('NOTICE_NEW',1)
+  await w.push(valid)
+  await w.push({...message('NOTICE_NEW',2),event:{toString:null}})
+  await w.push({title:'이전 서버',body:'본문',url:'/groups/1',tag:'legacy:1'})
+  expect(w.cards.size).toBe(3)
+  expect(w.cards.get(valid.tag)?.data.url).toBe(valid.url)
+})
+it('100건부터 99+ 표시와 안전한 요약을 유지한다',async()=>{
+  const w=worker()
+  await Promise.all(Array.from({length:103},(_,i)=>w.push(message('NOTICE_NEW',i+1))))
+  const card=w.cards.get(summaryTag)!
+  expect(card.title).toBe('새로운 소식 99+건')
+  expect(card.data.summary).toHaveLength(100)
+  expect(w.cards.size).toBe(1)
+})
+function fakeCache() {
+  let stored:string|undefined
+  const put=vi.fn(async(_key:string,response:Response)=>{stored=await response.text()})
+  const match=vi.fn(async()=>stored===undefined?undefined:new Response(stored))
+  const open=vi.fn(async()=>({put,match}))
+  vi.stubGlobal('caches',{open})
+  return {put,match,open}
+}
+it('기기 표시 설정은 기본 중요 우선, 저장 후 재진입에서도 유지한다',async()=>{
+  const cache=fakeCache()
+  expect(await readPushDisplayMode()).toBe('balanced')
+  const view=render(<PushDisplaySettings/>)
+  const balanced=screen.getByRole('radio',{name:/중요 알림 우선/})
+  await waitFor(()=>expect(balanced).toBeEnabled())
+  expect(balanced).toBeChecked()
+  const summary=screen.getByRole('radio',{name:/^통합 알림/})
+  await userEvent.click(summary)
+  await waitFor(()=>expect(summary).toBeChecked())
+  expect(await readPushDisplayMode()).toBe('summary')
+  expect(cache.open).toHaveBeenCalledWith(displayCache)
+  expect(cache.put).toHaveBeenCalledWith(displayKey,expect.any(Response))
+  view.unmount()
+  render(<PushDisplaySettings/>)
+  await waitFor(()=>expect(screen.getByRole('radio',{name:/^통합 알림/})).toBeChecked())
+})
+it('저장 실패는 기존 설정을 유지하며 오류로 표시한다',async()=>{
+  const cache=fakeCache()
+  await savePushDisplayMode('individual')
+  cache.put.mockRejectedValueOnce(new Error('storage blocked'))
+  render(<PushDisplaySettings/>)
+  const individual=screen.getByRole('radio',{name:/^개별 알림/})
+  await waitFor(()=>expect(individual).toBeChecked())
+  await userEvent.click(screen.getByRole('radio',{name:/^통합 알림/}))
+  await screen.findByRole('alert')
+  expect(individual).toBeChecked()
+  expect(await readPushDisplayMode()).toBe('individual')
+})

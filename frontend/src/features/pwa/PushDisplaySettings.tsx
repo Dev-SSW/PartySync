@@ -3,7 +3,7 @@ import { Layers } from 'lucide-react'
 import { readPushDisplayMode, savePushDisplayMode, type PushDisplayMode } from './pushDisplayMode'
 
 const options: { value: PushDisplayMode; title: string; description: string }[] = [
-  {value:'balanced',title:'중요 알림 우선 (기본)',description:'새 모임·일정 변경·정원 충족·시작 알림은 개별, 나머지는 통합'},
+  {value:'balanced',title:'중요 알림 우선 (기본)',description:'새 모임 투표·모임 일정 변경·정원 충족·시작 알림은 개별, 나머지는 통합'},
   {value:'individual',title:'개별 알림',description:'모든 알림을 각각 표시'},
   {value:'summary',title:'통합 알림',description:'모든 알림을 하나의 요약 카드로 표시'},
 ]
