@@ -718,7 +718,7 @@ class PushApiIntegrationTest {
         assertThat(count("push_delivery")).isEqualTo(1);
         assertThat(jdbc.queryForObject("select id from push_delivery",Long.class)).isEqualTo(rowId);
         assertThat(jdbc.queryForObject("select event_version from push_delivery",Long.class)).isEqualTo(1L);
-        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(201);
+        doReturn(201).when(gateway).send(anyString(),anyString(),anyString(),anyString());
         due(); notifications.dispatch();
         assertThat(count("push_delivery")).isZero();
         var payloads=org.mockito.ArgumentCaptor.forClass(String.class);
@@ -741,7 +741,7 @@ class PushApiIntegrationTest {
         assertThat(count("push_delivery")).isEqualTo(1);
         assertThat(jdbc.queryForObject("select attempts from push_delivery",Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select event_version from push_delivery",Long.class)).isEqualTo(1L);
-        when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(503,201);
+        doReturn(503,201).when(gateway).send(anyString(),anyString(),anyString(),anyString());
         due(); notifications.dispatch();
         due(); notifications.dispatch();
         var payloads=org.mockito.ArgumentCaptor.forClass(String.class);

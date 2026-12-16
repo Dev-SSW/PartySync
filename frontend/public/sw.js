@@ -107,9 +107,11 @@ async function displayPush(message) {
     let overflowIds = savedOverflowIds(current)
     const individual = active.find(n => n.tag === entry.id &&
       (n.data?.scope == null || n.data.scope === scope))
-    if (individual) return await refreshExisting(individual, scope)
+    // If refreshing a known duplicate fails, do not fall back to a new
+    // individual card. The original notification already exists.
+    if (individual) return refreshExisting(individual, scope)
     if (entries.some(e => e.id === entry.id) || overflowIds.includes(entry.id)) {
-      return await refreshExisting(current, scope)
+      return refreshExisting(current, scope)
     }
 
     const mode = await displayMode()

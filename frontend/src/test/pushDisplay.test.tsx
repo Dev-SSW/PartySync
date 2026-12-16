@@ -144,6 +144,19 @@ it.each([['balanced','individual','NOTICE_NEW'],['individual','balanced','NOTICE
   await w.push(first)
   expect(w.cards.size).toBe(1)
 })
+it('중복 카드 갱신 실패가 다른 표시 모드의 새 카드 생성으로 이어지지 않는다',async()=>{
+  const w=worker()
+  const first=message('NOTICE_NEW',1)
+  await w.push(first)
+  w.mode('individual')
+  w.showNotification.mockRejectedValueOnce(new Error('refresh failed'))
+  await expect(w.push(first)).rejects.toThrow('refresh failed')
+  expect(w.cards.size).toBe(1)
+  expect(w.cards.has(summaryTag)).toBe(true)
+  expect(w.cards.has(first.tag)).toBe(false)
+  await w.push(message('NOTICE_NEW',2))
+  expect(w.cards.size).toBe(2)
+})
 it('일정 발송 세대는 별개로 집계하며 동일 세대 재시도만 중복 제외한다',async()=>{
   const w=worker()
   const first={...message('SCHEDULE_CHANGED',1),tag:'schedule:1:42'}
