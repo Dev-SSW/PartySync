@@ -201,13 +201,13 @@ describe('카테고리 관리와 독립 게시판 진입', () => {
     await screen.findByText(/게시글을 먼저 정리해 주세요/)
   })
   it('캘린더는 최신 게시글 카드와 조회 요청 없이 유지한다', async () => {
-    const { fetch } = setup('/groups/1', { failLatest: true })
+    const { fetch } = setup('/groups/1/calendar', { failLatest: true })
     await screen.findByRole('region', { name: '월간 캘린더' })
     expect(screen.queryByRole('heading', { name: '최신 게시글' })).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(c => c[0].includes('/posts?'))).toBe(false)
   })
   it('캘린더에서 독립 게시판 메뉴를 거쳐 상세로 이동한다', async () => {
-    setup('/groups/1')
+    setup('/groups/1/calendar')
     await userEvent.click(within(await screen.findByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' }))
     await userEvent.click(await screen.findByRole('link', { name: /레이드 공략/ }))
     await screen.findByRole('heading', { name: '레이드 공략' })

@@ -121,9 +121,11 @@ export function RecruitmentDetail() {
   const client = useQueryClient(), navigate = useNavigate(), location = useLocation()
   const base = '/groups/' + session!.groupId
   const fromBoard = (location.state as {fromBoard?:boolean} | null)?.fromBoard===true
+  const fromHome = (location.state as {fromHome?:boolean} | null)?.fromHome===true
   const boardListSearch = (location.state as {postListSearch?:unknown} | null)?.postListSearch
   const boardBack = base+'/posts'+(typeof boardListSearch==='string' && boardListSearch.startsWith('?') &&
     boardListSearch.length<1000 ? boardListSearch : '')
+  const backPath = fromBoard ? boardBack : fromHome ? base : base + '?view=recruitment'
   const listKey = queryPrefix(key), itemKey = [...listKey, 'detail', id]
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
@@ -139,7 +141,7 @@ export function RecruitmentDetail() {
   })
   const remove = useMutation({
     mutationFn: () => recruitmentApi.delete(session!, id),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); navigate(base + '?view=recruitment', { replace: true }) },
+    onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); navigate(backPath, { replace: true }) },
   })
   if (!Number.isSafeInteger(id) || id < 1) return <p role="alert">잘못된 모집 주소입니다.</p>
   if (query.isPending) return <Loading />
@@ -149,14 +151,14 @@ export function RecruitmentDetail() {
   const own = item.authorMemberId === me.data!.memberId
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}
-      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')}
+    <Link className="back-link" to={backPath}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, backPath)}
       onClick={event=>{
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      if (canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')) {
+      if (canPopPwaDetail(location, backPath)) {
         event.preventDefault(); navigate(-1)
       }
-    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
+    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':fromHome?'파티 홈':'모임 목록'}</Link>
     <article className="card recruitment-detail-card">
       <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
       <h1>{item.title}</h1>
@@ -186,7 +188,7 @@ export function RecruitmentDetail() {
       <RecruitmentResults item={item}/>
       <div className="recruitment-manage-actions">
         {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
-          state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
+          state={{fromHome,fromBoard,postListSearch:boardListSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
           onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
         {canManage && <button className="button danger" disabled={remove.isPending}
@@ -424,13 +426,13 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
   }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
   const saveNavigationStarted = useRef(false)
-  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : base + '?view=recruitment')
+  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : (location.state as {fromHome?:boolean}|null)?.fromHome ? base : base + '?view=recruitment')
   const popParent = canPopPwaDetail(location, returnPath)
   useEffect(() => {
     if (!savedDestination || saveNavigationStarted.current) return
     saveNavigationStarted.current = true
     if (editing && popParent) navigate(-1)
-    else navigate(savedDestination, { replace: true, state: editing ? undefined : location.state })
+    else navigate(savedDestination, { replace: true, state: location.state })
   }, [savedDestination, navigate, editing, popParent, location.state])
   const returnOptions = { replace: isAndroidStandalonePwa() && !popParent,
     onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {

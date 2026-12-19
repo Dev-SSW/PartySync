@@ -17,7 +17,7 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
 const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
   memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean } = {}) {
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   if (options.account !== false) {
     storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
@@ -47,7 +47,11 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     if (path.endsWith('/invite')) return json({ groupId: 1, inviteCode: 'invite-code' })
     if (path.includes('override')) return json([])
     if (path.includes('availability')) return path.endsWith('weekly-availability') ? json({ slots: [] }) : json({ groupId: 1, days: [] })
-    if (path.endsWith('/recruitments')) return json({ content: [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
+    const meetings = Array.from({length:3},(_,i)=>({recruitmentId:i+1,groupId:1,authorMemberId:10,authorNickname:'레온',
+      title:'테스트 모임 '+(i+1),description:'',startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
+      capacity:3,participatingCount:1,availableSeats:2,status:'OPEN',myResponse:null,participants:[],version:0}))
+    if (options.meetings && path.endsWith('/recruitments/1')) return json(meetings[0])
+    if (path.endsWith('/recruitments')) return json({ content: options.meetings ? meetings : [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
     if (path.endsWith('/posts')) return json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false })
     if (path.endsWith('/jukebox/playlists')) return json([])
     if (path.endsWith('/push/preferences') || path.endsWith('/push/events')) return json([])
@@ -65,6 +69,26 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   return { router, fetch, view }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('파티 기본 홈은 최대 두 모임과 단일 전체 보기를 표시하고 상세에서 홈으로 복귀한다', async () => {
+    const { router, fetch } = setup('/groups/1',{meetings:true})
+    await screen.findByRole('heading',{name:'주말 레이드 파티'})
+    const first=await screen.findByRole('link',{name:/테스트 모임 1/})
+    expect(screen.getByRole('link',{name:/테스트 모임 2/})).toBeInTheDocument()
+    expect(screen.queryByRole('link',{name:/테스트 모임 3/})).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link',{name:'전체 보기'})).toHaveLength(1)
+    expect(fetch.mock.calls.some(([url])=>url.includes('/availability?'))).toBe(false)
+    await userEvent.click(first)
+    await screen.findByRole('heading',{name:'테스트 모임 1'})
+    await userEvent.click(screen.getByRole('link',{name:'파티 홈'}))
+    expect(router.state.location.pathname).toBe('/groups/1')
+    await userEvent.click(await screen.findByRole('link',{name:'모임 투표'}))
+    expect(router.state.location.pathname).toBe('/groups/1/recruitments/new')
+  })
+  it('구버전 날짜 링크는 날짜를 보존한 캘린더로 이동한다', async () => {
+    const {router}=setup('/groups/1?date=2030-01-01')
+    await screen.findByRole('region',{name:'월간 캘린더'})
+    expect(router.state.location.pathname+router.state.location.search).toBe('/groups/1/calendar?date=2030-01-01')
+  })
   it('Android 브라우저에서 장시간 메뉴 탐색 후 정해진 상위 계층과 캘린더로 복귀한다',async()=>{
     const before=window.location.pathname+window.location.search
     vi.spyOn(navigator,'userAgent','get').mockReturnValue('Android Chrome/144')
@@ -123,13 +147,15 @@ describe('공통 프레임과 내비게이션', () => {
       await back();await route('/groups/1/lounge?tab=games',2)
       expect(screen.getByRole('button',{name:'돌림판'})).toHaveClass('active')
       await back();await route('/groups/1/lounge',1)
-      await userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name:'일정 설정'}))
-      await route('/groups/1/schedule/weekly',1)
-      await click('반복 일정 설정');await route('/groups/1/schedule/weekly?mode=repeating',2)
-      await back();await route('/groups/1/schedule/weekly',1)
-      expect(screen.getByRole('button',{name:'주간 일정 설정'})).toHaveAttribute('aria-pressed','true')
+      await userEvent.click(within(await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})).getByRole('link',{name:'캘린더'}))
+      await route('/groups/1/calendar',1)
+      await userEvent.click(await screen.findByRole('link',{name:'주간 일정'}));await route('/groups/1/schedule/weekly',2)
+      await userEvent.click(await screen.findByRole('link',{name:'반복 일정'}));await route('/groups/1/schedule/weekly?mode=repeating',3)
+      await back();await route('/groups/1/schedule/weekly',2)
+      expect(screen.getByRole('link',{name:'주간 일정'})).toHaveAttribute('aria-current','page')
+      await back();await route('/groups/1/calendar',1)
       await back();await route('/groups/1',0)
-      await userEvent.click(within(await screen.findByRole('group',{name:'캘린더 보기 선택'})).getByRole('button',{name:'모임 투표'}))
+      await userEvent.click(await screen.findByRole('link',{name:'전체 보기'}))
       await route('/groups/1?view=recruitment',1)
       await back();await route('/groups/1',0)
     }finally{view.unmount();router.dispose();window.history.replaceState(null,'',before)}
@@ -177,16 +203,16 @@ describe('공통 프레임과 내비게이션', () => {
   it('PC 메뉴 순서와 모바일 5탭을 유지하고 실제 관리 화면으로 이동한다', async () => {
     const { router } = setup()
     const desktop = await screen.findByRole('navigation', { name: '파티 메뉴' })
-    expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '일정 설정', '게시판', '파티 라운지', '멤버 관리', '초대하기', '파티 설정', '도움말'])
+    expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(['홈', '캘린더', '게시판', '라운지', '파티 관리'])
     const mobile = screen.getByRole('navigation', { name: '모바일 파티 메뉴' })
-    expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['캘린더', '일정 설정', '게시판', '라운지', '파티 관리'])
-    expect(within(desktop).getByRole('link', { name: '도움말' })).toHaveAttribute('aria-current', 'page')
+    expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['홈', '캘린더', '게시판', '라운지', '파티 관리'])
+    expect(within(desktop).getByRole('link', { name: '파티 관리' })).toHaveAttribute('aria-current', 'page')
     await userEvent.click(within(mobile).getByRole('link', { name: '파티 관리' }))
     expect(router.state.location.pathname).toBe('/groups/1/manage')
     for (const name of ['멤버 관리', '초대하기', '파티 설정']) expect(within(screen.getByRole('main')).getByRole('link', { name: new RegExp(name) })).toBeInTheDocument()
-    await userEvent.click(within(desktop).getByRole('link', { name: '멤버 관리' }))
+    await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: /멤버 관리/ }))
     await screen.findByRole('heading', { name: '멤버 관리' })
-    expect(within(desktop).getByRole('link', { name: '멤버 관리' })).toHaveAttribute('aria-current', 'page')
+    expect(within(desktop).getByRole('link', { name: '파티 관리' })).toHaveAttribute('aria-current', 'page')
     expect(within(mobile).getByRole('link', { name: '파티 관리' })).toHaveAttribute('aria-current', 'page')
   })
   it('게시글 하위 페이지와 카테고리도 게시판 메뉴를 강조한다', async () => {
@@ -364,7 +390,8 @@ it('App.tsx 전체 라우트가 명시된 뒤로가기 계층 계약에 포함�
     '/join':['/','/join'],
     '/join/:inviteCode':['/','/join/abc'],
     '/groups/:groupId':[root],
-    '/groups/:groupId/schedule/weekly':[root,root+'/schedule/weekly'],
+    '/groups/:groupId/calendar':[root,root+'/calendar'],
+    '/groups/:groupId/schedule/weekly':[root,root+'/calendar',root+'/schedule/weekly'],
     '/groups/:groupId/recruitments/new':[root,root+'?view=recruitment',root+'/recruitments/new'],
     '/groups/:groupId/recruitments/:id/edit':[root,root+'?view=recruitment',root+'/recruitments/9',root+'/recruitments/9/edit'],
     '/groups/:groupId/recruitments/:id':[root,root+'?view=recruitment',root+'/recruitments/9'],

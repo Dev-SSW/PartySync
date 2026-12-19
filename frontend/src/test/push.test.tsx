@@ -482,3 +482,15 @@ it('새 게시판 투표 푸시는 기본으로 켜지고 게시판 세부 설�
     url.endsWith('/events/BOARD_POLL_CREATED') &&
     options.method==='PUT' && JSON.parse(options.body as string).enabled===false)).toBe(true))
 })
+
+it.each(['SCHEDULE_CHANGED','WEEKLY_CHECK'])('기존 일정 푸시 %s는 홈이 아닌 새 캘린더를 연다',async(event)=>{
+  const {listeners,showNotification,openWindow}=worker()
+  let pending:Promise<unknown>=Promise.resolve()
+  const waitUntil=(value:Promise<unknown>)=>{pending=value}
+  listeners.push({data:{json:()=>({title:'일정 확인',event,url:'/groups/42'})},waitUntil})
+  await pending
+  expect(showNotification).toHaveBeenCalledWith('일정 확인',expect.objectContaining({data:expect.objectContaining({url:'/groups/42/calendar'})}))
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42/calendar'}},waitUntil})
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/calendar')
+})

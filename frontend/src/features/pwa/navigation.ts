@@ -121,7 +121,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   const overlay=new URLSearchParams(url.search)
   const chat=overlay.get('chat')==='1'
   const requestedMeeting=overlay.get('meetingDate')
-  const meeting=segment===''&&overlay.get('view')!=='recruitment'&&requestedMeeting&&
+  const meeting=(segment===''||segment==='/calendar')&&overlay.get('view')!=='recruitment'&&requestedMeeting&&
     /^\d{4}-\d{2}-\d{2}$/.test(requestedMeeting)&&Number.isFinite(Date.parse(requestedMeeting))&&
     new Date(requestedMeeting).toISOString().slice(0,10)===requestedMeeting?requestedMeeting:null
   overlay.delete('chat'); overlay.delete('meetingDate')
@@ -129,7 +129,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   let chain:string[]
   if(segment==='')chain=overlay.get('view')==='recruitment'?[root,underlying]:[underlying]
   else if(segment==='/schedule/weekly'){
-    chain=overlay.get('mode')==='repeating'?[root,root+segment,underlying]:[root,underlying]
+    chain=overlay.get('mode')==='repeating'?[root,ancestor(root+'/calendar'),root+segment,underlying]:[root,ancestor(root+'/calendar'),underlying]
   }else if(segment==='/lounge'){
     const games=overlay.get('tab')==='games'
     const game=overlay.get('game')
@@ -149,11 +149,13 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
     }else if(recruit){
       const fromBoard=(state as {fromBoard?:boolean}|null)?.fromBoard===true ||
         (known.some(p=>pathOnly(p)===root+'/posts') && known.some(p=>pathOnly(p)===root+'/recruitments/'+recruit[1]))
-      chain=fromBoard?[root,ancestor(root+'/posts')]:[root,root+'?view=recruitment']
+      const fromHome=(state as {fromHome?:boolean}|null)?.fromHome===true ||
+        (known[0]===root && known[1]===root+'/recruitments/'+recruit[1])
+      chain=fromBoard?[root,ancestor(root+'/posts')]:fromHome?[root]:[root,root+'?view=recruitment']
       if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
       chain.push(underlying)
     }else if(segment==='/report')chain=[root,underlying]
-    else chain=[root,underlying] // invalid party route -> calendar
+    else chain=[root,underlying] // invalid party route -> home
   }
   if(meeting){overlay.set('meetingDate',meeting);chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
   if(chat){overlay.set('chat','1');chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
@@ -187,6 +189,7 @@ function childState(paths:string[],index:number,requested:unknown):Record<string
     state.postListSearch=new URL(board,'https://partysync.invalid').search
     if(pathOnly(path).includes('/recruitments/'))state.fromBoard=true
   }
+  if(pathOnly(path).includes('/recruitments/') && paths[0]==='/groups/'+id && paths[1]?.startsWith('/groups/'+id+'/recruitments/'))state.fromHome=true
   const url=new URL(path,'https://partysync.invalid')
   if(url.searchParams.get('chat')==='1')state.partySyncChatAnchor={path:url.pathname,index}
   if(url.searchParams.has('meetingDate'))state.partySyncMeetingAnchor={date:url.searchParams.get('meetingDate'),path:url.pathname+url.search,index}

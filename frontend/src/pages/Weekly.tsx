@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { isAndroidStandalonePwa } from '../features/pwa/navigation'
+import { useSearchParams } from 'react-router-dom'
+import { CalendarViewTabs } from '../components/CalendarViewTabs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, RotateCcw } from 'lucide-react'
+import { Save, RotateCcw } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
@@ -13,47 +13,20 @@ import type { WeeklySchedule, OverrideSchedule } from '../types/api'
 
 export function Weekly() {
   const { session, key } = useGroupSession()
-  const [localMode, setMode] = useState<'repeating' | 'week'>('week')
-  const [params,setParams]=useSearchParams()
-  const location=useLocation()
-  const android=isAndroidStandalonePwa()
-  const mode=android?(params.get('mode')==='repeating'?'repeating':'week'):localMode
+  const [params] = useSearchParams()
+  const mode = params.get('mode') === 'repeating' ? 'repeating' : 'week'
   const [weekStart, setWeekStart] = useState(() => sunday(seoulToday()))
   const [dirty, setDirty] = useState(false)
   const query = useQuery({ queryKey: [...key, 'weekly'], queryFn: () => api.weekly(session!) })
-  function switchMode(next: 'repeating' | 'week') {
-    if (next === mode) return
-    if(android){
-      // The shared guard protects dirty drafts on URL navigation, including Back.
-      const updated=new URLSearchParams(params)
-      if(next==='repeating')updated.set('mode','repeating')
-      else updated.delete('mode')
-      setParams(updated,{state:location.state})
-      return
-    }
-    if (dirty && !window.confirm('저장하지 않은 일정 변경사항이 있습니다. 이동할까요?')) return
-    setDirty(false)
-    setMode(next)
-  }
   if (query.isPending) return <Loading />
   if (!query.data || (query.error && !isTemporaryError(query.error)))
     return <Feedback error={query.error} retry={() => void query.refetch()} />
   return (
     <section className="page weekly-page">
-      <Link className="back-link" to={'/groups/' + session!.groupId}>
-        <ArrowLeft size={16} /> 캘린더로
-      </Link>
+      <CalendarViewTabs groupId={session!.groupId} mode={mode} />
       <div className="section-head editor-heading">
-        <div><h1>일정 설정</h1><p className="muted">반복 일정과 선택한 한 주의 가능 시간을 설정하세요.</p></div>
+        <div><h1>{mode === 'week' ? '주간 일정' : '반복 일정'}</h1><p className="muted">반복 일정과 선택한 한 주의 가능 시간을 설정하세요.</p></div>
         <span className="badge">1시간 단위 · KST</span>
-      </div>
-      <div className="schedule-mode-tabs" role="group" aria-label="일정 설정 방식">
-        <button type="button" aria-pressed={mode === 'repeating'}
-          className={mode === 'repeating' ? 'active' : ''}
-          onClick={() => switchMode('repeating')}>반복 일정 설정</button>
-        <button type="button" aria-pressed={mode === 'week'}
-          className={mode === 'week' ? 'active' : ''}
-          onClick={() => switchMode('week')}>주간 일정 설정</button>
       </div>
       {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
       {mode === 'repeating'

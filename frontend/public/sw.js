@@ -9,9 +9,10 @@ function safePath(input) {
   if (input === '/' || /^\/groups\/[1-9][0-9]*\/posts$/.test(input)) return input
   const base = /^\/groups\/[1-9]\d*$/
   const detail = /^\/groups\/[1-9]\d*\/(?:recruitments\/[1-9]\d*|posts\/[1-9]\d*|lounge)$/
-  const schedule = /^\/groups\/[1-9]\d*\?date=\d{4}-\d{2}-\d{2}$/
+  const schedule = /^\/groups\/[1-9]\d*(?:\/calendar)?\?date=\d{4}-\d{2}-\d{2}$/
+  const calendar = /^\/groups\/[1-9]\d*\/calendar$/
   const poll = /^\/groups\/[1-9]\d*\?view=recruitment$/
-  return base.test(input) || detail.test(input) || schedule.test(input) || poll.test(input) ? input : '/account/groups'
+  return base.test(input) || detail.test(input) || calendar.test(input) || schedule.test(input) || poll.test(input) ? input : '/account/groups'
 }
 
 // Every user-visible Web Push uses the approved monochrome PartySync glyph.
@@ -202,7 +203,10 @@ async function showAndRemember(title, options, scope, active, others = []) {
     { title, body: options.body, tag: options.tag, data: options.data }])
 }
 async function displayPush(message) {
-  const url = safePath(message.url)
+  const originalUrl = safePath(message.url)
+  // Legacy schedule payloads pointed at the party root before Home was added.
+  const url = (message.event === 'SCHEDULE_CHANGED' || message.event === 'WEEKLY_CHECK') && /^\/groups\/[1-9]\d*$/.test(originalUrl)
+    ? originalUrl + '/calendar' : originalUrl
   const title = messageText(message.title, 'PartySync 알림')
   const options = { body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
     icon: notificationIcon, badge: notificationBadge, data: { url } }
