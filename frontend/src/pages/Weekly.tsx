@@ -188,10 +188,12 @@ function WeekDateGrid({days,overrides,weekly,onDirty}:{
         client.invalidateQueries({queryKey:[...key,'overrides']}),
         client.invalidateQueries({queryKey:[...key,'availability']}),
         client.invalidateQueries({queryKey:[...key,'common']}),
+        client.invalidateQueries({queryKey:[...key,'attendance']}),
       ])
     },
     onError:()=>{
       void client.invalidateQueries({queryKey:[...key,'overrides'],refetchType:'none'})
+      void client.invalidateQueries({queryKey:[...key,'attendance'],refetchType:'none'})
     },
   })
   return <div className="card editor-card schedule-week-editor">

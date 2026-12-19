@@ -97,7 +97,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
   const save = useMutation({ mutationFn: ({ date, hours }: { date: string; hours: number[] }) => api.addAvailableHours(session!, date, hours),
     onSuccess: async () => {
       setHours([]); setSaved(true)
-      await Promise.all(['availability', 'common', 'overrides', 'month'].map(part =>
+      await Promise.all(['availability', 'common', 'overrides', 'month', 'attendance'].map(part =>
         client.invalidateQueries({ queryKey: [...key, part], refetchType: 'none' })))
       // 저장 후 GET 실패는 PATCH 재전송과 구분하고 조회만 재시도한다.
       await query.refetch()

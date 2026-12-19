@@ -8,6 +8,7 @@ import type { RouteObject } from 'react-router-dom'
 import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions } from '../features/member/storage'
 import { storeAccount, readAccount } from '../features/account/accountStorage'
+import { seoulToday } from '../utils/schedule'
 import { readDefaultParty, writeDefaultParty } from '../features/party/defaultPartyStorage'
 
 const expiry = '2030-01-01T00:00:00Z', accountToken = 'u_' + 'A'.repeat(43)
@@ -24,6 +25,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     writeSessions([{ groupId: 1, name: groups[0].groupName, token: memberToken(1), accountUserId: 1, expiresAt: expiry, revision: 'linked' }])
   } else writeSessions([{ groupId: 1, name: groups[0].groupName, token: guestToken, revision: 'guest-one' }])
   if (options.guest) writeSessions([...readSessions(), { groupId: 3, name: '프로젝트 협업 파티', token: guestToken, revision: 'guest-three' }])
+  let attendance='UNDECIDED', attendanceSource='NONE'
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'https://test.invalid').pathname
     if (path === '/api/auth/refresh') return json({}, 401)
@@ -42,6 +44,12 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
       const token = (init.headers as Record<string, string>)?.Authorization
       const id = token === 'Bearer ' + memberToken(2) ? 2 : token === 'Bearer ' + guestToken && options.guest ? 3 : 1
       return json({ memberId: id * 10, groupId: id, nickname: id === 1 ? '레온' : '레인', role: options.owner === false || id > 1 ? 'MEMBER' : 'OWNER' })
+    }
+    if (path.endsWith('/attendance/today')) {
+      if(init.method==='PUT'){attendance=JSON.parse(init.body as string).response;attendanceSource='MANUAL'}
+      return json({date:seoulToday(),members:[
+        {memberId:10,nickname:'레온',response:attendance,source:attendanceSource},
+        {memberId:11,nickname:'다른 멤버',response:'ATTENDING',source:'SCHEDULE'}]})
     }
     if (path.endsWith('/members')) return json([{ memberId: 10, nickname: '레온', role: 'OWNER', joinedAt: '' }, { memberId: 11, nickname: '다른 멤버', role: 'MEMBER', joinedAt: '' }])
     if (path.endsWith('/invite')) return json({ groupId: 1, inviteCode: 'invite-code' })
@@ -83,6 +91,17 @@ describe('공통 프레임과 내비게이션', () => {
     expect(router.state.location.pathname).toBe('/groups/1')
     await userEvent.click(await screen.findByRole('link',{name:'모임 투표'}))
     expect(router.state.location.pathname).toBe('/groups/1/recruitments/new')
+  })
+  it('오늘 참석 현황은 일정 등록자를 집계하고 미등록자의 응답만 저장한다',async()=>{
+    const {fetch}=setup('/groups/1')
+    const group=await screen.findByRole('group',{name:'오늘 내 참석 여부'})
+    const button=within(group).getByRole('button',{name:'참석'})
+    expect(button).toHaveAttribute('aria-pressed','false')
+    await userEvent.click(button)
+    await waitFor(()=>expect(button).toHaveAttribute('aria-pressed','true'))
+    expect(fetch.mock.calls.some(([url,init])=>url.endsWith('/attendance/today') && init?.method==='PUT' &&
+      JSON.parse(init.body as string).response==='ATTENDING')).toBe(true)
+    expect(screen.getByText('2명',{selector:'.daily-attendance-count strong'})).toBeInTheDocument()
   })
   it('구버전 날짜 링크는 날짜를 보존한 캘린더로 이동한다', async () => {
     const {router}=setup('/groups/1?date=2030-01-01')

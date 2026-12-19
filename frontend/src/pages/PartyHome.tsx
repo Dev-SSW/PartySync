@@ -8,6 +8,7 @@ import { Feedback, Loading } from '../components/Feedback'
 import { Dashboard } from './Dashboard'
 import { pwaDetailOrigin } from '../features/pwa/navigation'
 import { api } from '../api/client'
+import { DailyAttendance } from '../features/attendance/DailyAttendance'
 
 export function PartyHomeEntry() {
   const [params] = useSearchParams()
@@ -32,6 +33,7 @@ function PartyHome() {
     <div className="section-head"><h1>{group.data?.name || session!.name}</h1>
       <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link></div>
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
+    <DailyAttendance key={session!.revision}/>
     <section className="card party-home-meetings">
       <div className="section-head party-home-meeting-heading"><h2>모임</h2>
         <div className="party-home-actions">
