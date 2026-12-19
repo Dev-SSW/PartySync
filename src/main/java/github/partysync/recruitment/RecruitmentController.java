@@ -25,6 +25,16 @@ public class RecruitmentController {
                      @RequestParam(defaultValue="20") int size) {
         return service.list(groupId,member,status,page,size,date);
     }
+    @GetMapping("/home")
+    public HomeMeetings home(@PathVariable @Positive long groupId,@AuthenticationPrincipal MemberPrincipal member) {
+        return service.home(groupId,member);
+    }
+    @GetMapping("/calendar")
+    public java.util.List<CalendarDay> calendar(@PathVariable @Positive long groupId,@AuthenticationPrincipal MemberPrincipal member,
+        @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.calendar(groupId,member,from,to);
+    }
     @GetMapping("/{id}")
     public Detail get(@PathVariable @Positive long groupId,@PathVariable @Positive long id,
                       @AuthenticationPrincipal MemberPrincipal member) {

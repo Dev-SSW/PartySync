@@ -151,7 +151,8 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
         (known.some(p=>pathOnly(p)===root+'/posts') && known.some(p=>pathOnly(p)===root+'/recruitments/'+recruit[1]))
       const fromHome=(state as {fromHome?:boolean}|null)?.fromHome===true ||
         (known[0]===root && known[1]===root+'/recruitments/'+recruit[1])
-      chain=fromBoard?[root,ancestor(root+'/posts')]:fromHome?[root]:[root,root+'?view=recruitment']
+      const list=known.find(p=>pathOnly(p)===root&&new URL(p,'https://partysync.invalid').searchParams.get('view')==='recruitment')
+      chain=fromBoard?[root,ancestor(root+'/posts')]:fromHome?[root]:[root,list||root+'?view=recruitment']
       if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
       chain.push(underlying)
     }else if(segment==='/report')chain=[root,underlying]
@@ -189,6 +190,8 @@ function childState(paths:string[],index:number,requested:unknown):Record<string
     state.postListSearch=new URL(board,'https://partysync.invalid').search
     if(pathOnly(path).includes('/recruitments/'))state.fromBoard=true
   }
+  const meetingList=paths.find(p=>pathOnly(p)==='/groups/'+id&&new URL(p,'https://partysync.invalid').searchParams.get('view')==='recruitment')
+  if(meetingList&&pathOnly(path).includes('/recruitments/'))state.recruitmentListSearch=new URL(meetingList,'https://partysync.invalid').search
   if(pathOnly(path).includes('/recruitments/') && paths[0]==='/groups/'+id && paths[1]?.startsWith('/groups/'+id+'/recruitments/'))state.fromHome=true
   const url=new URL(path,'https://partysync.invalid')
   if(url.searchParams.get('chat')==='1')state.partySyncChatAnchor={path:url.pathname,index}

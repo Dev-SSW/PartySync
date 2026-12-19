@@ -71,7 +71,7 @@ const overlays = [
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
  {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
  {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
- {id:'R-recruitment-create-modal',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
+ {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
  {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week',expectedText:'주간 일정 설정'},
  {id:'S-repeating-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'repeating',expectedText:'반복 일정 적용 안내'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
@@ -176,12 +176,13 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
   case 'switcher':
    await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
+  case 'recruitment-create':
+   await page.getByRole('button',{name:'모임 투표',exact:true}).click();
+   break;
   case 'date':
   case 'recruitment':
-  case 'recruitment-create':
-   await page.locator('.month-date:not(.outside-month)').first().click();
-   if(scenario.action!=='date')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
-   if(scenario.action==='recruitment-create')await page.getByRole('button',{name:'새 모임 만들기'}).click();
+   await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
+   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
    break;
   case 'poll-custom':
    await page.getByRole('button',{name:'직접 설정'}).click();

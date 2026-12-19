@@ -4,8 +4,8 @@ import type { GroupAvailability } from '../../types/api'
 import { CALENDAR_DAY_LABELS, calendarWeekdayClass, DAY_LABELS, seoulToday, weekdayIndex, type ScheduleDay } from '../../utils/schedule'
 import { monthDates } from '../../utils/month'
 
-export function MonthCalendar({ month, days, availability, memberId, selected, busy, onSelect, onMonth }: {
-  month: string; days: ScheduleDay[]; availability: GroupAvailability; memberId: number
+export function MonthCalendar({ month, days, availability, memberId, selected, busy, onSelect, onMonth, meetingDates = new Set<string>() }: {
+  meetingDates?:Set<string>; month: string; days: ScheduleDay[]; availability: GroupAvailability; memberId: number
   selected: string | null; busy: boolean; onSelect: (date: string) => void; onMonth: (delta: number | 'today') => void
 }) {
   const today = seoulToday(), dates = monthDates(month)
@@ -28,9 +28,9 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
         const day = byDate.get(date), peak = day?.peak || 0, total = day?.totalMembers || 0
         const own = availability.days.find(day => day.date === date)?.members.find(member => member.memberId === memberId)
         return <button type="button" key={date} data-date={date}
-          className={`month-date ${date.slice(0, 7) !== month.slice(0, 7) ? 'outside-month' : ''} ${selected === date ? 'selected-date' : ''} ${date === today ? 'today-date' : ''}`}
+          className={`month-date ${meetingDates.has(date)?'meeting-date':''} ${date.slice(0, 7) !== month.slice(0, 7) ? 'outside-month' : ''} ${selected === date ? 'selected-date' : ''} ${date === today ? 'today-date' : ''}`}
           style={{ '--heat': total > 0 ? peak / total : 0 } as CSSProperties}
-          aria-label={`${date} 최대 ${peak}/${total}명${date === today ? ', 오늘' : ''}`}
+          aria-label={`${date} 최대 ${peak}/${total}명${date === today ? ', 오늘' : ''}${meetingDates.has(date)?', 모임 투표 있음':''}`}
           aria-current={date === today ? 'date' : undefined} aria-pressed={selected === date}
           disabled={busy} onClick={() => onSelect(date)}>
           <span className={`date-number ${calendarWeekdayClass(DAY_LABELS[weekdayIndex(date)]) || ''}`.trim()}>{Number(date.slice(8))}</span>
@@ -39,6 +39,6 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
         </button>
       })}
     </div>
-    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span><i className="own-dot-empty" />내 일정 미등록</span></p>
+    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span><i className="own-dot-empty" />내 일정 미등록</span><span><i className="meeting-dot-example"/>모임 투표 있음</span></p>
   </section>
 }

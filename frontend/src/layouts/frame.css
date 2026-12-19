@@ -205,3 +205,8 @@
 .daily-attendance-actions button::after { content:""; position:absolute; inset:-4px 0; }
 .daily-attendance-actions button[aria-pressed=true] { border-color:currentColor; font-weight:700; }
 .daily-attendance-actions button:disabled { opacity:.65; }
+
+.home-meeting-vote { padding:.3rem .65rem; }
+.home-meeting-vote .attending { color:#93e1ae;background:#234436; }
+.home-meeting-vote .declined { color:#ffb1b7;background:#542e3a; }
+.home-meeting-vote .undecided { color:#d7d9e3;background:#393b4b; }

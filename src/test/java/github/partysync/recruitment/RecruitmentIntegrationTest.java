@@ -87,6 +87,14 @@ class RecruitmentIntegrationTest {
         mvc.perform(auth(get(base(owner)+"?date=2030-01-02"),owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
             .andExpect(jsonPath("$.content[0].recruitmentId").value(two));
+        mvc.perform(auth(get(base(owner)+"/calendar?from=2030-01-01&to=2030-01-31"),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].date").value("2030-01-01"))
+            .andExpect(jsonPath("$[0].meetings[0].recruitmentId").value(one))
+            .andExpect(jsonPath("$[1].meetings[0].recruitmentId").value(two));
+        mvc.perform(auth(get(base(owner)+"/home"),owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.ongoing.length()").value(2));
+        mvc.perform(auth(get(base(owner)+"/calendar?from=2030-01-01&to=2030-01-31"),outsider))
+            .andExpect(status().isForbidden());
         mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),outsider))
             .andExpect(status().isForbidden());
     }

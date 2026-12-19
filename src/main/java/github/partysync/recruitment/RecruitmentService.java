@@ -58,6 +58,8 @@ public class RecruitmentService {
                          Response myResponse, List<Participant> participants, long version,
                          Instant createdAt, Instant updatedAt, String closeReason, Map<Response, Integer> responseCounts,
                          Map<Response, List<Participant>> responseMembers) {}
+    public record HomeMeetings(List<Detail> ongoing,List<Detail> upcoming) {}
+    public record CalendarDay(LocalDate date,long count,List<Detail> meetings) {}
     public record Page(List<Detail> content, int page, int size, long totalElements, boolean hasNext) {}
     private record Fields(String title, String description, Instant start, Instant deadline, int capacity) {}
 
@@ -97,40 +99,40 @@ public class RecruitmentService {
         return count >= integer(row.get("capacity")) ? "FULL" : "OPEN";
     }
 
+    private record ResponseRow(long id, Response response, Participant participant) {}
+    private List<Detail> detailsFrom(List<Map<String,Object>> rows, MemberPrincipal principal) {
+        if(rows.isEmpty())return List.of();
+        var ids=rows.stream().map(row->lng(row.get("id"))).toList();
+        var placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+        Map<Long,List<ResponseRow>> byId=new HashMap<>();
+        db.query("""
+            SELECT rr.recruitment_id,rr.response,gm.id,gm.nickname
+            FROM recruitment_response rr
+            JOIN group_member gm ON gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
+            WHERE rr.recruitment_id IN (
+            """+placeholders+") ORDER BY rr.confirmed_at,rr.member_id",rs->{
+                long id=rs.getLong("recruitment_id");
+                byId.computeIfAbsent(id,ignored->new ArrayList<>()).add(new ResponseRow(id,
+                    Response.valueOf(rs.getString("response")),new Participant(rs.getLong("id"),rs.getString("nickname"))));
+            },ids.toArray());
+        return rows.stream().map(row->detailFrom(row,principal,byId.getOrDefault(lng(row.get("id")),List.of()))).toList();
+    }
     private Detail detailFrom(Map<String,Object> row, MemberPrincipal principal) {
+        return detailsFrom(List.of(row),principal).getFirst();
+    }
+    private Detail detailFrom(Map<String,Object> row, MemberPrincipal principal,List<ResponseRow> responses) {
         long id=lng(row.get("id"));
-        int count=db.queryForObject("""
-            select count(*) from recruitment_response rr
-            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
-            where rr.recruitment_id=? and rr.response='PARTICIPATING'
-            """, Integer.class,id);
-        var own=db.query("""
-            select response from recruitment_response where recruitment_id=? and member_id=?
-            """, (rs,i)->Response.valueOf(rs.getString(1)),id,principal.groupMemberId());
-        List<Participant> participants=db.query("""
-            select gm.id,gm.nickname from recruitment_response rr
-            join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
-            where rr.recruitment_id=? and rr.response='PARTICIPATING'
-            order by rr.confirmed_at,rr.member_id
-            """,(rs,i)->new Participant(rs.getLong(1),rs.getString(2)),id);
-        Map<Response, Integer> responseCounts = new EnumMap<>(Response.class);
-        for (Response response : Response.values()) responseCounts.put(response, 0);
-        db.query("""
-            SELECT rr.response, count(*) AS total FROM recruitment_response rr
-            JOIN group_member gm ON gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
-            WHERE rr.recruitment_id=? GROUP BY rr.response
-            """, rs -> { responseCounts.put(Response.valueOf(rs.getString("response")), rs.getInt("total")); }, id);
-        Map<Response, List<Participant>> responseMembers = new EnumMap<>(Response.class);
-        for (Response response : Response.values()) responseMembers.put(response, new ArrayList<>());
-        db.query("""
-            SELECT rr.response,gm.id,gm.nickname FROM recruitment_response rr
-            JOIN group_member gm ON gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active
-            WHERE rr.recruitment_id=?
-            ORDER BY rr.confirmed_at,rr.member_id
-            """, rs -> {
-                responseMembers.get(Response.valueOf(rs.getString(1)))
-                    .add(new Participant(rs.getLong(2),rs.getString(3)));
-            }, id);
+        Map<Response,List<Participant>> responseMembers=new EnumMap<>(Response.class);
+        for(Response response:Response.values())responseMembers.put(response,new ArrayList<>());
+        Response own=null;
+        for(var response:responses){
+            responseMembers.get(response.response()).add(response.participant());
+            if(response.participant().memberId()==principal.groupMemberId())own=response.response();
+        }
+        Map<Response,Integer> responseCounts=new EnumMap<>(Response.class);
+        for(var response:Response.values())responseCounts.put(response,responseMembers.get(response).size());
+        List<Participant> participants=responseMembers.get(Response.PARTICIPATING);
+        int count=participants.size();
         String closeReason = null;
         if ("CLOSED".equals(status(row, count))) {
             // Closed rows cannot be edited: updated_at records the close transition.
@@ -143,7 +145,7 @@ public class RecruitmentService {
         return new Detail(id,lng(row.get("group_id")),lng(row.get("author_member_id")),
             (String)row.get("author_nickname"),(String)row.get("title"),(String)row.get("description"),
             instant(row.get("starts_at")),instant(row.get("response_deadline")),capacity,count,
-            Math.max(0,capacity-count),status(row,count),own.isEmpty()?null:own.getFirst(),
+            Math.max(0,capacity-count),status(row,count),own,
             participants,lng(row.get("version")),instant(row.get("created_at")),instant(row.get("updated_at")),
             closeReason,Collections.unmodifiableMap(responseCounts),Collections.unmodifiableMap(responseMembers));
     }
@@ -163,10 +165,13 @@ public class RecruitmentService {
     public Page list(long groupId,MemberPrincipal principal,String filter,int page,int size,LocalDate date) {
         groups.requireGroupMember(groupId,principal);
         if(page<0 || size<1 || size>50 || (long)page*size>Integer.MAX_VALUE
-           || (filter!=null && !filter.equals("OPEN") && !filter.equals("CLOSED"))) throw bad("조회 범위를 확인하세요.");
-        String condition=filter==null?"":filter.equals("OPEN")
-            ?" AND r.status='OPEN' AND r.response_deadline>now()"
-            :" AND (r.status<>'OPEN' OR r.response_deadline<=now())";
+           || (filter!=null && !filter.equals("OPEN") && !filter.equals("CLOSED") && !filter.equals("UPCOMING") && !filter.equals("PAST"))) throw bad("조회 범위를 확인하세요.");
+        String condition=filter==null?"":switch(filter){
+            case "OPEN" -> " AND r.status='OPEN' AND r.response_deadline>now()";
+            case "UPCOMING" -> " AND ("+UPCOMING+")";
+            case "PAST" -> " AND (r.status<>'OPEN' OR r.response_deadline<=now()) AND NOT ("+UPCOMING+")";
+            default -> " AND (r.status<>'OPEN' OR r.response_deadline<=now())";
+        };
         List<Object> values=new ArrayList<>();
         values.add(groupId);
         if(date!=null) {
@@ -184,10 +189,64 @@ public class RecruitmentService {
             SELECT r.*,m.nickname AS author_nickname FROM recruitment r
             JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
             WHERE r.group_id=?
-            """ +condition+" ORDER BY r.starts_at DESC,r.id DESC LIMIT ? OFFSET ?",
+            """ +condition+("UPCOMING".equals(filter)?" ORDER BY r.starts_at ASC,r.id ASC":" ORDER BY r.starts_at DESC,r.id DESC")+" LIMIT ? OFFSET ?",
             paged.toArray());
-        return new Page(rows.stream().map(row->detailFrom(row,principal)).toList(),page,size,total,
+        return new Page(detailsFrom(rows,principal),page,size,total,
                         ((long)page+1)*size<total);
+    }
+
+    // Until the immutable settlement ledger is introduced, existing deadline-closed rows
+    // qualify using their current participating count. Manual early closure is excluded.
+    private static final String UPCOMING="""
+        r.response_deadline<=now() AND r.starts_at>now()
+        AND (r.status='OPEN' OR r.updated_at>=r.response_deadline)
+        AND (SELECT count(*) FROM recruitment_response rr JOIN group_member m
+             ON m.id=rr.member_id AND m.group_id=rr.group_id AND m.active
+             WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING')>=r.capacity
+        """;
+
+    @Transactional(readOnly=true)
+    public HomeMeetings home(long groupId,MemberPrincipal principal) {
+        groups.requireGroupMember(groupId,principal);
+        var ongoing=db.queryForList("""
+            SELECT r.*,m.nickname AS author_nickname FROM recruitment r
+            JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
+            WHERE r.group_id=? AND r.status='OPEN' AND r.response_deadline>now()
+            ORDER BY EXISTS(SELECT 1 FROM recruitment_response rr WHERE rr.recruitment_id=r.id AND rr.member_id=?),
+                     r.response_deadline,r.id LIMIT 2
+            """,groupId,principal.groupMemberId());
+        var upcoming=db.queryForList("""
+            SELECT r.*,m.nickname AS author_nickname FROM recruitment r
+            JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
+            WHERE r.group_id=? AND
+            """+UPCOMING+" ORDER BY r.starts_at,r.id LIMIT 2",groupId);
+        return new HomeMeetings(detailsFrom(ongoing,principal),detailsFrom(upcoming,principal));
+    }
+
+    @Transactional(readOnly=true)
+    public List<CalendarDay> calendar(long groupId,MemberPrincipal principal,LocalDate from,LocalDate to) {
+        groups.requireGroupMember(groupId,principal);
+        if(from==null||to==null||from.isAfter(to)||java.time.temporal.ChronoUnit.DAYS.between(from,to)>41)
+            throw bad("캘린더 조회 범위를 확인하세요.");
+        var zone=ZoneId.of("Asia/Seoul");
+        var rows=db.queryForList("""
+            SELECT * FROM (
+                SELECT r.*,m.nickname AS author_nickname,(r.starts_at AT TIME ZONE 'Asia/Seoul')::date AS calendar_date,
+                count(*) OVER(PARTITION BY (r.starts_at AT TIME ZONE 'Asia/Seoul')::date) AS day_count,
+                row_number() OVER(PARTITION BY (r.starts_at AT TIME ZONE 'Asia/Seoul')::date ORDER BY r.starts_at,r.id) AS day_rank
+                FROM recruitment r JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
+                WHERE r.group_id=? AND r.starts_at>=? AND r.starts_at<?
+            ) ranked WHERE day_rank<=2 ORDER BY calendar_date,day_rank
+            """,groupId,from.atStartOfDay(zone).toOffsetDateTime(),to.plusDays(1).atStartOfDay(zone).toOffsetDateTime());
+        var details=detailsFrom(rows,principal);
+        Map<LocalDate,List<Detail>> byDate=new LinkedHashMap<>();
+        Map<LocalDate,Long> counts=new HashMap<>();
+        for(int i=0;i<rows.size();i++){
+            LocalDate date=((java.sql.Date)rows.get(i).get("calendar_date")).toLocalDate();
+            byDate.computeIfAbsent(date,ignored->new ArrayList<>()).add(details.get(i));
+            counts.put(date,lng(rows.get(i).get("day_count")));
+        }
+        return byDate.entrySet().stream().map(e->new CalendarDay(e.getKey(),counts.get(e.getKey()),e.getValue())).toList();
     }
 
     /** Creation retries use an explicit client event UUID and immutable payload fingerprint. */

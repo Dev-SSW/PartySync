@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useUnsaved } from '../../hooks/useUnsaved'
 import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath } from '../pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -69,7 +69,7 @@ function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] 
 function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
   const location = useLocation()
   return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}
-    state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
+    state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
     <div className="recruitment-card-heading">{cardStatus(item)}<strong>{item.title}</strong></div>
     <p className="recruitment-muted">{item.description || '모임 안내가 없습니다.'}</p>
     <div className="recruitment-card-meta">{summary(item)}</div>
@@ -82,8 +82,17 @@ function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
 export function RecruitmentList() {
   const { session, key } = useGroupSession(), client = useQueryClient()
   const location = useLocation()
-  const [filter, setFilter] = useState<'OPEN' | 'CLOSED'>('OPEN')
-  const [page, setPage] = useState(0)
+  const [params,setParams]=useSearchParams()
+  const raw=params.get('status')
+  const filter=raw==='UPCOMING'||raw==='PAST'?raw:'OPEN'
+  const number=Number(params.get('page')||0)
+  const page=Number.isSafeInteger(number)&&number>=0&&number<=1000000?number:0
+  function switchList(next:'OPEN'|'UPCOMING'|'PAST',nextPage=0) {
+    const p=new URLSearchParams(params);p.set('view','recruitment')
+    if(next==='OPEN')p.delete('status');else p.set('status',next)
+    if(nextPage)p.set('page',String(nextPage));else p.delete('page')
+    setParams(p,{replace:true,state:location.state})
+  }
   const base = '/groups/' + session!.groupId
   const query = useQuery({
     queryKey: [...queryPrefix(key), filter, page],
@@ -96,8 +105,9 @@ export function RecruitmentList() {
       <Link className="button primary" to={base + '/recruitments/new'} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><CalendarPlus size={18} />모임 모집</Link>
     </div>
     <div className="recruitment-tabs" role="group" aria-label="모임 모집 상태">
-      <button type="button" className={filter === 'OPEN' ? 'active' : ''} onClick={() => { setFilter('OPEN'); setPage(0) }}>모집 중</button>
-      <button type="button" className={filter === 'CLOSED' ? 'active' : ''} onClick={() => { setFilter('CLOSED'); setPage(0) }}>마감</button>
+      <button type="button" className={filter === 'OPEN' ? 'active' : ''} onClick={() => switchList('OPEN')}>진행 모임 투표</button>
+      <button type="button" className={filter === 'UPCOMING' ? 'active' : ''} onClick={()=>switchList('UPCOMING')}>다가오는 모임</button>
+      <button type="button" className={filter === 'PAST' ? 'active' : ''} onClick={()=>switchList('PAST')}>지난 모임</button>
       <button type="button" className="button small" onClick={() => void client.invalidateQueries({ queryKey: queryPrefix(key) })}>새로고침</button>
     </div>
     {query.isPending && <Loading />}
@@ -105,11 +115,11 @@ export function RecruitmentList() {
     {query.data && <>
       {query.data.content.length ?
         <ul className="recruitment-list">{query.data.content.map(item => <RecruitmentCard key={item.recruitmentId} item={item} base={base}/>)}</ul> :
-        <div className="card recruitment-empty">{filter === 'OPEN' ? '현재 모집 중인 모임이 없습니다.' : '마감된 모임이 없습니다.'}</div>}
+        <div className="card recruitment-empty">{filter === 'OPEN' ? '현재 모집 중인 모임이 없습니다.' : filter==='UPCOMING'?'다가오는 모임이 없습니다.':'지난 모임이 없습니다.'}</div>}
       <div className="recruitment-pagination">
-        <button className="button small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>이전</button>
+        <button className="button small" disabled={page === 0} onClick={() => switchList(filter,page-1)}>이전</button>
         <span>{page + 1}페이지 · 총 {query.data.totalElements}개</span>
-        <button className="button small" disabled={!query.data.hasNext} onClick={() => setPage(p => p + 1)}>다음</button>
+        <button className="button small" disabled={!query.data.hasNext} onClick={() => switchList(filter,page+1)}>다음</button>
       </div>
     </>}
   </section>
@@ -125,7 +135,8 @@ export function RecruitmentDetail() {
   const boardListSearch = (location.state as {postListSearch?:unknown} | null)?.postListSearch
   const boardBack = base+'/posts'+(typeof boardListSearch==='string' && boardListSearch.startsWith('?') &&
     boardListSearch.length<1000 ? boardListSearch : '')
-  const backPath = fromBoard ? boardBack : fromHome ? base : base + '?view=recruitment'
+  const listSearch=(location.state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch
+  const backPath = fromBoard ? boardBack : fromHome ? base : typeof listSearch==='string'&&listSearch.startsWith('?view=recruitment')?base+listSearch:base+'?view=recruitment'
   const listKey = queryPrefix(key), itemKey = [...listKey, 'detail', id]
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
@@ -188,7 +199,7 @@ export function RecruitmentDetail() {
       <RecruitmentResults item={item}/>
       <div className="recruitment-manage-actions">
         {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
-          state={{fromHome,fromBoard,postListSearch:boardListSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
+          state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
           onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
         {canManage && <button className="button danger" disabled={remove.isPending}
@@ -203,8 +214,8 @@ export function RecruitmentDetail() {
 
 /** Start a meeting vote directly from the selected calendar date. */
 
-export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged = false }: {
-  selectedDate: string; onClose: () => void; historyManaged?: boolean
+export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged = false, listOnly=false, initialSelection=null }: {
+  selectedDate: string; onClose: () => void; historyManaged?: boolean; listOnly?:boolean; initialSelection?:number|null
 }) {
   const {session, me, key}=useGroupSession()
   const client=useQueryClient()
@@ -217,7 +228,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
     action()
   }
   const [page,setPage]=useState(0)
-  const [selectedId,setSelectedId]=useState<number | null>(null)
+  const [selectedId,setSelectedId]=useState<number | null>(initialSelection)
   const datePolls=useQuery({
     queryKey:[...key,'recruitments','by-date',selectedDate,page],
     queryFn:()=>recruitmentApi.byDate(session!,selectedDate,page),
@@ -262,9 +273,9 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
               <button type="button" className="button small" disabled={!datePolls.data.hasNext} onClick={()=>setPage(v=>v+1)}>다음</button>
             </div>}
           </>}
-          <Link className="button" to={'/groups/'+session!.groupId+'?view=recruitment'}>전체 모임 목록 보기</Link>
-          <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
-            <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
+          {!listOnly&&<Link className="button" to={'/groups/'+session!.groupId+'?view=recruitment'}>전체 모임 목록 보기</Link>}
+          {!listOnly&&<button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
+            <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>}
         </div>
   return <Modal historyManaged={historyManaged} title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
@@ -278,7 +289,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
       {item&&<>
         <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
         <h3>{item.title}</h3>
-        <Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>
+        {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
           <div><strong>시작</strong><span>{dateLabel(item.startsAt)}</span></div>
@@ -310,10 +321,10 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         {finish.error&&<Feedback error={finish.error}/>}
       </>}
     </div>:<>
-      <div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
+      {!listOnly&&<div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
         <button type="button" className={tab==='list'?'active':''} onClick={()=>leaveCreate(()=>setTab('list'))}>이 날짜 모임</button>
         <button type="button" className={tab==='create'?'active':''} onClick={()=>{setSelectedId(null);setTab('create')}}>새 모임 만들기</button>
-      </div>
+      </div>}
       {tab==='create'
         ? <RecruitmentForm embedded initialDate={selectedDate}
             onDraftChange={setCreateDirty}
