@@ -79,7 +79,7 @@ public class RecruitmentPushNotifications {
 
     private void deliver(Delivery job) {
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.group_id,g.name,m.id AS recipient_id,m.user_id
+            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.recruitment_type,r.group_id,g.name,m.id AS recipient_id,m.user_id
             FROM recruitment_push_delivery d
             JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
             JOIN groups g ON g.id=r.group_id
@@ -103,7 +103,8 @@ public class RecruitmentPushNotifications {
         if(rows.isEmpty()) { complete(job); return; }
         Map<String,Object> row=rows.getFirst();
         long recipient=((Number)row.get("recipient_id")).longValue();
-        String event=switch(job.kind()) {
+        boolean instant="INSTANT".equals(row.get("recruitment_type"));
+        String event=instant?"INSTANT_RECRUITMENT":switch(job.kind()) {
             case "CREATED" -> "RECRUITMENT_CREATED";
             case "FULL" -> "RECRUITMENT_FULL";
             default -> "RECRUITMENT_CHANGED";
@@ -116,15 +117,15 @@ public class RecruitmentPushNotifications {
             return;
         }
         String body=switch(job.kind()) {
-            case "CREATED" -> "새 모임 투표가 등록됐어요: "+row.get("title");
+            case "CREATED" -> (instant?"새 즉석 모집이 등록됐어요: ":"새 모임 투표가 등록됐어요: ")+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");
             default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
             String payload=json.writeValueAsString(PushPayload.of(
                 PushTitles.party(row.get("name"),switch(job.kind()) {
-                    case "CREATED" -> "새 모임 투표";
-                    case "FULL" -> "모임 정원 충족";
+                    case "CREATED" -> instant?"새 즉석 모집":"새 모임 투표";
+                    case "FULL" -> instant?"즉석 모집 정원 충족":"모임 정원 충족";
                     default -> "모임 일정 변경";
                 }),
                 body,

@@ -2,7 +2,7 @@ import { request, type Credentials } from './client'
 
 export type PushCategory = 'SCHEDULE' | 'RECRUITMENT' | 'BOARD_POLL' | 'CHAT' | 'COMMENT' | 'NOTICE'
 export interface PushCategoryPreference { category: PushCategory; enabled: boolean }
-export type PushEvent = 'RECRUITMENT_CREATED' | 'RECRUITMENT_CHANGED' | 'RECRUITMENT_FULL' | 'RECRUITMENT_CLOSED' | 'RECRUITMENT_START' | 'RECRUITMENT_UNANSWERED' | 'SCHEDULE_CHANGED' | 'WEEKLY_CHECK' | 'NOTICE_NEW' | 'COMMENT_NEW' | 'BOARD_POLL_CREATED' | 'BOARD_POLL_CLOSED'
+export type PushEvent = 'INSTANT_RECRUITMENT' | 'RECRUITMENT_CREATED' | 'RECRUITMENT_CHANGED' | 'RECRUITMENT_FULL' | 'RECRUITMENT_CLOSED' | 'RECRUITMENT_START' | 'RECRUITMENT_UNANSWERED' | 'SCHEDULE_CHANGED' | 'WEEKLY_CHECK' | 'NOTICE_NEW' | 'COMMENT_NEW' | 'BOARD_POLL_CREATED' | 'BOARD_POLL_CLOSED'
 export interface PushEventPreference { event: PushEvent; enabled: boolean }
 export interface QuietHours { enabled: boolean; start: string; end: string }
 const base = '/members/me/push'

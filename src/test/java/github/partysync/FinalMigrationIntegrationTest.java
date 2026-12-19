@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 class FinalMigrationIntegrationTest {
     @Autowired DataSource dataSource;
 
-    @Test void emptyDatabaseAppliesAndValidatesAllThirtyNineVersions() { verifyUpgrade(null); }
+    @Test void emptyDatabaseAppliesAndValidatesAllVersions() { verifyUpgrade(null); }
     @Test void v24LegacyReportSurvivesTargetMigration() { verifyUpgrade("24"); }
     @Test void v33LegacyReportSurvivesTargetMigration() { verifyUpgrade("33"); }
     @Test void v7DataSurvivesLaterMigrations() { verifyUpgrade("7"); }
@@ -61,7 +61,7 @@ class FinalMigrationIntegrationTest {
             Flyway flyway=Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("39");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("42");
             assertThat(jdbc.queryForMap("SELECT actor_id,subscription_id,due_at,attempts FROM "+schema+".push_delivery WHERE id=701")).isEqualTo(before);
             assertThat(jdbc.queryForObject("SELECT event_version FROM "+schema+".push_delivery WHERE id=701",Long.class)).isZero();
             assertThatThrownBy(()->jdbc.update("UPDATE "+schema+".push_delivery SET event_version=-1 WHERE id=701"))
@@ -99,8 +99,8 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("39");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(39);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("42");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(42);
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=? AND table_name='suppressed_push_event'

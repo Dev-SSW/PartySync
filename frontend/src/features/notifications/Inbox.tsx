@@ -71,7 +71,7 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
   catch { /* Keep the notification unread if the read request failed. */ }
   void refresh()
   const groupPath = '/groups/' + item.groupId
-  const path = item.type === 'SCHEDULE' ? groupPath + (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '')
+  const path = item.type === 'SCHEDULE' ? groupPath + '/calendar' + (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '')
     : item.type === 'RECRUITMENT' && item.targetId ? groupPath + '/recruitments/' + item.targetId
     : (item.type === 'COMMENT' || item.type === 'NOTICE' || item.type === 'BOARD_POLL') && item.targetId
       ? groupPath + '/posts/' + item.targetId + (item.commentId ? '?comment=' + item.commentId : '')

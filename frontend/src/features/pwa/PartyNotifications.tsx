@@ -55,7 +55,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     onSettled: () => client.invalidateQueries({ queryKey: [...key, 'push-preferences'] }),
   })
   const eventNames: Record<PushEvent,string> = {
-    RECRUITMENT_CREATED:'새 모임 모집',RECRUITMENT_CHANGED:'참여 중인 모임 시간 변경',
+    INSTANT_RECRUITMENT:'즉석 모집 생성·정원·성사·취소',RECRUITMENT_CREATED:'새 모임 모집',RECRUITMENT_CHANGED:'참여 중인 모임 시간 변경',
     RECRUITMENT_FULL:'모임 정원 충족',RECRUITMENT_CLOSED:'모임 모집 마감',
     RECRUITMENT_START:'모임 시작 1시간 전',RECRUITMENT_UNANSWERED:'진행 중인 모임 투표 미응답',
     SCHEDULE_CHANGED:'파티원 일정 변경',WEEKLY_CHECK:'월요일 이번 주 일정 확인',
@@ -63,7 +63,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     BOARD_POLL_CREATED:'새 게시판 투표',BOARD_POLL_CLOSED:'게시판 투표 마감',
   }
   const eventCategory: Record<PushEvent,PushCategory> = {
-    RECRUITMENT_CREATED:'RECRUITMENT',RECRUITMENT_CHANGED:'RECRUITMENT',
+    INSTANT_RECRUITMENT:'RECRUITMENT',RECRUITMENT_CREATED:'RECRUITMENT',RECRUITMENT_CHANGED:'RECRUITMENT',
     RECRUITMENT_FULL:'RECRUITMENT',RECRUITMENT_CLOSED:'RECRUITMENT',
     RECRUITMENT_START:'RECRUITMENT',RECRUITMENT_UNANSWERED:'RECRUITMENT',
     SCHEDULE_CHANGED:'SCHEDULE',WEEKLY_CHECK:'SCHEDULE',
@@ -71,7 +71,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
     BOARD_POLL_CREATED:'BOARD_POLL',BOARD_POLL_CLOSED:'BOARD_POLL',
   }
   const groups: {label:string;categories:PushCategory[];events:PushEvent[]}[] = [
-    {label:'모임',categories:['RECRUITMENT'],events:['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_START','RECRUITMENT_UNANSWERED','RECRUITMENT_FULL','RECRUITMENT_CLOSED']},
+    {label:'모임',categories:['RECRUITMENT'],events:['INSTANT_RECRUITMENT','RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_START','RECRUITMENT_UNANSWERED','RECRUITMENT_FULL','RECRUITMENT_CLOSED']},
     {label:'일정',categories:['SCHEDULE'],events:['SCHEDULE_CHANGED','WEEKLY_CHECK']},
     {label:'게시판',categories:['NOTICE','COMMENT','BOARD_POLL'],events:['NOTICE_NEW','COMMENT_NEW','BOARD_POLL_CREATED','BOARD_POLL_CLOSED']},
   ]
