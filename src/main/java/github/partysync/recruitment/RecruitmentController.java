@@ -49,6 +49,12 @@ public class RecruitmentController {
         return ResponseEntity.created(URI.create("/api/groups/"+groupId+"/recruitments/"+created.recruitmentId()))
             .body(created);
     }
+    @PostMapping("/instant")
+    public ResponseEntity<Detail> createInstant(@PathVariable @Positive long groupId,@AuthenticationPrincipal MemberPrincipal member,
+        @RequestHeader("Idempotency-Key") String key,@Valid @RequestBody InstantCreate request) {
+        var created=service.createInstant(groupId,member,key,request);
+        return ResponseEntity.created(URI.create("/api/groups/"+groupId+"/recruitments/"+created.recruitmentId())).body(created);
+    }
     @PatchMapping("/{id}")
     public Detail edit(@PathVariable @Positive long groupId,@PathVariable @Positive long id,
                        @AuthenticationPrincipal MemberPrincipal member,@Valid @RequestBody Edit request) {

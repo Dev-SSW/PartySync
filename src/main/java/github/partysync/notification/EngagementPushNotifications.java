@@ -35,7 +35,7 @@ public class EngagementPushNotifications {
             FROM recruitment r JOIN recruitment_response rr ON rr.recruitment_id=r.id
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             WHERE m.active AND rr.response='PARTICIPATING'
-              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """);
         db.update("""
@@ -46,7 +46,7 @@ public class EngagementPushNotifications {
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
             WHERE m.active AND rr.response='PARTICIPATING'
-              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
               AND restriction.lifted_at IS NULL
               AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
             ON CONFLICT(user_id,event_key) DO NOTHING
@@ -62,7 +62,7 @@ public class EngagementPushNotifications {
                 LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
                 LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_START'
                 WHERE m.active AND rr.response='PARTICIPATING'
-                  AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+                  AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
                   AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
@@ -83,7 +83,7 @@ public class EngagementPushNotifications {
                        '아직 응답하지 않은 모임이 있어요: ' || r.title,r.id,'unanswered:' || r.id || ':'
                     || ?
                 FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
-                WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                   AND r.created_at<=now()-(?::int * interval '1 hour')
                   AND (?::int=1 OR EXISTS (
                     SELECT 1 FROM in_app_notification prior
@@ -101,7 +101,7 @@ public class EngagementPushNotifications {
                 FROM recruitment r
                 JOIN group_member m ON m.group_id=r.group_id AND m.active
                 JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
-                WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                   AND r.created_at<=now()-(?::int * interval '1 hour')
                   AND (?::int=1 OR EXISTS(
                     SELECT 1 FROM in_app_notification prior
@@ -124,7 +124,7 @@ public class EngagementPushNotifications {
                     LEFT JOIN user_session u ON u.id=s.user_session_id
                     LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
                     LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
-                    WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                    WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                       AND r.created_at<=now()-(?::int * interval '1 hour')
                       AND (?::int=1 OR EXISTS (
                         SELECT 1 FROM engagement_push_delivery prior

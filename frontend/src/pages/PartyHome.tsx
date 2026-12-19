@@ -11,6 +11,7 @@ import { api } from '../api/client'
 import { useState } from 'react'
 import { Modal } from '../components/Modal'
 import { RecruitmentForm } from '../features/recruitment/Recruitment'
+import { InstantRecruitment } from '../features/recruitment/InstantRecruitment'
 import { DailyAttendance } from '../features/attendance/DailyAttendance'
 
 export function PartyHomeEntry() {
@@ -29,7 +30,7 @@ function PartyHome() {
   const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })
   const [creating,setCreating]=useState(false),[dirty,setDirty]=useState(false)
   const query = useQuery({ queryKey: [...key, 'recruitments', 'home'],
-    queryFn: () => recruitmentApi.home(session!), staleTime:0,refetchOnWindowFocus:'always' })
+    queryFn: () => recruitmentApi.home(session!), staleTime:0,refetchOnWindowFocus:'always',refetchInterval:35000 })
   const meetings = (query.data?.ongoing ?? []).slice(0, 2)
   const upcoming = (query.data?.upcoming ?? []).slice(0,2)
   function closeCreate(){
@@ -43,6 +44,7 @@ function PartyHome() {
       <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link></div>
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
     <DailyAttendance key={session!.revision}/>
+    <InstantRecruitment key={session!.revision} items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void query.refetch()}/>
     <section className="card party-home-meetings">
       <div className="section-head party-home-meeting-heading"><h2>모임</h2>
         <div className="party-home-actions">
@@ -60,6 +62,7 @@ function PartyHome() {
         <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin}/>)}</ul>:
         <p className="muted small-text">다가오는 모임이 없습니다.</p>)}
     </section>
+    {query.data?.monthlySuccess!==undefined&&<section className="card"><h2>이번 달 모임 활동</h2><p>성사된 모임 <strong>{query.data.monthlySuccess}회</strong></p></section>}
     {creating&&<Modal title="모임 투표 만들기" className="recruitment-date-modal" onClose={closeCreate}>
       <RecruitmentForm embedded onDraftChange={setDirty} onClose={closeCreate} onCreated={()=>{setDirty(false);setCreating(false)}}/>
     </Modal>}

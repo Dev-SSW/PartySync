@@ -58,7 +58,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     const meetings = Array.from({length:3},(_,i)=>({recruitmentId:i+1,groupId:1,authorMemberId:10,authorNickname:'레온',
       title:'테스트 모임 '+(i+1),description:'',startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
       capacity:3,participatingCount:1,availableSeats:2,status:'OPEN',myResponse:null,participants:[],version:0}))
-    if (path.endsWith('/recruitments/home')) return json({ongoing:options.meetings?meetings:[],upcoming:[]})
+    if (path.endsWith('/recruitments/home')) return json({ongoing:options.meetings?meetings:[],upcoming:[],instant:[],monthlySuccess:3})
     if (path.endsWith('/recruitments/calendar')) return json([])
     if (options.meetings && path.endsWith('/recruitments/1')) return json(meetings[0])
     if (path.endsWith('/recruitments')) return json({ content: options.meetings ? meetings : [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
@@ -79,6 +79,17 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   return { router, fetch, view }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('즉석 모집과 성사 횟수는 홈에만 노출되고 모집 입력창을 열 수 있다', async () => {
+    setup('/groups/1')
+    await screen.findByRole('heading',{name:'이번 달 모임 활동'})
+    expect(screen.getByText('3회')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'즉석 모집'}))
+    const modal=await screen.findByRole('dialog',{name:'즉석 모임 모집'})
+    expect(within(modal).getByLabelText('정원 (본인 포함)')).toHaveValue(2)
+    expect(within(modal).getByRole('button',{name:'모집 시작'})).toBeDisabled()
+    await userEvent.click(within(modal).getByRole('button',{name:'닫기'}))
+    expect(screen.queryByRole('dialog',{name:'즉석 모임 모집'})).not.toBeInTheDocument()
+  })
   it('파티 기본 홈은 최대 두 모임과 단일 전체 보기를 표시하고 상세에서 홈으로 복귀한다', async () => {
     const { router, fetch } = setup('/groups/1',{meetings:true})
     await screen.findByRole('heading',{name:'주말 레이드 파티'})

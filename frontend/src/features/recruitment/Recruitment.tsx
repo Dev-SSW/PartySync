@@ -37,7 +37,7 @@ function toIso(value: string) {
 }
 function recruitmentStatusText(item: Recruitment) {
   return item.status==='CLOSED'
-    ? item.closeReason==='MANUAL'?'수동 종료':item.closeReason==='DEADLINE'?'기간 마감':statusLabel[item.status]
+    ? item.closeReason==='CANCELLED'?'모집 중단':item.closeReason==='MANUAL'?'수동 종료':item.closeReason==='DEADLINE'?'기간 마감':statusLabel[item.status]
     : statusLabel[item.status]
 }
 function cardStatus(item: Recruitment) {
@@ -160,29 +160,31 @@ export function RecruitmentDetail() {
   const item = query.data
   const canManage = item.authorMemberId === me.data!.memberId || me.data!.role === 'OWNER'
   const own = item.authorMemberId === me.data!.memberId
+  const instant=item.recruitmentType==='INSTANT'
+  const detailBack=instant?base:backPath
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={backPath}
-      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, backPath)}
+    <Link className="back-link" to={detailBack}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, detailBack)}
       onClick={event=>{
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      if (canPopPwaDetail(location, backPath)) {
+      if (canPopPwaDetail(location, detailBack)) {
         event.preventDefault(); navigate(-1)
       }
-    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':fromHome?'파티 홈':'모임 목록'}</Link>
+    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':(fromHome||instant)?'파티 홈':'모임 목록'}</Link>
     <article className="card recruitment-detail-card">
       <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
       <h1>{item.title}</h1>
       <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
       <div className="recruitment-facts">
-        <div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>
+        {!instant&&<div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
         <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}</span></div>
         <div><strong>정원</strong><span>{item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span></div>
       </div>
       <h2>{locked?'최종 결과':'참여 여부 선택'}</h2>
       <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>
-      {!locked && <div className="recruitment-vote-actions">
-        {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).map(value =>
+      {!locked && (!instant||!own) && <div className="recruitment-vote-actions">
+        {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).filter(value=>!instant||value!=='UNDECIDED').map(value =>
           <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}
             key={value} aria-pressed={item.myResponse === value}
             aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
@@ -190,7 +192,7 @@ export function RecruitmentDetail() {
               (value === 'PARTICIPATING' && item.status === 'FULL' && item.myResponse !== 'PARTICIPATING')}
             onClick={() => vote.mutate(value)}>
             {value === 'PARTICIPATING' ? <CheckCircle2 size={19}/> : value === 'DECLINED' ? <XCircle size={19}/> : <HelpCircle size={19}/>}
-            {responseLabel[value]}
+            {instant?(value==='PARTICIPATING'?'합류':'참여 취소'):responseLabel[value]}
           </button>)}
       </div>}
       {vote.error && <Feedback error={vote.error} />}
@@ -198,11 +200,11 @@ export function RecruitmentDetail() {
       {locked && <p className="feedback">응답 기간이 종료됐습니다.</p>}
       <RecruitmentResults item={item}/>
       <div className="recruitment-manage-actions">
-        {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
+        {own && !locked && !instant && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
           state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
         {canManage && !locked && <button className="button" disabled={close.isPending}
-          onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
-        {canManage && <button className="button danger" disabled={remove.isPending}
+          onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 종료하기'}</button>}
+        {canManage && !instant && <button className="button danger" disabled={remove.isPending}
           onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
       </div>
       {close.error && <Feedback error={close.error} />}

@@ -203,6 +203,7 @@ public class GroupService {
         GroupMember target = members.findForAvailabilityUpdate(memberId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "Member missing"));
         if (!target.getGroup().getId().equals(groupId) || target.getId().equals(actor.getId()) || target.getRole() == GroupRole.OWNER)
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Cannot remove member");
+        participation.captureDue(groupId);
         target.deactivate();
         // 일정 삭제가 영속성 컨텍스트를 비우기 전에 익명화와 연결 해제를 저장한다.
         members.flush();
@@ -248,6 +249,7 @@ public class GroupService {
 
     private void deactivateMember(GroupMember member) {
         Long id = member.getId();
+        participation.captureDue(member.getGroup().getId());
         member.deactivate();
         members.flush();
         participation.deleteMemberParticipation(id);

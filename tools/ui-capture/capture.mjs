@@ -72,8 +72,8 @@ const overlays = [
  {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
  {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
- {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week',expectedText:'주간 일정 설정'},
- {id:'S-repeating-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'repeating',expectedText:'반복 일정 적용 안내'},
+ {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',expectedText:'주간 일정 설정'},
+ {id:'S-repeating-tab',url:'/groups/1/schedule/weekly?mode=repeating',mode:'owner',ready:'.schedule-setting-panel',expectedText:'반복 일정 적용 안내'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
  {id:'M-member-transfer',url:'/groups/1/members',mode:'owner',ready:'[role="dialog"]',action:'transfer'}
@@ -320,8 +320,7 @@ async function capture(browser,viewport,scenario){
     });
     entry.dateTimeFields=fields;
     if(!fields||fields.timeInputs!==1||
-       (scenario.id==='R-recruitment-create-modal'
-         ? !fields.fixedDate||fields.dateInputs!==0 : fields.dateInputs!==1)){
+       fields.dateInputs!==1){
       visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
     }
   }

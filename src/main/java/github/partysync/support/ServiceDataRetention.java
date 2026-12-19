@@ -40,7 +40,7 @@ public class ServiceDataRetention {
         db.update("""
             DELETE FROM recruitment WHERE id IN (
               SELECT id FROM recruitment
-              WHERE status='CLOSED' AND response_deadline < now() - interval '6 months'
+              WHERE status='CLOSED' AND response_deadline < now() - CASE WHEN recruitment_type='INSTANT' THEN interval '90 days' ELSE interval '6 months' END
               ORDER BY response_deadline,id LIMIT 200 FOR UPDATE SKIP LOCKED
             )
             """);

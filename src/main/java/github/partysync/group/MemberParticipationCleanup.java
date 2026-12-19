@@ -9,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class MemberParticipationCleanup {
     private final JdbcTemplate jdbc;
-    public MemberParticipationCleanup(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final github.partysync.recruitment.RecruitmentSettlement settlement;
+    public MemberParticipationCleanup(JdbcTemplate jdbc,github.partysync.recruitment.RecruitmentSettlement settlement) { this.jdbc = jdbc;this.settlement=settlement; }
+    public void captureDue(Long groupId){settlement.captureDue(groupId);}
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteMemberParticipation(Long memberId) {
