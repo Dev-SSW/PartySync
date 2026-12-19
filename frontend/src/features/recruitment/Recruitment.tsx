@@ -66,9 +66,11 @@ function summary(item: Recruitment) {
     <span><UsersRound size={16} />{item.participatingCount}/{item.capacity}명 참여</span></>
 }
 function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] }
+let savedListScroll:{key:string;y:number}|null=null
 function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
   const location = useLocation()
   return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}
+    onClick={()=>{savedListScroll={key:location.pathname+location.search,y:window.scrollY}}}
     state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
     <div className="recruitment-card-heading">{cardStatus(item)}<strong>{item.title}</strong></div>
     <p className="recruitment-muted">{item.description || '모임 안내가 없습니다.'}</p>
@@ -98,11 +100,16 @@ export function RecruitmentList() {
     queryKey: [...queryPrefix(key), filter, page],
     queryFn: () => recruitmentApi.list(session!, filter, page),
   })
+  useEffect(()=>{
+    if(!query.data||savedListScroll?.key!==location.pathname+location.search)return
+    const y=savedListScroll.y;savedListScroll=null
+    if(y>0)window.scrollTo(0,y)
+  },[query.data,location.pathname,location.search])
   return <section className="recruitment-workspace" aria-label="모임 모집 투표">
     <div className="recruitment-toolbar">
       <div><h2>모임 모집·참여 투표</h2>
         <p className="muted">가능 시간을 등록하지 않아도 누구나 모임에 응답할 수 있어요.</p></div>
-      <Link className="button primary" to={base + '/recruitments/new'} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><CalendarPlus size={18} />모임 모집</Link>
+      <Link className="button primary" to={base + '/recruitments/new'} state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><CalendarPlus size={18} />모임 모집</Link>
     </div>
     <div className="recruitment-tabs" role="group" aria-label="모임 모집 상태">
       <button type="button" className={filter === 'OPEN' ? 'active' : ''} onClick={() => switchList('OPEN')}>진행 모임 투표</button>
@@ -136,7 +143,7 @@ export function RecruitmentDetail() {
   const boardBack = base+'/posts'+(typeof boardListSearch==='string' && boardListSearch.startsWith('?') &&
     boardListSearch.length<1000 ? boardListSearch : '')
   const listSearch=(location.state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch
-  const backPath = fromBoard ? boardBack : fromHome ? base : typeof listSearch==='string'&&listSearch.startsWith('?view=recruitment')?base+listSearch:base+'?view=recruitment'
+  const backPath = fromBoard ? boardBack : fromHome ? base : typeof listSearch==='string'&&listSearch.startsWith('?view=recruitment')?base+listSearch:base
   const listKey = queryPrefix(key), itemKey = [...listKey, 'detail', id]
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
@@ -171,7 +178,7 @@ export function RecruitmentDetail() {
       if (canPopPwaDetail(location, detailBack)) {
         event.preventDefault(); navigate(-1)
       }
-    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':(fromHome||instant)?'파티 홈':'모임 목록'}</Link>
+    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':(detailBack===base)?'파티 홈':'모임 목록'}</Link>
     <article className="card recruitment-detail-card">
       <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
       <h1>{item.title}</h1>
@@ -439,7 +446,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
   }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
   const saveNavigationStarted = useRef(false)
-  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : (location.state as {fromHome?:boolean}|null)?.fromHome ? base : base + '?view=recruitment')
+  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : typeof (location.state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch==='string' ? base+(location.state as {recruitmentListSearch:string}).recruitmentListSearch : base)
   const popParent = canPopPwaDetail(location, returnPath)
   useEffect(() => {
     if (!savedDestination || saveNavigationStarted.current) return

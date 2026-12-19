@@ -37,7 +37,7 @@ function setup({ granted = true, subscribed = false, browserSubscription = false
   vi.stubGlobal('Notification', { permission, requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
     if (url.endsWith('/events')) return json([
-      {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+      {event:'INSTANT_RECRUITMENT',enabled:true},{event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
       {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
       {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:true},
       {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
@@ -72,10 +72,11 @@ function makeSubscription() {
 it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
   const category=await screen.findByRole('switch',{name:'모임'})
-  await userEvent.click(screen.getByRole('button',{name:/모임.*6종/}))
+  await userEvent.click(screen.getByRole('button',{name:/모임.*7종/}))
   const event=await screen.findByRole('switch',{name:'새 모임 모집'})
   expect(category).toBeChecked()
   expect(event).toBeChecked()
+  expect(screen.getByRole('switch',{name:'즉석 모집 생성·정원·성사·취소'})).toBeChecked()
   expect(screen.queryByRole('switch',{name:'대화방'})).not.toBeInTheDocument()
   await userEvent.click(category)
   await waitFor(()=>expect(category).not.toBeChecked())
@@ -119,7 +120,7 @@ it('2차 축약에서 그룹 전체 스위치와 세부 펼침은 독립이며 �
   const {fetch,requestPermission}=setup()
   const group=await screen.findByRole('switch',{name:'모임'})
   expect(screen.queryByRole('switch',{name:'새 모임 모집'})).not.toBeInTheDocument()
-  const expand=screen.getByRole('button',{name:/모임.*6종/})
+  const expand=screen.getByRole('button',{name:/모임.*7종/})
   await userEvent.click(expand)
   expect(expand).toHaveAttribute('aria-expanded','true')
   const event=await screen.findByRole('switch',{name:'새 모임 모집'})

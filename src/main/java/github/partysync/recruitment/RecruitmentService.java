@@ -475,11 +475,15 @@ public class RecruitmentService {
     }
 
     private void emitClosed(long id,long groupId,String title) {
+        var closed=db.queryForMap("SELECT recruitment_type,cancelled,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
+        boolean instant="INSTANT".equals(closed.get("recruitment_type"));
+        boolean cancelled=Boolean.TRUE.equals(closed.get("cancelled")),success=Boolean.TRUE.equals(closed.get("success"));
+        String label=instant?(cancelled?"즉석 모집 취소":success?"즉석 모집 성사":"즉석 모집 마감"):"모임 모집 마감";
         // Scheduler has no authenticated actor, so insert through the same
         // recipient/event uniqueness boundary without forging a principal.
         db.update("""
             INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
-            SELECT m.id,?,'RECRUITMENT','모임 모집 마감',?,?,
+            SELECT m.id,?,'RECRUITMENT',?,?,?,
                    'recruitment-closed:' || ?
             FROM group_member m
             WHERE m.group_id=? AND m.active AND (
@@ -488,12 +492,8 @@ public class RecruitmentService {
                          AND rr.member_id=m.id AND rr.response='PARTICIPATING')
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
-            """,groupId,"모임 모집이 마감됐어요: "+title,id,id,groupId,id,id);
-        boolean pushClose=db.queryForObject("""
-            SELECT recruitment_type='PLANNED' OR cancelled OR EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id)
-            FROM recruitment r WHERE id=?
-            """,Boolean.class,id);
-        if(pushClose) engagement.enqueueInbox(groupId,"recruitment-closed:"+id,"RECRUITMENT_CLOSED");
+            """,groupId,label,(instant?label+": ":"모임 모집이 마감됐어요: ")+title,id,id,groupId,id,id);
+        if(!instant||cancelled||success) engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
     }
 
     @Scheduled(fixedDelay=30000, initialDelay=30000)

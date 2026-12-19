@@ -83,7 +83,7 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/members/me/notifications')return json(pg(empty?[]:notices));
  if(p==='/members/me/push/preferences')return json(['SCHEDULE','RECRUITMENT','BOARD_POLL','CHAT','COMMENT','NOTICE'].map(category=>({category,enabled:true})));
  if(p==='/members/me/push/events')return json([
-   {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+   {event:'INSTANT_RECRUITMENT',enabled:true},{event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
    {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
    {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
    {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},

@@ -103,7 +103,8 @@ public class RecruitmentPushNotifications {
         if(rows.isEmpty()) { complete(job); return; }
         Map<String,Object> row=rows.getFirst();
         long recipient=((Number)row.get("recipient_id")).longValue();
-        String event=switch(job.kind()) {
+        boolean instant="INSTANT".equals(row.get("recruitment_type"));
+        String event=instant?"INSTANT_RECRUITMENT":switch(job.kind()) {
             case "CREATED" -> "RECRUITMENT_CREATED";
             case "FULL" -> "RECRUITMENT_FULL";
             default -> "RECRUITMENT_CHANGED";
@@ -115,7 +116,6 @@ public class RecruitmentPushNotifications {
                 Timestamp.from(quietUntil),job.id(),job.lease());
             return;
         }
-        boolean instant="INSTANT".equals(row.get("recruitment_type"));
         String body=switch(job.kind()) {
             case "CREATED" -> (instant?"새 즉석 모집이 등록됐어요: ":"새 모임 투표가 등록됐어요: ")+row.get("title");
             case "FULL" -> "모임 정원이 모두 찼어요: "+row.get("title");

@@ -152,7 +152,9 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
       const fromHome=(state as {fromHome?:boolean}|null)?.fromHome===true ||
         (known[0]===root && known[1]===root+'/recruitments/'+recruit[1])
       const list=known.find(p=>pathOnly(p)===root&&new URL(p,'https://partysync.invalid').searchParams.get('view')==='recruitment')
-      chain=fromBoard?[root,ancestor(root+'/posts')]:fromHome?[root]:[root,list||root+'?view=recruitment']
+      const listSearch=(state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch
+      const explicitList=typeof listSearch==='string'&&listSearch.startsWith('?view=recruitment')?root+listSearch:null
+      chain=fromBoard?[root,ancestor(root+'/posts')]:fromHome||!(list||explicitList)?[root]:[root,list||explicitList!]
       if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
       chain.push(underlying)
     }else if(segment==='/report')chain=[root,underlying]

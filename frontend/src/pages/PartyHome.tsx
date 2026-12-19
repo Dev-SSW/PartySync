@@ -8,19 +8,20 @@ import { Feedback, Loading } from '../components/Feedback'
 import { Dashboard } from './Dashboard'
 import { pwaDetailOrigin } from '../features/pwa/navigation'
 import { api } from '../api/client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/Modal'
 import { RecruitmentForm } from '../features/recruitment/Recruitment'
 import { InstantRecruitment } from '../features/recruitment/InstantRecruitment'
 import { DailyAttendance } from '../features/attendance/DailyAttendance'
 
 export function PartyHomeEntry() {
+  const {session}=useGroupSession()
   const [params] = useSearchParams()
   // Existing bookmarked and notification URLs must keep their original meaning.
   const location = useLocation()
   if (params.get('view') === 'recruitment') return <Dashboard />
   if (params.has('date') || params.has('meetingDate')) return <Navigate to={location.pathname + '/calendar' + location.search} replace state={location.state} />
-  return <PartyHome />
+  return <PartyHome key={session!.revision} />
 }
 
 function PartyHome() {
@@ -30,7 +31,25 @@ function PartyHome() {
   const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })
   const [creating,setCreating]=useState(false),[dirty,setDirty]=useState(false)
   const query = useQuery({ queryKey: [...key, 'recruitments', 'home'],
-    queryFn: () => recruitmentApi.home(session!), staleTime:0,refetchOnWindowFocus:'always',refetchInterval:35000 })
+    queryFn: () => recruitmentApi.home(session!), staleTime:0,refetchOnWindowFocus:'always' })
+  const deadlineTimers=useRef(new Map<string,number>())
+  useEffect(()=>{
+    for(const item of [...(query.data?.instant??[]),...(query.data?.ongoing??[])]){
+      const deadline=Date.parse(item.responseDeadline)
+      const delay=deadline-Date.now()+32000
+      if(!Number.isFinite(delay)||delay<0||delay>2147483000)continue
+      const timerKey=item.recruitmentId+':'+deadline
+      if(deadlineTimers.current.has(timerKey))continue
+      deadlineTimers.current.set(timerKey,window.setTimeout(()=>{
+        deadlineTimers.current.delete(timerKey)
+        void query.refetch()
+      },delay))
+    }
+  },[query.data,query.refetch])
+  useEffect(()=>{
+    const timers=deadlineTimers.current
+    return()=>{timers.forEach(timer=>window.clearTimeout(timer));timers.clear()}
+  },[])
   const meetings = (query.data?.ongoing ?? []).slice(0, 2)
   const upcoming = (query.data?.upcoming ?? []).slice(0,2)
   function closeCreate(){
@@ -62,7 +81,7 @@ function PartyHome() {
         <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin}/>)}</ul>:
         <p className="muted small-text">다가오는 모임이 없습니다.</p>)}
     </section>
-    {query.data?.monthlySuccess!==undefined&&<section className="card"><h2>이번 달 모임 활동</h2><p>성사된 모임 <strong>{query.data.monthlySuccess}회</strong></p></section>}
+    {query.data?.monthlySuccess!==undefined&&<section className="card party-home-activity"><h2>이번 달 모임 활동</h2><p>모집 성사 <strong>{query.data.monthlySuccess}회</strong> <span className="muted">(실제 개최 횟수 아님)</span></p></section>}
     {creating&&<Modal title="모임 투표 만들기" className="recruitment-date-modal" onClose={closeCreate}>
       <RecruitmentForm embedded onDraftChange={setDirty} onClose={closeCreate} onCreated={()=>{setDirty(false);setCreating(false)}}/>
     </Modal>}

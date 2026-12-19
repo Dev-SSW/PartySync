@@ -29,6 +29,7 @@ public class PushSubscriptions {
     public record QuietHours(boolean enabled,String start,String end) {}
     private static final java.util.Map<String,Boolean> EVENT_DEFAULTS = java.util.Map.ofEntries(
         java.util.Map.entry("RECRUITMENT_CREATED",true),
+        java.util.Map.entry("INSTANT_RECRUITMENT",true),
         java.util.Map.entry("RECRUITMENT_CHANGED",true),
         java.util.Map.entry("RECRUITMENT_FULL",true),
         java.util.Map.entry("RECRUITMENT_CLOSED",true),

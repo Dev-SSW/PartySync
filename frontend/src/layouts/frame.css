@@ -210,3 +210,9 @@
 .home-meeting-vote .attending { color:#93e1ae;background:#234436; }
 .home-meeting-vote .declined { color:#ffb1b7;background:#542e3a; }
 .home-meeting-vote .undecided { color:#d7d9e3;background:#393b4b; }
+
+.party-home-activity h2 { font-size:.9rem; margin:0; }
+.party-home-activity p { font-size:.82rem; margin:.3rem 0 0; }
+.home-meeting-vote .attending { color:#93e1ae; background:#234436; }
+.home-meeting-vote .declined { color:#ffb1b7; background:#542e3a; }
+.home-meeting-vote .undecided { color:#d7d9e3; background:#393b4b; }

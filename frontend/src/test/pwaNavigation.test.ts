@@ -30,7 +30,7 @@ it('상세와 수정은 실제 상위 목록의 필터만 유지한다',()=>{
 })
 it('알림 직접 진입과 파티 전환도 정해진 계층을 구성한다',()=>{
   expect(partyRouteChain(root+'/notification-settings',null)).toEqual([root,root+'/notifications',root+'/notification-settings'])
-  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root,root+'?view=recruitment',root+'/recruitments/9'])
+  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root,root+'/recruitments/9'])
   expect(partyRouteChain(root+'/recruitments/9',{fromBoard:true},[root,root+'/posts?page=2'])).toEqual([root,root+'/posts?page=2',root+'/recruitments/9'])
   expect(planPartyHistory(history([root,root+'/manage',root+'/members']),2,'/groups/2',null)).toMatchObject([{action:'POP',index:0,delta:-2},{action:'REPLACE',path:'/groups/2',index:0,paths:['/groups/2']}])
 })
