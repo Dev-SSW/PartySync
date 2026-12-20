@@ -107,6 +107,7 @@ export function mockApi(url,method,mode='owner',empty=false){
   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
   return json({date,members:members.map((m,i)=>({memberId:m.memberId,nickname:m.nickname,response:i===0?'UNDECIDED':'ATTENDING',source:i===0?'NONE':'SCHEDULE'}))})
  }
+ if(p==='/groups/1/discord')return json({available:true,connected:!empty,plannedEnabled:true,instantEnabled:true,testStatus:empty?'NONE':'IDLE'});
  if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting],upcoming:[],instant:empty?[]:[{...meeting,recruitmentId:9,recruitmentType:'INSTANT',title:'오늘 함께 게임하기',responseDeadline:new Date(Date.now()+1800000).toISOString()}],monthlySuccess:empty?0:3});
  if(p==='/groups/1/recruitments/calendar'){
   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())

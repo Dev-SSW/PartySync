@@ -26,6 +26,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   } else writeSessions([{ groupId: 1, name: groups[0].groupName, token: guestToken, revision: 'guest-one' }])
   if (options.guest) writeSessions([...readSessions(), { groupId: 3, name: '프로젝트 협업 파티', token: guestToken, revision: 'guest-three' }])
   let attendance='UNDECIDED', attendanceSource='NONE'
+  let discord={available:true,connected:false,plannedEnabled:true,instantEnabled:true,testStatus:'NONE'}
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'https://test.invalid').pathname
     if (path === '/api/auth/refresh') return json({}, 401)
@@ -45,6 +46,15 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
       const id = token === 'Bearer ' + memberToken(2) ? 2 : token === 'Bearer ' + guestToken && options.guest ? 3 : 1
       return json({ memberId: id * 10, groupId: id, nickname: id === 1 ? '레온' : '레인', role: options.owner === false || id > 1 ? 'MEMBER' : 'OWNER' })
     }
+    if (path.endsWith('/discord')) {
+      if(init.method==='PUT'){
+        const input=JSON.parse(init.body as string)
+        discord={...discord,connected:true,plannedEnabled:input.plannedEnabled,instantEnabled:input.instantEnabled}
+      }
+      if(init.method==='DELETE'){discord={...discord,connected:false};return new Response(null,{status:204})}
+      return json(discord)
+    }
+    if (path.endsWith('/discord/test')){discord={...discord,testStatus:'PENDING'};return json(discord)}
     if (path.endsWith('/attendance/today')) {
       if(init.method==='PUT'){attendance=JSON.parse(init.body as string).response;attendanceSource='MANUAL'}
       return json({date:seoulToday(),members:[
@@ -79,6 +89,32 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   return { router, fetch, view }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('파티장은 Discord 설정을 연결하고 테스트 전송할 수 있으며 웹훅은 다시 표시하지 않는다', async () => {
+    const {fetch,router}=setup('/groups/1/manage')
+    await userEvent.click(await screen.findByRole('link',{name:/Discord 연동/}))
+    expect(router.state.location.pathname).toBe('/groups/1/discord')
+    const url=await screen.findByLabelText('Webhook URL')
+    expect(url).toHaveAttribute('type','password')
+    await userEvent.type(url,'https://discord.com/api/webhooks/123456789012345678/fake_fixture_token_0123456789')
+    await userEvent.click(screen.getByRole('switch',{name:'즉석 모임 모집'}))
+    await userEvent.click(screen.getByRole('button',{name:'저장'}))
+    await screen.findByText('연결됨')
+    expect(screen.getByLabelText('Webhook URL')).toHaveValue('')
+    expect(screen.getByRole('switch',{name:'즉석 모임 모집'})).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button',{name:'테스트 전송'}))
+    await screen.findByText('전송 대기 중')
+    expect(fetch.mock.calls.some(([url,init])=>url.endsWith('/discord/test')&&init?.method==='POST')).toBe(true)
+    await userEvent.click(screen.getByRole('link',{name:'파티 관리로'}))
+    expect(router.state.location.pathname).toBe('/groups/1/manage')
+  })
+  it('일반 멤버는 Discord 설정 링크와 직접 진입 권한이 없다',async()=>{
+    const {router,fetch}=setup('/groups/1/manage',{owner:false})
+    await screen.findByRole('heading',{name:'파티 관리'})
+    expect(screen.queryByRole('link',{name:/Discord 연동/})).not.toBeInTheDocument()
+    await act(async()=>{await router.navigate('/groups/1/discord')})
+    await screen.findByText('파티장만 Discord 연동을 관리할 수 있습니다.')
+    expect(fetch.mock.calls.some(([url])=>url.endsWith('/discord'))).toBe(false)
+  })
   it('즉석 모집과 성사 횟수는 홈에만 노출되고 모집 입력창을 열 수 있다', async () => {
     setup('/groups/1')
     await screen.findByRole('heading',{name:'이번 달 모임 활동'})
@@ -439,6 +475,7 @@ it('App.tsx 전체 라우트가 명시된 뒤로가기 계층 계약에 포함�
     '/groups/:groupId/members':[root,root+'/manage',root+'/members'],
     '/groups/:groupId/invite':[root,root+'/manage',root+'/invite'],
     '/groups/:groupId/settings':[root,root+'/manage',root+'/settings'],
+    '/groups/:groupId/discord':[root,root+'/manage',root+'/discord'],
     '/groups/:groupId/help':[root,root+'/manage',root+'/help'],
     '/groups/:groupId/report':[root,root+'/report'],
     '/groups/:groupId/notifications':[root,root+'/notifications'],

@@ -25,7 +25,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
   const legacyCalendar = location.pathname === base && params.get('view') !== 'recruitment' && (params.has('date') || params.has('meetingDate'))
   const calendar = legacyCalendar || location.pathname === base + '/calendar' || location.pathname === base + '/schedule/weekly'
   const boardRecruitment = location.pathname.startsWith(base + '/recruitments/') && (location.state as {fromBoard?:boolean}|null)?.fromBoard === true
-  const management = ['/manage', '/members', '/invite', '/settings', '/help'].some(path => location.pathname === base + path)
+  const management = ['/manage', '/members', '/invite', '/settings', '/discord', '/help'].some(path => location.pathname === base + path)
   const links = [
     { to: base, label: '홈', Icon: House, active: !legacyCalendar && !boardRecruitment && (location.pathname === base || location.pathname.startsWith(base + '/recruitments/')) },
     { to: base + '/calendar', label: '캘린더', Icon: CalendarDays, active: calendar },

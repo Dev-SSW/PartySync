@@ -10,7 +10,7 @@ const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
- 'P-00-party-home','P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal',
+ 'P-00-party-home','P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal','M-06-discord',
  'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
@@ -58,6 +58,8 @@ const pages = [
  ['M-02-members','/groups/1/members','owner','.management-page'],
  ['M-03-invite','/groups/1/invite','owner','.management-page'],
  ['M-04-settings','/groups/1/settings','owner','.management-page'],
+ ['M-06-discord','/groups/1/discord','owner','.discord-settings-grid'],
+ ['M-06-discord-empty','/groups/1/discord','owner','.discord-settings-grid','empty'],
  ['M-05-help','/groups/1/help','owner','.management-page'],
  ['N-03-party-notifications','/groups/1/notifications','owner','.inbox-page'],
  ['N-04-party-notification-settings','/groups/1/notification-settings','owner','.push-display-settings'],
@@ -72,7 +74,7 @@ const overlays = [
  {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
  {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
- {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',expectedText:'주간 일정 설정'},
+ {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel h2:text-is("주간 일정 설정")'},
  {id:'S-repeating-tab',url:'/groups/1/schedule/weekly?mode=repeating',mode:'owner',ready:'.schedule-setting-panel',expectedText:'반복 일정 적용 안내'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},

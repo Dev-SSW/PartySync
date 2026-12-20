@@ -1,3 +1,4 @@
+import { PartyDiscordSettings } from './features/discord/DiscordSettings'
 import { prepareAndroidPartyHistory } from './features/pwa/navigation'
 import { PartyLounge } from './features/lounge/PartyLounge'
 import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
@@ -84,6 +85,7 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/members', element: <PartyMembers /> },
               { path: '/groups/:groupId/invite', element: <PartyInvite /> },
               { path: '/groups/:groupId/settings', element: <PartySettings /> },
+              { path: '/groups/:groupId/discord', element: <PartyDiscordSettings /> },
               { path: '/groups/:groupId/help', element: <PartyHelp /> },
               { path: '/groups/:groupId/report', element: <ReportPage /> },
               { path: '/groups/:groupId/notifications', element: <PartyNotificationPage /> },

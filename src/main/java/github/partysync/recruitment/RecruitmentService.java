@@ -28,6 +28,7 @@ import java.util.HexFormat;
 @Service
 public class RecruitmentService {
     private final RecruitmentSettlement settlement;
+    private final github.partysync.discord.DiscordOutbox discord;
     private final JdbcTemplate db;
     private final GroupService groups;
     private final InAppNotifications inbox;
@@ -37,7 +38,8 @@ public class RecruitmentService {
 
     public RecruitmentService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
                               PlatformTransactionManager transactionManager, RecruitmentPushNotifications push,
-            github.partysync.notification.EngagementPushNotifications engagement, RecruitmentSettlement settlement) {
+            github.partysync.notification.EngagementPushNotifications engagement, RecruitmentSettlement settlement, github.partysync.discord.DiscordOutbox discord) {
+        this.discord=discord;
         this.engagement=engagement;
         this.settlement=settlement;
         this.db = db;
@@ -295,6 +297,7 @@ public class RecruitmentService {
                 principal.nickname()+"님이 새 모임을 모집해요: "+f.title(),
                 id,null,null,null,"recruitment-created:"+id);
             push.enqueue(groupId,id,principal,"recruitment-created:"+id,"CREATED",null);
+            discord.created(id);
         }
         return get(groupId,id,principal);
     }
@@ -334,6 +337,7 @@ public class RecruitmentService {
         inbox.emit(principal,"RECRUITMENT","새 즉석 모임 모집",principal.nickname()+"님이 즉석 모임을 모집해요: "+title,
             id,null,null,null,"recruitment-created:"+id);
         push.enqueue(groupId,id,principal,"recruitment-created:"+id,"CREATED",null);
+        discord.created(id);
         return get(groupId,id,principal);
     }
 
@@ -375,6 +379,7 @@ public class RecruitmentService {
         db.update("UPDATE recruitment SET version=version+1,updated_at=now() WHERE id=?",id);
         if(value==Response.PARTICIPATING && count+1==integer(row.get("capacity")))
             notifyFull(id,groupId,principal,(String)row.get("title"));
+        discord.changed(id);
         return get(groupId,id,principal);
     }
 
@@ -421,6 +426,7 @@ public class RecruitmentService {
             for(Long recipient:recipients) push.enqueue(groupId,id,principal,
                 "recruitment-changed:"+id+":"+(lng(row.get("version"))+1),"UPDATED",recipient);
         }
+        discord.changed(id);
         return get(groupId,id,principal);
     }
 
@@ -450,6 +456,7 @@ public class RecruitmentService {
             throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 삭제할 수 있습니다.");
         if("INSTANT".equals(row.get("recruitment_type")))throw bad("즉석 모집은 모집 중단으로 종료할 수 있습니다.");
         settlement.captureDue(groupId);
+        discord.deleted(id);
         db.update("DELETE FROM recruitment WHERE id=? AND group_id=?",id,groupId);
         db.update("DELETE FROM in_app_notification WHERE group_id=? AND type='RECRUITMENT' AND target_id=?",groupId,id);
     }
@@ -475,6 +482,7 @@ public class RecruitmentService {
     }
 
     private void emitClosed(long id,long groupId,String title) {
+        discord.changed(id);
         var closed=db.queryForMap("SELECT recruitment_type,cancelled,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
         boolean instant="INSTANT".equals(closed.get("recruitment_type"));
         boolean cancelled=Boolean.TRUE.equals(closed.get("cancelled")),success=Boolean.TRUE.equals(closed.get("success"));

@@ -136,7 +136,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
     chain=games?(game==='ladder'||game==='balance'?[root,root+segment,root+segment+'?tab=games',underlying]:[root,root+segment,underlying]):[root,underlying]
   }
   else if(['/posts','/manage','/notifications'].includes(segment))chain=[root,underlying]
-  else if(['/members','/invite','/settings','/help'].includes(segment))chain=[root,root+'/manage',underlying]
+  else if(['/members','/invite','/settings','/discord','/help'].includes(segment))chain=[root,root+'/manage',underlying]
   else if(segment==='/notification-settings')chain=[root,root+'/notifications',underlying]
   else if(segment==='/categories'||segment==='/posts/new'||segment==='/posts/polls/new')chain=[root,ancestor(root+'/posts'),underlying]
   else {
