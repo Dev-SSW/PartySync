@@ -13,7 +13,7 @@ function recruitmentStatusText(item: Recruitment) {
 }
 
 export function RecruitmentStatus({ item }: { item: Recruitment }) {
-  return <span className={'recruitment-status ' + item.status.toLowerCase()}>
+  return <span className={'recruitment-status recruitment-status--' + item.status.toLowerCase()}>
     {item.status === 'FULL' && <UsersRound size={14} aria-hidden="true" />}
     {recruitmentStatusText(item)}
   </span>

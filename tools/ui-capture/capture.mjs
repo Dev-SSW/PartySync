@@ -348,8 +348,9 @@ async function capture(browser,viewport,scenario){
   }
   if (['P-00-party-home','P-03-recruitments','R-full-recruitment-detail','R-instant-recruitment-detail'].includes(scenario.id)) {
     const marked=await tab.locator('[data-recruitment-status="FULL"]').evaluateAll(cards=>cards.some(card=>{
-      const badge=card.querySelector('.recruitment-status.full');
+      const badge=card.querySelector('.recruitment-status--full');
       return badge?.textContent.trim()==='정원 충족'&&Boolean(badge.querySelector('svg'))
+        &&badge.getBoundingClientRect().width<card.getBoundingClientRect().width/2
         &&parseFloat(getComputedStyle(card).borderInlineStartWidth)>=3;
     }));
     if(!marked){visible=false;warnings.add('FULL_RECRUITMENT_NOT_DISTINGUISHABLE');}
