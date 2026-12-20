@@ -33,8 +33,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
     { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
     { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
   ]
-  const desktopLinks = [...links.slice(0,4),
-    { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: location.pathname === base + '/manage' || location.pathname === base + '/help' },
+  const desktopManagementLinks = [
     { to: base + '/members', label: '멤버 관리', Icon: UsersRound, active: location.pathname === base + '/members' },
     { to: base + '/invite', label: '초대하기', Icon: MailPlus, active: location.pathname === base + '/invite' },
     { to: base + '/settings', label: '파티 설정', Icon: Settings, active: location.pathname === base + '/settings' },
@@ -42,9 +41,17 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
   ]
   const name = group.data?.name || session!.name
   return <div className="party-frame">
-    <aside className="party-sidebar"><nav aria-label="파티 메뉴">{desktopLinks.map(({to,label,Icon,active}) =>
-      <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''}><Icon size={21} /><span>{label}</span></Link>
-    )}</nav></aside>
+    <aside className="party-sidebar"><nav aria-label="파티 메뉴">
+      {links.slice(0, 4).map(({to,label,Icon,active}) =>
+        <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''}><Icon size={21} /><span>{label}</span></Link>
+      )}
+      <section className="party-sidebar-group" aria-labelledby="party-management-heading">
+        <h2 id="party-management-heading">파티 관리</h2>
+        {desktopManagementLinks.map(({to,label,Icon,active}) =>
+          <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''}><Icon size={21} /><span>{label}</span></Link>
+        )}
+      </section>
+    </nav></aside>
     <div className="party-main">
       <section className="party-context" aria-label="현재 파티 정보">
         <span className="party-icon"><UsersRound size={25} /></span>

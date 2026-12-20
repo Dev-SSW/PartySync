@@ -1,5 +1,5 @@
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
-import { CalendarDays, CalendarPlus, ChevronRight } from 'lucide-react'
+import { CalendarDays, CalendarPlus, ChevronRight, List } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useGroupSession } from '../features/member/Auth'
 import { PartyNotifications } from '../features/pwa/PartyNotifications'
@@ -32,9 +32,10 @@ function PartyHome() {
   const [creating,setCreating]=useState(false),[dirty,setDirty]=useState(false)
   const query = useQuery({ queryKey: [...key, 'recruitments', 'home'],
     queryFn: () => recruitmentApi.home(session!), staleTime:0,refetchOnWindowFocus:'always' })
+  const { data: home, refetch: refetchHome } = query
   const deadlineTimers=useRef(new Map<string,number>())
   useEffect(()=>{
-    for(const item of [...(query.data?.instant??[]),...(query.data?.ongoing??[])]){
+    for(const item of [...(home?.instant??[]),...(home?.ongoing??[])]){
       const deadline=Date.parse(item.responseDeadline)
       const delay=deadline-Date.now()+32000
       if(!Number.isFinite(delay)||delay<0||delay>2147483000)continue
@@ -42,16 +43,16 @@ function PartyHome() {
       if(deadlineTimers.current.has(timerKey))continue
       deadlineTimers.current.set(timerKey,window.setTimeout(()=>{
         deadlineTimers.current.delete(timerKey)
-        void query.refetch()
+        void refetchHome()
       },delay))
     }
-  },[query.data,query.refetch])
+  },[home,refetchHome])
   useEffect(()=>{
     const timers=deadlineTimers.current
     return()=>{timers.forEach(timer=>window.clearTimeout(timer));timers.clear()}
   },[])
   const meetings = (query.data?.ongoing ?? []).slice(0, 2)
-  const upcoming = (query.data?.upcoming ?? []).slice(0,2)
+  const upcoming = (home?.upcoming ?? []).slice(0,2)
   function closeCreate(){
     if(dirty&&!window.confirm('작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?'))return
     setDirty(false);setCreating(false)
@@ -59,23 +60,23 @@ function PartyHome() {
   const origin = { fromHome: true, partySyncPwaDetailOrigin: pwaDetailOrigin(location) }
   if (group.isPending) return <Loading />
   return <section className="page party-home-page">
-    <div className="section-head"><h1>{group.data?.name || session!.name}</h1>
-      <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link></div>
-    {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
-    <DailyAttendance/>
-    <div className="party-home-middle">
-    <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void query.refetch()}/>
-    {query.data?.monthlySuccess!==undefined&&<section className="card party-home-activity"><h2>이번 달 모임 활동</h2><p>모집 성사 <strong>{query.data.monthlySuccess}회</strong> <span className="muted">(실제 개최 횟수 아님)</span></p></section>}
-    </div>
-    <section className="card party-home-meetings">
-      <div className="section-head party-home-meeting-heading"><h2>모임</h2>
-        <div className="party-home-actions">
-          <button className="button small primary" type="button" onClick={()=>setCreating(true)}><CalendarPlus size={16} />모임 투표</button>
-          <Link className="button small" to={base + '?view=recruitment'}>전체 보기</Link>
-        </div>
+    <header className="party-home-header">
+      <h1>{group.data?.name || session!.name}</h1>
+      <div className="party-home-actions">
+        <button className="button primary" type="button" onClick={()=>setCreating(true)}><CalendarPlus size={18} />모임 투표</button>
+        <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link>
+        <Link className="button" to={base + '?view=recruitment'}><List size={18} />전체 모임</Link>
       </div>
+    </header>
+    {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
+    <div className="party-home-middle">
+      <DailyAttendance/>
+      <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void refetchHome()}/>
+    </div>
+    <section className="party-home-meetings" aria-labelledby="party-home-meetings">
+      <h2 id="party-home-meetings">모임</h2>
       <div className="party-home-meeting-columns"><section><h3>진행 중인 모임 투표</h3>
-      {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void query.refetch()} /> :
+      {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void refetchHome()} /> :
         meetings.length ? <ul className="party-home-meeting-list">{meetings.map(item=>
           <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} />)}</ul> :
           <p className="muted small-text">진행 중인 모임 투표가 없습니다.</p>}
@@ -85,7 +86,10 @@ function PartyHome() {
         <p className="muted small-text">다가오는 모임이 없습니다.</p>)}
       </section></div>
     </section>
-    {creating&&<Modal title="모임 투표 만들기" className="recruitment-date-modal" onClose={closeCreate}>
+    {home?.monthlySuccess!==undefined && <p className="party-home-activity muted small-text">
+      이번 달 모집 성사 <strong>{home.monthlySuccess}회</strong> (실제 개최 횟수 아님)
+    </p>}
+    {creating&&<Modal title="모임 투표 만들기" className="recruitment-date-modal recruitment-create-modal" onClose={closeCreate}>
       <RecruitmentForm embedded onDraftChange={setDirty} onClose={closeCreate} onCreated={()=>{setDirty(false);setCreating(false)}}/>
     </Modal>}
     {me.data && <PartyNotifications key={me.data.memberId} memberId={me.data.memberId} promptOnly />}

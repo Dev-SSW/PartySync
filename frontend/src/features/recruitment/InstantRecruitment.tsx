@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Zap } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
@@ -30,7 +31,7 @@ export function InstantRecruitment({items,base,origin,pending,error,retry}:{
   },[nextDeadline,key.join(':'),client])
   const active=items.filter(item=>Date.parse(item.responseDeadline)>now)
   return <section className="card party-home-meetings">
-    <div className="section-head"><h2>즉석 모임</h2><button className="button small primary" onClick={()=>setCreating(true)}>즉석 모집</button></div>
+    <div className="section-head"><h2>즉석 모임</h2><button className="button small primary" onClick={()=>setCreating(true)}><Zap size={16} />즉석 모집</button></div>
     {pending?<Loading/>:error?<Feedback error={error} retry={retry}/>:active.length?
       <ul className="party-home-meeting-list">{active.map(item=><InstantCard key={item.recruitmentId} item={item} now={now} base={base} origin={origin}/>)}</ul>:
       <p className="muted small-text">진행 중인 즉석 모집이 없습니다.</p>}
@@ -71,19 +72,24 @@ function InstantForm({onClose}:{onClose:()=>void}) {
   const now=Date.now(),max=Math.min(100,members.data?.length??0)
   function close(){if(!mutation.isPending&&(!dirty||window.confirm('작성 중인 모집 내용을 취소할까요?')))onClose()}
   function changed(){setRequestId(crypto.randomUUID());mutation.reset()}
-  return <Modal title="즉석 모임 모집" onClose={close} className="recruitment-date-modal">
-    <form className="recruitment-form-compact" onSubmit={event=>{event.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
-      <label>제목<input required maxLength={200} value={title} disabled={mutation.isPending} onChange={e=>{changed();setTitle(e.target.value)}}/></label>
-      <label>설명 (선택)<textarea maxLength={2000} value={description} disabled={mutation.isPending} onChange={e=>{changed();setDescription(e.target.value)}}/></label>
-      <label>정원 (본인 포함)<input type="number" min={2} max={Math.max(2,max)} required value={capacity} disabled={mutation.isPending} onChange={e=>{changed();setCapacity(e.target.valueAsNumber)}}/></label>
-      <label>모집 시간<select value={duration} disabled={mutation.isPending} onChange={e=>{changed();setDuration(Number(e.target.value))}}>
-        {[15,30,60].map(value=><option key={value} value={value} disabled={!durationAllowed(now,value)}>{value}분</option>)}
-      </select></label>
+  return <Modal title="즉석 모임 모집" onClose={close} className="recruitment-date-modal instant-recruitment-modal">
+    <form className="recruitment-form-compact instant-recruitment-form" onSubmit={event=>{event.preventDefault();if(!mutation.isPending)mutation.mutate()}}>
+      <label className="recruitment-compact-field">제목<input required maxLength={200} value={title} disabled={mutation.isPending} onChange={e=>{changed();setTitle(e.target.value)}}/></label>
+      <div className="instant-recruitment-fields">
+        <label className="recruitment-compact-field">정원 (본인 포함)<input type="number" min={2} max={Math.max(2,max)} required value={Number.isNaN(capacity) ? '' : capacity} disabled={mutation.isPending} onChange={e=>{changed();setCapacity(e.target.valueAsNumber)}}/></label>
+        <label className="recruitment-compact-field">모집 시간<select value={duration} disabled={mutation.isPending} onChange={e=>{changed();setDuration(Number(e.target.value))}}>
+          {[15,30,60].map(value=><option key={value} value={value} disabled={!durationAllowed(now,value)}>{value}분</option>)}
+        </select></label>
+      </div>
+      <label className="recruitment-compact-field">설명 (선택)<textarea rows={2} maxLength={2000} value={description} disabled={mutation.isPending} onChange={e=>{changed();setDescription(e.target.value)}}/></label>
       <p className="muted small-text">작성자는 자동 참여하며, 모집은 오늘 자정 전에 마감됩니다.</p>
       {members.error&&<Feedback error={members.error} retry={()=>void members.refetch()}/>}
       {!durationAllowed(now,duration)&&<p role="alert">자정을 넘기지 않는 모집 시간을 선택해 주세요.</p>}
       {mutation.error&&<Feedback error={mutation.error}/>}
-      <button className="button primary" type="submit" disabled={mutation.isPending||!title.trim()||!Number.isInteger(capacity)||capacity<2||capacity>max||!durationAllowed(now,duration)}>모집 시작</button>
+      <div className="recruitment-form-actions">
+        <button className="button" type="button" onClick={close} disabled={mutation.isPending}>취소</button>
+        <button className="button primary" type="submit" disabled={mutation.isPending||!title.trim()||!Number.isInteger(capacity)||capacity<2||capacity>max||!durationAllowed(now,duration)}>모집 시작</button>
+      </div>
     </form>
   </Modal>
 }

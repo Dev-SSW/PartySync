@@ -1,14 +1,14 @@
 import type { CSSProperties } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { GroupAvailability } from '../../types/api'
-import { CALENDAR_DAY_LABELS, calendarWeekdayClass, DAY_LABELS, seoulToday, weekdayIndex, type ScheduleDay } from '../../utils/schedule'
+import { CALENDAR_DAY_LABELS, calendarWeekdayClass, DAY_LABELS, weekdayIndex, type ScheduleDay } from '../../utils/schedule'
 import { monthDates } from '../../utils/month'
 
-export function MonthCalendar({ month, days, availability, memberId, selected, busy, onSelect, onMonth, meetingDates = new Set<string>() }: {
-  meetingDates?:Set<string>; month: string; days: ScheduleDay[]; availability: GroupAvailability; memberId: number
+export function MonthCalendar({ today, month, days, availability, memberId, selected, busy, onSelect, onMonth, meetingDates = new Set<string>() }: {
+  today: string; meetingDates?:Set<string>; month: string; days: ScheduleDay[]; availability: GroupAvailability; memberId: number
   selected: string | null; busy: boolean; onSelect: (date: string) => void; onMonth: (delta: number | 'today') => void
 }) {
-  const today = seoulToday(), dates = monthDates(month)
+  const dates = monthDates(month)
   const byDate = new Map(days.map(day => [day.date, day]))
   const totalMembers = Math.max(0, ...days.map(day => day.totalMembers))
   const legendCounts = totalMembers <= 6 ? Array.from({ length: totalMembers + 1 }, (_, count) => count) : [...new Set([0, .25, .5, .75, 1].map(ratio => Math.round(ratio * totalMembers)))]
@@ -34,11 +34,12 @@ export function MonthCalendar({ month, days, availability, memberId, selected, b
           aria-current={date === today ? 'date' : undefined} aria-pressed={selected === date}
           disabled={busy} onClick={() => onSelect(date)}>
           <span className={`date-number ${calendarWeekdayClass(DAY_LABELS[weekdayIndex(date)]) || ''}`.trim()}>{Number(date.slice(8))}</span>
+          {meetingDates.has(date) && <CalendarDays className="meeting-date-icon" aria-hidden="true" />}
           {own?.slots.length ? <i className="own-day-dot" aria-label="내 일정 있음" /> : null}
           <span className="date-peak">{peak}/{total}<span className="date-count-unit">명</span></span>
         </button>
       })}
     </div>
-    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span><i className="own-dot-empty" />내 일정 미등록</span><span><i className="meeting-dot-example"/>모임 투표 있음</span></p>
+    <p className="month-calendar-caption"><span><i className="own-dot-example" />내 일정 등록됨</span><span><i className="own-dot-empty" />내 일정 미등록</span><span><CalendarDays size={12} aria-hidden="true"/>모임 투표 있음</span></p>
   </section>
 }

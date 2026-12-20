@@ -10,7 +10,8 @@ const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
- 'P-00-party-home','P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal','M-06-discord',
+ 'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal',
+ 'R-instant-recruitment-modal','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
  'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
@@ -75,7 +76,8 @@ const overlays = [
  {id:'R-calendar-create',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'calendar-create'},
  {id:'L-ladder',url:'/groups/1/lounge?tab=games',mode:'owner',ready:'.ladder-layout',action:'ladder'},
  {id:'B-comment-reply',url:'/groups/1/posts/1',mode:'owner',ready:'.comment-reply-form',action:'comment-reply'},
- {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
+ {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-modal-detail .recruitment-facts',action:'recruitment'},
+ {id:'R-instant-recruitment-modal',url:'/groups/1',mode:'owner',ready:'.instant-recruitment-form',action:'instant-recruitment-create'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
  {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-week-editor',expectedText:'이 주에만 적용되는 날짜별 일정을 한꺼번에 편집합니다.'},
  {id:'S-repeating-tab',url:'/groups/1/schedule/weekly?mode=repeating',mode:'owner',ready:'.schedule-setting-panel',expectedText:'반복 일정 적용 안내'},
@@ -181,6 +183,9 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
   case 'switcher':
    await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
+  case 'instant-recruitment-create':
+   await page.getByRole('button',{name:'즉석 모집',exact:true}).click();
+   break;
   case 'recruitment-create':
    await page.getByRole('button',{name:'모임 투표',exact:true}).click();
    break;
@@ -195,7 +200,7 @@ async function interact(page,scenario){
   case 'date':
   case 'recruitment':
    await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
-   if(scenario.action==='recruitment')await page.getByRole('button',{name:'이 날짜 모임 전체 보기'}).click();
+   if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
   case 'poll-custom':
    await page.getByRole('button',{name:'직접 설정'}).click();
@@ -309,9 +314,15 @@ async function capture(browser,viewport,scenario){
   if(scenario.id==='P-03-recruitments'){
     const aligned=await tab.evaluate(()=>{
       const cards=[...document.querySelectorAll('.recruitment-list>.recruitment-card')].map(e=>e.getBoundingClientRect());
-      return cards.length>=2&&cards.every((r,i)=>i===0||Math.abs(r.left-cards[0].left)<2&&r.top>=cards[i-1].bottom);
+      const metadata=[...document.querySelectorAll('.recruitment-card-meta')];
+      return cards.length>=2&&metadata.length===cards.length&&metadata.every(e=>e.textContent.includes('마감')&&e.textContent.includes('참여'))&&cards.every((r,i)=>i===0||Math.abs(r.left-cards[0].left)<2&&r.top>=cards[i-1].bottom);
     });
     if(!aligned){visible=false;warnings.add('RECRUITMENT_LIST_NOT_SINGLE_COLUMN');}
+  }
+  if(scenario.id==='P-01-calendar'){
+    const hasMeetingIcon=await tab.locator('.month-date.meeting-date .meeting-date-icon').count();
+    const hasRecommendations=await tab.getByText('이번 달 모이기 좋은 날짜',{exact:true}).count();
+    if(!hasMeetingIcon||hasRecommendations){visible=false;warnings.add('CALENDAR_MEETING_MARKERS_INVALID');}
   }
   // The ordinary post writer must remain one aligned column at every breakpoint.
   if (scenario.id==='B-02-new-post') {
