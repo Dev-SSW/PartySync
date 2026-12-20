@@ -369,19 +369,19 @@ function proposedDeadline(startValue: string, days: number): string {
 function defaultRecruitmentTime(day: string | undefined, hour: number) {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return ''
   const result = day + 'T' + String(hour).padStart(2,'0') + ':00'
-  return Date.parse(result + ':00+09:00') > Date.now() + 60_000 ? result : ''
+  return result
 }
 
-export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose, onCreated, onDraftChange }: {
-  editing?: boolean; embedded?: boolean; initialDate?: string; onClose?: () => void
+export function RecruitmentForm({ editing = false, embedded = false, initialDate, initialHour = 19, onClose, onCreated, onDraftChange }: {
+  editing?: boolean; embedded?: boolean; initialDate?: string; initialHour?: number; onClose?: () => void
   onCreated?: (id: number) => void; onDraftChange?: (dirty: boolean) => void
 }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
   const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
-  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
-  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
+  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,initialHour))
+  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,initialHour),7))
   const [closingDays, setClosingDays] = useState(7)
   const [customDeadline, setCustomDeadline] = useState(false)
   const quickClosingDays = [1, 3, 7, 14, 30] as const
