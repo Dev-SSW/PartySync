@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { MessageSquare, Send, Trash2 } from 'lucide-react'
 import { boardApi } from '../../api/board'
@@ -17,11 +17,41 @@ export function Comments({ postId }: { postId: number }) {
   const [replyTo,setReplyTo]=useState<PostComment|null>(null)
   const [reply,setReply]=useState('')
   const guard = useRef(false)
+  const [confirmedReplies,setConfirmedReplies] = useState<PostComment[]>([])
   const query = useInfiniteQuery({ queryKey, initialPageParam: 0, queryFn: ({ pageParam }) => boardApi.comments(session!, postId, pageParam), getNextPageParam: last => last.hasNext ? last.nextAfter : undefined })
   const refresh = () => client.invalidateQueries({ queryKey })
-  const add = useMutation({ mutationFn: (input: {content:string;parentCommentId?:number}) => boardApi.createComment(session!, postId, input.content, input.parentCommentId), onSuccess: async (_, input) => { if(input.parentCommentId){setReply('');setReplyTo(null)}else setContent(''); await refresh() }, onSettled: () => { guard.current = false } })
-  const remove = useMutation({ mutationFn: (id: number) => boardApi.deleteComment(session!, postId, id), onSuccess: refresh })
-  const items = query.data?.pages.flatMap(page => page.content || []) || []
+  const add = useMutation({
+    mutationFn: (input: {content:string;parentCommentId?:number}) => boardApi.createComment(session!, postId, input.content, input.parentCommentId),
+    onSuccess: async (saved, input) => {
+      if(input.parentCommentId){
+        // The server returns the committed reply, which can lie beyond the
+        // loaded cursor pages. Display it without advancing the server cursor.
+        setConfirmedReplies(previous => [...previous.filter(item => item.commentId !== saved.commentId), saved])
+        setReply('');setReplyTo(null)
+      }else setContent('')
+      await refresh()
+    }, onSettled: () => { guard.current = false },
+  })
+  const remove = useMutation({ mutationFn: (id: number) => boardApi.deleteComment(session!, postId, id),
+    onSuccess: (_, id) => {
+      setConfirmedReplies(previous => previous.filter(item => item.commentId !== id))
+      return refresh()
+    },
+  })
+  // Once the refreshed server pages cover a reply, they are authoritative
+  // (including deletion). Keep only confirmed replies beyond the loaded cursor.
+  useEffect(() => {
+    const last = query.data?.pages.at(-1)
+    if (!last) return
+    setConfirmedReplies(previous => {
+      const next = previous.filter(item => last.hasNext && item.commentId > last.nextAfter)
+      return next.length === previous.length ? previous : next
+    })
+  }, [query.data])
+  const loaded = query.data?.pages.flatMap(page => page.content || []) || []
+  const loadedIds = new Set(loaded.map(item => item.commentId))
+  const items = [...loaded, ...confirmedReplies.filter(item => !loadedIds.has(item.commentId))]
+    .sort((a,b) => a.commentId-b.commentId)
   const replies = new Map<number,PostComment[]>()
   for(const item of items) if(item.parentCommentId!=null) {
     const list=replies.get(item.parentCommentId)??[]
