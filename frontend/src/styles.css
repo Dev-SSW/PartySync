@@ -2006,3 +2006,7 @@ label.remember-login input { width: 1rem; height: 1rem; }
 button, .button, [role="button"] { white-space:nowrap; word-break:keep-all; }
 button svg, .button svg, [role="button"] svg { flex-shrink:0; }
 .actions { flex-wrap:wrap; min-width:0; }
+
+:is(.daily-attendance, .home-meeting-vote, .recruitment-results, .recruitment-vote-actions) .attending { --response-color:#93e1ae; --response-bg:#234436; }
+:is(.daily-attendance, .home-meeting-vote, .recruitment-results, .recruitment-vote-actions) .declined { --response-color:#ffb1b7; --response-bg:#542e3a; }
+:is(.daily-attendance, .home-meeting-vote, .recruitment-results, .recruitment-vote-actions) .undecided { --response-color:#d7d9e3; --response-bg:#393b4b; }

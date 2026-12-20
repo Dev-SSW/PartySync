@@ -49,10 +49,10 @@ export function DailyAttendance() {
       <div className="daily-attendance-counts">
         {options.map(option=>{
           const people=members.filter(p=>p.response===option.response)
-          return <details key={option.response} className={'daily-attendance-count '+option.className}>
-            <summary>{option.label} <strong>{people.length}명</strong></summary>
+          return <div key={option.response} className={'daily-attendance-count '+option.className}>
+            <h3>{option.label} <strong>{people.length}명</strong></h3>
             <p>{people.map(p=>p.nickname).join(', ')||'없음'}</p>
-          </details>
+          </div>
         })}
       </div>
       <div className="daily-attendance-mine"><h3>내 참석 상태</h3>{mine?.source==='SCHEDULE'?<p className="muted small-text">등록된 일정이 자동으로 반영되었습니다.</p>:mine&&
