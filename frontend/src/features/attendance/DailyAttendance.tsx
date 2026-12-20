@@ -51,7 +51,9 @@ export function DailyAttendance() {
           const people=members.filter(p=>p.response===option.response)
           return <div key={option.response} className={'daily-attendance-count '+option.className}>
             <h3>{option.label} <strong>{people.length}명</strong></h3>
-            <p>{people.map(p=>p.nickname).join(', ')||'없음'}</p>
+            {people.length>0 ? <ul className="daily-attendance-names">
+              {people.map(person=><li key={person.memberId}>{person.nickname}</li>)}
+            </ul> : <p>없음</p>}
           </div>
         })}
       </div>

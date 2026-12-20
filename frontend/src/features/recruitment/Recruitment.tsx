@@ -542,7 +542,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
             <span>모임 안내 <span className="recruitment-optional">(선택)</span></span>
             <small aria-hidden="true">{description.length}/2,000</small>
           </span>
-          <textarea rows={3} maxLength={2000} value={description} disabled={submit.isPending}
+          <textarea rows={embedded ? 2 : 3} maxLength={2000} value={description} disabled={submit.isPending}
             onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/>
         </label>
       </fieldset>

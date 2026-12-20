@@ -327,8 +327,8 @@ async function capture(browser,viewport,scenario){
   }
   if (scenario.id==='P-00-party-home') {
     const sections=await tab.locator('.party-home-page h2').allTextContents();
-    const names=await tab.locator('.daily-attendance-count p').allTextContents();
-    if(sections.join('|')!=='오늘 참석 현황|즉석 모임|모임|다가오는 모임'||names.length!==3||names.every(name=>name==='없음')){
+    const names=await tab.locator('.daily-attendance-names li').allTextContents();
+    if(sections.join('|')!=='오늘 참석 현황|즉석 모임|모임|다가오는 모임'||names.length!==3||names.some(name=>!name.trim())){
       visible=false;warnings.add('HOME_SECTIONS_OR_ATTENDEES_MISSING');
     }
   }
