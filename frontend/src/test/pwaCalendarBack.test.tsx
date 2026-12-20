@@ -35,8 +35,8 @@ function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true,browser=f
 }
 it('Android PWA에서는 모임 투표 모달을 열면 URL 기록에 남고 뒤로 가기로 모달만 닫는다',async()=>{
   const router=setup()
-  await waitFor(()=>expect(screen.getByRole('button',{name:'모임 투표'})).toBeEnabled())
-  await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'})).toBeEnabled())
+  await userEvent.click(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'}))
   expect(router.state.location.search).toContain('meetingDate=2030-01-01')
   expect(await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})).toBeInTheDocument()
   await act(async()=>{await router.navigate(-1)})
@@ -45,15 +45,15 @@ it('Android PWA에서는 모임 투표 모달을 열면 URL 기록에 남고 뒤
 })
 it('Android PWA 날짜별 목록은 생성 버튼을 제공하지 않는다',async()=>{
   setup()
-  await waitFor(()=>expect(screen.getByRole('button',{name:'모임 투표'})).toBeEnabled())
-  await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'})).toBeEnabled())
+  await userEvent.click(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'}))
   const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
   expect(within(dialog).queryByRole('button',{name:'새 모임 만들기'})).not.toBeInTheDocument()
 })
 it('일반 모바일 브라우저는 모달이 열려도 URL 기록을 추가하지 않는다',async()=>{
   const router=setup('/groups/1?date=2030-01-01',false)
-  await waitFor(()=>expect(screen.getByRole('button',{name:'모임 투표'})).toBeEnabled())
-  await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'})).toBeEnabled())
+  await userEvent.click(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'}))
   expect(await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})).toBeInTheDocument()
   expect(router.state.location.search).toBe('?date=2030-01-01')
 })
@@ -71,8 +71,8 @@ it('실제 브라우저에서 모임 모달 반복 닫기는 원래 캘린더 �
   const router=setup('/groups/1?date=2030-01-01',true,true)
   try{
     for(let i=0;i<3;i++){
-      await waitFor(()=>expect(screen.getByRole('button',{name:'모임 투표'})).toBeEnabled())
-  await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
+      await waitFor(()=>expect(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'})).toBeEnabled())
+  await userEvent.click(screen.getByRole('button',{name:'이 날짜 모임 전체 보기'}))
       const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
       expect(window.history.state?.idx).toBe(1)
       await userEvent.click(within(dialog).getByRole('button',{name:'닫기'}))

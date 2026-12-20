@@ -72,6 +72,8 @@ const overlays = [
  {id:'G-profile-menu',url:'/',mode:'owner',ready:'[role="dialog"]',action:'profile'},
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
  {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
+ {id:'R-calendar-create',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'calendar-create'},
+ {id:'B-comment-reply',url:'/groups/1/posts/1',mode:'owner',ready:'.comment-reply-form',action:'comment-reply'},
  {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
  {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-week-editor',expectedText:'이 주에만 적용되는 날짜별 일정을 한꺼번에 편집합니다.'},
@@ -181,10 +183,16 @@ async function interact(page,scenario){
   case 'recruitment-create':
    await page.getByRole('button',{name:'모임 투표',exact:true}).click();
    break;
+  case 'comment-reply':
+   await page.getByRole('button',{name:'답글',exact:true}).first().click();break;
+  case 'calendar-create':
+   await page.locator('.month-date.meeting-date').first().click();
+   await page.locator('.day-hour-row[data-hour="19"]').click();
+   await page.locator('.day-panel-footer-actions .day-recruitment-button').click();break;
   case 'date':
   case 'recruitment':
    await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
-   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   if(scenario.action==='recruitment')await page.getByRole('button',{name:'이 날짜 모임 전체 보기'}).click();
    break;
   case 'poll-custom':
    await page.getByRole('button',{name:'직접 설정'}).click();
