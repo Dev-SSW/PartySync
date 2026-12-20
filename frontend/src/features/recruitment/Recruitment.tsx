@@ -62,7 +62,7 @@ function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
   return <li className="card recruitment-card" data-recruitment-status={item.status}><Link to={base + '/recruitments/' + item.recruitmentId}
     onClick={()=>{savedListScroll={key:location.pathname+location.search,y:window.scrollY}}}
     state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
-    <div className="recruitment-card-heading"><strong>{item.title}</strong><RecruitmentStatus item={item}/></div>
+    <div className="recruitment-title-row recruitment-card-heading"><strong>{item.title}</strong><RecruitmentStatus item={item}/></div>
     <div className="recruitment-card-meta">
       <span><UsersRound size={16} aria-hidden="true" /><strong>{item.participatingCount}/{item.capacity}명 참여</strong></span>
       <span><Clock3 size={16} aria-hidden="true" />마감 {dateLabel(item.responseDeadline)}</span>
@@ -185,8 +185,10 @@ export function RecruitmentDetail() {
     }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':(detailBack===base)?'파티 홈':'모임 목록'}</Link>
     <article className="card recruitment-detail-card" data-recruitment-status={item.status}>
       <header>
-        <div className="recruitment-detail-head"><RecruitmentStatus item={item}/><span>작성자 {item.authorNickname}</span></div>
-        <h1>{item.title}</h1>
+        <div className="recruitment-detail-head">
+          <div className="recruitment-title-row"><h1>{item.title}</h1><RecruitmentStatus item={item}/></div>
+          <span>작성자 {item.authorNickname}</span>
+        </div>
         <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
           {!instant&&<div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
@@ -284,9 +286,8 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           {datePolls.data&&<>
             {datePolls.data.content.length?<ul>{datePolls.data.content.map(poll=><li key={poll.recruitmentId}>
               <button type="button" data-recruitment-status={poll.status} aria-pressed={selectedId===poll.recruitmentId} onClick={()=>setSelectedId(poll.recruitmentId)}>
-                <strong>{poll.title}</strong>
-                <span>{dateLabel(poll.startsAt)} · {poll.participatingCount}/{poll.capacity}명</span>
-                <RecruitmentStatus item={poll}/>
+                <span className="recruitment-title-row"><strong>{poll.title}</strong><RecruitmentStatus item={poll}/></span>
+                <span className="recruitment-day-meta">{dateLabel(poll.startsAt)} · {poll.participatingCount}/{poll.capacity}명</span>
               </button>
             </li>)}</ul>:<p className="recruitment-day-empty">아직 이 날짜에 등록된 모임 투표가 없습니다.</p>}
             {datePolls.data.totalElements>datePolls.data.size&&<div className="recruitment-date-pagination">
@@ -309,8 +310,10 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
       {detail.isPending&&<Loading/>}
       {detail.error&&<Feedback error={detail.error} retry={()=>void detail.refetch()}/>}
       {item&&<>
-        <div className="recruitment-detail-head"><RecruitmentStatus item={item}/><span>작성자 {item.authorNickname}</span></div>
-        <h3>{item.title}</h3>
+        <div className="recruitment-detail-head">
+          <div className="recruitment-title-row"><h3>{item.title}</h3><RecruitmentStatus item={item}/></div>
+          <span>작성자 {item.authorNickname}</span>
+        </div>
         {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">

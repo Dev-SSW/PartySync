@@ -329,6 +329,14 @@ async function capture(browser,viewport,scenario){
   if (scenario.id==='P-00-party-home') {
     const sections=await tab.locator('.party-home-page h2').allTextContents();
     const names=await tab.locator('.daily-attendance-names li').allTextContents();
+    const progress=await tab.locator('.party-home-meeting-list li').evaluateAll(cards=>
+      cards.length>=3&&cards.every(card=>{
+        const bar=card.querySelector('progress');
+        const title=card.querySelector('.recruitment-title-row strong');
+        const badge=title?.nextElementSibling;
+        return bar?.max>0&&bar.getBoundingClientRect().width>=85&&badge?.matches('.recruitment-status');
+      }));
+    if(!progress){visible=false;warnings.add('HOME_RECRUITMENT_PROGRESS_OR_STATUS_MISSING');}
     if(sections.join('|')!=='오늘 참석 현황|즉석 모임|모임|다가오는 모임'||names.length!==3||names.some(name=>!name.trim())){
       visible=false;warnings.add('HOME_SECTIONS_OR_ATTENDEES_MISSING');
     }
@@ -350,6 +358,8 @@ async function capture(browser,viewport,scenario){
     const marked=await tab.locator('[data-recruitment-status="FULL"]').evaluateAll(cards=>cards.some(card=>{
       const badge=card.querySelector('.recruitment-status--full');
       return badge?.textContent.trim()==='정원 충족'&&Boolean(badge.querySelector('svg'))
+        &&badge.parentElement?.matches('.recruitment-title-row')
+        &&getComputedStyle(badge).borderTopColor===getComputedStyle(card).borderInlineStartColor
         &&badge.getBoundingClientRect().width<card.getBoundingClientRect().width/2
         &&parseFloat(getComputedStyle(card).borderInlineStartWidth)>=3;
     }));

@@ -10,6 +10,7 @@ import { pwaDetailOrigin } from '../features/pwa/navigation'
 import { api } from '../api/client'
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/Modal'
+import { RecruitmentProgress } from '../features/recruitment/RecruitmentProgress'
 import { RecruitmentStatus } from '../features/recruitment/RecruitmentStatus'
 import { RecruitmentForm } from '../features/recruitment/Recruitment'
 import { InstantRecruitment } from '../features/recruitment/InstantRecruitment'
@@ -102,8 +103,8 @@ function HomeMeeting({item,base,origin}: {item:Recruitment;base:string;origin:un
     onSuccess:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']}),
     onError:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
   return <li data-recruitment-status={item.status}><Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
-    <div><strong>{item.title}</strong>{item.status === 'FULL' && <RecruitmentStatus item={item}/>}<span className="muted small-text">{new Date(item.startsAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</span></div>
-    <span className="home-meeting-count">{item.participatingCount}/{item.capacity}명<progress aria-label="참여 정원" max={item.capacity} value={item.participatingCount}/></span><ChevronRight size={16}/>
+    <div className="home-meeting-info"><span className="recruitment-title-row"><strong>{item.title}</strong><RecruitmentStatus item={item}/></span><span className="muted small-text">{new Date(item.startsAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</span></div>
+    <RecruitmentProgress item={item}/><ChevronRight size={16} aria-hidden="true"/>
   </Link>
   {item.status!=='CLOSED'&&<div className="daily-attendance-actions home-meeting-vote" role="group" aria-label={item.title+' 응답'}>
     {([{value:'PARTICIPATING',label:'참여',style:'attending'},{value:'DECLINED',label:'불참',style:'declined'},{value:'UNDECIDED',label:'미정',style:'undecided'}] as const).map(option=>
