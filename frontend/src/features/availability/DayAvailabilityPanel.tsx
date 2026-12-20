@@ -4,10 +4,10 @@ import type { Recruitment } from '../recruitment/api'
 import type { MemberAvailability } from '../../types/api'
 import { time, weekdayIndex, DAY_LABELS, type ScheduleDay } from '../../utils/schedule'
 
-export function DayAvailabilityPanel({ date, day, own, names, memberId, selectedHours, busy, status, onToggle, onSave, onRecruitment, meetings=[], meetingCount=0,onMeetingSelect, onMeetingList }: {
+export function DayAvailabilityPanel({ date, day, own, names, memberId, selectedHours, busy, status, onToggle, onSave, onRecruitment, meetings=[], meetingCount=0,onMeetingSelect }: {
   date: string | null; day?: ScheduleDay; own?: MemberAvailability
   names: Map<number, string>; memberId: number; selectedHours: number[]; busy: boolean
-  status?: ReactNode; meetings?:Recruitment[]; meetingCount?:number; onMeetingSelect?:(id:number)=>void; onMeetingList:()=>void
+  status?: ReactNode; meetings?:Recruitment[]; meetingCount?:number; onMeetingSelect?:(id:number)=>void
   onToggle: (hour: number) => void; onSave: () => void; onRecruitment: () => void
 }) {
   const scroll = useRef<HTMLDivElement>(null)
@@ -28,7 +28,6 @@ export function DayAvailabilityPanel({ date, day, own, names, memberId, selected
       {meetings.map(item=><button type="button" key={item.recruitmentId} disabled={busy} onClick={()=>onMeetingSelect?.(item.recruitmentId)}>
         <span>{new Date(item.startsAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})} · {item.title}</span>
         <span>{item.participatingCount}/{item.capacity}명 · {item.status==='CLOSED'?'마감':item.status==='FULL'?'정원 충족':'진행 중'}</span></button>)}
-      {meetingCount>0&&<button type="button" disabled={busy} onClick={onMeetingList}>이 날짜 모임 전체 보기</button>}
     </section>}
     <h4>시간대별 가능 인원 및 멤버</h4>
     <div ref={scroll} className="day-hour-scroll" role="region" aria-label="시간대별 멤버 목록" tabIndex={0} data-selected-date={date || ''}>

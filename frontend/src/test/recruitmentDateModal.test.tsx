@@ -47,7 +47,7 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
 it('날짜 상세의 일정 수정과 모임 투표 버튼은 나란히 존재하고 독립적으로 활성화된다',async()=>{
  const onRecruitment=vi.fn(),onSave=vi.fn()
  render(<DayAvailabilityPanel date="2030-01-01" names={new Map()} memberId={1}
-   selectedHours={[20]} meetingCount={1} busy={false} onMeetingList={vi.fn()}
+   selectedHours={[20]} meetingCount={1} busy={false}
    onToggle={vi.fn()} onSave={onSave} onRecruitment={onRecruitment}/>)
  const panel=screen.getByRole('region',{name:'날짜 상세'})
  expect(within(panel).getByRole('button',{name:'이 날짜 내 일정 수정'})).toBeEnabled()
