@@ -69,22 +69,20 @@ function PartyHome() {
       </div>
     </header>
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
-    <div className="party-home-middle">
-      <DailyAttendance/>
-      <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void refetchHome()}/>
-    </div>
+    <DailyAttendance/>
+    <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void refetchHome()}/>
     <section className="party-home-meetings" aria-labelledby="party-home-meetings">
       <h2 id="party-home-meetings">모임</h2>
-      <div className="party-home-meeting-columns"><section><h3>진행 중인 모임 투표</h3>
       {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void refetchHome()} /> :
         meetings.length ? <ul className="party-home-meeting-list">{meetings.map(item=>
           <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} />)}</ul> :
           <p className="muted small-text">진행 중인 모임 투표가 없습니다.</p>}
-      </section><section><h3>다가오는 모임</h3>
+    </section>
+    <section className="party-home-meetings" aria-labelledby="party-home-upcoming">
+      <h2 id="party-home-upcoming">다가오는 모임</h2>
       {!query.isPending&&!query.error&&(upcoming.length?<ul className="party-home-meeting-list">{upcoming.map(item=>
         <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin}/>)}</ul>:
         <p className="muted small-text">다가오는 모임이 없습니다.</p>)}
-      </section></div>
     </section>
     {home?.monthlySuccess!==undefined && <p className="party-home-activity muted small-text">
       이번 달 모집 성사 <strong>{home.monthlySuccess}회</strong> (실제 개최 횟수 아님)

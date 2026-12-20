@@ -154,6 +154,11 @@ describe('공통 프레임과 내비게이션', () => {
   it('오늘 참석 현황은 일정 등록자를 집계하고 미등록자의 응답만 저장한다',async()=>{
     const {fetch}=setup('/groups/1')
     const group=await screen.findByRole('group',{name:'오늘 내 참석 여부'})
+    const heads = screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)
+    expect(heads.filter(name => ['오늘 참석 현황', '즉석 모임', '모임', '다가오는 모임'].includes(name ?? '')))
+      .toEqual(['오늘 참석 현황', '즉석 모임', '모임', '다가오는 모임'])
+    expect(screen.getByText('다른 멤버', { selector: '.daily-attendance-count.attending li' })).toBeVisible()
+    expect(screen.getByText('레온', { selector: '.daily-attendance-count.undecided li' })).toBeVisible()
     const button=within(group).getByRole('button',{name:'참석'})
     expect(button).toHaveAttribute('aria-pressed','false')
     await userEvent.click(button)

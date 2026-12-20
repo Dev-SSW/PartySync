@@ -196,11 +196,9 @@
 .daily-attendance-content { display:grid; gap:.4rem; }
 .daily-attendance-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; align-items:start; }
 .daily-attendance-count { text-align:center; padding:.5rem .25rem; border:1px solid var(--ps-border); border-radius:.6rem; overflow-wrap:anywhere; }
-.daily-attendance-count summary { cursor:pointer; font-size:.88rem; }
-.daily-attendance-count p { font-size:.78rem; margin:.35rem 0 0; }
-.daily-attendance .attending { color:#93e1ae; background:#234436; }
-.daily-attendance .declined { color:#ffb1b7; background:#542e3a; }
-.daily-attendance .undecided { color:#d7d9e3; background:#393b4b; }
+.daily-attendance-count p, .daily-attendance-names { font-size:.78rem; margin:.35rem 0 0; }
+.daily-attendance-names { display:flex; justify-content:center; flex-wrap:wrap; gap:2px 8px; padding:0; list-style:none; }
+.daily-attendance-names li { max-width:100%; }
 .daily-attendance-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
 .daily-attendance-actions button { min-height:36px; margin-block:4px; min-width:68px; padding:.25rem .75rem; border:1px solid transparent; border-radius:.5rem; font-size:.85rem; position:relative; }
 .daily-attendance-actions button::after { content:""; position:absolute; inset:-4px 0; }
@@ -208,9 +206,7 @@
 .daily-attendance-actions button:disabled { opacity:.65; }
 
 .home-meeting-vote { padding:.3rem .65rem; }
-.home-meeting-vote .attending { color:#93e1ae;background:#234436; }
-.home-meeting-vote .declined { color:#ffb1b7;background:#542e3a; }
-.home-meeting-vote .undecided { color:#d7d9e3;background:#393b4b; }
+:is(.daily-attendance, .home-meeting-vote) :is(.attending, .declined, .undecided) { color:var(--response-color);background:var(--response-bg); }
 
 
 .party-home-page {display:grid;gap:16px}
@@ -219,21 +215,17 @@
 .party-home-actions .button {min-height:44px}
 .party-home-page .card {margin:0;min-width:0;padding:18px}
 .party-home-page h2 {font-size:17px;margin:0}
-.party-home-middle {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .party-home-activity {margin:0;padding-top:12px;border-top:1px solid var(--ps-border)}
 .party-home-activity strong {color:#dcb6ff}
-.party-home-meeting-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.party-home-meeting-columns>section {min-width:0;display:grid;align-content:start;gap:10px}
-.party-home-meeting-columns h3,.daily-attendance-mine h3 {font-size:14px;margin:0;color:#e7d9f6}
+.daily-attendance-mine h3 {font-size:14px;margin:0;color:#e7d9f6}
 .party-home-meeting-list li {border:1px solid var(--ps-border);border-radius:9px;background:var(--ps-muted-card-bg);min-width:0}
 .home-meeting-count {display:grid;gap:5px;min-width:55px;font-size:12px;white-space:nowrap;text-align:right}
 .home-meeting-count progress {width:64px;height:5px;accent-color:#ac72e9}
 .daily-attendance-content {grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
 .daily-attendance-counts {align-items:stretch}
 .daily-attendance-mine {border-left:1px solid var(--ps-border);padding-left:16px;display:grid;gap:5px}
-.daily-attendance-count summary {list-style:none;display:flex;justify-content:center;gap:8px;align-items:center}
-.daily-attendance-count summary::-webkit-details-marker {display:none}
-.daily-attendance-count summary strong {font-size:17px}
+.daily-attendance-count h3 {margin:0;font-size:.88rem;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px;align-items:baseline}
+.daily-attendance-count h3 strong {font-size:1rem}
 .daily-attendance-content>.feedback {grid-column:1/-1}
 @media(max-width:1000px){.daily-attendance-content {grid-template-columns:1fr}.daily-attendance-mine{border-left:0;padding-left:0}}
-@media(max-width:760px){.party-home-page {gap:12px}.party-home-page .card{padding:14px}.party-home-middle,.party-home-meeting-columns{grid-template-columns:1fr;gap:12px}.party-home-actions .button{font-size:.85rem;gap:5px;padding-inline:9px}}
+@media(max-width:760px){.party-home-page {gap:12px}.party-home-page .card{padding:14px}.party-home-actions .button{font-size:.85rem;gap:5px;padding-inline:9px}}

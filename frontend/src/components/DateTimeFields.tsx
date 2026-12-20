@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
 /** Keep date/time fields in Korea local time; callers remain responsible for ISO conversion. */
 export function todayInSeoul(offsetDays = 0): string {
@@ -17,12 +17,13 @@ type DateTimeFieldsProps = {
   quickTimes?: readonly string[]
   defaultTime?: string
   summaryLabel?: string
+  additionalField?: ReactNode
 }
 
 export function DateTimeFields({
   value, onChange, disabled = false, fixedDate, minDate, maxDate,
   quickTimes = ['18:00', '19:00', '20:00', '21:00'],
-  defaultTime = '19:00', summaryLabel = '선택한 일시',
+  defaultTime = '19:00', summaryLabel = '선택한 일시', additionalField,
 }: DateTimeFieldsProps) {
   const dateId = useId()
   const timeId = useId()
@@ -40,7 +41,7 @@ export function DateTimeFields({
   }
 
   return <div className="ps-datetime-fields">
-    <div className="ps-datetime-grid">
+    <div className={additionalField ? 'ps-datetime-grid ps-datetime-grid-expanded' : 'ps-datetime-grid'}>
       {fixedDate ? <div className="ps-datetime-locked">
         <span>날짜</span>
         <strong>{fixedDate}</strong>
@@ -56,6 +57,7 @@ export function DateTimeFields({
           disabled={!canEditTime}
           onChange={event => changeTime(event.target.value)} />
       </label>
+      {additionalField}
     </div>
     {quickTimes.length > 0 && <div className="ps-datetime-quick-times" role="group" aria-label="빠른 시간 선택">
       <span>빠른 선택</span>

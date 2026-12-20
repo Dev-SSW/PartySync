@@ -20,6 +20,9 @@ const dateLabel = (value: string) =>
 const statusLabel: Record<Recruitment['status'], string> = {
   OPEN: '모집 중', FULL: '정원 충족', CLOSED: '투표 종료',
 }
+const responseClass: Record<RecruitmentResponse, string> = {
+  PARTICIPATING: 'attending', DECLINED: 'declined', UNDECIDED: 'undecided',
+}
 const responseLabel: Record<RecruitmentResponse, string> = {
   PARTICIPATING: '참여', DECLINED: '불참', UNDECIDED: '미정',
 }
@@ -50,7 +53,7 @@ function RecruitmentResults({item}: {item: Recruitment}) {
       {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>{
         const members = item.responseMembers?.[value] ?? (value==='PARTICIPATING'?item.participants:[])
         const count = item.responseCounts?.[value] ?? (value==='PARTICIPATING'?item.participatingCount:0)
-        return <section className="recruitment-response-section" key={value}>
+        return <section className={'recruitment-response-section ' + responseClass[value]} key={value}>
           <strong>{responseLabel[value]} · {count}명</strong>
           <div className="recruitment-participants">
             {members.map(member=><span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)}
@@ -207,7 +210,7 @@ export function RecruitmentDetail() {
         {!locked && <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>}
         {!locked && (!instant||!own) && <div className="recruitment-vote-actions">
           {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).filter(value=>!instant||value!=='UNDECIDED').map(value =>
-            <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}
+            <button type="button" className={'recruitment-vote-button ' + responseClass[value] + ' ' + (item.myResponse === value ? 'selected' : '')}
               key={value} aria-pressed={item.myResponse === value}
               aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
               disabled={locked || vote.isPending ||
@@ -328,7 +331,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         {item.status!=='CLOSED' && <div className="recruitment-vote-actions">
           {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>
             <button type="button" key={value}
-              className={'recruitment-vote-button '+(item.myResponse===value?'selected':'')}
+              className={'recruitment-vote-button '+responseClass[value]+' '+(item.myResponse===value?'selected':'')}
               disabled={item.status==='CLOSED'||response.isPending||
                 (value==='PARTICIPATING'&&item.status==='FULL'&&item.myResponse!=='PARTICIPATING')}
               onClick={()=>response.mutate(value)}>
@@ -539,7 +542,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
             <span>모임 안내 <span className="recruitment-optional">(선택)</span></span>
             <small aria-hidden="true">{description.length}/2,000</small>
           </span>
-          <textarea rows={3} maxLength={2000} value={description} disabled={submit.isPending}
+          <textarea rows={embedded ? 2 : 3} maxLength={2000} value={description} disabled={submit.isPending}
             onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/>
         </label>
       </fieldset>
@@ -552,20 +555,22 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
               fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
               minDate={todayInSeoul()} quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
               summaryLabel="모임 시작"
+              additionalField={
+                <label className="recruitment-capacity-field">모집 정원
+                  <span className="recruitment-capacity-input">
+                    <input required type="number" min={1} max={100} value={capacity}
+                      disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
+                    <span aria-hidden="true">명</span>
+                  </span>
+                  <small className="muted">기본값은 파티원 수 · 최대 100명</small>
+                </label>
+              }
               onChange={next => {
                 setStartsAt(next)
                 if (!editing && !customDeadline) setDeadline(proposedDeadline(next,closingDays))
                 updateId()
               }} />
           </div>
-          <label className="recruitment-compact-field recruitment-capacity-field">모집 정원
-            <span className="recruitment-capacity-input">
-              <input required type="number" min={1} max={100} value={capacity}
-                disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
-              <span aria-hidden="true">명</span>
-            </span>
-            <small className="muted">기본값은 파티원 수 · 최대 100명</small>
-          </label>
         </div>
       </fieldset>
       {editing
