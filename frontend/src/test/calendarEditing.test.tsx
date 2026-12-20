@@ -90,7 +90,7 @@ describe('월간 캘린더 조회와 시간 선택', () => {
   it('시간을 선택하면 일정 수정 및 모임 투표가 활성화되고 가장 이른 시작 시간이 입력된다',async()=>{
     const {date}=setup()
     await select(date)
-    const button=screen.getByRole('button',{name:'모임 투표',exact:true})
+    const button=screen.getByRole('button',{name:'모임 투표'})
     expect(button).toBeDisabled()
     await userEvent.click(hour('20:00~21:00'))
     await userEvent.click(hour('18:00~19:00'))

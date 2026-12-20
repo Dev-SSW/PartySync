@@ -372,7 +372,7 @@ function defaultRecruitmentTime(day: string | undefined, hour: number) {
   return result
 }
 
-export function RecruitmentForm({ editing = false, embedded = false, initialDate, initialHour = 19, onClose, onCreated, onDraftChange }: {
+export function RecruitmentForm({ editing = false, embedded = false, initialDate, initialHour, onClose, onCreated, onDraftChange }: {
   editing?: boolean; embedded?: boolean; initialDate?: string; initialHour?: number; onClose?: () => void
   onCreated?: (id: number) => void; onDraftChange?: (dirty: boolean) => void
 }) {
@@ -380,8 +380,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const id = Number(useParams().id)
   const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
-  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,initialHour))
-  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,initialHour),7))
+  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,initialHour ?? 19))
+  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,initialHour ?? 19),7))
   const [closingDays, setClosingDays] = useState(7)
   const [customDeadline, setCustomDeadline] = useState(false)
   const quickClosingDays = [1, 3, 7, 14, 30] as const
@@ -532,7 +532,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <div className="recruitment-compact-field">
           <span>모임 시작 날짜·시간 (한국시간) <span className="recruitment-required" aria-hidden="true">*</span></span>
           <DateTimeFields value={startsAt} disabled={submit.isPending}
-            fixedDate={embedded && initialDate && !editing ? initialDate : undefined}
+            fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
             minDate={todayInSeoul()} quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
             summaryLabel="모임 시작"
             onChange={next => {

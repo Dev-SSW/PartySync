@@ -231,11 +231,11 @@ describe('댓글과 고정 공지', () => {
     await userEvent.type(await screen.findByLabelText('댓글 내용'),'원본 댓글')
     await userEvent.click(screen.getByRole('button',{name:'댓글 등록'}))
     await screen.findByText('원본 댓글')
-    await userEvent.click(screen.getByRole('button',{name:'답글',exact:true}))
+    await userEvent.click(screen.getByRole('button',{name:'답글'}))
     await userEvent.type(screen.getByLabelText('답글 내용'),'답글 내용 예시')
     await userEvent.click(screen.getByRole('button',{name:'답글 등록'}))
     expect(await screen.findByText('답글 내용 예시')).toBeInTheDocument()
-    expect(screen.getAllByRole('button',{name:'답글',exact:true})).toHaveLength(1)
+    expect(screen.getAllByRole('button',{name:'답글'})).toHaveLength(1)
     expect(fetch.mock.calls.some(c=>c[1]?.method==='POST'&&JSON.parse(c[1].body).parentCommentId===1)).toBe(true)
   })
   it('실패한 댓글 초안을 유지한다', async () => {
