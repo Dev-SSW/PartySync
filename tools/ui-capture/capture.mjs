@@ -11,7 +11,7 @@ const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
  'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal',
- 'R-instant-recruitment-modal','R-instant-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
+ 'R-instant-recruitment-modal','R-instant-recruitment-detail','R-full-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
  'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
@@ -43,6 +43,7 @@ const pages = [
  ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
  ['R-01-recruitment-create','/groups/1/recruitments/new','owner','.recruitment-form-compact'],
  ['R-03-recruitment-detail','/groups/1/recruitments/1','owner','h1'],
+ ['R-full-recruitment-detail','/groups/1/recruitments/2','member','.recruitment-full-notice'],
  ['R-instant-recruitment-detail','/groups/1/recruitments/9','member','.recruitment-results'],
  ['R-04-recruitment-edit','/groups/1/recruitments/1/edit','owner','h1'],
  ['B-01-board','/groups/1/posts','owner','.board-page'],
@@ -344,6 +345,14 @@ async function capture(browser,viewport,scenario){
       });
     });
     if(!aligned){visible=false;warnings.add('DISCORD_PANELS_OR_TOGGLES_MISALIGNED');}
+  }
+  if (['P-00-party-home','P-03-recruitments','R-full-recruitment-detail','R-instant-recruitment-detail'].includes(scenario.id)) {
+    const marked=await tab.locator('[data-recruitment-status="FULL"]').evaluateAll(cards=>cards.some(card=>{
+      const badge=card.querySelector('.recruitment-status.full');
+      return badge?.textContent.trim()==='정원 충족'&&Boolean(badge.querySelector('svg'))
+        &&parseFloat(getComputedStyle(card).borderInlineStartWidth)>=3;
+    }));
+    if(!marked){visible=false;warnings.add('FULL_RECRUITMENT_NOT_DISTINGUISHABLE');}
   }
   if (['R-03-recruitment-detail','R-instant-recruitment-detail'].includes(scenario.id)) {
     const distinct=await tab.locator('.recruitment-response-section').evaluateAll(rows=>
