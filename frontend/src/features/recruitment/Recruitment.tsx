@@ -434,10 +434,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     mutationFn: (input: RecruitmentInput) => editing
       ? recruitmentApi.edit(session!, id, input, editBaseline!.version)
       : recruitmentApi.create(session!, input, requestId),
-    onSuccess: data => { void client.invalidateQueries({ queryKey: queryPrefix(key) });
-      if (embedded && onCreated) onCreated(data.recruitmentId)
-      else if (embedded) onClose?.()
-      else setSavedDestination('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId) },
+    // Refresh server data even if the form is closed before the response arrives.
+    onSuccess: () => { void client.invalidateQueries({ queryKey: queryPrefix(key) }) },
   })
   const base = '/groups/' + session!.groupId
   const editingDirty = editing && !!editBaseline && (
@@ -492,7 +490,15 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         submittedInput.current ??= input
         setDeadline(toLocalDateTime(submittedInput.current.responseDeadline))
       }
-      submit.mutate(editing ? input : submittedInput.current!)
+      submit.mutate(editing ? input : submittedInput.current!, {
+        // Per-call callbacks run only while this mutation observer is mounted.
+        // A previous form must not close or navigate a newly opened form.
+        onSuccess: data => {
+          if (embedded && onCreated) onCreated(data.recruitmentId)
+          else if (embedded) onClose?.()
+          else setSavedDestination('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId)
+        },
+      })
     }
   }
   if (editing && (!Number.isSafeInteger(id) || id < 1)) return <p role="alert">잘못된 모집 주소입니다.</p>
