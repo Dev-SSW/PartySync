@@ -25,7 +25,6 @@ public class DiscordDispatcher {
                              @Value("${app.discord.dispatch-enabled:true}") boolean enabled){
         this.db=db;this.secrets=secrets;this.transport=transport;
         // Configured by the operator, never by the webhook owner.
-        if(!origin.matches("https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?"))throw new IllegalArgumentException("Invalid Discord public origin");
         this.publicOrigin=origin;
         if(enabled&&secrets.available()){
             worker=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"partysync-discord-worker");t.setDaemon(true);return t;});
@@ -109,6 +108,8 @@ public class DiscordDispatcher {
                     UPDATE discord_connection SET blocked_until=greatest(blocked_until,now()+(? * interval '1 second'))
                     WHERE (group_id=? AND generation=?) OR ?
                     """,delay,group,generation,result.global());
+            }else{
+                db.update("UPDATE discord_connection SET blocked_until='infinity' WHERE (group_id=? AND generation=?) OR ?",group,generation,result.global());
             }
             finish(group,source,generation,lease,attempts<MAX_ATTEMPTS&&delay<=86400?"PENDING":"FAILED",delay);
         }else if(message==null&&(result.status()==0||result.status()>=500||(result.status()>=200&&result.status()<300))){

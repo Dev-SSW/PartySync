@@ -76,6 +76,8 @@ public class DiscordSettings {
         owner(group,principal);
         if(!secrets.available()||!view(group).connected())
             throw new ApiException(HttpStatus.CONFLICT,"DISCORD_NOT_CONNECTED","Discord 웹훅을 먼저 연결해 주세요.");
+        if(Boolean.TRUE.equals(db.queryForObject("SELECT blocked_until='infinity' FROM discord_connection WHERE group_id=?",Boolean.class,group)))
+            throw new ApiException(HttpStatus.CONFLICT,"DISCORD_RATE_LIMITED","Discord 전송 제한을 확인한 후 웹훅을 다시 연결해 주세요.");
         int count=db.update("""
             INSERT INTO discord_delivery(group_id,source_id,generation,kind,title,capacity,participants,meeting_status)
             SELECT group_id,0,generation,'TEST','PartySync Discord 연결 테스트',0,0,'TEST' FROM discord_connection WHERE group_id=?

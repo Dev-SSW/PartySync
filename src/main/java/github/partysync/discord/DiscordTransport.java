@@ -19,14 +19,16 @@ public class DiscordTransport {
     public record Result(int status,String messageId,long retrySeconds,boolean global){
         static Result unknown(){return new Result(0,null,0,false);}
     }
+    static Map<String,Object> payload(Map<String,Object> embed){
+        return Map.of("embeds",List.of(embed),"allowed_mentions",Map.of("parse",List.of(),"users",List.of(),"roles",List.of(),"replied_user",false));
+    }
     public Result send(String webhook,String messageId,Map<String,Object> embed){
         try {
             String url=DiscordSecrets.validate(webhook);
             if(messageId!=null&&!messageId.matches("[0-9]{17,20}"))return Result.unknown();
             var request=HttpRequest.newBuilder(URI.create(url+(messageId==null?"?wait=true":"/messages/"+messageId)))
                 .timeout(Duration.ofSeconds(10)).header("Content-Type","application/json")
-                .method(messageId==null?"POST":"PATCH",HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
-                    Map.of("embeds",List.of(embed),"allowed_mentions",Map.of("parse",List.of(),"users",List.of(),"roles",List.of(),"replied_user",false)))))
+                .method(messageId==null?"POST":"PATCH",HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload(embed))))
                 .build();
             var future=client.sendAsync(request,HttpResponse.BodyHandlers.ofString());
             HttpResponse<String> response;

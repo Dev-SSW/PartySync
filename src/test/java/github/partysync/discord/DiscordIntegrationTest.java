@@ -154,6 +154,28 @@ class DiscordIntegrationTest {
         mvc.perform(auth(get(root+"/discord"),member)).andExpect(status().isOk())
             .andExpect(jsonPath("$.connected").value(true)).andExpect(jsonPath("$.instantEnabled").value(false));
     }
+    @Test void newerVoteDuringInitialPostIsPatchedWithoutAnotherPost()throws Exception {
+        connect(URL,true,true);long id=create();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenAnswer(invocation->{
+            vote(id,member,"PARTICIPATING");
+            return new DiscordTransport.Result(200,MESSAGE,0,false);
+        });
+        when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        dispatcher.dispatch();
+        verify(transport,times(1)).send(eq(URL),isNull(),argThat(payload->payload.toString().contains("0 / 2명")));
+        verify(transport,times(1)).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("1 / 2명")));
+        assertThat(state(id)).isEqualTo("IDLE");
+    }
+    @Test void reconnectDuringInitialPostCannotRestoreOldMapping()throws Exception {
+        connect(URL,true,true);long id=create();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenAnswer(invocation->{
+            connect(URL2,true,true);
+            return new DiscordTransport.Result(200,MESSAGE,0,false);
+        });
+        dispatcher.dispatch();assertThat(rows()).isZero();
+        vote(id,member,"PARTICIPATING");dispatcher.dispatch();assertThat(rows()).isZero();
+        verify(transport,times(1)).send(eq(URL),isNull(),anyMap());verifyNoMoreInteractions(transport);
+    }
     @Test void deletedDiscordMessageIsTerminalAndToggleDoesNotBackfill()throws Exception{
         connect(URL,true,false);long id=create();
         when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));

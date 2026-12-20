@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 public class DiscordSecrets {
     private static final Pattern WEBHOOK=Pattern.compile("https://discord\\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{20,200}");
     private final byte[] key;
+    @Value("${app.discord.public-origin:https://leoan.p-e.kr}")
+    private String publicOrigin="https://leoan.p-e.kr";
     private final SecureRandom random=new SecureRandom();
     public DiscordSecrets(@Value("${app.discord.encryption-key:}") String encoded){
         byte[] decoded=null;
@@ -27,7 +29,15 @@ public class DiscordSecrets {
         catch(IllegalArgumentException ignored) { /* Invalid configuration disables integration. */ }
         key=decoded!=null&&decoded.length==32?decoded:null;
     }
-    public boolean available(){return key!=null;}
+    public boolean available(){return key!=null&&validOrigin(publicOrigin);}
+    static boolean validOrigin(String origin){
+        try {
+            var uri=java.net.URI.create(origin);
+            return "https".equals(uri.getScheme())&&uri.getHost()!=null&&uri.getUserInfo()==null
+                &&uri.getRawQuery()==null&&uri.getRawFragment()==null&&uri.getRawPath().isEmpty()
+                &&(uri.getPort()==-1||(uri.getPort()>0&&uri.getPort()<=65535));
+        }catch(RuntimeException ignored){return false;}
+    }
     public static String validate(String url){
         if(url==null||!WEBHOOK.matcher(url.strip()).matches())
             throw new ApiException(HttpStatus.BAD_REQUEST,"DISCORD_INVALID_URL","Discord 공식 Incoming Webhook URL을 입력해 주세요.");

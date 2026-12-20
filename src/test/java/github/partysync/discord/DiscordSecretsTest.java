@@ -14,6 +14,16 @@ class DiscordSecretsTest {
             valid.replace("discord.com","discord.com:443"),valid.replace("/api/","/%61pi/"),"https://127.0.0.1/api/webhooks/123/abc"})
             assertThatThrownBy(()->DiscordSecrets.validate(invalid)).isInstanceOf(ApiException.class);
     }
+    @Test void transportDisablesAllMentions(){
+        var body=DiscordTransport.payload(java.util.Map.of("title","@everyone"));
+        assertThat(body.get("allowed_mentions")).isEqualTo(java.util.Map.of("parse",java.util.List.of(),"users",java.util.List.of(),"roles",java.util.List.of(),"replied_user",false));
+    }
+    @Test void publicOriginRejectsMalformedConfiguration(){
+        assertThat(DiscordSecrets.validOrigin("https://leoan.p-e.kr")).isTrue();
+        assertThat(DiscordSecrets.validOrigin("https://leoan.p-e.kr/path")).isFalse();
+        assertThat(DiscordSecrets.validOrigin("http://localhost")).isFalse();
+        assertThat(DiscordSecrets.validOrigin("https://user@example.com")).isFalse();
+    }
     @Test void authenticatedEncryptionBindsPartyAndGeneration(){
         var secrets=new DiscordSecrets("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         UUID generation=UUID.randomUUID();
