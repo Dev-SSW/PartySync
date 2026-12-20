@@ -67,6 +67,21 @@ class BoardEnhancementIntegrationTest {
         mvc.perform(auth(delete(commentPath()+"/"+second),owner)).andExpect(status().isNoContent());
         mvc.perform(auth(get(commentPath()),owner)).andExpect(jsonPath("$.totalElements").value(0));
     }
+    @Test void repliesAreSingleLevelAndNotifyParentAuthor() throws Exception {
+        long parent=comment(other,"Parent");
+        long reply=node(mvc.perform(body(auth(post(commentPath()),author),Map.of("content","Reply","parentCommentId",parent)))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.parentCommentId").value(parent)).andReturn()).get("commentId").asLong();
+        assertThat(jdbc.queryForObject("select recipient_id from in_app_notification where comment_id=?",Long.class,reply)).isEqualTo(other.memberId);
+        mvc.perform(body(auth(post(commentPath()),owner),Map.of("content","Nested","parentCommentId",reply))).andExpect(status().isBadRequest());
+        long another=createPost(author,category,"Other","Body","PLAIN");
+        mvc.perform(body(auth(post(base(owner)+"/posts/"+another+"/comments"),owner),Map.of("content","Wrong post","parentCommentId",parent))).andExpect(status().isNotFound());
+        mvc.perform(auth(delete(commentPath()+"/"+parent),other)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(commentPath()),owner)).andExpect(jsonPath("$.content[0].deleted").value(true))
+            .andExpect(jsonPath("$.content[0].content").value("삭제된 댓글입니다."))
+            .andExpect(jsonPath("$.content[1].parentCommentId").value(parent));
+        mvc.perform(body(auth(post(commentPath()),owner),Map.of("content","Deleted parent","parentCommentId",parent))).andExpect(status().isBadRequest());
+        mvc.perform(auth(delete(commentPath()+"/"+reply),author)).andExpect(status().isNoContent());
+    }
     @Test void cannotSpoofCommentAuthor() throws Exception {
         mvc.perform(body(auth(post(commentPath()),author),Map.of("content","Own","authorId",owner.memberId))).andExpect(status().isCreated()).andExpect(jsonPath("$.authorId").value(author.memberId));
     }

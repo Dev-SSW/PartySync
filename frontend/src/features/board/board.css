@@ -379,3 +379,12 @@
   .board-meeting-overview { padding:10px 12px; }
   .board-list .post-list > .board-recruitment-row .post-list-title { align-items:flex-start; }
 }
+
+.comment-thread {min-width:0}
+.comment-tools {display:flex;gap:5px;flex:none}
+.comment-reply,.comment-reply-form {margin-left:24px;padding-left:12px;border-left:2px solid #76539d}
+.comment-reply-action {background:none;border:0;color:#d5b0fa;padding:5px 0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.comment-reply-form {padding:12px;display:grid;gap:8px}
+.comment-reply-form textarea {width:100%;resize:vertical}
+.comment-deleted {padding:12px 0}
+@media(max-width:480px){.comment-reply,.comment-reply-form{margin-left:10px;padding-left:8px}.comment-tools{flex-direction:column}}

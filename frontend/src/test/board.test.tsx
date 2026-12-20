@@ -226,6 +226,18 @@ describe('댓글과 고정 공지', () => {
     await screen.findByText('아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.')
     expect(fetch.mock.calls.some(c => c[0].endsWith('/comments') && c[1].method === 'POST' && JSON.parse(c[1].body).content === '새 댓글')).toBe(true)
   })
+  it('원본 댓글에 답글을 등록하고 답글에는 다시 답글 버튼을 표시하지 않는다',async()=>{
+    const {fetch}=setup('/groups/1/posts/3')
+    await userEvent.type(await screen.findByLabelText('댓글 내용'),'원본 댓글')
+    await userEvent.click(screen.getByRole('button',{name:'댓글 등록'}))
+    await screen.findByText('원본 댓글')
+    await userEvent.click(screen.getByRole('button',{name:'답글',exact:true}))
+    await userEvent.type(screen.getByLabelText('답글 내용'),'답글 내용 예시')
+    await userEvent.click(screen.getByRole('button',{name:'답글 등록'}))
+    expect(await screen.findByText('답글 내용 예시')).toBeInTheDocument()
+    expect(screen.getAllByRole('button',{name:'답글',exact:true})).toHaveLength(1)
+    expect(fetch.mock.calls.some(c=>c[1]?.method==='POST'&&JSON.parse(c[1].body).parentCommentId===1)).toBe(true)
+  })
   it('실패한 댓글 초안을 유지한다', async () => {
     setup('/groups/1/posts/3', { failComment: true })
     await userEvent.type(await screen.findByLabelText('댓글 내용'), '유지되는 댓글')

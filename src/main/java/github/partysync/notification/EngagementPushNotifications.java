@@ -441,7 +441,7 @@ public class EngagementPushNotifications {
                   AND c.group_id=n.group_id
                 WHERE d.id=? AND d.kind='COMMENT' AND d.sent_at IS NULL
                   AND n.recipient_id=? AND n.group_id=? AND n.type='COMMENT' AND n.read_at IS NULL
-                  AND n.comment_id IS NOT NULL AND c.id IS NOT NULL
+                  AND n.comment_id IS NOT NULL AND c.id IS NOT NULL AND NOT c.deleted
                 ORDER BY n.id DESC
                 """,job.id(),job.memberId(),job.groupId()) : db.queryForList("""
                 SELECT n.title,n.body,n.target_id FROM in_app_notification n

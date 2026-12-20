@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 public class PostCommentController {
     private final PostCommentService comments;
     public PostCommentController(PostCommentService comments) { this.comments = comments; }
-    public record Input(@NotBlank @Size(max = 500) String content) {
+    public record Input(@NotBlank @Size(max = 500) String content, @Positive Long parentCommentId) {
         public Input { content = TextInput.normalize(content); }
     }
     @GetMapping
@@ -23,7 +23,7 @@ public class PostCommentController {
     }
     @PostMapping
     public ResponseEntity<PostCommentService.Item> create(@PathVariable Long groupId, @PathVariable Long postId, @AuthenticationPrincipal MemberPrincipal principal, @Valid @RequestBody Input input) {
-        var value = comments.create(groupId, postId, principal, input.content());
+        var value = comments.create(groupId, postId, principal, input.content(), input.parentCommentId());
         return ResponseEntity.created(URI.create("/api/groups/" + groupId + "/posts/" + postId + "/comments/" + value.commentId())).body(value);
     }
     @DeleteMapping("/{commentId}")

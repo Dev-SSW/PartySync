@@ -125,7 +125,7 @@ class FinalMigrationIntegrationTest {
             flyway.migrate();
             flyway.validate();
             assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("44");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(44);
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(45);
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=? AND table_name='suppressed_push_event'
