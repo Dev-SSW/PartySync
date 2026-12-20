@@ -115,6 +115,15 @@ describe('공통 프레임과 내비게이션', () => {
     await screen.findByText('파티장만 Discord 연동을 관리할 수 있습니다.')
     expect(fetch.mock.calls.some(([url])=>url.endsWith('/discord'))).toBe(false)
   })
+  it('파티 홈의 참석 상태와 즉석 모집은 동일한 React 키를 사용하지 않는다', async () => {
+    const error = vi.spyOn(console, 'error')
+    try {
+      setup('/groups/1')
+      await screen.findByRole('group', {name:'오늘 내 참석 여부'})
+      await screen.findByRole('button', {name:'즉석 모집'})
+      expect(error.mock.calls.some(args => args.some(arg => typeof arg === 'string' && arg.includes('Encountered two children with the same key')))).toBe(false)
+    } finally { error.mockRestore() }
+  })
   it('즉석 모집과 성사 횟수는 홈에만 노출되고 모집 입력창을 열 수 있다', async () => {
     setup('/groups/1')
     await screen.findByRole('heading',{name:'이번 달 모임 활동'})

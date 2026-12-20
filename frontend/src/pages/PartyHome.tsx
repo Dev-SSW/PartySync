@@ -62,8 +62,8 @@ function PartyHome() {
     <div className="section-head"><h1>{group.data?.name || session!.name}</h1>
       <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link></div>
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
-    <DailyAttendance key={session!.revision}/>
-    <InstantRecruitment key={session!.revision} items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void query.refetch()}/>
+    <DailyAttendance/>
+    <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void query.refetch()}/>
     <section className="card party-home-meetings">
       <div className="section-head party-home-meeting-heading"><h2>모임</h2>
         <div className="party-home-actions">
