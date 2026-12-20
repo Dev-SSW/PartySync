@@ -7,6 +7,7 @@ import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { useUnsaved } from '../../hooks/useUnsaved'
 import { api } from '../../api/client'
+import { RecruitmentStatus } from './RecruitmentStatus'
 import { recruitmentApi, type Recruitment } from './api'
 
 const seoulDay = (time: number) => new Date(time).toLocaleDateString('sv-SE', {timeZone:'Asia/Seoul'})
@@ -46,9 +47,9 @@ function InstantCard({item,now,base,origin}:{item:Recruitment;now:number;base:st
   const mutation=useMutation({mutationFn:async()=>{if(own)await recruitmentApi.close(session!,item.recruitmentId);
     else await recruitmentApi.vote(session!,item.recruitmentId,joined?'DECLINED':'PARTICIPATING')},
     onSettled:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
-  return <li>
+  return <li data-recruitment-status={item.status}>
     <Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
-      <div><strong>{item.title}</strong><span className="muted small-text">마감까지 {Math.ceil((Date.parse(item.responseDeadline)-now)/60000)}분 · {item.status==='FULL'?'정원 충족':'모집 중'}</span></div>
+      <div><strong>{item.title}</strong><RecruitmentStatus item={item}/><span className="muted small-text">마감까지 {Math.ceil((Date.parse(item.responseDeadline)-now)/60000)}분</span></div>
       <span>{item.participatingCount}/{item.capacity}명</span>
     </Link>
     <div className="daily-attendance-actions home-meeting-vote">

@@ -10,16 +10,13 @@ import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { DateTimeFields, todayInSeoul } from '../../components/DateTimeFields'
-import './recruitment.css'
+import { FullRecruitmentNotice, RecruitmentStatus } from './RecruitmentStatus'
 
 const dateLabel = (value: string) =>
   new Date(value).toLocaleString('ko-KR', {
     timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short',
     hour: '2-digit', minute: '2-digit', hour12: false,
   })
-const statusLabel: Record<Recruitment['status'], string> = {
-  OPEN: '모집 중', FULL: '정원 충족', CLOSED: '투표 종료',
-}
 const responseClass: Record<RecruitmentResponse, string> = {
   PARTICIPATING: 'attending', DECLINED: 'declined', UNDECIDED: 'undecided',
 }
@@ -37,14 +34,6 @@ function toIso(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return ''
   const result = new Date(value + ':00+09:00')
   return Number.isNaN(result.getTime()) ? '' : result.toISOString()
-}
-function recruitmentStatusText(item: Recruitment) {
-  return item.status==='CLOSED'
-    ? item.closeReason==='CANCELLED'?'모집 중단':item.closeReason==='MANUAL'?'수동 종료':item.closeReason==='DEADLINE'?'기간 마감':statusLabel[item.status]
-    : statusLabel[item.status]
-}
-function cardStatus(item: Recruitment) {
-  return <span className={'recruitment-status ' + item.status.toLowerCase()}>{recruitmentStatusText(item)}</span>
 }
 function RecruitmentResults({item}: {item: Recruitment}) {
   return <div className="recruitment-response-overview" aria-label="모임 응답 현황">
@@ -70,10 +59,10 @@ function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] 
 let savedListScroll:{key:string;y:number}|null=null
 function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
   const location = useLocation()
-  return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}
+  return <li className="card recruitment-card" data-recruitment-status={item.status}><Link to={base + '/recruitments/' + item.recruitmentId}
     onClick={()=>{savedListScroll={key:location.pathname+location.search,y:window.scrollY}}}
     state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
-    <div className="recruitment-card-heading"><strong>{item.title}</strong>{cardStatus(item)}</div>
+    <div className="recruitment-card-heading"><strong>{item.title}</strong><RecruitmentStatus item={item}/></div>
     <div className="recruitment-card-meta">
       <span><UsersRound size={16} aria-hidden="true" /><strong>{item.participatingCount}/{item.capacity}명 참여</strong></span>
       <span><Clock3 size={16} aria-hidden="true" />마감 {dateLabel(item.responseDeadline)}</span>
@@ -194,9 +183,9 @@ export function RecruitmentDetail() {
         event.preventDefault(); navigate(-1)
       }
     }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':(detailBack===base)?'파티 홈':'모임 목록'}</Link>
-    <article className="card recruitment-detail-card">
+    <article className="card recruitment-detail-card" data-recruitment-status={item.status}>
       <header>
-        <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
+        <div className="recruitment-detail-head"><RecruitmentStatus item={item}/><span>작성자 {item.authorNickname}</span></div>
         <h1>{item.title}</h1>
         <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
@@ -206,6 +195,7 @@ export function RecruitmentDetail() {
         </div>
       </header>
       <section className="recruitment-detail-section" aria-labelledby="recruitment-participation">
+        {item.status === 'FULL' && <FullRecruitmentNotice/>}
         <h2 id="recruitment-participation">{locked?'최종 결과':'참여 여부 선택'}</h2>
         {!locked && <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>}
         {!locked && (!instant||!own) && <div className="recruitment-vote-actions">
@@ -293,9 +283,10 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           {datePolls.error&&<Feedback error={datePolls.error} retry={()=>void datePolls.refetch()}/>}
           {datePolls.data&&<>
             {datePolls.data.content.length?<ul>{datePolls.data.content.map(poll=><li key={poll.recruitmentId}>
-              <button type="button" aria-pressed={selectedId===poll.recruitmentId} onClick={()=>setSelectedId(poll.recruitmentId)}>
+              <button type="button" data-recruitment-status={poll.status} aria-pressed={selectedId===poll.recruitmentId} onClick={()=>setSelectedId(poll.recruitmentId)}>
                 <strong>{poll.title}</strong>
-                <span>{dateLabel(poll.startsAt)} · {poll.participatingCount}/{poll.capacity}명 · {recruitmentStatusText(poll)}</span>
+                <span>{dateLabel(poll.startsAt)} · {poll.participatingCount}/{poll.capacity}명</span>
+                <RecruitmentStatus item={poll}/>
               </button>
             </li>)}</ul>:<p className="recruitment-day-empty">아직 이 날짜에 등록된 모임 투표가 없습니다.</p>}
             {datePolls.data.totalElements>datePolls.data.size&&<div className="recruitment-date-pagination">
@@ -311,14 +302,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
   return <Modal historyManaged={historyManaged} title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
     {tab==='list'&&selectedId!==null&&<aside className="recruitment-date-sidebar" aria-label="선택 날짜 모임 목록"><h3>{dayLabel} 모임</h3>{dateList}</aside>}
-    {selectedId!==null ? <div className="recruitment-modal-detail">
+    {selectedId!==null ? <div className="recruitment-modal-detail" data-recruitment-status={item?.status}>
       <button type="button" className="button small" onClick={()=>setSelectedId(null)}>
         <ArrowLeft size={15}/>이 날짜 모임으로
       </button>
       {detail.isPending&&<Loading/>}
       {detail.error&&<Feedback error={detail.error} retry={()=>void detail.refetch()}/>}
       {item&&<>
-        <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
+        <div className="recruitment-detail-head"><RecruitmentStatus item={item}/><span>작성자 {item.authorNickname}</span></div>
         <h3>{item.title}</h3>
         {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
@@ -339,7 +330,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
               {responseLabel[value]}
             </button>)}
         </div>}
-        {item.status==='FULL'&&<p className="muted small-text">정원이 차서 신규 참여만 제한됩니다. 빈자리가 생기면 다시 참여할 수 있습니다.</p>}
+        {item.status==='FULL'&&<FullRecruitmentNotice/>}
         {item.status==='CLOSED'&&<p className="muted small-text">응답이 종료되어 최종 결과를 확인할 수 있습니다.</p>}
         {response.error&&<Feedback error={response.error}/>}
         {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
