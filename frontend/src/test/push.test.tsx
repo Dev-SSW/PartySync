@@ -37,7 +37,7 @@ function setup({ granted = true, subscribed = false, browserSubscription = false
   vi.stubGlobal('Notification', { permission, requestPermission })
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
     if (url.endsWith('/events')) return json([
-      {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+      {event:'INSTANT_RECRUITMENT',enabled:true},{event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
       {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
       {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:true},
       {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
@@ -72,10 +72,11 @@ function makeSubscription() {
 it('카테고리와 개별 푸시 설정은 서버에 저장하고 권한은 자동 요청하지 않는다', async () => {
   const { fetch, requestPermission } = setup()
   const category=await screen.findByRole('switch',{name:'모임'})
-  await userEvent.click(screen.getByRole('button',{name:/모임.*6종/}))
+  await userEvent.click(screen.getByRole('button',{name:/모임.*7종/}))
   const event=await screen.findByRole('switch',{name:'새 모임 모집'})
   expect(category).toBeChecked()
   expect(event).toBeChecked()
+  expect(screen.getByRole('switch',{name:'즉석 모집 생성·정원·성사·취소'})).toBeChecked()
   expect(screen.queryByRole('switch',{name:'대화방'})).not.toBeInTheDocument()
   await userEvent.click(category)
   await waitFor(()=>expect(category).not.toBeChecked())
@@ -119,7 +120,7 @@ it('2차 축약에서 그룹 전체 스위치와 세부 펼침은 독립이며 �
   const {fetch,requestPermission}=setup()
   const group=await screen.findByRole('switch',{name:'모임'})
   expect(screen.queryByRole('switch',{name:'새 모임 모집'})).not.toBeInTheDocument()
-  const expand=screen.getByRole('button',{name:/모임.*6종/})
+  const expand=screen.getByRole('button',{name:/모임.*7종/})
   await userEvent.click(expand)
   expect(expand).toHaveAttribute('aria-expanded','true')
   const event=await screen.findByRole('switch',{name:'새 모임 모집'})
@@ -481,4 +482,16 @@ it('새 게시판 투표 푸시는 기본으로 켜지고 게시판 세부 설�
   await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>
     url.endsWith('/events/BOARD_POLL_CREATED') &&
     options.method==='PUT' && JSON.parse(options.body as string).enabled===false)).toBe(true))
+})
+
+it.each(['SCHEDULE_CHANGED','WEEKLY_CHECK'])('기존 일정 푸시 %s는 홈이 아닌 새 캘린더를 연다',async(event)=>{
+  const {listeners,showNotification,openWindow}=worker()
+  let pending:Promise<unknown>=Promise.resolve()
+  const waitUntil=(value:Promise<unknown>)=>{pending=value}
+  listeners.push({data:{json:()=>({title:'일정 확인',event,url:'/groups/42'})},waitUntil})
+  await pending
+  expect(showNotification).toHaveBeenCalledWith('일정 확인',expect.objectContaining({data:expect.objectContaining({url:'/groups/42/calendar'})}))
+  listeners.notificationclick({notification:{close:vi.fn(),data:{url:'/groups/42/calendar'}},waitUntil})
+  await pending
+  expect(openWindow).toHaveBeenCalledWith('https://party.example/groups/42/calendar')
 })

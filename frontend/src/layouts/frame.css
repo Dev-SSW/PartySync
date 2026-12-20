@@ -16,7 +16,7 @@
 .party-sidebar nav { display: flex; flex-direction: column; align-items: stretch; min-height: 100%; gap: 5px; }
 .party-sidebar a { display: flex; align-items: center; width: 100%; gap: 13px; padding: 14px 18px; border-radius: 12px; color: #dbd8eb; font-size: 16px; font-weight: 600; white-space: nowrap; }
 .party-sidebar a:nth-child(5) { margin-top: 17px; border-top: 1px solid var(--frame-border); border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 22px; }
-.party-sidebar a:last-child { margin-top: auto; }
+
 .party-sidebar a.active { color: #fff; background: #54318a; }
 .party-sidebar a:hover, .party-bottom-nav a:hover { background-color: #35254f; }
 .party-main { margin-left: var(--party-sidebar); min-width: 0; }
@@ -182,3 +182,37 @@
   .frame-header .profile-trigger {flex-shrink:0;}
   .frame-header .header-bell {width:32px;}
 }
+
+.party-home-meetings { display:grid; gap: .75rem; }
+.party-home-actions { display:flex; gap:.5rem; flex-wrap:wrap; }
+.party-home-meeting-heading { flex-wrap:wrap; }
+.party-home-meeting-list { list-style:none; padding:0; margin:0; display:grid; gap:.5rem; }
+.party-home-meeting-list li a { display:flex; align-items:center; gap:.75rem; padding:.75rem; border:1px solid var(--ps-border); border-radius:.6rem; }
+.party-home-meeting-list li a div { flex:1; min-width:0; display:grid; gap:.2rem; overflow-wrap:anywhere; }
+
+.daily-attendance { display:grid; gap:.65rem; margin-bottom:1rem; }
+.daily-attendance h2 { margin:0; }
+.daily-attendance-content { display:grid; gap:.4rem; }
+.daily-attendance-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; align-items:start; }
+.daily-attendance-count { text-align:center; padding:.5rem .25rem; border:1px solid var(--ps-border); border-radius:.6rem; overflow-wrap:anywhere; }
+.daily-attendance-count summary { cursor:pointer; font-size:.88rem; }
+.daily-attendance-count p { font-size:.78rem; margin:.35rem 0 0; }
+.daily-attendance .attending { color:#93e1ae; background:#234436; }
+.daily-attendance .declined { color:#ffb1b7; background:#542e3a; }
+.daily-attendance .undecided { color:#d7d9e3; background:#393b4b; }
+.daily-attendance-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+.daily-attendance-actions button { min-height:36px; margin-block:4px; min-width:68px; padding:.25rem .75rem; border:1px solid transparent; border-radius:.5rem; font-size:.85rem; position:relative; }
+.daily-attendance-actions button::after { content:""; position:absolute; inset:-4px 0; }
+.daily-attendance-actions button[aria-pressed=true] { border-color:currentColor; font-weight:700; }
+.daily-attendance-actions button:disabled { opacity:.65; }
+
+.home-meeting-vote { padding:.3rem .65rem; }
+.home-meeting-vote .attending { color:#93e1ae;background:#234436; }
+.home-meeting-vote .declined { color:#ffb1b7;background:#542e3a; }
+.home-meeting-vote .undecided { color:#d7d9e3;background:#393b4b; }
+
+.party-home-activity h2 { font-size:.9rem; margin:0; }
+.party-home-activity p { font-size:.82rem; margin:.3rem 0 0; }
+.home-meeting-vote .attending { color:#93e1ae; background:#234436; }
+.home-meeting-vote .declined { color:#ffb1b7; background:#542e3a; }
+.home-meeting-vote .undecided { color:#d7d9e3; background:#393b4b; }

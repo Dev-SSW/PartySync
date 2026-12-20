@@ -45,7 +45,11 @@ public class PushGateway {
     public String publicKey() { return enabled() ? publicKey : ""; }
 
     public int send(String endpoint, String p256dh, String auth, String payload) throws Exception {
-        var request = buildRequest(endpoint, p256dh, auth, payload);
+        return send(endpoint,p256dh,auth,payload,3600);
+    }
+
+    public int send(String endpoint, String p256dh, String auth, String payload, int ttlSeconds) throws Exception {
+        var request = buildRequest(endpoint, p256dh, auth, payload,ttlSeconds);
         long started = System.nanoTime();
         int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         long elapsedMs = (System.nanoTime() - started) / 1_000_000;
@@ -59,7 +63,11 @@ public class PushGateway {
     }
 
     HttpRequest buildRequest(String endpoint, String p256dh, String auth, String payload) throws Exception {
-        var prepared = prepare(endpoint, p256dh, auth, payload);
+        return buildRequest(endpoint,p256dh,auth,payload,3600);
+    }
+
+    HttpRequest buildRequest(String endpoint, String p256dh, String auth, String payload,int ttlSeconds) throws Exception {
+        var prepared = prepare(endpoint, p256dh, auth, payload,ttlSeconds);
         var request = HttpRequest.newBuilder(URI.create(prepared.getUrl())).timeout(Duration.ofSeconds(10))
                 .POST(HttpRequest.BodyPublishers.ofByteArray(prepared.getBody()));
         prepared.getHeaders().forEach(request::header);
@@ -69,9 +77,14 @@ public class PushGateway {
     }
 
     nl.martijndwars.webpush.HttpRequest prepare(String endpoint, String p256dh, String auth, String payload) throws Exception {
+        return prepare(endpoint,p256dh,auth,payload,3600);
+    }
+
+    nl.martijndwars.webpush.HttpRequest prepare(String endpoint, String p256dh, String auth, String payload,int ttlSeconds) throws Exception {
+        if (ttlSeconds<0 || ttlSeconds>3600) throw new IllegalArgumentException("Invalid Web Push TTL");
         if (!enabled()) throw new IllegalStateException("Web Push is disabled");
         PushEndpoint.validate(endpoint);
-        var notification = new Notification(endpoint, p256dh, auth, payload.getBytes(StandardCharsets.UTF_8), 3600);
+        var notification = new Notification(endpoint, p256dh, auth, payload.getBytes(StandardCharsets.UTF_8), ttlSeconds);
         return service.prepare(notification);
     }
 

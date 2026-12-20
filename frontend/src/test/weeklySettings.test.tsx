@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { Weekly } from '../pages/Weekly'
 import { addDays, sunday, seoulToday } from '../utils/schedule'
 
@@ -20,9 +21,8 @@ it('주간 일정 재조회 오류가 미저장 입력을 제거하지 않고 �
   throw Error('Unexpected '+url)
  }))
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
- const router=createMemoryRouter([{path:'/',element:<Weekly/>}])
+ const router=createMemoryRouter([{path:'/groups/1/schedule/weekly',element:<><UnsavedNavigationGuard/><Weekly/></>}],{initialEntries:['/groups/1/schedule/weekly']})
  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
- await userEvent.click(await screen.findByRole('button',{name:'주간 일정 설정'}))
  const cell=await screen.findByRole('checkbox',{name:'월요일 19:00~20:00'})
  await userEvent.click(cell)
  expect(cell).toHaveAttribute('aria-checked','true')
@@ -54,9 +54,8 @@ it('지난주 일정 가져오기는 저장 전에는 DB를 변경하지 않고 
  vi.stubGlobal('fetch',fetch)
  const confirmation=vi.spyOn(window,'confirm').mockReturnValue(true)
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
- const router=createMemoryRouter([{path:'/',element:<Weekly/>}])
+ const router=createMemoryRouter([{path:'/groups/1/schedule/weekly',element:<><UnsavedNavigationGuard/><Weekly/></>}],{initialEntries:['/groups/1/schedule/weekly']})
  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
- await userEvent.click(await screen.findByRole('button',{name:'주간 일정 설정'}))
  const hour=await screen.findByRole('checkbox',{name:'월요일 19:00~20:00'})
  expect(hour).toHaveAttribute('aria-checked','false')
  const actions=screen.getByRole('button',{name:'지난주 일정 가져오기'}).parentElement
@@ -98,9 +97,8 @@ it('날짜별 부분 저장 실패 후 재시도와 재조회가 30분 자료와
  })
  vi.stubGlobal('fetch',fetch)
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
- const router=createMemoryRouter([{path:'/',element:<Weekly/>}])
+ const router=createMemoryRouter([{path:'/groups/1/schedule/weekly',element:<><UnsavedNavigationGuard/><Weekly/></>}],{initialEntries:['/groups/1/schedule/weekly']})
  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
- await userEvent.click(await screen.findByRole('button',{name:'주간 일정 설정'}))
  expect(await screen.findByRole('checkbox',{name:'월요일 18:00~19:00'})).toHaveAttribute('aria-checked','mixed')
  await userEvent.click(screen.getByRole('checkbox',{name:'월요일 19:00~20:00'}))
  await userEvent.click(screen.getByRole('checkbox',{name:'수요일 19:00~20:00'}))
@@ -135,7 +133,7 @@ it('일요일부터 토요일까지 표시하며 반복 원본과 주간 예외 
  })
  vi.stubGlobal('fetch',fetch)
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
- const router=createMemoryRouter([{path:'/',element:<Weekly/>}])
+ const router=createMemoryRouter([{path:'/groups/1/schedule/weekly',element:<><UnsavedNavigationGuard/><Weekly/></>}],{initialEntries:['/groups/1/schedule/weekly']})
  render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
  const sun=await screen.findByRole('checkbox',{name:'일요일 18:00~19:00'})
  const headings=()=>Array.from(document.querySelectorAll('.grid-heading')).map(el=>el.textContent)
@@ -151,7 +149,7 @@ it('일요일부터 토요일까지 표시하며 반복 원본과 주간 예외 
  expect(writes.map(([url])=>url.split('/').at(-1))).toEqual([week,saturday])
  expect(JSON.parse(writes[0][1]!.body as string).slots).toEqual([{startMinute:1080,endMinute:1200}])
  expect(JSON.parse(writes[1][1]!.body as string).slots).toEqual([{startMinute:1200,endMinute:1320}])
- await userEvent.click(screen.getByRole('button',{name:'반복 일정 설정'}))
+ await userEvent.click(screen.getByRole('link',{name:'반복 일정'}))
  const sundayCell=await screen.findByRole('checkbox',{name:'일요일 18:00~19:00'})
  expect(headings()).toEqual(['일','월','화','수','목','금','토'])
  expect(document.querySelector('.grid-heading:first-of-type .calendar-sunday') || document.querySelector('.grid-heading .calendar-sunday')).toHaveTextContent('일')

@@ -1,6 +1,6 @@
 .calendar-view-tabs,.recruitment-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
-.calendar-view-tabs button,.recruitment-tabs button{border:1px solid var(--ps-border);background:var(--ps-muted-card-bg);color:inherit;border-radius:.6rem;padding:.7rem 1rem;cursor:pointer;font:inherit}
-.calendar-view-tabs button.active,.recruitment-tabs button.active{background:rgba(146,95,215,.17);border-color:#a17de9;font-weight:700}
+.calendar-view-tabs a,.calendar-view-tabs button,.recruitment-tabs button{border:1px solid var(--ps-border);background:var(--ps-muted-card-bg);color:inherit;border-radius:.6rem;padding:.7rem 1rem;cursor:pointer;font:inherit}
+.calendar-view-tabs a.active,.calendar-view-tabs button.active,.recruitment-tabs button.active{background:rgba(146,95,215,.17);border-color:#a17de9;font-weight:700}
 .recruitment-workspace{min-width:0}.recruitment-toolbar{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start;margin-bottom:1.2rem}
 .recruitment-toolbar h2{margin:0 0 .4rem;font-size:1.4rem}.recruitment-toolbar p{margin:0}
 .recruitment-tabs{margin-bottom:1rem}.recruitment-tabs>.button{margin-left:auto}

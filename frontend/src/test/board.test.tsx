@@ -81,23 +81,12 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
   return { fetch, router, client }
 }
 describe('게시판 화면과 API', () => {
-  it('게시판에 진행·마감 모임 투표를 표시하고 기존 모임 상세로 이동한다',async()=>{
-    const {router,fetch}=setup('/groups/1/posts',{withMeetings:true})
-    const active=await screen.findByRole('link',{name:/모집 중 모임 투표.*협동 게임 모임/})
-    expect(await screen.findByRole('link',{name:/마감된 모임 투표.*종료된 모임/})).toBeInTheDocument()
-    expect(screen.getByRole('link',{name:/레이드 공략/})).toBeInTheDocument()
-    await userEvent.click(active)
-    expect(router.state.location.pathname).toBe('/groups/1/recruitments/44')
-    expect(await screen.findByRole('heading',{name:'협동 게임 모임'})).toBeInTheDocument()
-    expect(screen.getByRole('link',{name:'게시판 목록'})).toHaveAttribute('href','/groups/1/posts')
-    expect(fetch.mock.calls.some(([url,init])=>String(url).includes('/posts')&&init?.method==='POST')).toBe(false)
-  })
-  it('게시판 카테고리를 선택하면 모임과 게시글의 분류가 섞이지 않는다',async()=>{
-    setup('/groups/1/posts',{withMeetings:true})
-    await screen.findByRole('link',{name:/모집 중 모임 투표/})
-    await userEvent.click(screen.getByRole('button',{name:'로스트아크'}))
-    await waitFor(()=>expect(screen.queryByRole('link',{name:/모집 중 모임 투표/})).not.toBeInTheDocument())
-    expect(screen.getByRole('link',{name:/레이드 공략/})).toBeInTheDocument()
+  it('게시판에서 일반 모임 중복 목록과 조회 요청을 제거한다',async()=>{
+    const {fetch}=setup('/groups/1/posts',{withMeetings:true})
+    await screen.findByRole('link',{name:/레이드 공략/})
+    expect(screen.queryByText('협동 게임 모임')).not.toBeInTheDocument()
+    expect(screen.queryByText('종료된 모임')).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([url])=>url.includes('/recruitments'))).toBe(false)
   })
 
   it('목록·카테고리 필터·페이지네이션을 API 쿼리에 반영한다', async () => {
@@ -201,13 +190,13 @@ describe('카테고리 관리와 독립 게시판 진입', () => {
     await screen.findByText(/게시글을 먼저 정리해 주세요/)
   })
   it('캘린더는 최신 게시글 카드와 조회 요청 없이 유지한다', async () => {
-    const { fetch } = setup('/groups/1', { failLatest: true })
+    const { fetch } = setup('/groups/1/calendar', { failLatest: true })
     await screen.findByRole('region', { name: '월간 캘린더' })
     expect(screen.queryByRole('heading', { name: '최신 게시글' })).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(c => c[0].includes('/posts?'))).toBe(false)
   })
   it('캘린더에서 독립 게시판 메뉴를 거쳐 상세로 이동한다', async () => {
-    setup('/groups/1')
+    setup('/groups/1/calendar')
     await userEvent.click(within(await screen.findByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' }))
     await userEvent.click(await screen.findByRole('link', { name: /레이드 공략/ }))
     await screen.findByRole('heading', { name: '레이드 공략' })

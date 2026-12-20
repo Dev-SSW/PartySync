@@ -9,9 +9,10 @@ function safePath(input) {
   if (input === '/' || /^\/groups\/[1-9][0-9]*\/posts$/.test(input)) return input
   const base = /^\/groups\/[1-9]\d*$/
   const detail = /^\/groups\/[1-9]\d*\/(?:recruitments\/[1-9]\d*|posts\/[1-9]\d*|lounge)$/
-  const schedule = /^\/groups\/[1-9]\d*\?date=\d{4}-\d{2}-\d{2}$/
+  const schedule = /^\/groups\/[1-9]\d*(?:\/calendar)?\?date=\d{4}-\d{2}-\d{2}$/
+  const calendar = /^\/groups\/[1-9]\d*\/calendar$/
   const poll = /^\/groups\/[1-9]\d*\?view=recruitment$/
-  return base.test(input) || detail.test(input) || schedule.test(input) || poll.test(input) ? input : '/account/groups'
+  return base.test(input) || detail.test(input) || calendar.test(input) || schedule.test(input) || poll.test(input) ? input : '/account/groups'
 }
 
 // Every user-visible Web Push uses the approved monochrome PartySync glyph.
@@ -24,8 +25,9 @@ const messageText = (value, fallback) => typeof value === 'string' && value.trim
 // Device-local preference shared with the settings page. No API response or credentials are cached.
 const displayCache = 'partysync-push-display-v1'
 const displayKey = '/__partysync__/push-display-mode'
-const importantEvents = new Set(['RECRUITMENT_CREATED', 'RECRUITMENT_CHANGED', 'RECRUITMENT_FULL', 'RECRUITMENT_START'])
+const importantEvents = new Set(['INSTANT_RECRUITMENT','RECRUITMENT_CREATED', 'RECRUITMENT_CHANGED', 'RECRUITMENT_FULL', 'RECRUITMENT_START'])
 const eventLabels = {
+  INSTANT_RECRUITMENT: '즉석 모집',
   RECRUITMENT_CREATED: '새 모임 투표', RECRUITMENT_CHANGED: '모임 일정 변경',
   RECRUITMENT_FULL: '모임 정원 충족', RECRUITMENT_START: '모임 시작 알림',
   RECRUITMENT_UNANSWERED: '모임 투표 미응답', RECRUITMENT_CLOSED: '모임 투표 마감',
@@ -201,8 +203,19 @@ async function showAndRemember(title, options, scope, active, others = []) {
   await rememberActive(scope, [...others, ...active.filter(card => card.tag !== options.tag),
     { title, body: options.body, tag: options.tag, data: options.data }])
 }
+function expiredInstantPush(message) {
+  // Only transient instant-recruitment creation/full pushes carry an absolute deadline.
+  // Closure events and older payloads remain compatible.
+  if (message.event !== 'INSTANT_RECRUITMENT' || message.expiresAt == null) return false
+  const expiresAt = Number(message.expiresAt)
+  return !Number.isFinite(expiresAt) || expiresAt <= Date.now()
+}
 async function displayPush(message) {
-  const url = safePath(message.url)
+  if (expiredInstantPush(message)) return
+  const originalUrl = safePath(message.url)
+  // Legacy schedule payloads pointed at the party root before Home was added.
+  const url = (message.event === 'SCHEDULE_CHANGED' || message.event === 'WEEKLY_CHECK') && /^\/groups\/[1-9]\d*$/.test(originalUrl)
+    ? originalUrl + '/calendar' : originalUrl
   const title = messageText(message.title, 'PartySync 알림')
   const options = { body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
     icon: notificationIcon, badge: notificationBadge, data: { url } }
@@ -213,6 +226,7 @@ async function displayPush(message) {
   options.data.scope = scope
   options.data.eventId = entry.id
   const { cards: active, observed, others } = await readActive(scope, entry.id)
+  if (expiredInstantPush(message)) return
   const tag = 'partysync:summary:v1:' + scope
   const current = active.find(n => n.tag === tag)
   let entries = savedEntries(current)
@@ -232,6 +246,7 @@ async function displayPush(message) {
   if (!observed) return showAndRemember(title, options, scope, active, others)
 
   const mode = await displayMode()
+  if (expiredInstantPush(message)) return
   const separate = mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))
   // Old saturated cards did not retain all overflow IDs. For unknown general
   // events keep the original summary until dismissal. Never swallow a possible

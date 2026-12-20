@@ -40,8 +40,20 @@ public class ServiceDataRetention {
         db.update("""
             DELETE FROM recruitment WHERE id IN (
               SELECT id FROM recruitment
-              WHERE status='CLOSED' AND response_deadline < now() - interval '6 months'
+              WHERE status='CLOSED' AND response_deadline < now() - CASE WHEN recruitment_type='INSTANT' THEN interval '90 days' ELSE interval '6 months' END
               ORDER BY response_deadline,id LIMIT 200 FOR UPDATE SKIP LOCKED
+            )
+            """);
+
+        // Keep message mappings for existing recruitments. Delete only orphaned completed
+        // mappings after the retention window; test status has no message content.
+        db.update("""
+            DELETE FROM discord_delivery WHERE (group_id,source_id) IN (
+              SELECT d.group_id,d.source_id FROM discord_delivery d
+              WHERE d.source_id<>0 AND d.state IN ('IDLE','FAILED','AMBIGUOUS')
+                AND NOT EXISTS(SELECT 1 FROM recruitment r WHERE r.id=d.source_id)
+                AND d.updated_at < now()-CASE WHEN d.state='IDLE' THEN interval '7 days' ELSE interval '30 days' END
+              LIMIT 200 FOR UPDATE SKIP LOCKED
             )
             """);
 

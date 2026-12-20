@@ -8,9 +8,10 @@ import { Feedback, Loading } from '../../components/Feedback'
 import { useGroupSession } from '../member/Auth'
 import { useUpdateSafety } from '../pwa/updateSafety'
 import { seoulToday, summarizeWeek } from '../../utils/schedule'
-import { monthRanges, monthStart, monthSummary, moveMonth, recommendedDates, msUntilNextSeoulMidnight } from '../../utils/month'
+import { monthDates, monthRanges, monthStart, monthSummary, moveMonth, recommendedDates, msUntilNextSeoulMidnight } from '../../utils/month'
 import { DayAvailabilityPanel } from './DayAvailabilityPanel'
 import { MonthCalendar } from './MonthCalendar'
+import { recruitmentApi } from '../recruitment/api'
 import { RecruitmentCreateModal } from '../recruitment/Recruitment'
 import { isAndroidStandalonePwa } from '../pwa/navigation'
 
@@ -55,10 +56,12 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
     }
   }, [])
   const [date, setDate] = useState<string | null>(initialDate)
+  const [selectedMeetingId,setSelectedMeetingId]=useState<number|null>(null)
   const [recruitmentDate, setRecruitmentDate] = useState<string | null>(null)
   const openedMeeting = (location.state as {partySyncMeetingAnchor?: {date:string;path:string;index:number}} | null)?.partySyncMeetingAnchor
   const meetingDate = pwa ? modalFromUrl : recruitmentDate
-  function openMeeting(date: string) {
+  function openMeeting(date: string,id:number|null=null) {
+    setSelectedMeetingId(id)
     if (!pwa) { setRecruitmentDate(date); return }
     const next = new URLSearchParams(params)
     next.set('meetingDate', date)
@@ -94,10 +97,15 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
       common: { groupId: session!.groupId, days: chunks.flatMap(chunk => chunk.common.days) } as CommonAvailability,
     }
   } })
+  const calendarDates=monthDates(month)
+  const calendarPolls=useQuery({queryKey:[...key,'recruitments','calendar',month],
+    queryFn:()=>recruitmentApi.calendar(session!,calendarDates[0],calendarDates.at(-1)!)})
+  const calendarMeetings=Array.isArray(calendarPolls.data)?calendarPolls.data:[]
+  const selectedMeetings=calendarMeetings.find(day=>day.date===date)
   const save = useMutation({ mutationFn: ({ date, hours }: { date: string; hours: number[] }) => api.addAvailableHours(session!, date, hours),
     onSuccess: async () => {
       setHours([]); setSaved(true)
-      await Promise.all(['availability', 'common', 'overrides', 'month'].map(part =>
+      await Promise.all(['availability', 'common', 'overrides', 'month', 'attendance'].map(part =>
         client.invalidateQueries({ queryKey: [...key, part], refetchType: 'none' })))
       // 저장 후 GET 실패는 PATCH 재전송과 구분하고 조회만 재시도한다.
       await query.refetch()
@@ -120,7 +128,7 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
     setDate(null); setHours([]); setSaved(false); save.reset()
   }
   return <div className="monthly-workspace">
-    {meetingDate && <RecruitmentCreateModal selectedDate={meetingDate} onClose={closeMeeting} historyManaged={pwa} />}
+    {meetingDate && <RecruitmentCreateModal selectedDate={meetingDate} onClose={closeMeeting} historyManaged={pwa} listOnly initialSelection={selectedMeetingId} />}
     <div className="monthly-heading"><div><h2><CalendarDays size={27} />파티 캘린더</h2><p className="muted">멤버들의 가능한 시간을 한눈에 확인하고,<br className="mobile-break" /> 모이기 좋은 날짜를 찾아보세요.</p></div>
       <div className="month-recommendations" aria-label="이번 달 모이기 좋은 날짜 TOP 3"><strong><Sparkles size={18} />이번 달 모이기 좋은 날짜</strong>
         {recommendations.length ? recommendations.map((item, index) => <button type="button" className="button small" key={item.date} disabled={save.isPending} onClick={() => select(item.date)} aria-label={`추천 날짜 ${item.date} ${item.count}/${item.total}명`}>{index === 0 && '♛ '}{Number(item.date.slice(5, 7))}월 {Number(item.date.slice(8))}일 ({item.count}/{item.total})</button>) : <span className="small-text muted">이달에 남은 추천 날짜가 없습니다.</span>}
@@ -128,15 +136,18 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
     </div>
     {query.isPending && <Loading />}
     {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
+    {calendarPolls.error&&<Feedback error={calendarPolls.error} retry={()=>void calendarPolls.refetch()}/>}
     {save.error && <Feedback error={save.error} retry={() => {
       if (date && hours.length && !inFlight.current) { inFlight.current = true; save.mutate({ date, hours: [...hours].sort((a, b) => a - b) }) }
     }} />}
     <div className="monthly-layout" aria-busy={query.isFetching || save.isPending}>
       <MonthCalendar month={month} days={days} availability={query.data?.availability || { groupId: session!.groupId, days: [] }}
-        memberId={memberId} selected={date} busy={save.isPending || query.isPending || (!query.data && !!query.error)} onSelect={select} onMonth={navigate} />
+        meetingDates={new Set(calendarMeetings.map(day=>day.date))} memberId={memberId} selected={date} busy={save.isPending || query.isPending || (!query.data && !!query.error)} onSelect={select} onMonth={navigate} />
       <DayAvailabilityPanel date={date} day={selectedDay} own={own} summary={summary} names={names} memberId={memberId} selectedHours={hours} busy={save.isPending}
         status={saved && <p role="status" className="feedback success">{query.error ? '일정은 저장되었습니다. 최신 인원 정보를 다시 불러와 주세요.' : '선택한 시간을 가능한 시간으로 저장했습니다.'}</p>}
         onToggle={hour => { setSaved(false); save.reset(); setHours(current => current.includes(hour) ? current.filter(value => value !== hour) : [...current, hour]) }}
+        meetings={selectedMeetings?.meetings??[]} meetingCount={selectedMeetings?.count??0}
+        onMeetingSelect={id=>{if(date&&!save.isPending)openMeeting(date,id)}}
         onRecruitment={() => { if (date && !save.isPending) openMeeting(date) }}
         onSave={() => {
           if (!date || !hours.length || inFlight.current) return

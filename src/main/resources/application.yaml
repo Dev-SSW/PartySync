@@ -25,6 +25,9 @@ spring:
       accept-float-as-int: false
 
 app:
+  discord:
+    encryption-key: ${DISCORD_WEBHOOK_ENCRYPTION_KEY:}
+    public-origin: ${DISCORD_PUBLIC_ORIGIN:https://leoan.p-e.kr}
   push:
     public-key: ${VAPID_PUBLIC_KEY:}
     private-key: ${VAPID_PRIVATE_KEY:}

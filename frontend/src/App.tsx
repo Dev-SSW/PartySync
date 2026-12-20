@@ -1,3 +1,4 @@
+import { PartyDiscordSettings } from './features/discord/DiscordSettings'
 import { prepareAndroidPartyHistory } from './features/pwa/navigation'
 import { PartyLounge } from './features/lounge/PartyLounge'
 import { RecruitmentDetail, RecruitmentForm } from './features/recruitment/Recruitment'
@@ -9,6 +10,7 @@ import { GroupForm } from './pages/GroupForms'
 import { PartyEmptyState } from './components/PartyEmptyState'
 import { RouteErrorState } from './components/RouteErrorState'
 import { RequireMember } from './features/member/Auth'
+import { PartyHomeEntry } from './pages/PartyHome'
 import { Dashboard } from './pages/Dashboard'
 import { Weekly } from './pages/Weekly'
 import { PostList, PostDetail, PostEditor } from './pages/Posts'
@@ -66,7 +68,8 @@ export const routes: RouteObject[] = [
           {
             element: <PartyLayout />,
             children: [
-              { path: '/groups/:groupId', element: <Dashboard /> },
+              { path: '/groups/:groupId', element: <PartyHomeEntry /> },
+              { path: '/groups/:groupId/calendar', element: <Dashboard /> },
               { path: '/groups/:groupId/schedule/weekly', element: <Weekly /> },
               { path: '/groups/:groupId/recruitments/new', element: <RecruitmentForm /> },
               { path: '/groups/:groupId/recruitments/:id/edit', element: <RecruitmentForm editing /> },
@@ -82,6 +85,7 @@ export const routes: RouteObject[] = [
               { path: '/groups/:groupId/members', element: <PartyMembers /> },
               { path: '/groups/:groupId/invite', element: <PartyInvite /> },
               { path: '/groups/:groupId/settings', element: <PartySettings /> },
+              { path: '/groups/:groupId/discord', element: <PartyDiscordSettings /> },
               { path: '/groups/:groupId/help', element: <PartyHelp /> },
               { path: '/groups/:groupId/report', element: <ReportPage /> },
               { path: '/groups/:groupId/notifications', element: <PartyNotificationPage /> },

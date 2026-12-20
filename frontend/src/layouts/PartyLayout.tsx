@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, CircleHelp, MailPlus, MessageSquare, Music2, Repeat2, Settings, Star, UsersRound } from 'lucide-react'
+import { CalendarDays, ChevronDown, House, MessageSquare, Music2, Star, UsersRound } from 'lucide-react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -21,23 +21,23 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
   const defaults = useDefaultParty(account.account?.user.userId, !account.restoring && (!account.account || account.ready))
   const [switching, setSwitching] = useState(false), trigger = useRef<HTMLButtonElement>(null)
   const base = `/groups/${groupId}`
+  const params = new URLSearchParams(location.search)
+  const legacyCalendar = location.pathname === base && params.get('view') !== 'recruitment' && (params.has('date') || params.has('meetingDate'))
+  const calendar = legacyCalendar || location.pathname === base + '/calendar' || location.pathname === base + '/schedule/weekly'
+  const boardRecruitment = location.pathname.startsWith(base + '/recruitments/') && (location.state as {fromBoard?:boolean}|null)?.fromBoard === true
+  const management = ['/manage', '/members', '/invite', '/settings', '/discord', '/help'].some(path => location.pathname === base + path)
   const links = [
-    { to: base, label: '캘린더', icon: CalendarDays, end: true },
-    { to: base + '/schedule/weekly', label: '일정 설정', icon: Repeat2 },
-    { to: base + '/posts', label: '게시판', icon: MessageSquare },
-    { to: base + '/lounge', label: '파티 라운지', icon: Music2 },
-    { to: base + '/members', label: '멤버 관리', icon: UsersRound },
-    { to: base + '/invite', label: '초대하기', icon: MailPlus },
-    { to: base + '/settings', label: '파티 설정', icon: Settings },
-    { to: base + '/help', label: '도움말', icon: CircleHelp },
+    { to: base, label: '홈', Icon: House, active: !legacyCalendar && !boardRecruitment && (location.pathname === base || location.pathname.startsWith(base + '/recruitments/')) },
+    { to: base + '/calendar', label: '캘린더', Icon: CalendarDays, active: calendar },
+    { to: base + '/posts', label: '게시판', Icon: MessageSquare, active: boardRecruitment || location.pathname === base + '/posts' || location.pathname.startsWith(base + '/posts/') || location.pathname === base + '/categories' },
+    { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
+    { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
   ]
-  const management = ['/manage', '/members', '/invite', '/settings', '/help'].some(path => location.pathname === base + path)
   const name = group.data?.name || session!.name
   return <div className="party-frame">
-    <aside className="party-sidebar"><nav aria-label="파티 메뉴">{links.map(({ to, label, icon: Icon, end }) => {
-      const active = location.pathname === to || (!end && location.pathname.startsWith(to + '/')) || (label === '게시판' && location.pathname === base + '/categories')
-      return <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''}><Icon size={21} /><span>{label}</span></Link>
-    })}</nav></aside>
+    <aside className="party-sidebar"><nav aria-label="파티 메뉴">{links.map(({to,label,Icon,active}) =>
+      <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''}><Icon size={21} /><span>{label}</span></Link>
+    )}</nav></aside>
     <div className="party-main">
       <section className="party-context" aria-label="현재 파티 정보">
         <span className="party-icon"><UsersRound size={25} /></span>
@@ -58,14 +58,7 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
       </main>
     </div>
     <nav className="party-bottom-nav" aria-label="모바일 파티 메뉴">
-      {([
-        { to: base, label: '캘린더', Icon: CalendarDays, active: location.pathname === base },
-        { to: base + '/schedule/weekly', label: '일정 설정', Icon: Repeat2, active: location.pathname === base + '/schedule/weekly' },
-        { to: base + '/posts', label: '게시판', Icon: MessageSquare,
-          active: location.pathname.startsWith(base + '/posts') || location.pathname === base + '/categories' },
-        { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
-        { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
-      ]).map(({to,label,Icon,active}) => <Link key={to} to={to}
+      {links.map(({to,label,Icon,active}) => <Link key={to} to={to}
         className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}><Icon size={21}/><span>{label}</span></Link>)}
     </nav>
   </div>

@@ -10,7 +10,7 @@ const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
- 'P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal',
+ 'P-00-party-home','P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal','M-06-discord',
  'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
@@ -36,7 +36,8 @@ const pages = [
  ['A-06-recovery','/account/recovery','owner','h1'],
  ['N-01-notifications','/notifications','owner','.inbox-page'],
  ['N-02-notification-settings','/notification-settings','owner','.push-display-settings'],
- ['P-01-calendar','/groups/1','owner','[aria-label="월간 캘린더"]'],
+ ['P-00-party-home','/groups/1','owner','.party-home-page'],
+ ['P-01-calendar','/groups/1/calendar','owner','[aria-label="월간 캘린더"]'],
  ['P-03-recruitments','/groups/1?view=recruitment','owner','.recruitment-workspace'],
  ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
  ['R-01-recruitment-create','/groups/1/recruitments/new','owner','.recruitment-form-compact'],
@@ -57,6 +58,8 @@ const pages = [
  ['M-02-members','/groups/1/members','owner','.management-page'],
  ['M-03-invite','/groups/1/invite','owner','.management-page'],
  ['M-04-settings','/groups/1/settings','owner','.management-page'],
+ ['M-06-discord','/groups/1/discord','owner','.discord-settings-grid'],
+ ['M-06-discord-empty','/groups/1/discord','owner','.discord-settings-grid','empty'],
  ['M-05-help','/groups/1/help','owner','.management-page'],
  ['N-03-party-notifications','/groups/1/notifications','owner','.inbox-page'],
  ['N-04-party-notification-settings','/groups/1/notification-settings','owner','.push-display-settings'],
@@ -68,11 +71,11 @@ const pages = [
 const overlays = [
  {id:'G-profile-menu',url:'/',mode:'owner',ready:'[role="dialog"]',action:'profile'},
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
- {id:'P-calendar-day',url:'/groups/1',mode:'owner',ready:'.day-hour-row',action:'date'},
- {id:'R-recruitment-modal',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
+ {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
+ {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
- {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week',expectedText:'주간 일정 설정'},
- {id:'S-repeating-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'repeating',expectedText:'반복 일정 적용 안내'},
+ {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-week-editor',expectedText:'이 주에만 적용되는 날짜별 일정을 한꺼번에 편집합니다.'},
+ {id:'S-repeating-tab',url:'/groups/1/schedule/weekly?mode=repeating',mode:'owner',ready:'.schedule-setting-panel',expectedText:'반복 일정 적용 안내'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
  {id:'M-member-transfer',url:'/groups/1/members',mode:'owner',ready:'[role="dialog"]',action:'transfer'}
@@ -175,12 +178,13 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
   case 'switcher':
    await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
+  case 'recruitment-create':
+   await page.getByRole('button',{name:'모임 투표',exact:true}).click();
+   break;
   case 'date':
   case 'recruitment':
-  case 'recruitment-create':
-   await page.locator('.month-date:not(.outside-month)').first().click();
-   if(scenario.action!=='date')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
-   if(scenario.action==='recruitment-create')await page.getByRole('button',{name:'새 모임 만들기'}).click();
+   await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
+   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
    break;
   case 'poll-custom':
    await page.getByRole('button',{name:'직접 설정'}).click();
@@ -194,9 +198,9 @@ async function interact(page,scenario){
    }
    break;
   case 'week':
-   await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
+   await page.getByRole('link',{name:'주간 일정',exact:true}).click();break;
   case 'repeating':
-   await page.getByRole('button',{name:'반복 일정 설정'}).click();break;
+   await page.getByRole('link',{name:'반복 일정',exact:true}).click();break;
   case 'recovery':
    await page.getByRole('button',{name:/복구 코드 관리/}).first().click();break;
   case 'chat':
@@ -318,8 +322,7 @@ async function capture(browser,viewport,scenario){
     });
     entry.dateTimeFields=fields;
     if(!fields||fields.timeInputs!==1||
-       (scenario.id==='R-recruitment-create-modal'
-         ? !fields.fixedDate||fields.dateInputs!==0 : fields.dateInputs!==1)){
+       fields.dateInputs!==1){
       visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
     }
   }

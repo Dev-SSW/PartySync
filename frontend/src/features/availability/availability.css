@@ -265,3 +265,9 @@
 .grid-heading .calendar-saturday { color:#a8d2ff; }
 .month-date.selected-date .date-number.calendar-sunday,
 .month-date.selected-date .date-number.calendar-saturday { text-shadow:0 1px 2px #33204a; }
+
+.monthly-dashboard .month-date.meeting-date { background:#254d43; }
+.monthly-dashboard .month-date.meeting-date.selected-date { background:#254d43; outline:3px solid #b5ecd0; }
+.meeting-dot-example { display:inline-block; background:#254d43; border:1px solid #7bbb9d; width:10px; height:10px; border-radius:3px; }
+.day-meeting-summary { display:grid; gap:.3rem; margin-block:.4rem; }
+.day-meeting-summary button { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.4rem; text-align:left; background:#254d43; color:#e2f7eb; border:1px solid #416e5d; border-radius:.4rem; padding:.4rem; font-size:.8rem; }

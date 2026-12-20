@@ -18,9 +18,10 @@ const base={recruitmentId:100,groupId:1,authorMemberId:10,authorNickname:'Owner'
   capacity:2,participatingCount:0,availableSeats:2,status:'OPEN',myResponse:null,
   participants:[],version:0,createdAt:'2026-12-06T09:00:00Z',updatedAt:'2026-12-06T09:00:00Z'}
 function setup(path='/groups/1', full=false, scenario: {
-  initialGetFails?: boolean; backgroundGetFails?: boolean; conflictOnEdit?: boolean
+  initialGetFails?: boolean; backgroundGetFails?: boolean; conflictOnEdit?: boolean; conflictOnVote?: boolean; instantDeadline?: string
 } = {}) {
-  let item={...base,myResponse:null as null | string,status:full?'FULL':'OPEN'}
+  let item={...base,myResponse:null as null | string,status:full?'FULL':'OPEN',
+    ...(scenario.instantDeadline?{recruitmentType:'INSTANT',authorMemberId:11,responseDeadline:scenario.instantDeadline}:{})}
   let lastKey=''
   let detailGets=0
   const fetch=vi.fn(async (url:string,options:RequestInit={})=>{
@@ -41,6 +42,7 @@ function setup(path='/groups/1', full=false, scenario: {
       return reply(item,201)
     }
     if(p==='/api/groups/1/recruitments/100/my-response' && options?.method==='PUT') {
+      if(scenario.conflictOnVote){item={...item,status:'CLOSED'};return reply({code:'RECRUITMENT_CLOSED'},409)}
       const selected=(JSON.parse(options.body as string) as {response:string}).response
       item={...item,myResponse:selected,participatingCount:selected==='PARTICIPATING'?1:0,
         availableSeats:selected==='PARTICIPATING'?1:2}
@@ -219,4 +221,24 @@ it('모임 수정 중 충돌 409를 받아도 작성 내용이 유지되고 원�
   const input=JSON.parse(patch![1]?.body as string) as {version:number;title:string}
   expect(input).toMatchObject({version:0,title:'충돌 후에도 지킬 제목'})
   expect(screen.getByRole('button',{name:'수정 저장'})).toBeEnabled()
+})
+
+
+it('즉석 모집 상세는 화면을 유지한 채 마감 시 최종 결과로 갱신한다',async()=>{
+  const {changeRemote,detailGets}=setup('/groups/1/recruitments/100',false,
+    {instantDeadline:new Date(Date.now()+1200).toISOString()})
+  await screen.findByRole('heading',{name:'참여 여부 선택'})
+  changeRemote({status:'CLOSED'})
+  await screen.findByText('응답 기간이 종료됐습니다.',{}, {timeout:7000})
+  expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
+  expect(detailGets()).toBeGreaterThan(1)
+})
+
+it('즉석 모집 응답이 409로 거절되면 상세를 즉시 다시 조회한다',async()=>{
+  const {detailGets}=setup('/groups/1/recruitments/100',false,
+    {instantDeadline:new Date(Date.now()+60000).toISOString(),conflictOnVote:true})
+  await userEvent.click(await screen.findByRole('button',{name:'참여'}))
+  await screen.findByText('응답 기간이 종료됐습니다.')
+  expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
+  expect(detailGets()).toBeGreaterThan(1)
 })

@@ -470,3 +470,17 @@ it('저장 실패는 기존 설정을 유지하며 오류로 표시한다',async
   expect(individual).toBeChecked()
   expect(await readPushDisplayMode()).toBe('individual')
 })
+
+
+it('만료된 즉석 모집 푸시는 표시하지 않고 아직 유효한 푸시와 마감 알림은 유지한다',async()=>{
+  const w=worker()
+  const expiresAt=Date.now()+60_000
+  await w.push({...message('INSTANT_RECRUITMENT',1),expiresAt:String(expiresAt)})
+  expect(w.showNotification).toHaveBeenCalledTimes(1)
+  w.advance(61_000)
+  await w.push({...message('INSTANT_RECRUITMENT',2),expiresAt:String(expiresAt)})
+  expect(w.showNotification).toHaveBeenCalledTimes(1)
+  // Closure uses the same notification preference/event but has no expiry.
+  await w.push(message('INSTANT_RECRUITMENT',3))
+  expect(w.showNotification).toHaveBeenCalledTimes(2)
+})

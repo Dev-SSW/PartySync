@@ -124,7 +124,7 @@ it('Android 설치형 PWA는 로그인에서 연 독립 정책 페이지를 뒤�
 
 describe('운영 정책 문서 모바일 목차 UI/UX', () => {
   it.each([
-    ['privacy',10],
+    ['privacy',11],
     ['terms',10],
     ['community',7],
   ] as const)('%s 정책의 모바일 접이식 목차와 PC 목차는 같은 본문 항목을 가리킨다', async (kind,count) => {

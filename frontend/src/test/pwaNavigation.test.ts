@@ -11,10 +11,10 @@ it('주요 메뉴는 동급이고 이전 메뉴의 필터나 상세 화면을 �
   ])
   expect(planPartyHistory(history([root,root+'/manage',root+'/members']),2,root,null)).toMatchObject([{action:'POP',path:root,index:0,delta:-2}])
 })
-it('동급 메뉴를 100회 바꿔도 캘린더와 현재 메뉴만 유지한다',()=>{
+it('동급 메뉴를 100회 바꿔도 홈과 현재 메뉴만 유지한다',()=>{
   let current=history([root,root+'/posts?page=2'])
   for(let i=0;i<100;i++){
-    const target=[root+'/manage',root+'/lounge',root+'/schedule/weekly'][i%3]
+    const target=[root+'/manage',root+'/lounge',root+'/calendar'][i%3]
     const steps=planPartyHistory(current,1,target,null)!
     expect(steps).toMatchObject([{action:'REPLACE',index:1,paths:[root,target]}])
     current=history(steps[0].paths)
@@ -30,7 +30,7 @@ it('상세와 수정은 실제 상위 목록의 필터만 유지한다',()=>{
 })
 it('알림 직접 진입과 파티 전환도 정해진 계층을 구성한다',()=>{
   expect(partyRouteChain(root+'/notification-settings',null)).toEqual([root,root+'/notifications',root+'/notification-settings'])
-  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root,root+'?view=recruitment',root+'/recruitments/9'])
+  expect(partyRouteChain(root+'/recruitments/9',null)).toEqual([root,root+'/recruitments/9'])
   expect(partyRouteChain(root+'/recruitments/9',{fromBoard:true},[root,root+'/posts?page=2'])).toEqual([root,root+'/posts?page=2',root+'/recruitments/9'])
   expect(planPartyHistory(history([root,root+'/manage',root+'/members']),2,'/groups/2',null)).toMatchObject([{action:'POP',index:0,delta:-2},{action:'REPLACE',path:'/groups/2',index:0,paths:['/groups/2']}])
 })
@@ -91,7 +91,10 @@ it('초대 경로 인증 및 파티 생성 약관 모달은 해당 부모를 보
 it('캘린더·일정·라운지 내부 탭은 각 기본 화면 아래 계층으로 복귀한다',()=>{
   expect(partyRouteChain(root+'?view=recruitment',null)).toEqual([root,root+'?view=recruitment'])
   const weekly=root+'/schedule/weekly'
-  expect(partyRouteChain(weekly+'?mode=repeating',null)).toEqual([root,weekly,weekly+'?mode=repeating'])
+  expect(partyRouteChain(weekly+'?mode=repeating',null)).toEqual([root,root+'/calendar',weekly,weekly+'?mode=repeating'])
+  expect(partyRouteChain(root+'/calendar?date=2030-01-01&meetingDate=2030-01-01',null)).toEqual([root,root+'/calendar?date=2030-01-01',root+'/calendar?date=2030-01-01&meetingDate=2030-01-01'])
+  expect(partyRouteChain(root+'/recruitments/9',{fromHome:true})).toEqual([root,root+'/recruitments/9'])
+  expect(partyRouteChain(root+'/recruitments/9/edit',{fromHome:true})).toEqual([root,root+'/recruitments/9',root+'/recruitments/9/edit'])
   const lounge=root+'/lounge',games=lounge+'?tab=games'
   expect(partyRouteChain(games+'&game=balance',null)).toEqual([root,lounge,games,games+'&game=balance'])
   expect(planPartyHistory(history([root,lounge,games,games+'&game=balance']),3,games+'&game=ladder',null)).toMatchObject([{action:'REPLACE',index:3,paths:[root,lounge,games,games+'&game=ladder']}])

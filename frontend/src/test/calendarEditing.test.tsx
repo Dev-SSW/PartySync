@@ -64,7 +64,7 @@ function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; s
   vi.stubGlobal('fetch', fetch)
   writeSessions([{ groupId: 1, name: '편집 테스트 파티', token: 'A'.repeat(43), revision: 'edit' }])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  const router = createMemoryRouter(routes, { initialEntries: ['/groups/1'] })
+  const router = createMemoryRouter(routes, { initialEntries: ['/groups/1/calendar'] })
   render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
   const writes = () => fetch.mock.calls.filter(([, init]) => ['PATCH', 'PUT', 'DELETE'].includes(init?.method || ''))
   return { date, dates, fetch, writes, overrides, client, router, failures, recover: () => { fail = false; refreshFail = false; failures.clear() } }
@@ -253,8 +253,8 @@ describe('월간 버튼 PATCH 저장', () => {
   it('다른 메뉴로 이동해도 미저장 선택을 자동 저장하지 않는다', async () => {
     const { date, writes, router } = setup()
     await select(date); await userEvent.click(hour('22:00~23:00'))
-    await userEvent.click(within(screen.getByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '도움말' }))
-    expect(router.state.location.pathname).toBe('/groups/1/help')
+    await userEvent.click(within(screen.getByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '파티 관리' }))
+    expect(router.state.location.pathname).toBe('/groups/1/manage')
     expect(writes()).toHaveLength(0)
   })
 })

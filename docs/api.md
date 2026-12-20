@@ -669,3 +669,9 @@ returnTo는 /join, /join/{허용된 코드} 및 선택적 nickname만 허용한�
 Item: notificationId, groupId, type(SCHEDULE/COMMENT/NOTICE), title, body, targetId(게시글), commentId, targetDate, createdAt(UTC), readAt(UTC 또는 null). 읽은 알림도 보존합니다. 읽음 API는 멱등적이며 푸시 구독·권한과 무관합니다. 자동 삭제 정책은 없습니다. 파티 삭제 시 관련 알림만 삭제합니다. 삭제된 게시글의 알림은 이력을 유지하고 대상 조회에서 안전한 오류를 안내합니다.
 
 일정의 실제 저장 상태 변경, 타인의 새 댓글(활성 게시글 작성자만), 파티장의 false→true 공지 고정만 저장 트랜잭션에서 생성합니다. 일정 요청은 멤버 잠금 및 기존 상태 비교로 재시도 중복을 막고, 댓글 ID/이벤트 UUID와 수신 멤버의 유일 제약으로 이벤트별 중복을 막습니다. 공지 고정은 기존 파티장 잠금 아래 상태를 비교합니다. 푸시 대기 push_delivery는 별개이며 일정만 기존 정책대로 발송합니다.
+
+### Discord 연동 (파티장 전용)
+- `GET /api/groups/{groupId}/discord`: 사용 가능 여부, 연결 여부, 일반/즉석 전송 설정, 테스트 상태. 웹훅 원문은 반환하지 않는다.
+- `PUT /api/groups/{groupId}/discord`: `webhookUrl`(신규/변경 시 문자열, 기존 주소 유지 시 null), `plannedEnabled`, `instantEnabled`. 새 주소는 이전 대기 전송 및 메시지 매핑을 폐기한다.
+- `POST /api/groups/{groupId}/discord/test`: 테스트 메시지를 비동기 큐에 등록한다(중복 및 30초 제한).
+- `DELETE /api/groups/{groupId}/discord`: 연결 및 대기 전송 제거. 이미 게시된 메시지는 제거하지 않는다.

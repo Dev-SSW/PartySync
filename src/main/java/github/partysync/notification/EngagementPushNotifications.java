@@ -35,7 +35,7 @@ public class EngagementPushNotifications {
             FROM recruitment r JOIN recruitment_response rr ON rr.recruitment_id=r.id
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             WHERE m.active AND rr.response='PARTICIPATING'
-              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """);
         db.update("""
@@ -46,7 +46,7 @@ public class EngagementPushNotifications {
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
             WHERE m.active AND rr.response='PARTICIPATING'
-              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
               AND restriction.lifted_at IS NULL
               AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
             ON CONFLICT(user_id,event_key) DO NOTHING
@@ -62,7 +62,7 @@ public class EngagementPushNotifications {
                 LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
                 LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_START'
                 WHERE m.active AND rr.response='PARTICIPATING'
-                  AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+                  AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
                   AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
@@ -83,7 +83,7 @@ public class EngagementPushNotifications {
                        '아직 응답하지 않은 모임이 있어요: ' || r.title,r.id,'unanswered:' || r.id || ':'
                     || ?
                 FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
-                WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                   AND r.created_at<=now()-(?::int * interval '1 hour')
                   AND (?::int=1 OR EXISTS (
                     SELECT 1 FROM in_app_notification prior
@@ -101,7 +101,7 @@ public class EngagementPushNotifications {
                 FROM recruitment r
                 JOIN group_member m ON m.group_id=r.group_id AND m.active
                 JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
-                WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                   AND r.created_at<=now()-(?::int * interval '1 hour')
                   AND (?::int=1 OR EXISTS(
                     SELECT 1 FROM in_app_notification prior
@@ -124,7 +124,7 @@ public class EngagementPushNotifications {
                     LEFT JOIN user_session u ON u.id=s.user_session_id
                     LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
                     LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
-                    WHERE r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
+                    WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
                       AND r.created_at<=now()-(?::int * interval '1 hour')
                       AND (?::int=1 OR EXISTS (
                         SELECT 1 FROM engagement_push_delivery prior
@@ -180,17 +180,18 @@ public class EngagementPushNotifications {
     @Transactional
     public void enqueueInbox(long groupId,String key,String kind) {
         if(!gateway.enabled()) return;
-        if(!List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(kind)) return;
+        if(!List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED","INSTANT_CLOSED").contains(kind)) return;
         String category=switch(kind) {
             case "COMMENT" -> "COMMENT";
             case "NOTICE" -> "NOTICE";
-            case "RECRUITMENT_CLOSED" -> "RECRUITMENT";
+            case "RECRUITMENT_CLOSED","INSTANT_CLOSED" -> "RECRUITMENT";
             default -> "BOARD_POLL";
         };
         String preference=switch(kind) {
             case "COMMENT" -> "COMMENT_NEW";
             case "NOTICE" -> "NOTICE_NEW";
             case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
+            case "INSTANT_CLOSED" -> "INSTANT_RECRUITMENT";
             default -> "BOARD_POLL_CLOSED";
         };
         String deliveryKey=kind.equals("COMMENT")
@@ -386,8 +387,13 @@ public class EngagementPushNotifications {
             case "POLL_CLOSED" -> "BOARD_POLL_CLOSED";
             case "POLL_CREATED" -> "BOARD_POLL_CREATED";
             case "RECRUITMENT_CLOSED" -> "RECRUITMENT_CLOSED";
+            case "INSTANT_CLOSED" -> "INSTANT_RECRUITMENT";
             default -> throw new IllegalStateException("Unexpected push kind");
         };
+        if(job.kind().equals("INSTANT_CLOSED")&&!Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM recruitment r WHERE r.id=? AND r.group_id=? AND r.recruitment_type='INSTANT'
+                AND r.status='CLOSED' AND (CASE WHEN r.cancelled THEN r.updated_at ELSE r.response_deadline END)>now()-interval '15 minutes')
+            """,Boolean.class,job.targetId(),job.groupId()))) {complete(job);return;}
         if(!rules.mayDeliver(job.memberId()) || !rules.enabled(job.memberId(),event)) {complete(job);return;}
         if(job.kind().equals("WEEKLY") &&
             Boolean.TRUE.equals(db.queryForObject("""
@@ -418,7 +424,7 @@ public class EngagementPushNotifications {
             title=PushTitles.party(member.get("name"),"새 게시판 투표");
             body="새 게시판 투표가 등록됐어요: "+boardPoll.getFirst().get("title");
             url="/groups/"+job.groupId()+"/posts/"+job.targetId();
-        } else if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED").contains(job.kind())) {
+        } else if(List.of("COMMENT","NOTICE","POLL_CLOSED","RECRUITMENT_CLOSED","INSTANT_CLOSED").contains(job.kind())) {
             boolean digest=job.kind().equals("COMMENT");
             // Immediate pushes use the exact originating inbox event. A second
             // notice must never reuse the latest unread notice's payload.
@@ -443,25 +449,26 @@ public class EngagementPushNotifications {
                 WHERE n.recipient_id=? AND n.group_id=?
                   AND n.type=? AND (?::text IS NULL OR n.event_key=?)
                   AND n.read_at IS NULL
-                  AND (?::text='RECRUITMENT_CLOSED' OR item.id IS NOT NULL)
+                  AND (?::text IN ('RECRUITMENT_CLOSED','INSTANT_CLOSED') OR item.id IS NOT NULL)
                   AND (?::text<>'NOTICE' OR item.pinned)
                 ORDER BY n.id DESC LIMIT 1
                 """,job.memberId(),job.groupId(),
                 job.kind().equals("POLL_CLOSED")?"BOARD_POLL":
-                    job.kind().equals("RECRUITMENT_CLOSED")?"RECRUITMENT":job.kind(),
+                    (job.kind().equals("RECRUITMENT_CLOSED")||job.kind().equals("INSTANT_CLOSED"))?"RECRUITMENT":job.kind(),
                 notificationKey,notificationKey,job.kind(),job.kind());
             if(inbox.isEmpty()) {complete(job);return;}
             title=PushTitles.party(member.get("name"),switch(job.kind()) {
                 case "NOTICE" -> "고정 공지";
                 case "COMMENT" -> "새 댓글";
                 case "RECRUITMENT_CLOSED" -> "모임 투표 마감";
+                case "INSTANT_CLOSED" -> (String)inbox.getFirst().get("title");
                 default -> "게시판 투표 마감";
             });
             int currentCount=digest?inbox.size():job.count();
             body=digest&&currentCount>1
                 ? (job.kind().equals("COMMENT")?"새 댓글":"새 공지")+" "+currentCount+"건이 등록되었어요."
                 : (String)inbox.getFirst().get("body");
-            url=job.kind().equals("RECRUITMENT_CLOSED")
+            url=(job.kind().equals("RECRUITMENT_CLOSED")||job.kind().equals("INSTANT_CLOSED"))
                 ? "/groups/"+job.groupId()+"/recruitments/"+inbox.getFirst().get("target_id")
                 : currentCount>1?"/groups/"+job.groupId()+"/posts"
                 : "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");

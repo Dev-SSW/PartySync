@@ -283,6 +283,12 @@ class PushApiIntegrationTest {
         long memberId=member.member().memberId();
         assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isTrue();
         assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_CLOSED")).isTrue();
+        assertThat(deliveryRules.enabled(memberId,"INSTANT_RECRUITMENT")).isTrue();
+        mvc.perform(put("/api/members/me/push/events/INSTANT_RECRUITMENT")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":false}"))
+            .andExpect(status().isNoContent());
+        assertThat(deliveryRules.enabled(memberId,"INSTANT_RECRUITMENT")).isFalse();
         assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_START")).isTrue();
         mvc.perform(put("/api/members/me/push/events/BOARD_POLL_CLOSED")
                 .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))

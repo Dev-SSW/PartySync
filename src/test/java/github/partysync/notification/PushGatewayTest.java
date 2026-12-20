@@ -50,6 +50,13 @@ class PushGatewayTest {
         assertThat(request.headers().firstValue("TTL")).contains("3600");
         assertThat(request.headers().firstValue("Content-Encoding")).contains("aes128gcm");
     }
+    @Test void transientNotificationUsesDeadlineBoundedTtl() throws Exception {
+        var server=keys(); var receiver=keys();
+        var gateway=new PushGateway(server.publicKey(),server.privateKey(),"mailto:test@example.com");
+        var request=gateway.buildRequest("https://fcm.googleapis.com/fcm/send/device",
+            receiver.publicKey(),Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]),"{}",37);
+        assertThat(request.headers().firstValue("TTL")).contains("37");
+    }
     @Test void disabledAndMisconfiguredKeysDoNotExposeSecrets() throws Exception {
         assertThat(new PushGateway("","","").enabled()).isFalse();
         var a=keys(); var b=keys();
