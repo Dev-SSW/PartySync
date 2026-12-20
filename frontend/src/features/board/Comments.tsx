@@ -18,6 +18,8 @@ export function Comments({ postId }: { postId: number }) {
   const [reply,setReply]=useState('')
   const guard = useRef(false)
   const [confirmedReplies,setConfirmedReplies] = useState<PostComment[]>([])
+  const confirmedRepliesRef = useRef(confirmedReplies)
+  useEffect(() => { confirmedRepliesRef.current = confirmedReplies }, [confirmedReplies])
   const query = useInfiniteQuery({ queryKey, initialPageParam: 0, queryFn: ({ pageParam }) => boardApi.comments(session!, postId, pageParam), getNextPageParam: last => last.hasNext ? last.nextAfter : undefined })
   const refresh = () => client.invalidateQueries({ queryKey })
   const add = useMutation({
@@ -48,6 +50,39 @@ export function Comments({ postId }: { postId: number }) {
       return next.length === previous.length ? previous : next
     })
   }, [query.data])
+  // A locally confirmed reply may be beyond the loaded cursor window. Recheck
+  // its exact ID whenever the server pages are refreshed: an administrator in
+  // another session may have deleted it. A cursor starting immediately before
+  // the ID returns that reply if and only if it still exists in this post.
+  const pages = query.data?.pages
+  useEffect(() => {
+    if (!pages?.length) return
+    const loadedIds = new Set(pages.flatMap(page => page.content.map(item => item.commentId)))
+    const last = pages[pages.length - 1]
+    const outside = confirmedRepliesRef.current.filter(item =>
+      !loadedIds.has(item.commentId) && last.hasNext && item.commentId > last.nextAfter)
+    if (!outside.length) return
+    let cancelled = false
+    void Promise.all(outside.map(async item => {
+      try {
+        const page = await boardApi.comments(session!, postId, item.commentId - 1)
+        return [item.commentId, page.content.find(value => value.commentId === item.commentId) ?? null] as const
+      } catch {
+        // A transient lookup failure must not erase a successfully saved reply.
+        return [item.commentId, undefined] as const
+      }
+    })).then(results => {
+      if (cancelled) return
+      const verified = new Map<number, PostComment | null | undefined>(results)
+      setConfirmedReplies(previous => previous.flatMap(item => {
+        if (!verified.has(item.commentId)) return [item]
+        const current = verified.get(item.commentId)
+        return current === null ? [] : [current ?? item]
+      }))
+    })
+    return () => { cancelled = true }
+  }, [pages, query.dataUpdatedAt, postId, session])
+
   const loaded = query.data?.pages.flatMap(page => page.content || []) || []
   const loadedIds = new Set(loaded.map(item => item.commentId))
   const items = [...loaded, ...confirmedReplies.filter(item => !loadedIds.has(item.commentId))]
