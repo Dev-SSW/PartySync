@@ -88,10 +88,14 @@ it.each([
   expect(result).toHaveTextContent('불참 · 1명')
   expect(result).toHaveTextContent('미정 · 3명')
   expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
-  expect(screen.getByText(state.closeReason==='MANUAL'?'수동 종료':'기간 마감')).toBeInTheDocument()
+  expect(screen.getByText(state.closeReason==='MANUAL'?'수동 종료':'기간 마감', {selector:'.recruitment-detail-head .recruitment-status'})).toBeInTheDocument()
  } else {
   const join=screen.getByRole('button',{name:'참여'})
-  if(state.status==='FULL')expect(join).toBeDisabled()
+  if(state.status==='FULL'){
+   expect(join).toBeDisabled()
+   expect(screen.getByText('정원 충족', {selector:'.recruitment-detail-head .recruitment-status'})).toBeVisible()
+   expect(screen.getByText('정원이 찼습니다. 빈자리가 생기면 참여할 수 있습니다.')).toBeVisible()
+  }
   else expect(join).toBeEnabled()
   expect(screen.getByRole('button',{name:'불참'})).toBeEnabled()
   expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()

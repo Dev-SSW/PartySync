@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { CalendarDays, Check, Pencil, Vote } from 'lucide-react'
+import { RecruitmentStatus } from '../recruitment/RecruitmentStatus'
 import type { Recruitment } from '../recruitment/api'
 import type { MemberAvailability } from '../../types/api'
 import { time, weekdayIndex, DAY_LABELS, type ScheduleDay } from '../../utils/schedule'
@@ -25,9 +26,9 @@ export function DayAvailabilityPanel({ date, day, own, names, memberId, selected
     {date&&<section className="day-meeting-summary" aria-label="이 날짜 모임">
       <h4>모임 투표 ({meetingCount})</h4>
       {meetings.length===0&&<p className="muted small-text">등록된 모임 투표가 없습니다.</p>}
-      {meetings.map(item=><button type="button" key={item.recruitmentId} disabled={busy} onClick={()=>onMeetingSelect?.(item.recruitmentId)}>
+      {meetings.map(item=><button type="button" key={item.recruitmentId} data-recruitment-status={item.status} disabled={busy} onClick={()=>onMeetingSelect?.(item.recruitmentId)}>
         <span>{new Date(item.startsAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})} · {item.title}</span>
-        <span>{item.participatingCount}/{item.capacity}명 · {item.status==='CLOSED'?'마감':item.status==='FULL'?'정원 충족':'진행 중'}</span></button>)}
+        <span>{item.participatingCount}/{item.capacity}명</span><RecruitmentStatus item={item}/></button>)}
     </section>}
     <h4>시간대별 가능 인원 및 멤버</h4>
     <div ref={scroll} className="day-hour-scroll" role="region" aria-label="시간대별 멤버 목록" tabIndex={0} data-selected-date={date || ''}>
