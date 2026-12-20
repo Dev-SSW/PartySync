@@ -7,6 +7,7 @@ import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { useUnsaved } from '../../hooks/useUnsaved'
 import { api } from '../../api/client'
+import { RecruitmentProgress } from './RecruitmentProgress'
 import { RecruitmentStatus } from './RecruitmentStatus'
 import { recruitmentApi, type Recruitment } from './api'
 
@@ -49,8 +50,8 @@ function InstantCard({item,now,base,origin}:{item:Recruitment;now:number;base:st
     onSettled:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
   return <li data-recruitment-status={item.status}>
     <Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
-      <div><strong>{item.title}</strong><RecruitmentStatus item={item}/><span className="muted small-text">마감까지 {Math.ceil((Date.parse(item.responseDeadline)-now)/60000)}분</span></div>
-      <span>{item.participatingCount}/{item.capacity}명</span>
+      <div className="home-meeting-info"><span className="recruitment-title-row"><strong>{item.title}</strong><RecruitmentStatus item={item}/></span><span className="muted small-text">마감까지 {Math.ceil((Date.parse(item.responseDeadline)-now)/60000)}분</span></div>
+      <RecruitmentProgress item={item}/>
     </Link>
     <div className="daily-attendance-actions home-meeting-vote">
       <button className={own||joined?'declined':'attending'} disabled={mutation.isPending||(!own&&!joined&&item.status==='FULL')}
