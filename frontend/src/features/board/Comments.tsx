@@ -37,7 +37,7 @@ export function Comments({ postId }: { postId: number }) {
     return <article className={'comment '+(nested?'comment-reply':'')} key={item.commentId}>
       <span className="comment-avatar" aria-hidden="true">{item.authorNickname.slice(0, 1)}</span>
       <div className="comment-main"><div className="comment-meta"><strong>{item.authorNickname}</strong><time>{postDate(item.createdAt)}</time></div><TextWithLinks content={item.content} />
-        {!nested&&<button className="comment-reply-action" type="button" disabled={add.isPending} onClick={()=>{setReplyTo(item);setReply('');add.reset()}}>답글</button>}
+        {!nested&&<button className="comment-reply-action" type="button" disabled={add.isPending} onClick={()=>{if(replyTo?.commentId===item.commentId)return;if(reply.trim()&&!window.confirm('작성 중인 답글을 취소할까요?'))return;setReplyTo(item);setReply('');add.reset()}}>답글</button>}
       </div>
       <div className="comment-tools">
       <button type="button" className="button small" aria-label={item.authorNickname+' 댓글 신고'} onClick={()=>setReportComment({id:item.commentId,nickname:item.authorNickname})}>신고</button>
@@ -52,7 +52,7 @@ export function Comments({ postId }: { postId: number }) {
         {(replies.get(item.commentId)??[]).map(child=>row(child,true))}
         {!item.deleted&&replyTo?.commentId===item.commentId&&<form className="comment-reply-form" onSubmit={submitReply}>
           <label>답글 내용<textarea value={reply} maxLength={500} rows={2} onChange={event=>setReply(event.target.value)} disabled={add.isPending}/></label>
-          <div className="comment-submit"><button type="button" className="button small" disabled={add.isPending} onClick={()=>{setReplyTo(null);setReply('');add.reset()}}>취소</button><button className="button primary small" disabled={add.isPending||!reply.trim()}>답글 등록</button></div>
+          <div className="comment-submit"><button type="button" className="button small" disabled={add.isPending} onClick={()=>{if(reply.trim()&&!window.confirm('작성 중인 답글을 취소할까요?'))return;setReplyTo(null);setReply('');add.reset()}}>취소</button><button className="button primary small" disabled={add.isPending||!reply.trim()}>답글 등록</button></div>
           {add.error&&<Feedback error={add.error}/>}
         </form>}
       </div>) : <p className="board-empty">아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.</p>}

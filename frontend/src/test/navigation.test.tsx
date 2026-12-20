@@ -91,7 +91,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
 describe('공통 프레임과 내비게이션', () => {
   it('파티장은 Discord 설정을 연결하고 테스트 전송할 수 있으며 웹훅은 다시 표시하지 않는다', async () => {
     const {fetch,router}=setup('/groups/1/manage')
-    await userEvent.click(await screen.findByRole('link',{name:/Discord 연동/}))
+    await userEvent.click(await within(screen.getByRole('navigation',{name:'파티 메뉴'})).findByRole('link',{name:/Discord 연동/}))
     expect(router.state.location.pathname).toBe('/groups/1/discord')
     const url=await screen.findByLabelText('Webhook URL')
     expect(url).toHaveAttribute('type','password')
@@ -284,7 +284,7 @@ describe('공통 프레임과 내비게이션', () => {
     expect(within(desktop).getAllByRole('link').map(link => link.textContent)).toEqual(expect.arrayContaining(['홈', '캘린더', '게시판', '라운지', '파티 관리','멤버 관리','초대하기','파티 설정']))
     const mobile = screen.getByRole('navigation', { name: '모바일 파티 메뉴' })
     expect(within(mobile).getAllByRole('link').map(link => link.textContent)).toEqual(['홈', '캘린더', '게시판', '라운지', '파티 관리'])
-    expect(within(desktop).getByRole('link', { name: '멤버 관리' })).toHaveAttribute('aria-current', 'page')
+    expect(within(desktop).getByRole('link', { name: '파티 관리' })).toHaveAttribute('aria-current', 'page')
     await userEvent.click(within(mobile).getByRole('link', { name: '파티 관리' }))
     expect(router.state.location.pathname).toBe('/groups/1/manage')
     for (const name of ['멤버 관리', '초대하기', '파티 설정']) expect(within(screen.getByRole('main')).getByRole('link', { name: new RegExp(name) })).toBeInTheDocument()

@@ -61,7 +61,13 @@ public class PostCommentService {
         var value = comments.findByIdAndPostIdAndGroupId(id, postId, groupId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "댓글을 찾을 수 없습니다."));
         if (!value.getAuthor().getId().equals(actor.getId()) && actor.getRole() != GroupRole.OWNER) throw forbidden();
         if (value.isDeleted()) return;
-        if (value.getParentCommentId() == null && comments.existsByParentCommentId(id)) value.redact();
+        if (value.getParentCommentId() != null) {
+            var parent = comments.findByIdAndPostIdAndGroupId(value.getParentCommentId(), postId, groupId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "원본 댓글을 찾을 수 없습니다."));
+            comments.delete(value);
+            comments.flush();
+            if (parent.isDeleted() && !comments.existsByParentCommentId(parent.getId())) comments.delete(parent);
+        } else if (comments.existsByParentCommentId(id)) value.redact();
         else comments.delete(value);
         comments.flush();
     }

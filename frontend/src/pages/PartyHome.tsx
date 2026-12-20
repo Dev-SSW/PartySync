@@ -59,7 +59,7 @@ function PartyHome() {
   const origin = { fromHome: true, partySyncPwaDetailOrigin: pwaDetailOrigin(location) }
   if (group.isPending) return <Loading />
   return <section className="page party-home-page">
-    <div className="section-head"><h1>파티 홈</h1>
+    <div className="section-head"><h1>{group.data?.name || session!.name}</h1>
       <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link></div>
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
     <DailyAttendance/>
