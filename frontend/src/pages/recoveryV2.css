@@ -29,7 +29,7 @@
 .recovery-v2-issued .recovery-confirm,.recovery-v2-manager .recovery-confirm,.account-recovery-aside .recovery-confirm {font-size:12px;font-weight:500;line-height:1.65;display:flex;align-items:center;gap:9px;}
 .recovery-v2-issued .recovery-next,.recovery-v2-manager .recovery-next,.account-recovery-aside .recovery-next {margin:0;}
 .recovery-v2-manager .recovery-panel {gap:15px;}
-.recovery-v2-manager.account-recovery-aside {gap:13px;align-self:start;}
+.recovery-v2-manager.account-recovery-aside {gap:13px;align-self:stretch;}
 .recovery-v2-manager .recovery-balance-banner {background:none;border:0;padding:0;display:flex;align-items:center;justify-content:space-between;gap:12px;}
 .recovery-v2-manager .recovery-balance-banner>span {font-size:13px;color:#d1c4dc;}
 .recovery-v2-manager .recovery-balance-banner strong {font-size:24px;color:#e8cbff;white-space:nowrap;line-height:1.2;}
@@ -70,3 +70,7 @@
  .recovery-v2-issued .recovery-actions .button,.recovery-v2-manager .recovery-actions .button,.account-recovery-aside .recovery-actions .button{font-size:11px;gap:4px;padding:9px 5px;}
  .recovery-v2-closed-card{padding:24px 17px;}
 }
+
+.account-security-grid:has(.account-recovery-aside) { align-items:stretch; }
+.account-security-grid .account-recovery-aside { width:100%; max-width:none; min-width:0; }
+@media(min-width:761px){.account-security-grid:has(.account-recovery-aside){grid-template-columns:repeat(2,minmax(0,1fr));}}

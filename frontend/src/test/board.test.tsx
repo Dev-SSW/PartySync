@@ -13,7 +13,7 @@ const post = { postId: 3, groupId: 1, categoryId: 1, categoryName: '로스트아
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
 function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean; withMeetings?: boolean } = {}) {
   let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
-  let comments: PostComment[] = options.manyComments ? Array.from({ length: 32 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
+  let comments: PostComment[] = options.manyComments ? Array.from({ length: 35 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
   let categories = options.emptyCategories ? [] : [category, { ...category, categoryId: 99, name: '공통' }]
   const meeting = {recruitmentId:44,groupId:1,authorMemberId:10,authorNickname:'주최자',
     title:'협동 게임 모임',description:'참여자 모집',startsAt:'2030-01-01T10:00:00Z',
@@ -78,7 +78,7 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { fetch, router, client }
+  return { fetch, router, client, deleteExternally: (id: number) => { comments = comments.filter(item => item.commentId !== id) } }
 }
 describe('게시판 화면과 API', () => {
   it('게시판에서 일반 모임 중복 목록과 조회 요청을 제거한다',async()=>{
@@ -225,6 +225,65 @@ describe('댓글과 고정 공지', () => {
     await userEvent.click(screen.getByRole('button', { name: '현재 멤버 댓글 삭제' }))
     await screen.findByText('아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.')
     expect(fetch.mock.calls.some(c => c[0].endsWith('/comments') && c[1].method === 'POST' && JSON.parse(c[1].body).content === '새 댓글')).toBe(true)
+  })
+  it('원본 댓글에 답글을 등록하고 답글에는 다시 답글 버튼을 표시하지 않는다',async()=>{
+    const {fetch}=setup('/groups/1/posts/3')
+    await userEvent.type(await screen.findByLabelText('댓글 내용'),'원본 댓글')
+    await userEvent.click(screen.getByRole('button',{name:'댓글 등록'}))
+    await screen.findByText('원본 댓글')
+    await userEvent.click(screen.getByRole('button',{name:'답글'}))
+    await userEvent.type(screen.getByLabelText('답글 내용'),'답글 내용 예시')
+    await userEvent.click(screen.getByRole('button',{name:'답글 등록'}))
+    expect(await screen.findByText('답글 내용 예시')).toBeInTheDocument()
+    expect(screen.getAllByRole('button',{name:'답글'})).toHaveLength(1)
+    expect(fetch.mock.calls.some(c=>c[1]?.method==='POST'&&JSON.parse(c[1].body).parentCommentId===1)).toBe(true)
+  })
+  it('첫 페이지가 가득 차도 새 답글을 바로 표시하고 더 보기 후 중복하지 않는다',async()=>{
+    setup('/groups/1/posts/3',{manyComments:true})
+    await screen.findByText('댓글 1')
+    const thread=screen.getByText('댓글 1').closest('.comment-thread') as HTMLElement
+    await userEvent.click(within(thread).getByRole('button',{name:'답글'}))
+    await userEvent.type(within(thread).getByLabelText('답글 내용'),'페이지 밖 답글')
+    await userEvent.click(within(thread).getByRole('button',{name:'답글 등록'}))
+    expect(await within(thread).findByText('페이지 밖 답글')).toBeInTheDocument()
+    expect(screen.queryByText('댓글 32')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'댓글 더 보기'}))
+    await screen.findByText('댓글 32')
+    expect(screen.getAllByText('페이지 밖 답글')).toHaveLength(1)
+    expect(within(thread).getByText('페이지 밖 답글')).toBeInTheDocument()
+  })
+  it('파티장이 다른 세션에서 삭제한 페이지 밖 답글은 첫 페이지 재조회 후 제거한다',async()=>{
+    const {client,fetch,deleteExternally}=setup('/groups/1/posts/3',{manyComments:true})
+    await screen.findByText('댓글 1')
+    const thread=screen.getByText('댓글 1').closest('.comment-thread') as HTMLElement
+    await userEvent.click(within(thread).getByRole('button',{name:'답글'}))
+    await userEvent.type(within(thread).getByLabelText('답글 내용'),'관리자가 삭제할 답글')
+    await userEvent.click(within(thread).getByRole('button',{name:'답글 등록'}))
+    expect(await within(thread).findByText('관리자가 삭제할 답글')).toBeInTheDocument()
+    await waitFor(()=>expect(fetch.mock.calls.some(([url])=>url.includes('/comments?after=35'))).toBe(true))
+    // An external owner removes the row while this author's cursor remains at 30.
+    deleteExternally(36)
+    const before=fetch.mock.calls.filter(([url])=>url.includes('/comments?after=35')).length
+    await act(async()=>{await client.refetchQueries({predicate:query=>query.queryKey.includes('comments')})})
+    await waitFor(()=>expect(fetch.mock.calls.filter(([url])=>url.includes('/comments?after=35')).length).toBeGreaterThan(before))
+    await waitFor(()=>expect(within(thread).queryByText('관리자가 삭제할 답글')).not.toBeInTheDocument())
+    expect(screen.getByRole('button',{name:'댓글 더 보기'})).toBeInTheDocument()
+    expect(screen.queryByText('댓글 35')).not.toBeInTheDocument()
+  })
+  it('페이지 밖 답글도 즉시 삭제할 수 있다',async()=>{
+    setup('/groups/1/posts/3',{manyComments:true})
+    await screen.findByText('댓글 1')
+    const thread=screen.getByText('댓글 1').closest('.comment-thread') as HTMLElement
+    await userEvent.click(within(thread).getByRole('button',{name:'답글'}))
+    await userEvent.type(within(thread).getByLabelText('답글 내용'),'삭제할 답글')
+    await userEvent.click(within(thread).getByRole('button',{name:'답글 등록'}))
+    const answer=(await within(thread).findByText('삭제할 답글')).closest('article')!
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    await userEvent.click(within(answer).getByRole('button',{name:'현재 멤버 댓글 삭제'}))
+    await waitFor(()=>expect(within(thread).queryByText('삭제할 답글')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button',{name:'댓글 더 보기'}))
+    await screen.findByText('댓글 32')
+    expect(screen.queryByText('삭제할 답글')).not.toBeInTheDocument()
   })
   it('실패한 댓글 초안을 유지한다', async () => {
     setup('/groups/1/posts/3', { failComment: true })

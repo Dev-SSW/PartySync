@@ -4,7 +4,7 @@
 .recruitment-workspace{min-width:0}.recruitment-toolbar{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start;margin-bottom:1.2rem}
 .recruitment-toolbar h2{margin:0 0 .4rem;font-size:1.4rem}.recruitment-toolbar p{margin:0}
 .recruitment-tabs{margin-bottom:1rem}.recruitment-tabs>.button{margin-left:auto}
-.recruitment-list{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:0;padding:0}
+.recruitment-list{list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:0;padding:0}
 .recruitment-card{padding:0;min-width:0;overflow:hidden;background:linear-gradient(145deg,var(--ps-muted-card-bg),var(--ps-card-bg));border-color:var(--ps-border)}.recruitment-card a{display:block;text-decoration:none;color:inherit;padding:1.1rem}
 .recruitment-card a:hover,.recruitment-card a:focus-visible{background:rgba(169,124,219,.09)}
 .recruitment-card-heading{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem}

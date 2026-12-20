@@ -22,8 +22,8 @@ public class PostCommentService {
         this.inbox=inbox;
         this.groups=groups; this.members=members; this.posts=posts; this.comments=comments;
     }
-    public record Item(Long commentId, Long postId, Long authorId, String authorNickname, String content, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        static Item from(PostComment value) { return new Item(value.getId(), value.getPost().getId(), value.getAuthor().getId(), value.getAuthor().getNickname(), value.getContent(), value.getCreatedAt(), value.getUpdatedAt()); }
+    public record Item(Long commentId, Long postId, Long authorId, String authorNickname, String content, LocalDateTime createdAt, LocalDateTime updatedAt, Long parentCommentId, boolean deleted) {
+        static Item from(PostComment value) { return new Item(value.getId(), value.getPost().getId(), value.isDeleted() ? null : value.getAuthor().getId(), value.isDeleted() ? "삭제된 댓글" : value.getAuthor().getNickname(), value.getContent(), value.getCreatedAt(), value.getUpdatedAt(), value.getParentCommentId(), value.isDeleted()); }
     }
     public record Page(List<Item> content, long totalElements, boolean hasNext, long nextAfter) { }
 
@@ -36,12 +36,22 @@ public class PostCommentService {
         return new Page(page, comments.countByPostId(postId), values.size() > size, page.isEmpty() ? after : page.getLast().commentId());
     }
     @Transactional
-    public Item create(Long groupId, Long postId, MemberPrincipal principal, String content) {
+    public Item create(Long groupId, Long postId, MemberPrincipal principal, String content, Long parentCommentId) {
         groups.requireGroupMember(groupId, principal);
         var actor = actor(groupId, principal);
         var post = requirePost(groupId, postId);
-        var saved=comments.saveAndFlush(new PostComment(post, actor, content));
-        inbox.emit(principal,"COMMENT","새 댓글",actor.getNickname()+"님이 내 게시글에 댓글을 남겼어요.",postId,saved.getId(),null,post.getAuthor().getId(),"comment:"+saved.getId());
+        PostComment parent = null;
+        if (parentCommentId != null) {
+            parent = comments.findByIdAndPostIdAndGroupId(parentCommentId, postId, groupId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "원본 댓글을 찾을 수 없습니다."));
+            if (parent.getParentCommentId() != null || parent.isDeleted())
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REPLY", "삭제된 댓글이나 답글에는 답글을 남길 수 없습니다.");
+        }
+        var saved=comments.saveAndFlush(new PostComment(post, actor, content, parentCommentId));
+        if (parent == null)
+            inbox.emit(principal,"COMMENT","새 댓글",actor.getNickname()+"님이 내 게시글에 댓글을 남겼어요.",postId,saved.getId(),null,post.getAuthor().getId(),"comment:"+saved.getId());
+        else
+            inbox.emit(principal,"COMMENT","새 답글",actor.getNickname()+"님이 내 댓글에 답글을 남겼어요.",postId,saved.getId(),null,parent.getAuthor().getId(),"comment:"+saved.getId());
         return Item.from(saved);
     }
     @Transactional
@@ -50,7 +60,16 @@ public class PostCommentService {
         var actor = actor(groupId, principal); requirePost(groupId, postId);
         var value = comments.findByIdAndPostIdAndGroupId(id, postId, groupId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "댓글을 찾을 수 없습니다."));
         if (!value.getAuthor().getId().equals(actor.getId()) && actor.getRole() != GroupRole.OWNER) throw forbidden();
-        comments.delete(value); comments.flush();
+        if (value.isDeleted()) return;
+        if (value.getParentCommentId() != null) {
+            var parent = comments.findByIdAndPostIdAndGroupId(value.getParentCommentId(), postId, groupId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "원본 댓글을 찾을 수 없습니다."));
+            comments.delete(value);
+            comments.flush();
+            if (parent.isDeleted() && !comments.existsByParentCommentId(parent.getId())) comments.delete(parent);
+        } else if (comments.existsByParentCommentId(id)) value.redact();
+        else comments.delete(value);
+        comments.flush();
     }
     private GroupMember actor(Long groupId, MemberPrincipal principal) {
         var actor = members.findForAvailabilityUpdate(principal.groupMemberId()).orElseThrow(this::forbidden);

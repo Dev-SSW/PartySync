@@ -63,7 +63,10 @@ function PartyHome() {
       <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link></div>
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
     <DailyAttendance/>
+    <div className="party-home-middle">
     <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void query.refetch()}/>
+    {query.data?.monthlySuccess!==undefined&&<section className="card party-home-activity"><h2>이번 달 모임 활동</h2><p>모집 성사 <strong>{query.data.monthlySuccess}회</strong> <span className="muted">(실제 개최 횟수 아님)</span></p></section>}
+    </div>
     <section className="card party-home-meetings">
       <div className="section-head party-home-meeting-heading"><h2>모임</h2>
         <div className="party-home-actions">
@@ -71,17 +74,17 @@ function PartyHome() {
           <Link className="button small" to={base + '?view=recruitment'}>전체 보기</Link>
         </div>
       </div>
-      <h3>진행 중인 모임 투표</h3>
+      <div className="party-home-meeting-columns"><section><h3>진행 중인 모임 투표</h3>
       {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void query.refetch()} /> :
         meetings.length ? <ul className="party-home-meeting-list">{meetings.map(item=>
           <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} />)}</ul> :
           <p className="muted small-text">진행 중인 모임 투표가 없습니다.</p>}
-      <h3>다가오는 모임</h3>
+      </section><section><h3>다가오는 모임</h3>
       {!query.isPending&&!query.error&&(upcoming.length?<ul className="party-home-meeting-list">{upcoming.map(item=>
         <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin}/>)}</ul>:
         <p className="muted small-text">다가오는 모임이 없습니다.</p>)}
+      </section></div>
     </section>
-    {query.data?.monthlySuccess!==undefined&&<section className="card party-home-activity"><h2>이번 달 모임 활동</h2><p>모집 성사 <strong>{query.data.monthlySuccess}회</strong> <span className="muted">(실제 개최 횟수 아님)</span></p></section>}
     {creating&&<Modal title="모임 투표 만들기" className="recruitment-date-modal" onClose={closeCreate}>
       <RecruitmentForm embedded onDraftChange={setDirty} onClose={closeCreate} onCreated={()=>{setDirty(false);setCreating(false)}}/>
     </Modal>}
@@ -97,7 +100,7 @@ function HomeMeeting({item,base,origin}: {item:Recruitment;base:string;origin:un
     onError:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
   return <li><Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
     <div><strong>{item.title}</strong><span className="muted small-text">{new Date(item.startsAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</span></div>
-    <span>{item.participatingCount}/{item.capacity}명</span><ChevronRight size={16}/>
+    <span className="home-meeting-count">{item.participatingCount}/{item.capacity}명<progress aria-label="참여 정원" max={item.capacity} value={item.participatingCount}/></span><ChevronRight size={16}/>
   </Link>
   {item.status!=='CLOSED'&&<div className="daily-attendance-actions home-meeting-vote" role="group" aria-label={item.title+' 응답'}>
     {([{value:'PARTICIPATING',label:'참여',style:'attending'},{value:'DECLINED',label:'불참',style:'declined'},{value:'UNDECIDED',label:'미정',style:'undecided'}] as const).map(option=>

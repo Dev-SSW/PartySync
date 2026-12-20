@@ -86,7 +86,7 @@ public class ServiceDesk {
              || req.targetType()==null || !List.of("POST","COMMENT","CHAT","MEMBER").contains(req.targetType())) throw invalid();
         String sql = switch(req.targetType()) {
             case "POST" -> "select count(*) from post where id=? and group_id=?";
-            case "COMMENT" -> "select count(*) from post_comment where id=? and group_id=?";
+            case "COMMENT" -> "select count(*) from post_comment where id=? and group_id=? and not deleted";
             case "CHAT" -> "select count(*) from party_chat_message where id=? and group_id=?";
             case "MEMBER" -> "select count(*) from group_member where id=? and group_id=?";
             default -> throw invalid();

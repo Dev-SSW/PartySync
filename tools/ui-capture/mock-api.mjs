@@ -101,7 +101,7 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/groups/1/common-availability')return json({groupId:1,days:span(q.get('from'),q.get('to')).map(common)});
  if(p==='/groups/1/categories')return json(categories);
  if(p==='/groups/1/posts')return json(pg(empty?[]:posts));
- if(/^\/groups\/1\/posts\/\d+\/comments$/.test(p))return json({content:empty?[]:[{commentId:1,postId:1,authorId:2,authorNickname:'테스트 멤버',content:'확인했습니다.',createdAt:'2026-12-01T10:00:00',updatedAt:'2026-12-01T10:00:00'}],totalElements:empty?0:1,hasNext:false,nextAfter:0});
+ if(/^\/groups\/1\/posts\/\d+\/comments$/.test(p))return json({content:empty?[]:[{commentId:1,postId:1,authorId:2,authorNickname:'테스트 멤버',content:'확인했습니다.',createdAt:'2026-12-01T10:00:00',updatedAt:'2026-12-01T10:00:00'},{commentId:2,parentCommentId:1,postId:1,authorId:1,authorNickname:'파티장',content:'답글 예시입니다.',createdAt:'2026-12-01T10:01:00',updatedAt:'2026-12-01T10:01:00'}],totalElements:empty?0:2,hasNext:false,nextAfter:0});
  if(/^\/groups\/1\/posts\/\d+\/poll$/.test(p))return p.endsWith('/posts/1/poll')?json({code:'POLL_NOT_FOUND'},404):json({postId:2,visibility:'PUBLIC',selectionMode:'SINGLE',closesAt:'2035-12-31T00:00:00+09:00',closed:false,resultsVisible:true,ballotCount:2,myOptionIds:[1],options:[{optionId:1,label:'토요일',voteCount:2,voters:[]},{optionId:2,label:'일요일',voteCount:0,voters:[]}]});
  if(/^\/groups\/1\/posts\/\d+$/.test(p))return json(posts.find(v=>String(v.postId)===p.split('/').at(-1))||posts[0]);
  if(p==='/groups/1/attendance/today'){
@@ -109,14 +109,14 @@ export function mockApi(url,method,mode='owner',empty=false){
   return json({date,members:members.map((m,i)=>({memberId:m.memberId,nickname:m.nickname,response:i===0?'UNDECIDED':'ATTENDING',source:i===0?'NONE':'SCHEDULE'}))})
  }
  if(p==='/groups/1/discord')return json({available:true,connected:!empty,plannedEnabled:true,instantEnabled:true,testStatus:empty?'NONE':'IDLE'});
- if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting],upcoming:[],instant:empty?[]:[{...meeting,recruitmentId:9,recruitmentType:'INSTANT',title:'오늘 함께 게임하기',responseDeadline:new Date(Date.now()+1800000).toISOString()}],monthlySuccess:empty?0:3});
+ if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting],upcoming:empty?[]:[{...meeting,recruitmentId:3,title:'다가오는 모임',status:'CLOSED',closeReason:'DEADLINE',participatingCount:5}],instant:empty?[]:[{...meeting,recruitmentId:9,recruitmentType:'INSTANT',title:'오늘 함께 게임하기',responseDeadline:new Date(Date.now()+1800000).toISOString()}],monthlySuccess:empty?0:3});
  if(p==='/groups/1/recruitments/calendar'){
   const from=q.get('from'),to=q.get('to');
   return json(empty||(from&&calendarDate<from)||(to&&calendarDate>to)?[]:[{date:calendarDate,count:1,meetings:[meeting]}]);
  }
  if(p==='/groups/1/recruitments'){
   const date=q.get('date');
-  return json(pg(empty||(date&&date!==calendarDate)?[]:[meeting]));
+  return json(pg(empty||(date&&date!==calendarDate)?[]:date?[meeting]:[meeting,{...meeting,recruitmentId:2,title:'두 번째 모임 모집'}]));
  }
  if(/^\/groups\/1\/recruitments\/\d+$/.test(p))return json(meeting);
  if(p==='/groups/1/jukebox/playlists')return json(empty?[]:[playlist]);

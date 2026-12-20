@@ -72,6 +72,9 @@ const overlays = [
  {id:'G-profile-menu',url:'/',mode:'owner',ready:'[role="dialog"]',action:'profile'},
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
  {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
+ {id:'R-calendar-create',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'calendar-create'},
+ {id:'L-ladder',url:'/groups/1/lounge?tab=games',mode:'owner',ready:'.ladder-layout',action:'ladder'},
+ {id:'B-comment-reply',url:'/groups/1/posts/1',mode:'owner',ready:'.comment-reply-form',action:'comment-reply'},
  {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
  {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-week-editor',expectedText:'이 주에만 적용되는 날짜별 일정을 한꺼번에 편집합니다.'},
@@ -181,10 +184,18 @@ async function interact(page,scenario){
   case 'recruitment-create':
    await page.getByRole('button',{name:'모임 투표',exact:true}).click();
    break;
+  case 'ladder':
+   await page.getByRole('button',{name:'사다리 타기',exact:true}).click();break;
+  case 'comment-reply':
+   await page.getByRole('button',{name:'답글',exact:true}).first().click();break;
+  case 'calendar-create':
+   await page.locator('.month-date.meeting-date').first().click();
+   await page.locator('.day-hour-row[data-hour="19"]').click();
+   await page.locator('.day-panel-footer-actions .day-recruitment-button').click();break;
   case 'date':
   case 'recruitment':
    await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
-   if(scenario.action==='recruitment')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
+   if(scenario.action==='recruitment')await page.getByRole('button',{name:'이 날짜 모임 전체 보기'}).click();
    break;
   case 'poll-custom':
    await page.getByRole('button',{name:'직접 설정'}).click();
@@ -295,6 +306,13 @@ async function capture(browser,viewport,scenario){
   }).map(element=>element.textContent?.trim().slice(0,60)||element.getAttribute('aria-label')||'button').slice(0,8));
   entry.actionButtonOverflows=buttonOverflows;
   if(buttonOverflows.length){warnings.add('ACTION_BUTTON_LINE_WRAP_OR_OVERFLOW: '+buttonOverflows.join(', '));}
+  if(scenario.id==='P-03-recruitments'){
+    const aligned=await tab.evaluate(()=>{
+      const cards=[...document.querySelectorAll('.recruitment-list>.recruitment-card')].map(e=>e.getBoundingClientRect());
+      return cards.length>=2&&cards.every((r,i)=>i===0||Math.abs(r.left-cards[0].left)<2&&r.top>=cards[i-1].bottom);
+    });
+    if(!aligned){visible=false;warnings.add('RECRUITMENT_LIST_NOT_SINGLE_COLUMN');}
+  }
   // The ordinary post writer must remain one aligned column at every breakpoint.
   if (scenario.id==='B-02-new-post') {
     const layout=await tab.evaluate(()=>{
@@ -313,7 +331,7 @@ async function capture(browser,viewport,scenario){
     }
   }
   // Confirm the native date/time inputs survive after preset/custom switches.
-  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal'].includes(scenario.id)) {
+  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create'].includes(scenario.id)) {
     const fields=await tab.evaluate(()=>{
       const picker=document.querySelector('.ps-datetime-fields');
       return picker?{dateInputs:picker.querySelectorAll('input[type="date"]').length,
