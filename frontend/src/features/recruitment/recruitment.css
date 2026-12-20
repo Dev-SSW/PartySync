@@ -194,12 +194,7 @@
 .recruitment-embedded-form .recruitment-form.recruitment-form-compact {
   padding:0;border:0;background:transparent;border-radius:0;box-shadow:none;
 }
-.recruitment-embedded-form .recruitment-form-compact .recruitment-compact-core {
-  grid-template-columns:1fr;gap:14px;
-}
-.recruitment-embedded-form .recruitment-form-compact .recruitment-compact-presets {
-  grid-template-columns:repeat(3,minmax(0,1fr));
-}
+.recruitment-embedded-form .recruitment-compact-field>textarea { min-height:64px; }
 @media(max-width:760px) {
   .recruitment-form.recruitment-form-compact { padding:18px; }
   .recruitment-form-compact .recruitment-compact-core { grid-template-columns:1fr;gap:14px; }
