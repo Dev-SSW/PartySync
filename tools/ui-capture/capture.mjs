@@ -11,7 +11,7 @@ const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
  'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal',
- 'R-instant-recruitment-modal','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
+ 'R-instant-recruitment-modal','R-instant-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
  'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
@@ -43,6 +43,7 @@ const pages = [
  ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
  ['R-01-recruitment-create','/groups/1/recruitments/new','owner','.recruitment-form-compact'],
  ['R-03-recruitment-detail','/groups/1/recruitments/1','owner','h1'],
+ ['R-instant-recruitment-detail','/groups/1/recruitments/9','member','.recruitment-results'],
  ['R-04-recruitment-edit','/groups/1/recruitments/1/edit','owner','h1'],
  ['B-01-board','/groups/1/posts','owner','.board-page'],
  ['B-02-new-post','/groups/1/posts/new','owner','.board-composer'],
@@ -323,6 +324,40 @@ async function capture(browser,viewport,scenario){
     const hasMeetingIcon=await tab.locator('.month-date.meeting-date .meeting-date-icon').count();
     const hasRecommendations=await tab.getByText('이번 달 모이기 좋은 날짜',{exact:true}).count();
     if(!hasMeetingIcon||hasRecommendations){visible=false;warnings.add('CALENDAR_MEETING_MARKERS_INVALID');}
+  }
+  if (scenario.id==='P-00-party-home') {
+    const sections=await tab.locator('.party-home-page h2').allTextContents();
+    const names=await tab.locator('.daily-attendance-count p').allTextContents();
+    if(sections.join('|')!=='오늘 참석 현황|즉석 모임|모임|다가오는 모임'||names.length!==3||names.every(name=>name==='없음')){
+      visible=false;warnings.add('HOME_SECTIONS_OR_ATTENDEES_MISSING');
+    }
+  }
+  if (scenario.id.startsWith('M-06-discord')) {
+    const aligned=await tab.evaluate(()=>{
+      const panels=[...document.querySelectorAll('.discord-settings-card')].map(panel=>panel.getBoundingClientRect());
+      if(panels.length!==2||Math.abs(panels[0].width-panels[1].width)>1)return false;
+      if(Math.abs(panels[0].top-panels[1].top)<1&&Math.abs(panels[0].height-panels[1].height)>1)return false;
+      return [...document.querySelectorAll('.discord-toggle')].every(row=>{
+        const label=row.querySelector('span'), checkbox=row.querySelector('input');
+        return label&&checkbox&&checkbox.getBoundingClientRect().width<=21
+          &&label.getBoundingClientRect().height<=parseFloat(getComputedStyle(label).lineHeight)+1;
+      });
+    });
+    if(!aligned){visible=false;warnings.add('DISCORD_PANELS_OR_TOGGLES_MISALIGNED');}
+  }
+  if (['R-03-recruitment-detail','R-instant-recruitment-detail'].includes(scenario.id)) {
+    const distinct=await tab.locator('.recruitment-response-section').evaluateAll(rows=>
+      new Set(rows.map(row=>getComputedStyle(row).backgroundColor)).size===3);
+    if(!distinct){visible=false;warnings.add('RECRUITMENT_RESPONSE_COLORS_MISSING');}
+  }
+  if (['R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-04-recruitment-edit'].includes(scenario.id)) {
+    const aligned=await tab.evaluate(()=>{
+      const inputs=[...document.querySelectorAll('.ps-datetime-grid-expanded input')].map(input=>input.getBoundingClientRect());
+      return inputs.length===3&&inputs.every((input,i)=>i===0||
+        Math.abs(input.top-inputs[i-1].top)<=1&&Math.abs(input.height-inputs[i-1].height)<=1||
+        input.top>=inputs[i-1].bottom);
+    });
+    if(!aligned){visible=false;warnings.add('RECRUITMENT_INPUTS_MISALIGNED');}
   }
   // The ordinary post writer must remain one aligned column at every breakpoint.
   if (scenario.id==='B-02-new-post') {

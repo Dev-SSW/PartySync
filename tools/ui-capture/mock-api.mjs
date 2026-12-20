@@ -109,7 +109,8 @@ export function mockApi(url,method,mode='owner',empty=false){
   return json({date,members:members.map((m,i)=>({memberId:m.memberId,nickname:m.nickname,response:i===0?'UNDECIDED':'ATTENDING',source:i===0?'NONE':'SCHEDULE'}))})
  }
  if(p==='/groups/1/discord')return json({available:true,connected:!empty,plannedEnabled:true,instantEnabled:true,testStatus:empty?'NONE':'IDLE'});
- if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting],upcoming:empty?[]:[{...meeting,recruitmentId:3,title:'다가오는 모임',status:'CLOSED',closeReason:'DEADLINE',participatingCount:5}],instant:empty?[]:[{...meeting,recruitmentId:9,recruitmentType:'INSTANT',title:'오늘 함께 게임하기',responseDeadline:new Date(Date.now()+1800000).toISOString()}],monthlySuccess:empty?0:3});
+ const instantMeeting={...meeting,recruitmentId:9,recruitmentType:'INSTANT',title:'오늘 함께 게임하기',responseDeadline:new Date(Date.now()+1800000).toISOString()};
+ if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting],upcoming:empty?[]:[{...meeting,recruitmentId:3,title:'다가오는 모임',status:'CLOSED',closeReason:'DEADLINE',participatingCount:5}],instant:empty?[]:[instantMeeting],monthlySuccess:empty?0:3});
  if(p==='/groups/1/recruitments/calendar'){
   const from=q.get('from'),to=q.get('to');
   return json(empty||(from&&calendarDate<from)||(to&&calendarDate>to)?[]:[{date:calendarDate,count:1,meetings:[meeting]}]);
@@ -118,6 +119,7 @@ export function mockApi(url,method,mode='owner',empty=false){
   const date=q.get('date');
   return json(pg(empty||(date&&date!==calendarDate)?[]:date?[meeting]:[meeting,{...meeting,recruitmentId:2,title:'두 번째 모임 모집'}]));
  }
+ if(p==='/groups/1/recruitments/9')return json(instantMeeting);
  if(/^\/groups\/1\/recruitments\/\d+$/.test(p))return json(meeting);
  if(p==='/groups/1/jukebox/playlists')return json(empty?[]:[playlist]);
  if(p==='/groups/1/jukebox/playlists/1')return json({playlist,tracks:[track]});
