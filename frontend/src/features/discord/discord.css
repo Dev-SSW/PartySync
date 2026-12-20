@@ -1,8 +1,10 @@
-.discord-settings-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; align-items:start; }
-.discord-settings-card { display:grid; gap:12px; min-width:0; }
+.discord-settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:stretch; }
+.discord-settings-card { display:grid; gap:12px; min-width:0; align-content:start; margin:0; word-break:keep-all; overflow-wrap:anywhere; }
 .discord-settings-card h2,.discord-settings-card h3,.discord-settings-card p { margin:0; }
 .discord-settings-card .actions { flex-wrap:wrap; }
-.discord-toggle { display:flex !important; flex-direction:row !important; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--ps-border); }
-.discord-toggle input { width:20px; height:20px; accent-color:#9465e8; }
+.discord-settings-card label.discord-toggle { flex-direction:row; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--ps-border); }
+.discord-toggle span { line-height:1.4; white-space:nowrap; }
+.discord-settings-card .discord-toggle input { flex:0 0 20px; width:20px; height:20px; margin:0; accent-color:#9465e8; }
+.discord-settings-card .section-head { margin:0; align-items:center; }
 .discord-connected { color:#9ee5bb; background:#254d43; }
 @media(max-width:760px){.discord-settings-grid {grid-template-columns:1fr;}}

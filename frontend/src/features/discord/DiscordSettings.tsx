@@ -55,11 +55,11 @@ function DiscordForm({settings}:{settings:Settings}){
           placeholder={settings.connected?'변경할 URL 입력 (선택)':'https://discord.com/api/webhooks/…'}
           disabled={busy||!settings.available} value={url} onChange={e=>setUrl(e.target.value)}/>
       </label>
-      <p className="muted small-text">웹훅 주소는 저장 후 다시 표시하지 않습니다. 주소를 변경하면 기존 메시지의 자동 갱신이 중단됩니다.</p>
+      <p className="muted small-text">저장한 웹훅 주소는 숨겨집니다. 주소를 바꾸면 기존 메시지 갱신이 중단됩니다.</p>
       <h3>자동 전송</h3>
       <label className="discord-toggle"><span>일반 모임 투표</span><input role="switch" type="checkbox" checked={planned} disabled={busy||!settings.available} onChange={e=>setPlanned(e.target.checked)}/></label>
       <label className="discord-toggle"><span>즉석 모임 모집</span><input role="switch" type="checkbox" checked={instant} disabled={busy||!settings.available} onChange={e=>setInstant(e.target.checked)}/></label>
-      <p className="muted small-text">새로 생성되는 모임만 자동 게시됩니다. 끈 유형은 기존 게시물 갱신도 중단됩니다.</p>
+      <p className="muted small-text">새 모임만 자동 게시합니다. 전송을 끄면 해당 유형의 기존 게시물 갱신도 중단됩니다.</p>
       {save.error&&<Feedback error={save.error}/>}
       <div className="actions">
         <button className="button primary" type="submit" disabled={busy||!settings.available||!dirty||(!settings.connected&&!url.trim())}>{save.isPending?'저장 중…':'저장'}</button>
@@ -74,7 +74,7 @@ function DiscordForm({settings}:{settings:Settings}){
       {test.error&&<Feedback error={test.error}/>}
       {notice&&<p role="status" className="small-text">{notice}</p>}
       <h3>공유 정보</h3>
-      <p className="muted small-text">모임 제목, 예정 시간, 마감 시간, 참여 인원, 상태와 PartySync 상세 링크만 채널에 게시됩니다. 개인별 일정이나 응답은 공유하지 않습니다.</p>
+      <p className="muted small-text">제목, 예정·마감 시간, 참여 인원, 상태와 상세 링크를 게시합니다. 개인 일정과 응답은 공유하지 않습니다.</p>
       <p className="muted small-text">Discord 채널에 게시된 정보는 연동 해제나 파티 삭제 후에도 자동 삭제되지 않을 수 있습니다. 채널에서 직접 관리해 주세요.</p>
     </div>
   </div>
