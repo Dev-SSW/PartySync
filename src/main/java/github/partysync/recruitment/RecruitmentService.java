@@ -135,9 +135,17 @@ public class RecruitmentService {
             if(response.participant().memberId()==principal.groupMemberId())own=response.response();
         }
         Map<Response,Integer> responseCounts=new EnumMap<>(Response.class);
-        for(var response:Response.values())responseCounts.put(response,responseMembers.get(response).size());
+        for(var response:Response.values()){
+            String column=switch(response){
+                case PARTICIPATING -> "final_participating_count";
+                case DECLINED -> "final_declined_count";
+                case UNDECIDED -> "final_undecided_count";
+            };
+            Object snapshot=row.get(column);
+            responseCounts.put(response,snapshot==null?responseMembers.get(response).size():integer(snapshot));
+        }
         List<Participant> participants=responseMembers.get(Response.PARTICIPATING);
-        int count=participants.size();
+        int count=responseCounts.get(Response.PARTICIPATING);
         String closeReason = null;
         if ("CLOSED".equals(status(row, count))) {
             // Closed rows cannot be edited: updated_at records the close transition.

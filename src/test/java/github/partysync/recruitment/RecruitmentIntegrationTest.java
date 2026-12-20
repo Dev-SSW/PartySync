@@ -90,6 +90,49 @@ class RecruitmentIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_success",Long.class)).isEqualTo(1);
     }
 
+    @Test void finalCountsSurviveMemberRemovalBeforeAndAfterSchedulerWithoutPersonalData() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Deadline",2));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(owner,id,"DECLINED")).isEqualTo(200);
+        jdbc.update("UPDATE recruitment SET response_deadline=now()-interval '1 second' WHERE id=?",id);
+        // Membership cleanup runs before the scheduler and must freeze the deadline result.
+        mvc.perform(auth(delete("/api/groups/"+owner.groupId+"/members/"+first.memberId),owner))
+            .andExpect(status().isNoContent());
+        service.closeExpired();
+        mvc.perform(auth(delete("/api/groups/"+owner.groupId+"/members/"+second.memberId),owner))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.participatingCount").value(2))
+            .andExpect(jsonPath("$.availableSeats").value(0))
+            .andExpect(jsonPath("$.responseCounts.PARTICIPATING").value(2))
+            .andExpect(jsonPath("$.responseCounts.DECLINED").value(1))
+            .andExpect(jsonPath("$.participants.length()").value(0))
+            .andExpect(jsonPath("$.responseMembers.PARTICIPATING.length()").value(0));
+        mvc.perform(auth(get(base(owner)+"/home"),owner))
+            .andExpect(jsonPath("$.upcoming[0].participatingCount").value(2));
+        mvc.perform(auth(get(base(owner)+"?status=UPCOMING"),owner))
+            .andExpect(jsonPath("$.content[0].participatingCount").value(2));
+        assertThat(jdbc.queryForObject("SELECT participating_count FROM recruitment_success WHERE source_id=?",Integer.class,id)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_response WHERE recruitment_id=? AND member_id IN (?,?)",
+            Long.class,id,first.memberId,second.memberId)).isZero();
+    }
+
+    @Test void unfilledDeadlineAlsoPreservesAnonymousCountsWithoutCountingSuccess() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Unfilled",3));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(200);
+        jdbc.update("UPDATE recruitment SET response_deadline=now()-interval '1 second' WHERE id=?",id);
+        service.closeExpired();
+        mvc.perform(auth(delete("/api/groups/"+owner.groupId+"/members/"+first.memberId),owner))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(get(uri(owner,id)),owner))
+            .andExpect(jsonPath("$.participatingCount").value(1))
+            .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1))
+            .andExpect(jsonPath("$.participants.length()").value(0));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_success WHERE source_id=?",Long.class,id)).isZero();
+    }
+
     @Test void instantRecruitmentIsIsolatedAndCancelable() throws Exception {
         var time=ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
         Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));

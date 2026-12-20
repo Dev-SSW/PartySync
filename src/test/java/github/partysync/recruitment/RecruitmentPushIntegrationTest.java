@@ -81,6 +81,31 @@ class RecruitmentPushIntegrationTest {
         assertThat(json.readTree(captured.getValue()).get("title").asText())
             .isEqualTo("Push group · 새 모임 투표");
     }
+    @Test void instantPushTtlAndPayloadExpireAtDeadline() throws Exception {
+        var time=java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Seoul"));
+        Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        when(gateway.send(anyString(),anyString(),anyString(),anyString(),anyInt())).thenReturn(201);
+        var item=recruitments.createInstant(owner.group().groupId(),ownerPrincipal,UUID.randomUUID().toString(),
+            new RecruitmentService.InstantCreate("Today","",2,15));
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        var ttl=org.mockito.ArgumentCaptor.forClass(Integer.class);
+        push.dispatch();
+        verify(gateway).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture(),ttl.capture());
+        assertThat(ttl.getValue()).isBetween(1,900);
+        var body=json.readTree(payload.getValue());
+        assertThat(body.get("event").asText()).isEqualTo("INSTANT_RECRUITMENT");
+        assertThat(Long.parseLong(body.get("expiresAt").asText())).isEqualTo(item.responseDeadline().toEpochMilli());
+        String ownerEndpoint="https://fcm.googleapis.com/fcm/send/owner-instant";
+        subscribe(ownerPrincipal,owner.memberAccessToken(),ownerEndpoint);
+        recruitments.vote(owner.group().groupId(),item.recruitmentId(),memberPrincipal,RecruitmentService.Response.PARTICIPATING);
+        push.dispatch();
+        verify(gateway).send(eq(ownerEndpoint),eq(KEY),eq(AUTH),payload.capture(),ttl.capture());
+        assertThat(ttl.getValue()).isBetween(1,900);
+        assertThat(json.readTree(payload.getValue()).get("expiresAt").asText()).isEqualTo(Long.toString(item.responseDeadline().toEpochMilli()));
+        assertThat(json.readTree(payload.getValue()).get("title").asText()).contains("정원 충족");
+    }
+
     @Test void optOutPreventsNewPushAndFullEventTargetsOnlyInterestedMembers() {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
         subscriptions.setPreference(memberPrincipal,"RECRUITMENT",false);

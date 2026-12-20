@@ -5,7 +5,7 @@ import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
@@ -53,8 +53,9 @@ function RecruitmentResults({item}: {item: Recruitment}) {
         return <section className="recruitment-response-section" key={value}>
           <strong>{responseLabel[value]} · {count}명</strong>
           <div className="recruitment-participants">
-            {members.length ? members.map(member=><span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)
-              : <span className="muted small-text">응답한 파티원이 없습니다.</span>}
+            {members.map(member=><span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)}
+            {item.status==='CLOSED' && count > members.length && <span className="muted small-text">탈퇴 등으로 표시되지 않는 응답 {count-members.length}명</span>}
+            {!members.length && count===0 && <span className="muted small-text">응답한 파티원이 없습니다.</span>}
           </div>
         </section>
       })}
@@ -148,10 +149,20 @@ export function RecruitmentDetail() {
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
     enabled: Number.isSafeInteger(id) && id > 0,
+    // Refresh at the deadline even while the detail remains open. The server
+    // determines closure; a short retry covers clock skew or delayed responses.
+    refetchInterval: query => {
+      const item=query.state.data
+      if(!item || item.status==='CLOSED')return false
+      const remaining=Date.parse(item.responseDeadline)-Date.now()
+      if(!Number.isFinite(remaining))return false
+      return remaining<=0?5000:Math.min(2147483000,Math.max(100,remaining+100))
+    },
   })
   const vote = useMutation({
     mutationFn: (value: RecruitmentResponse) => recruitmentApi.vote(session!, id, value),
     onSuccess: data => { client.setQueryData(itemKey, data); void client.invalidateQueries({ queryKey: listKey }) },
+    onError: error => { if(error instanceof ApiError && error.status===409) void client.invalidateQueries({queryKey:listKey}) },
   })
   const close = useMutation({
     mutationFn: () => recruitmentApi.close(session!, id),
@@ -189,7 +200,7 @@ export function RecruitmentDetail() {
         <div><strong>정원</strong><span>{item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span></div>
       </div>
       <h2>{locked?'최종 결과':'참여 여부 선택'}</h2>
-      <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>
+      {!locked && <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>}
       {!locked && (!instant||!own) && <div className="recruitment-vote-actions">
         {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).filter(value=>!instant||value!=='UNDECIDED').map(value =>
           <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}

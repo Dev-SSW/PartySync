@@ -103,15 +103,14 @@ public class DiscordDispatcher {
         int attempts=(int)number(row,"attempts");
         if(result.status()==429){
             long delay=result.retrySeconds();
-            if(delay<=86400){
-                db.update("""
-                    UPDATE discord_connection SET blocked_until=greatest(blocked_until,now()+(? * interval '1 second'))
-                    WHERE (group_id=? AND generation=?) OR ?
-                    """,delay,group,generation,result.global());
-            }else{
-                db.update("UPDATE discord_connection SET blocked_until='infinity' WHERE (group_id=? AND generation=?) OR ?",group,generation,result.global());
-            }
-            finish(group,source,generation,lease,attempts<MAX_ATTEMPTS&&delay<=86400?"PENDING":"FAILED",delay);
+            // An excessive/unusable Retry-After terminates this delivery, but must
+            // never permanently disable unrelated future jobs. Honor normal limits.
+            long cooldown=Math.max(1,Math.min(delay,86400));
+            db.update("""
+                UPDATE discord_connection SET blocked_until=greatest(blocked_until,now()+(? * interval '1 second'))
+                WHERE (group_id=? AND generation=?) OR ?
+                """,cooldown,group,generation,result.global());
+            finish(group,source,generation,lease,attempts<MAX_ATTEMPTS&&delay<=86400?"PENDING":"FAILED",cooldown);
         }else if(message==null&&(result.status()==0||result.status()>=500||(result.status()>=200&&result.status()<300))){
             finish(group,source,generation,lease,"AMBIGUOUS",0);
         }else if(message!=null&&(result.status()==0||result.status()>=500)&&attempts<MAX_ATTEMPTS){

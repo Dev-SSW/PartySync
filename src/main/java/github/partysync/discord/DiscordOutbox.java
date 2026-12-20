@@ -12,7 +12,7 @@ public class DiscordOutbox {
     public DiscordOutbox(JdbcTemplate db){this.db=db;}
     private static final String SNAPSHOT="""
         SELECT r.group_id,r.id,c.generation,r.recruitment_type,r.title,r.starts_at,r.response_deadline,r.capacity,
-            coalesce(s.participating_count,p.total)::int AS participants,
+            coalesce(r.final_participating_count,s.participating_count,p.total)::int AS participants,
             CASE WHEN r.cancelled THEN 'CANCELLED'
                  WHEN s.source_id IS NOT NULL THEN 'SUCCESS'
                  WHEN r.status='CLOSED' THEN 'CLOSED'

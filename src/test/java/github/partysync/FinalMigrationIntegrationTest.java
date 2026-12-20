@@ -61,11 +61,36 @@ class FinalMigrationIntegrationTest {
             Flyway flyway=Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("43");
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("44");
             assertThat(jdbc.queryForMap("SELECT actor_id,subscription_id,due_at,attempts FROM "+schema+".push_delivery WHERE id=701")).isEqualTo(before);
             assertThat(jdbc.queryForObject("SELECT event_version FROM "+schema+".push_delivery WHERE id=701",Long.class)).isZero();
             assertThatThrownBy(()->jdbc.update("UPDATE "+schema+".push_delivery SET event_version=-1 WHERE id=701"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");
+        }
+    }
+
+    @Test void v43KnownSuccessAndBlockedConnectionUpgradeWithoutInventingHistory() {
+        String schema = "final_review_" + UUID.randomUUID().toString().replace("-", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target("43").load().migrate();
+            jdbc.update("INSERT INTO "+schema+".groups(id,name,invite_code,created_at,updated_at) VALUES(900,'Legacy','legacy-900',now(),now())");
+            jdbc.update("INSERT INTO "+schema+".group_member(id,group_id,nickname,role,access_token_hash,joined_at) VALUES(900,900,'Owner','OWNER',repeat('a',64),now())");
+            jdbc.update("""
+                INSERT INTO %s.recruitment(id,group_id,author_member_id,title,starts_at,response_deadline,capacity,status,idempotency_key,payload_hash)
+                VALUES(900,900,900,'Known',now()+interval '1 day',now()-interval '1 hour',2,'CLOSED',gen_random_uuid(),repeat('a',64)),
+                      (901,900,900,'Unknown',now()+interval '1 day',now()-interval '1 hour',2,'CLOSED',gen_random_uuid(),repeat('a',64))
+                """.formatted(schema));
+            jdbc.update("INSERT INTO "+schema+".recruitment_success(source_id,group_id,recruitment_type,capacity,participating_count,closed_at) VALUES(900,900,'PLANNED',2,2,now()-interval '1 hour')");
+            jdbc.update("INSERT INTO "+schema+".discord_connection(group_id,generation,encrypted_url,planned_enabled,instant_enabled,blocked_until) VALUES(900,gen_random_uuid(),decode('00','hex'),true,true,'infinity')");
+            Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load().migrate();
+            assertThat(jdbc.queryForObject("SELECT final_participating_count FROM "+schema+".recruitment WHERE id=900",Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT final_declined_count FROM "+schema+".recruitment WHERE id=900",Integer.class)).isNull();
+            assertThat(jdbc.queryForObject("SELECT final_participating_count FROM "+schema+".recruitment WHERE id=901",Integer.class)).isNull();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+schema+".recruitment_success",Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT blocked_until>now() AND blocked_until<=now()+interval '24 hours' FROM "+schema+".discord_connection",Boolean.class)).isTrue();
         } finally {
             jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");
         }
@@ -99,8 +124,8 @@ class FinalMigrationIntegrationTest {
             Flyway flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
             flyway.migrate();
             flyway.validate();
-            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("43");
-            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(43);
+            assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("44");
+            assertThat(jdbc.queryForObject("select count(*) from " + schema + ".flyway_schema_history where version is not null and success", Integer.class)).isEqualTo(44);
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_schema=? AND table_name='suppressed_push_event'

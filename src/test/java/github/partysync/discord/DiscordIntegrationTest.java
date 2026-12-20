@@ -118,6 +118,19 @@ class DiscordIntegrationTest {
         vote(id,member,"PARTICIPATING");due();dispatcher.dispatch();
         verify(transport,times(2)).send(eq(URL),isNull(),anyMap());
     }
+    @Test void excessiveRateLimitTerminatesJobButConnectionRecovers() throws Exception {
+        connect(URL,true,true);long id=create();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(429,null,86401,true));
+        dispatcher.dispatch();
+        assertThat(state(id)).isEqualTo("FAILED");
+        assertThat(db.queryForObject("SELECT bool_and(blocked_until>now() AND blocked_until<=now()+interval '24 hours') FROM discord_connection",Boolean.class)).isTrue();
+        long next=create();
+        dispatcher.dispatch();assertThat(state(next)).isEqualTo("PENDING");
+        due();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        dispatcher.dispatch();assertThat(state(next)).isEqualTo("IDLE");
+        assertThat(state(id)).isEqualTo("FAILED");
+    }
     @Test void deletionOrRestartDoesNotDuplicateAndTestIsOwnerOnly()throws Exception{
         connect(URL,true,true);long id=create();
         db.update("UPDATE discord_delivery SET state='LEASED',lease_until=now()-interval '1 second' WHERE source_id=?",id);

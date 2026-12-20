@@ -203,7 +203,15 @@ async function showAndRemember(title, options, scope, active, others = []) {
   await rememberActive(scope, [...others, ...active.filter(card => card.tag !== options.tag),
     { title, body: options.body, tag: options.tag, data: options.data }])
 }
+function expiredInstantPush(message) {
+  // Only transient instant-recruitment creation/full pushes carry an absolute deadline.
+  // Closure events and older payloads remain compatible.
+  if (message.event !== 'INSTANT_RECRUITMENT' || message.expiresAt == null) return false
+  const expiresAt = Number(message.expiresAt)
+  return !Number.isFinite(expiresAt) || expiresAt <= Date.now()
+}
 async function displayPush(message) {
+  if (expiredInstantPush(message)) return
   const originalUrl = safePath(message.url)
   // Legacy schedule payloads pointed at the party root before Home was added.
   const url = (message.event === 'SCHEDULE_CHANGED' || message.event === 'WEEKLY_CHECK') && /^\/groups\/[1-9]\d*$/.test(originalUrl)
@@ -218,6 +226,7 @@ async function displayPush(message) {
   options.data.scope = scope
   options.data.eventId = entry.id
   const { cards: active, observed, others } = await readActive(scope, entry.id)
+  if (expiredInstantPush(message)) return
   const tag = 'partysync:summary:v1:' + scope
   const current = active.find(n => n.tag === tag)
   let entries = savedEntries(current)
@@ -237,6 +246,7 @@ async function displayPush(message) {
   if (!observed) return showAndRemember(title, options, scope, active, others)
 
   const mode = await displayMode()
+  if (expiredInstantPush(message)) return
   const separate = mode === 'individual' || (mode === 'balanced' && importantEvents.has(entry.event))
   // Old saturated cards did not retain all overflow IDs. For unknown general
   // events keep the original summary until dismissal. Never swallow a possible

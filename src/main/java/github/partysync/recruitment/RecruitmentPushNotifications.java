@@ -79,7 +79,7 @@ public class RecruitmentPushNotifications {
 
     private void deliver(Delivery job) {
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.recruitment_type,r.group_id,g.name,m.id AS recipient_id,m.user_id
+            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.recruitment_type,r.response_deadline,r.group_id,g.name,m.id AS recipient_id,m.user_id
             FROM recruitment_push_delivery d
             JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
             JOIN groups g ON g.id=r.group_id
@@ -122,7 +122,7 @@ public class RecruitmentPushNotifications {
             default -> "참여 중인 모임의 시작 또는 응답 마감 시간이 변경됐어요: "+row.get("title");
         };
         try {
-            String payload=json.writeValueAsString(PushPayload.of(
+            var data=new java.util.HashMap<>(PushPayload.of(
                 PushTitles.party(row.get("name"),switch(job.kind()) {
                     case "CREATED" -> instant?"새 즉석 모집":"새 모임 투표";
                     case "FULL" -> instant?"즉석 모집 정원 충족":"모임 정원 충족";
@@ -133,8 +133,20 @@ public class RecruitmentPushNotifications {
                 "recruitment:"+row.get("group_id")+":"+job.kind()+":"+job.id(),
                 event,row.get("group_id"),row.get("name"),row.get("user_id"),recipient
             ));
-            int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
-                                    (String)row.get("auth"),payload);
+            int status;
+            if(instant){
+                var deadline=((Timestamp)row.get("response_deadline")).toInstant();
+                var remaining=Duration.between(java.time.Instant.now(),deadline);
+                if(remaining.isZero()||remaining.isNegative()){complete(job);return;}
+                data.put("expiresAt",Long.toString(deadline.toEpochMilli()));
+                int ttl=(int)Math.min(3600,remaining.toSeconds());
+                if(ttl<1){complete(job);return;}
+                status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
+                    (String)row.get("auth"),json.writeValueAsString(data),ttl);
+            }else{
+                status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
+                    (String)row.get("auth"),json.writeValueAsString(data));
+            }
             if(status==404 || status==410) db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
             else if(status>=200 && status<300) complete(job);
             else if(status==429 || status>=500) retry(job);
