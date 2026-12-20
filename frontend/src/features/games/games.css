@@ -1,7 +1,7 @@
 .party-games{display:flex;flex-direction:column;gap:18px;min-width:0}.games-intro h2{display:flex;align-items:center;gap:9px;font-size:21px;margin-bottom:5px}
 .games-mode{display:flex;align-items:center;gap:8px}.games-mode button{background:#262139;color:#e8dff2;border:1px solid #65557a;border-radius:9px;padding:10px 15px}
 .games-mode button.active{background:#5d3d85;border-color:#bc94fb}
-.game-layout{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
+.game-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
 .game-editor,.game-visual,.game-history{padding:18px;min-width:0}.game-editor{display:flex;flex-direction:column;gap:15px}
 .game-options{display:flex;flex-direction:column;gap:9px}.game-option{display:flex;gap:8px;align-items:end}
 .game-option label{flex:1;min-width:0}.game-option input{width:100%}.game-option>button{flex-shrink:0}

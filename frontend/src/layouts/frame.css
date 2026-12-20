@@ -216,3 +216,30 @@
 .home-meeting-vote .attending { color:#93e1ae; background:#234436; }
 .home-meeting-vote .declined { color:#ffb1b7; background:#542e3a; }
 .home-meeting-vote .undecided { color:#d7d9e3; background:#393b4b; }
+
+/* Dashboard uses the same panel rhythm and violet surfaces as the calendar. */
+.party-home-page {display:grid;gap:16px}
+.party-home-page>.section-head {margin:0}
+.party-home-page>.section-head h1 {margin:0}
+.party-home-page .card {margin:0;min-width:0;padding:18px}
+.party-home-page h2 {font-size:17px;margin:0}
+.party-home-middle {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.party-home-activity {display:flex;flex-direction:column;justify-content:center;gap:12px}
+.party-home-activity p {display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.party-home-activity strong {font-size:32px;color:#dcb6ff}
+.party-home-meeting-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.party-home-meeting-columns>section {min-width:0;border:1px solid var(--ps-border);border-radius:10px;padding:12px;display:grid;align-content:start;gap:10px}
+.party-home-meeting-columns h3,.daily-attendance-mine h3 {font-size:14px;margin:0;color:#e7d9f6}
+.party-home-meeting-list li {border:1px solid var(--ps-border);border-radius:9px;background:var(--ps-muted-card-bg);min-width:0}
+.party-home-meeting-list li a {border:0;min-width:0}
+.home-meeting-count {display:grid;gap:5px;min-width:55px;font-size:12px;white-space:nowrap;text-align:right}
+.home-meeting-count progress {width:64px;height:5px;accent-color:#ac72e9}
+.daily-attendance-content {grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+.daily-attendance-counts {align-items:stretch}
+.daily-attendance-mine {border-left:1px solid var(--ps-border);padding-left:16px;display:grid;gap:5px}
+.daily-attendance-count summary {list-style:none;display:flex;justify-content:center;gap:8px;align-items:center}
+.daily-attendance-count summary::-webkit-details-marker {display:none}
+.daily-attendance-count summary strong {font-size:17px}
+.daily-attendance-content>.feedback {grid-column:1/-1}
+@media(max-width:1000px){.daily-attendance-content {grid-template-columns:1fr}.daily-attendance-mine{border-left:0;padding-left:0}}
+@media(max-width:760px){.party-home-page {gap:12px}.party-home-page .card{padding:14px}.party-home-middle,.party-home-meeting-columns{grid-template-columns:1fr;gap:12px}.party-home-activity p{flex-direction:row;justify-content:space-between;flex-wrap:wrap}.party-home-activity strong{font-size:22px}}

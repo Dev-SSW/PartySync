@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, House, MessageSquare, Music2, Star, UsersRound } from 'lucide-react'
+import { CalendarDays, ChevronDown, House, MailPlus, Settings, MessageSquare, Music2, Star, UsersRound } from 'lucide-react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -16,7 +16,7 @@ export function PartyLayout() {
   return <PartyFrame key={session!.groupId} groupId={session!.groupId} queryKey={key} />
 }
 function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly unknown[] }) {
-  const { session } = useGroupSession(), account = useAccount(), location = useLocation()
+  const { session, me } = useGroupSession(), account = useAccount(), location = useLocation()
   const group = useQuery({ queryKey: [...queryKey, 'details'], queryFn: () => api.group(session!) })
   const defaults = useDefaultParty(account.account?.user.userId, !account.restoring && (!account.account || account.ready))
   const [switching, setSwitching] = useState(false), trigger = useRef<HTMLButtonElement>(null)
@@ -33,9 +33,16 @@ function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly
     { to: base + '/lounge', label: '라운지', Icon: Music2, active: location.pathname === base + '/lounge' },
     { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: management },
   ]
+  const desktopLinks = [...links.slice(0,4),
+    { to: base + '/manage', label: '파티 관리', Icon: UsersRound, active: location.pathname === base + '/manage' || location.pathname === base + '/help' },
+    { to: base + '/members', label: '멤버 관리', Icon: UsersRound, active: location.pathname === base + '/members' },
+    { to: base + '/invite', label: '초대하기', Icon: MailPlus, active: location.pathname === base + '/invite' },
+    { to: base + '/settings', label: '파티 설정', Icon: Settings, active: location.pathname === base + '/settings' },
+    ...(me.data?.role==='OWNER'?[{to:base+'/discord',label:'Discord 연동',Icon:MessageSquare,active:location.pathname===base+'/discord'}]:[]),
+  ]
   const name = group.data?.name || session!.name
   return <div className="party-frame">
-    <aside className="party-sidebar"><nav aria-label="파티 메뉴">{links.map(({to,label,Icon,active}) =>
+    <aside className="party-sidebar"><nav aria-label="파티 메뉴">{desktopLinks.map(({to,label,Icon,active}) =>
       <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'active' : ''}><Icon size={21} /><span>{label}</span></Link>
     )}</nav></aside>
     <div className="party-main">

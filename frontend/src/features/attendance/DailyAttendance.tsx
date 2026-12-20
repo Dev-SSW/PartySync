@@ -55,13 +55,13 @@ export function DailyAttendance() {
           </details>
         })}
       </div>
-      {mine?.source==='SCHEDULE'?<p className="muted small-text">등록된 일정이 자동으로 반영되었습니다.</p>:mine&&
+      <div className="daily-attendance-mine"><h3>내 참석 상태</h3>{mine?.source==='SCHEDULE'?<p className="muted small-text">등록된 일정이 자동으로 반영되었습니다.</p>:mine&&
         <div className="daily-attendance-actions" role="group" aria-label="오늘 내 참석 여부">
           {options.map(option=><button key={option.response} type="button" className={option.className}
             disabled={update.isPending||query.data!.date!==date}
             aria-pressed={mine.source==='MANUAL'&&mine.response===option.response}
             onClick={()=>update.mutate(option.response)}>{option.label}</button>)}
-        </div>}
+        </div>}</div>
       {update.error&&<Feedback error={update.error}/>}
     </div>:<p className="muted small-text">오늘 참석 현황을 불러오지 못했습니다.</p>}
   </section>
