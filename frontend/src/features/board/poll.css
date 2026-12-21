@@ -36,3 +36,7 @@
 .board-poll-actions .button { width:100%;min-width:0;min-height:44px;justify-content:center; }
 .board-poll-choice.board-poll-leading .board-poll-track > span { background:#66cb95; }
 .board-poll-choice.board-poll-leading strong { color:#baf4d2; }
+
+.board-poll-result-label { display:flex; justify-content:space-between; align-items:baseline; gap:.65rem; }
+.board-poll-closed-options summary { cursor:pointer; }
+.board-poll-closed-options ol { list-style:decimal; padding-inline-start:1.5rem; }

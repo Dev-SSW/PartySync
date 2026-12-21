@@ -15,7 +15,7 @@ export function VotingDeadline({ value, onChange, disabled, latest, custom, onCu
   const max = Math.floor(Math.min(deadlineMaximum(now), latest ?? Infinity) / fiveMinutes) * fiveMinutes
   return <div className="voting-deadline">
     <label className="voting-deadline-switch">
-      <span>투표 마감(한국시간) 직접 설정</span>
+      <span>투표 마감 설정</span>
       <input type="checkbox" role="switch" checked={custom} aria-controls={field} disabled={disabled}
         onChange={event => onCustomChange(event.target.checked)}/>
     </label>
@@ -23,7 +23,7 @@ export function VotingDeadline({ value, onChange, disabled, latest, custom, onCu
     <div id={field} hidden={!custom}>
       {custom && (max < min ? <p className="muted small-text">설정할 수 있는 마감 시간이 없습니다.</p> :
         <DateTimeFields value={value} onChange={onChange} disabled={disabled}
-          initiallyOpen minValue={seoulDateTime(min)} maxValue={seoulDateTime(max)} summaryLabel="응답 마감"/>)}
+          minValue={seoulDateTime(min)} maxValue={seoulDateTime(max)} summaryLabel="응답 마감"/>)}
     </div>
   </div>
 }

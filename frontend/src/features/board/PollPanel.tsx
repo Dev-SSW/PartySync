@@ -60,19 +60,27 @@ export function PollPanel({ postId }: { postId: number }) {
       </div>
     </div>
     <p className="muted small-text">마감: {date(poll.closesAt)}{!poll.closed && ' · ' + deadlineRemaining(poll.closesAt,now)}</p>
+    {poll.closed && <h3>투표 결과</h3>}
+    {poll.closed && <details className="board-poll-closed-options">
+      <summary>선택지 보기</summary>
+      <ol>{poll.options.map(option => <li key={option.optionId}>{dateOptionLabel(option.label)}</li>)}</ol>
+    </details>}
     <div className="board-poll-options">
       {poll.options.map(option => {
         const checked = selected.includes(option.optionId)
         const count = option.voteCount
         const percentage = count === null || totalVotes === 0 ? 0 : (count / totalVotes) * 100
         return <div className={'board-poll-choice' + (poll.resultsVisible && uniqueLeader && count === highest ? ' board-poll-leading' : '')} key={option.optionId}>
-          <label className={checked ? 'board-poll-selected' : ''}>
+          {poll.closed ? <div className="board-poll-result-label">
+            <span className="board-poll-choice-name">{dateOptionLabel(option.label)}</span>
+            {poll.resultsVisible && <strong>{count ?? 0}?</strong>}
+          </div> : <label className={checked ? 'board-poll-selected' : ''}>
             <input type={single ? 'radio' : 'checkbox'} name={'board-poll-'+postId}
               checked={checked} disabled={poll.closed || vote.isPending}
               onChange={() => toggle(option.optionId)}/>
             <span className="board-poll-choice-name">{dateOptionLabel(option.label)}</span>
             {poll.resultsVisible && <strong>{count ?? 0}표</strong>}
-          </label>
+          </label>}
           {poll.resultsVisible &&
             <div className="board-poll-track" aria-hidden="true">
               <span style={{ width: Math.min(100,percentage) + '%' }}/>

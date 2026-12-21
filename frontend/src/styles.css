@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/wanted-sans';
+@import './typography.css';
 
 @theme {
   --color-party: #bd8afa;
@@ -11,7 +13,7 @@
   --ps-border: #625178;
   --ps-focus: #caacff;
   --ps-primary: #a35bef;
-  --font-sans: 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
+  --font-sans: 'Wanted Sans Variable', 'Malgun Gothic', system-ui, sans-serif;
 }
 :root {
   font-family: var(--font-sans);

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { monthDates, monthStart, moveMonth } from '../utils/month'
 import { CALENDAR_DAY_LABELS } from '../utils/schedule'
 import './dateTimeFields.css'
@@ -20,9 +20,6 @@ type DateField = {
   minDate?: string
   maxDate?: string
   disabled?: boolean
-  label?: string
-  initiallyOpen?: boolean
-  keepOpen?: boolean
 }
 
 export function CalendarDaysPicker({ selected, onSelect, minDate, maxDate, disabled,
@@ -61,20 +58,6 @@ export function CalendarDaysPicker({ selected, onSelect, minDate, maxDate, disab
   </div>
 }
 
-export function CalendarDateField({ value, onChange, minDate, maxDate, disabled,
-  label = '날짜', initiallyOpen = false, keepOpen = false }: DateField) {
-  const [expanded, setExpanded] = useState(initiallyOpen)
-  const summary = useRef<HTMLElement>(null)
-  return <details className="ps-date-picker" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary ref={summary} aria-label={label + ' 선택'}>{label} <strong>{value || '선택'}</strong></summary>
-    {expanded && <CalendarDaysPicker selected={value ? [value] : []} minDate={minDate} maxDate={maxDate}
-      disabled={disabled} label={label + ' 달력'} onSelect={date => {
-        onChange(date)
-        if (!keepOpen) { setExpanded(false); summary.current?.focus() }
-      }}/>}
-  </details>
-}
-
 type DateTimeFieldsProps = DateField & {
   fixedDate?: string
   minValue?: string
@@ -85,7 +68,7 @@ type DateTimeFieldsProps = DateField & {
 const times = Array.from({length:288}, (_, index) => pad(Math.floor(index / 12)) + ':' + pad(index % 12 * 5))
 
 export function DateTimeFields({ value, onChange, minDate, maxDate, disabled, fixedDate,
-  minValue, maxValue, initiallyOpen, keepOpen, summaryLabel = '선택한 일시' }: DateTimeFieldsProps) {
+  minValue, maxValue, summaryLabel = '선택한 일시' }: DateTimeFieldsProps) {
   const date = fixedDate ?? value.slice(0, 10)
   const allowed = (day: string) => times.filter(time => {
     const stamp = day + 'T' + time
@@ -111,8 +94,8 @@ export function DateTimeFields({ value, onChange, minDate, maxDate, disabled, fi
   const shownMinutes = choices.filter(option => option.startsWith(pad(hour) + ':')).map(option => option.slice(3))
   return <div className="ps-datetime-fields">
     {fixedDate ? <div className="ps-datetime-locked">날짜 <strong>{fixedDate}</strong></div> :
-      <CalendarDateField value={date} onChange={changeDate} minDate={minDate ?? minValue?.slice(0, 10)}
-        maxDate={maxDate ?? maxValue?.slice(0, 10)} disabled={disabled} initiallyOpen={initiallyOpen} keepOpen={keepOpen} />}
+      <CalendarDaysPicker selected={date ? [date] : []} onSelect={changeDate} minDate={minDate ?? minValue?.slice(0, 10)}
+        maxDate={maxDate ?? maxValue?.slice(0, 10)} disabled={disabled}  />}
     <div className="ps-datetime-clock" role="group" aria-label="시간 선택">
       <label>오전/오후<select aria-label="오전/오후" value={period} disabled={disabled || !choices.length}
         onChange={event => {
