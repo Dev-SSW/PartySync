@@ -190,11 +190,8 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'즉석 모집',exact:true}).click();
    break;
   case 'recruitment-schedule-pickers': {
-   const calendar=page.getByLabel('날짜 선택');
-   await calendar.click();
    await page.locator('.ps-datetime-calendar-grid button:enabled').first().click();
    await page.getByRole('combobox',{name:'시',exact:true}).selectOption('21');
-   await calendar.click();
    break;
   }
   case 'recruitment-create':
@@ -214,7 +211,7 @@ async function interact(page,scenario){
    if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
   case 'poll-custom':
-   await page.getByRole('button',{name:'응답 마감'}).click();
+   await page.getByRole('switch',{name:/투표 마감/}).click();
    break;
   case 'team-balancer':
   case 'team-result':
