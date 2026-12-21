@@ -158,7 +158,6 @@
 .recruitment-form-compact .recruitment-compact-field>input::placeholder,
 .recruitment-form-compact .recruitment-compact-field>textarea::placeholder { color:#aaa7bd; }
 .recruitment-form-compact .recruitment-compact-core { display:grid;gap:8px;min-width:0; }
-.recruitment-compact-core .ps-datetime-grid-expanded { grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,.7fr);align-items:start; }
 .recruitment-form-compact .recruitment-capacity-input { position:relative;display:flex; align-items:center; min-width:0; }
 .recruitment-form-compact .recruitment-capacity-input input {
   width:100%;min-width:0;min-height:44px;padding:10px 36px 10px 12px;
@@ -166,16 +165,6 @@
 }
 .recruitment-form-compact .recruitment-capacity-input>span {
   position:absolute;right:13px;pointer-events:none;color:#c5bfda;font-weight:400;
-}
-.recruitment-form-compact .recruitment-compact-presets {
-  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;
-}
-.recruitment-form-compact .recruitment-compact-presets .button {
-  min-width:0;min-height:43px;padding:8px 6px;border:1px solid var(--ps-border);
-  border-radius:9px;background:var(--ps-button-bg);color:#e5dff0;
-}
-.recruitment-form-compact .recruitment-compact-presets .button.active {
-  background:#7747c4;border-color:#b99bfa;color:#fff;
 }
 .recruitment-form-compact .recruitment-compact-deadline-help {
   margin:10px 0 0;color:#bbb7cb;font-size:12px;line-height:1.5;overflow-wrap:anywhere;
@@ -199,26 +188,17 @@
 .recruitment-embedded-form .recruitment-form-intro { margin-bottom:10px; }
 @media(max-width:760px) {
   .recruitment-form.recruitment-form-compact { padding:18px; }
-  .recruitment-form-compact .recruitment-compact-presets { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .recruitment-form-compact .recruitment-form-actions .button { flex:1;min-width:0; }
 }
 @media(max-width:360px) {
   .recruitment-form.recruitment-form-compact { padding:14px; }
-  .recruitment-form-compact .recruitment-compact-presets { gap:6px; }
-  .recruitment-form-compact .recruitment-compact-presets .button { padding-inline:4px; }
 }
 
 .instant-recruitment-form { display:grid;gap:12px; }
 .instant-recruitment-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px; }
 .instant-recruitment-form p,.instant-recruitment-form .recruitment-form-actions { margin:0; }
 .instant-recruitment-form .recruitment-compact-field>textarea { min-height:64px; }
-.recruitment-capacity-field small { font-weight:400;font-size:.75rem; }
-@media(max-width:600px) {
-  .recruitment-compact-core .ps-datetime-grid-expanded { grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr); }
-  .recruitment-capacity-field { grid-column:1/-1; }
-}
 @media(max-width:360px) {
-  .recruitment-compact-core .ps-datetime-grid-expanded { grid-template-columns:minmax(0,1fr); }
 }
 @media(max-width:360px) { .instant-recruitment-fields { grid-template-columns:1fr; } }
 
@@ -245,16 +225,3 @@
 .recruitment-progress progress::-webkit-progress-bar { background:var(--ps-field-bg); }
 .recruitment-progress progress::-webkit-progress-value { background:currentColor;border-radius:999px; }
 .recruitment-progress progress::-moz-progress-bar { background:currentColor;border-radius:999px; }
-
-.ps-datetime-pickers { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem; }
-.ps-datetime-pickers details { min-width:0; }
-.ps-datetime-pickers details[open] { grid-column:1/-1; }
-.ps-datetime-pickers summary { cursor:pointer;border:1px solid var(--ps-border);border-radius:8px;padding:.55rem .65rem;background:var(--ps-button-bg); }
-.ps-datetime-calendar,.ps-datetime-clock { margin-top:.55rem;border:1px solid var(--ps-border);border-radius:8px;padding:.6rem; }
-.ps-datetime-calendar-nav { display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin-bottom:.5rem; }
-.ps-datetime-calendar-grid { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center; }
-.ps-datetime-calendar-grid button { min-height:36px;padding:0;border:1px solid var(--ps-border);border-radius:6px;background:var(--ps-field-bg);color:inherit; }
-.ps-datetime-calendar-grid button[aria-pressed=true] { background:#7042a6;border-color:#c496f4; }
-.ps-datetime-calendar-grid button:disabled { opacity:.45; }
-.ps-datetime-clock { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem; }
-.ps-datetime-clock select { min-height:42px;border-radius:8px;background:var(--ps-field-bg);color:inherit; }

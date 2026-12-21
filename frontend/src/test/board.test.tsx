@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -377,19 +377,23 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   await userEvent.click(screen.getByRole('radio', { name: /복수 선택/ }))
   expect(screen.getByRole('radio', { name: /익명 투표/ })).toBeChecked()
   expect(screen.getByRole('radio', { name: /복수 선택/ })).toBeChecked()
-  await userEvent.click(screen.getByRole('button', { name: '직접 설정' }))
-  fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2030-01-01' } })
-  fireEvent.change(screen.getByLabelText('시간'), { target: { value: '19:00' } })
-  await userEvent.type(screen.getByLabelText('선택지 1'), '토요일')
-  await userEvent.type(screen.getByLabelText('선택지 2'), '일요일')
+  await userEvent.click(screen.getByRole('radio', {name:'날짜'}))
+  const dates = [1, 2].map(days => new Date(Date.now() + days * 86_400_000).toLocaleDateString('sv-SE', {timeZone:'Asia/Seoul'}))
+  for (const [index,date] of dates.entries()) {
+    const summary = screen.getByLabelText('선택지 ' + (index + 1) + ' 선택')
+    if (!summary.closest('details')?.open) await userEvent.click(summary)
+    await screen.findByRole('button', {name:'이전 달'})
+    if (!screen.queryByRole('button', {name:date})) await userEvent.click(screen.getByRole('button', {name:'다음 달'}))
+    await userEvent.click(screen.getByRole('button', {name:date}))
+  }
+  expect(screen.queryByRole('group', {name:'시간 선택'})).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '투표 등록' }))
   await screen.findByRole('heading', { name: '일요일 모임 투표' })
   const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
   expect(JSON.parse(sent[1].body).categoryId).toBe(99)
-  expect(JSON.parse(sent[1].body).poll).toEqual({
-    visibility: 'ANONYMOUS', selectionMode: 'MULTIPLE',
-    closesAt: '2030-01-01T10:00:00.000Z', options: ['토요일','일요일'],
-  })
+  const poll = JSON.parse(sent[1].body).poll
+  expect(poll).toMatchObject({visibility:'ANONYMOUS', selectionMode:'MULTIPLE', options:dates})
+  expect(Math.abs(Date.parse(poll.closesAt) - Date.now() - 3 * 86_400_000)).toBeLessThan(310_000)
 })
 
 it('게시글 편집에는 투표 새로 만들기 컨트롤이 표시되지 않는다', async () => {
