@@ -10,7 +10,6 @@ import { useAccount } from '../account/AccountAuth'
 import { useAuth } from '../member/Auth'
 import { usePartyList, type Party } from '../party/usePartyList'
 import { usePartyEntry } from '../party/usePartyEntry'
-import { useMobile } from '../../hooks/useMobile'
 import { AdaptivePanel } from '../../components/AdaptivePanel'
 import { Feedback, Loading } from '../../components/Feedback'
 import './inbox.css'
@@ -50,7 +49,7 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
  const [page, setPage] = useState(0)
  const [unreadOnly, setUnreadOnly] = useState(false)
  const unreadCount=useQuery({
-  queryKey:[...key,'count'], enabled:!compact,
+  queryKey:[...key,'count'],
   queryFn:async()=>notificationApi.count(await credentials()), retry:false, refetchInterval:30000,
  })
  const query = useQuery({ queryKey: [...key, 'list', compact ? 'recent' : page, unreadOnly ? 'unread' : 'all'],
@@ -79,17 +78,15 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
   onNavigate?.(); navigate(path)
  } })
  return <div className="inbox-section inbox-v2">
-  {!compact && <>
     <div className="inbox-toolbar">
-      <div className="inbox-party-heading"><h2>{party.name}</h2>{typeof unreadCount.data?.count==='number' && unreadCount.data.count>0 &&
-        <span className="inbox-unread-count">미읽음 {unreadCount.data.count}</span>}</div>
+      {!compact && <div className="inbox-party-heading"><h2>{party.name}</h2>{typeof unreadCount.data?.count==='number' && unreadCount.data.count>0 &&
+        <span className="inbox-unread-count">미읽음 {unreadCount.data.count}</span>}</div>}
       <button type="button" className="button small" disabled={all.isPending||(!unreadCount.data?.count&&!query.data?.content.some(item=>!item.readAt))} onClick={() => all.mutate()}>모두 읽음</button>
     </div>
-    <div className="inbox-filter-tabs" role="group" aria-label={party.name+' 알림 보기'}>
+  {!compact && <div className="inbox-filter-tabs" role="group" aria-label={party.name+' 알림 보기'}>
       <button type="button" aria-pressed={!unreadOnly} onClick={()=>{setUnreadOnly(false);setPage(0)}}>전체</button>
       <button type="button" aria-pressed={unreadOnly} onClick={()=>{setUnreadOnly(true);setPage(0)}}>미읽음</button>
-    </div>
-  </>}
+    </div>}
   {query.isPending && <Loading />}
   {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
   {(read.error || all.error || open.error) && <Feedback error={read.error || all.error || open.error} />}
@@ -125,42 +122,40 @@ export function InboxPage({ groupId }: { groupId?: number }) {
   {parties.map(p => <div className="card" key={p.groupId}><NotificationList party={p} /></div>)}
  </section>
 }
-function PartyBell({ party }: { party: Party }) {
- const { credentials, key } = useInboxAccess(party), mobile = useMobile(), navigate = useNavigate(), location = useLocation()
- const [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null)
+function PartyUnreadCount({ party }: { party: Party }) {
+ const { credentials, key } = useInboxAccess(party)
  const count = useQuery({ queryKey: [...key, 'count'], queryFn: async () => notificationApi.count(await credentials()), retry: false, refetchInterval: 30000 })
- const path = '/groups/' + party.groupId + '/notifications'
- return <><button className="icon-button header-bell" ref={anchor} aria-label="알림함" aria-haspopup={mobile ? undefined : 'dialog'} aria-expanded={open} onClick={() => { if (mobile) {
-    if (!isAndroidStandalonePwa()) navigate(path)
-    else if (location.pathname !== path) {
-      if (canPopPwaDetail(location, path)) navigate(-1)
-      else navigate(path, {state:{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}})
-    }
-  } else setOpen(v => !v) }}><Bell size={22} />{!!count.data?.count && <span className="inbox-count" aria-label={'읽지 않은 알림 ' + count.data.count + '개'}>{count.data.count > 99 ? '99+' : count.data.count}</span>}</button>
-  {open && <AdaptivePanel title="최근 알림" anchor={anchor.current} onClose={() => setOpen(false)}><div className="inbox-popover-scroll"><NotificationList party={party} compact onNavigate={() => setOpen(false)} /></div><Link className="button inbox-full-link" to={path} onClick={() => setOpen(false)}>전체 알림함 보기</Link><Link className="inbox-settings-link" to={'/groups/' + party.groupId + '/notification-settings'} onClick={() => setOpen(false)}>알림 설정</Link></AdaptivePanel>}
- </>
-}
-export function NotificationBell({ groupId }: { groupId?: number }) {
- const { sessions } = useAuth()
- const location = useLocation()
- const session = sessions.find(s => s.groupId === groupId)
- const me = useQuery({ queryKey: session ? ['group', groupId, session.revision, 'me'] : ['absent-group-session', groupId], queryFn: () => api.me(session!), enabled: !!session, staleTime: 30000 })
- const party: Party | undefined = session && me.data && me.data.groupId === groupId && !me.error ? { groupId: groupId!, name: session.name, memberId: me.data.memberId, nickname: me.data.nickname, role: me.data.role, kind: session.accountUserId ? 'account' : 'guest', session } : undefined
- if (!groupId) return <GlobalBell />
- return party ? <PartyBell key={party.groupId} party={party} /> : <Link className="icon-button header-bell" aria-label="알림함" to={groupId ? '/groups/' + groupId + '/notifications' : '/notifications'} replace={isAndroidStandalonePwa() && location.pathname === '/groups/' + groupId + '/notifications'} state={location.pathname === '/groups/' + groupId + '/notifications' ? location.state : {partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Bell size={22} /></Link>
+ const value = count.data?.count ?? 0
+ return value > 0 ? <span className="inbox-count" aria-label={'읽지 않은 알림 ' + value + '개'}>{value > 99 ? '99+' : value}</span> : null
 }
 
-function GlobalBell() {
- const mobile = useMobile(), navigate = useNavigate(), anchor = useRef<HTMLButtonElement>(null), location = useLocation()
- const [open, setOpen] = useState(false)
- return <><button className="icon-button header-bell" ref={anchor} aria-label="알림함" aria-haspopup={mobile ? undefined : 'dialog'} aria-expanded={open} onClick={() => { if (mobile) {
-    if (!isAndroidStandalonePwa()) navigate('/notifications')
-    else if (location.pathname !== '/notifications') {
-      if (canPopPwaDetail(location, '/notifications')) navigate(-1)
-      else navigate('/notifications', {state:{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}})
-    }
-  } else setOpen(v => !v) }}><Bell size={22} /></button>
- {open && <AdaptivePanel title="최근 알림" anchor={anchor.current} onClose={() => setOpen(false)}><div className="inbox-popover-scroll"><RecentParties onNavigate={() => setOpen(false)} /></div><Link className="button inbox-full-link" to="/notifications" onClick={() => setOpen(false)}>전체 알림함 보기</Link><Link className="inbox-settings-link" to="/notification-settings" onClick={() => setOpen(false)}>알림 설정</Link></AdaptivePanel>}</>
+export function NotificationBell({ groupId }: { groupId?: number }) {
+ const { sessions } = useAuth(), location = useLocation()
+ const [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null)
+ const session = sessions.find(s => s.groupId === groupId)
+ const me = useQuery({ queryKey: session ? ['group', groupId, session.revision, 'me'] : ['absent-group-session', groupId], queryFn: () => api.me(session!), enabled: !!session, staleTime: 30000 })
+ const party: Party | undefined = session && me.data && me.data.groupId === groupId && !me.error
+  ? { groupId: groupId!, name: session.name, memberId: me.data.memberId, nickname: me.data.nickname,
+      role: me.data.role, kind: session.accountUserId ? 'account' : 'guest', session } : undefined
+ const prefix = party ? '/groups/' + party.groupId : ''
+ const path = prefix + '/notifications'
+ const samePage = location.pathname === path
+ const close = () => setOpen(false)
+ return <>
+  <button type="button" className="icon-button header-bell" ref={anchor} aria-label="알림함"
+    aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+    <Bell size={22} />{party && <PartyUnreadCount key={party.groupId} party={party}/>}
+  </button>
+  {open && <AdaptivePanel title="최근 알림" anchor={anchor.current} onClose={close}>
+    <div className="inbox-popover-scroll">{party
+      ? <NotificationList key={party.groupId} party={party} compact onNavigate={close}/>
+      : session && me.isPending ? <Loading/> : <RecentParties onNavigate={close}/>}</div>
+    <Link className="button inbox-full-link" to={path}
+      state={samePage ? location.state : {partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}
+      replace={isAndroidStandalonePwa() && samePage} onClick={close}>전체 알림함 보기</Link>
+    <Link className="inbox-settings-link" to={prefix + '/notification-settings'} onClick={close}>알림 설정</Link>
+  </AdaptivePanel>}
+ </>
 }
 function RecentParties({ onNavigate }: { onNavigate: () => void }) {
  const list = usePartyList()

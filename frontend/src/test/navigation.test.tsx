@@ -205,6 +205,7 @@ describe('공통 프레임과 내비게이션', () => {
       await tab('게시판')
       await route('/groups/1/posts',1)
       await userEvent.click(await screen.findByRole('button',{name:'알림함'}))
+      await userEvent.click(within(await screen.findByRole('dialog',{name:'최근 알림'})).getByRole('link',{name:'전체 알림함 보기'}))
       await route('/groups/1/notifications',1)
       await userEvent.click(await screen.findByRole('link',{name:'알림 설정'}))
       await route('/groups/1/notification-settings',2)
