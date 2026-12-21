@@ -137,7 +137,7 @@ export function NotificationBell({ groupId }: { groupId?: number }) {
  const party: Party | undefined = session && me.data && me.data.groupId === groupId && !me.error
   ? { groupId: groupId!, name: session.name, memberId: me.data.memberId, nickname: me.data.nickname,
       role: me.data.role, kind: session.accountUserId ? 'account' : 'guest', session } : undefined
- const prefix = party ? '/groups/' + party.groupId : ''
+ const prefix = groupId ? '/groups/' + groupId : ''
  const path = prefix + '/notifications'
  const samePage = location.pathname === path
  const close = () => setOpen(false)
