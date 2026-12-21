@@ -137,11 +137,11 @@ public class DiscordDispatcher {
         List<Map<String,Object>> fields=new ArrayList<>();
         if(!instant)fields.add(Map.of("name","모임 예정","value",TIME.format(((Timestamp)row.get("starts_at")).toInstant())+" KST","inline",true));
         fields.add(Map.of("name","응답 마감","value",TIME.format(((Timestamp)row.get("deadline")).toInstant())+" KST","inline",true));
+        fields.add(Map.of("name","상태","value",status,"inline",false));
         long participants=number(row,"participants"), capacity=number(row,"capacity");
         int filled=capacity>0?(int)Math.min(10,Math.max(0,Math.floor(10.0*participants/capacity))):0;
         fields.add(Map.of("name","참여 인원  ·  "+participants+" / "+capacity+"명",
             "value","🟩".repeat(filled)+"⬛".repeat(10-filled),"inline",false));
-        fields.add(Map.of("name","상태","value",status,"inline",true));
         int color=switch((String)row.get("meeting_status")){
             case "FULL","SUCCESS","CONFIRMED" -> 0x23A559;
             case "CLOSED","CANCELLED","DELETED","MANUAL","DEADLINE" -> 0xED4245;
