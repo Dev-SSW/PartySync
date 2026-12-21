@@ -101,7 +101,9 @@ export function Comments({ postId }: { postId: number }) {
     if(item.deleted)return <article className="comment comment-deleted" key={item.commentId}><p className="muted">삭제된 댓글입니다.</p></article>
     return <article className={'comment '+(nested?'comment-reply':'')} key={item.commentId}>
       <span className="comment-avatar" aria-hidden="true">{item.authorNickname.slice(0, 1)}</span>
-      <div className="comment-main"><div className="comment-meta"><strong>{item.authorNickname}</strong><time>{postDate(item.createdAt)}</time></div><TextWithLinks content={item.content} />
+      <div className="comment-main">
+      {nested && <span className="comment-reply-label"><span aria-hidden="true">↳</span> 답글</span>}
+        <div className="comment-meta"><strong>{item.authorNickname}</strong><time>{postDate(item.createdAt)}</time></div><TextWithLinks content={item.content} />
         {!nested&&<button className="comment-reply-action" type="button" disabled={add.isPending} onClick={()=>{if(replyTo?.commentId===item.commentId)return;if(reply.trim()&&!window.confirm('작성 중인 답글을 취소할까요?'))return;setReplyTo(item);setReply('');add.reset()}}>답글</button>}
       </div>
       <div className="comment-tools">

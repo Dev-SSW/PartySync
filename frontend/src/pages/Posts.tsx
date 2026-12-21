@@ -10,7 +10,7 @@ import { Feedback, Loading } from '../components/Feedback'
 import { postDate, refreshPosts } from '../features/board/queries'
 import { FormattedContent, validateFormatting } from '../features/board/formatting'
 import { FormatEditor } from '../features/board/FormatEditor'
-import { CalendarDaysPicker, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime } from '../components/DateTimeFields'
+import { CalendarDaysPicker, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime, todayInSeoul } from '../components/DateTimeFields'
 import { categoryLabel, dateOptionLabel } from '../features/board/boardLabels'
 import { VotingDeadline } from '../components/VotingDeadline'
 import { Comments } from '../features/board/Comments'
@@ -102,9 +102,9 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const [pollDeadline, setPollDeadline] = useState(restored?.pollDeadline ?? defaultDeadline)
   const [pollCustomDeadline, setPollCustomDeadline] = useState(restored?.pollCustomDeadline ?? !!restored?.pollDeadline)
   const [pollOptions, setPollOptions] = useState(restored?.pollOptions ?? ['', ''])
-  const [pollDateOptions, setPollDateOptions] = useState(() => [...new Set(restored?.pollDateOptions?.filter(Boolean) ?? [])].slice(0, 10).sort())
+  const [pollDateOptions, setPollDateOptions] = useState(() => [...new Set(restored?.pollDateOptions?.filter(date => date >= todayInSeoul()) ?? [])].slice(0, 10).sort())
   const [pollOptionKind, setPollOptionKind] = useState<'text' | 'date'>(restored?.pollOptionKind ?? 'text')
-  const choices = pollOptionKind === 'date' ? pollDateOptions : pollOptions
+  const choices = pollOptionKind === 'date' ? pollDateOptions.filter(date => date >= todayInSeoul()) : pollOptions
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
   const [destination, setDestination] = useState<number | null>(null)
   const saveNavigationStarted = useRef(false)
@@ -239,7 +239,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
             <p className="board-composer-option-count" aria-live="polite">현재 {choices.length}/10개</p>
             {pollOptionKind === 'date' ? <div className="board-poll-date-selection">
               <p className="muted small-text">달력에서 날짜를 2~10개 선택하세요. 선택한 날짜를 다시 누르면 해제됩니다.</p>
-              <CalendarDaysPicker label="선택지 달력" selected={pollDateOptions} atLimit={pollDateOptions.length >= 10}
+              <CalendarDaysPicker label="선택지 달력" minDate={todayInSeoul()} selected={pollDateOptions} atLimit={pollDateOptions.length >= 10}
                 disabled={save.isPending} onSelect={date => setPollDateOptions(current =>
                   current.includes(date) ? current.filter(value => value !== date)
                     : current.length < 10 ? [...current, date].sort() : current)}/>
@@ -279,7 +279,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                   <label className={'board-composer-choice' + (pollVisibility === 'ANONYMOUS' ? ' selected' : '')}>
                     <input type="radio" name="board-poll-visibility" value="ANONYMOUS" checked={pollVisibility === 'ANONYMOUS'}
                       onChange={() => setPollVisibility('ANONYMOUS')} disabled={save.isPending} />
-                    <span><strong>익명 투표</strong><small>마감 후에도 응답자 이름은 숨겨요.</small></span>
+                    <span><strong>익명 투표</strong><small>응답자 이름을 숨겨요.</small></span>
                   </label>
                 </div>
               </fieldset>
@@ -308,8 +308,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
               <p className="muted small-text">최소 3시간 · 기본 3일 · 최대 7일</p>
             </fieldset>
           </div>
-          <p className="board-composer-notice">익명 투표는 진행 중에도 선택지별 득표수가 표시되지만, 마감 후에도 응답자 이름은 공개하지 않습니다.
-            투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
+          <p className="board-composer-notice">투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
         </>}
         {validation && <p role="alert" className="feedback error">{validation}</p>}
         {save.error && <Feedback error={save.error} />}
