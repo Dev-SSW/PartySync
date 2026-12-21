@@ -26,7 +26,7 @@
 .recruitment-detail-section .recruitment-manage-actions{margin-top:0}
 .recruitment-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
 .recruitment-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
-.recruitment-facts>div{display:flex;flex-direction:column;gap:.45rem;padding:1rem;border:1px solid var(--ps-border);background:var(--ps-muted-card-bg);border-radius:.7rem}
+.recruitment-facts>div{min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:.45rem;padding:1rem;border:1px solid var(--ps-border);background:var(--ps-muted-card-bg);border-radius:.7rem}
 .recruitment-facts strong{font-size:.8rem;opacity:.8}.recruitment-vote-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem}
 .recruitment-vote-button{display:flex;align-items:center;justify-content:center;gap:.35rem;padding:.95rem .5rem;border-radius:.65rem;background:var(--response-bg,var(--ps-muted-card-bg));border:1px solid var(--ps-border);color:var(--response-color,inherit);cursor:pointer}
 .recruitment-vote-button.selected { border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor;font-weight:700; }
@@ -36,6 +36,9 @@
 .recruitment-form{display:flex;flex-direction:column;gap:1.2rem;padding:1.3rem}
 .recruitment-form label{display:flex;flex-direction:column;gap:.4rem;font-weight:600}
 .recruitment-form input,.recruitment-form textarea{width:100%;max-width:100%;box-sizing:border-box;font:inherit}
+.recruitment-manage-actions--planned{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.recruitment-manage-actions--planned>.button{min-width:0;min-height:44px;justify-content:center;text-align:center}
+@media(max-width:760px){.recruitment-manage-actions--planned{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .recruitment-form-actions{justify-content:flex-end}
 @media(max-width:760px){.recruitment-list{grid-template-columns:1fr}.recruitment-toolbar{align-items:flex-start;flex-wrap:wrap}
 .recruitment-facts{grid-template-columns:1fr}
@@ -112,8 +115,6 @@
  .recruitment-date-layout.has-selection>.recruitment-date-sidebar { display:none; }
  .recruitment-date-modal .recruitment-modal-detail { padding:14px; }
  .recruitment-date-modal .recruitment-facts { grid-template-columns:minmax(0,1fr); }
- .recruitment-date-modal .recruitment-facts>div { flex-direction:row;justify-content:space-between;gap:10px; }
- .recruitment-date-modal .recruitment-facts span { text-align:right; }
  .recruitment-date-modal .recruitment-detail-head>span:last-child { font-size:12px; }
  .recruitment-results { grid-template-columns:minmax(0,1fr); }
  .recruitment-results>.recruitment-response-section { font-size:12px; }
@@ -219,7 +220,7 @@
   font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;
 }
 .recruitment-progress progress {
-  appearance:none;width:100%;height:7px;overflow:hidden;border:0;border-radius:999px;
+  appearance:none;width:100%;min-width:0;height:7px;overflow:hidden;border:0;border-radius:999px;
   background:var(--ps-field-bg);color:var(--recruitment-full-accent);
 }
 .recruitment-progress progress::-webkit-progress-bar { background:var(--ps-field-bg); }

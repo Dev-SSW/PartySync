@@ -38,6 +38,21 @@ function toIso(value: string) {
   const result = new Date(value + ':00+09:00')
   return Number.isNaN(result.getTime()) ? '' : result.toISOString()
 }
+function recruitmentRefreshDelay(item?: Recruitment) {
+  if (!item || item.status === 'CLOSED') return false
+  const remaining = Date.parse(item.responseDeadline) - Date.now()
+  if (!Number.isFinite(remaining)) return false
+  return remaining <= 0 ? 5000 : Math.min(2147483000, Math.max(100, remaining + 100))
+}
+
+function RecruitmentFacts({item,now}: {item: Recruitment; now: number}) {
+  return <div className="recruitment-facts">
+    {item.recruitmentType !== 'INSTANT' && <div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
+    <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
+    <div><strong>참여 현황</strong><RecruitmentProgress item={item}/><span>남은 자리 {item.availableSeats}명</span></div>
+  </div>
+}
+
 function RecruitmentResults({item}: {item: Recruitment}) {
   return <div className="recruitment-response-overview" aria-label="모임 응답 현황">
     <h3>파티원 응답 현황</h3>
@@ -147,15 +162,7 @@ export function RecruitmentDetail() {
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
     enabled: Number.isSafeInteger(id) && id > 0,
-    // Refresh at the deadline even while the detail remains open. The server
-    // determines closure; a short retry covers clock skew or delayed responses.
-    refetchInterval: query => {
-      const item=query.state.data
-      if(!item || item.status==='CLOSED')return false
-      const remaining=Date.parse(item.responseDeadline)-Date.now()
-      if(!Number.isFinite(remaining))return false
-      return remaining<=0?5000:Math.min(2147483000,Math.max(100,remaining+100))
-    },
+    refetchInterval: query => recruitmentRefreshDelay(query.state.data),
   })
   const vote = useMutation({
     mutationFn: (value: RecruitmentResponse) => recruitmentApi.vote(session!, id, value),
@@ -164,7 +171,7 @@ export function RecruitmentDetail() {
   })
   const close = useMutation({
     mutationFn: () => recruitmentApi.close(session!, id),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); void query.refetch() },
+    onSuccess: () => client.invalidateQueries({ queryKey: listKey }),
   })
   const confirm = useMutation({
     mutationFn: () => recruitmentApi.confirm(session!, id),
@@ -183,6 +190,8 @@ export function RecruitmentDetail() {
   const instant=item.recruitmentType==='INSTANT'
   const detailBack=instant?base:backPath
   const locked = item.status === 'CLOSED'
+  const managing = confirm.isPending || close.isPending || remove.isPending
+  const actionPending = managing || vote.isPending
   return <section className="page recruitment-detail-page">
     <Link className="back-link" to={detailBack}
       replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, detailBack)}
@@ -199,11 +208,7 @@ export function RecruitmentDetail() {
           <span>작성자 {item.authorNickname}</span>
         </div>
         <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
-        <div className="recruitment-facts">
-          {!instant&&<div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{!locked && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
-          <div><strong>정원</strong><RecruitmentProgress item={item}/><span>남은 자리 {item.availableSeats}명</span></div>
-        </div>
+        <RecruitmentFacts item={item} now={now} />
       </header>
       <section className="recruitment-detail-section" aria-labelledby="recruitment-participation">
         {item.status === 'FULL' && <FullRecruitmentNotice/>}
@@ -214,7 +219,7 @@ export function RecruitmentDetail() {
             <button type="button" className={'recruitment-vote-button ' + responseClass[value] + ' ' + (item.myResponse === value ? 'selected' : '')}
               key={value} aria-pressed={item.myResponse === value}
               aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
-              disabled={locked || vote.isPending ||
+              disabled={locked || actionPending ||
                 (value === 'PARTICIPATING' && item.status === 'FULL' && item.myResponse !== 'PARTICIPATING')}
               onClick={() => vote.mutate(value)}>
               {value === 'PARTICIPATING' ? <CheckCircle2 size={19}/> : value === 'DECLINED' ? <XCircle size={19}/> : <HelpCircle size={19}/>}
@@ -228,14 +233,14 @@ export function RecruitmentDetail() {
       </section>
       {canManage && (!instant || !locked) && <section className="recruitment-detail-section" aria-labelledby="recruitment-management">
         <h2 id="recruitment-management">모임 관리</h2>
-        <div className="recruitment-manage-actions">
-          {own && !locked && !instant && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
-            state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
-          {canManage && !locked && <button type="button" className="button primary" disabled={confirm.isPending || close.isPending}
+        <div className={'recruitment-manage-actions' + (!instant && !locked ? ' recruitment-manage-actions--planned' : '')}>
+          {own && !locked && !instant && (actionPending ? <button type="button" className="button" disabled>모임 수정</button> : <Link className="button" to={base + '/recruitments/' + id + '/edit'}
+            state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>)}
+          {canManage && !locked && <button type="button" className="button primary" disabled={actionPending}
             onClick={() => { if (window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?')) confirm.mutate() }}>모임 확정</button>}
-          {canManage && !locked && <button className="button" disabled={close.isPending || confirm.isPending}
-            onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 마감하기'}</button>}
-          {canManage && !instant && <button className="button danger" disabled={remove.isPending}
+          {canManage && !locked && <button type="button" className={instant ? 'button' : 'button primary'} disabled={actionPending}
+            onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 마감'}</button>}
+          {canManage && !instant && <button type="button" className="button danger" disabled={actionPending}
             onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
         </div>
         {close.error && <Feedback error={close.error} />}
@@ -279,6 +284,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
     queryKey:[...key,'recruitments','detail',selectedId],
     queryFn:()=>recruitmentApi.get(session!,selectedId!),
     enabled:selectedId!==null,
+    refetchInterval: query => recruitmentRefreshDelay(query.state.data),
   })
   const response=useMutation({
     mutationFn:(value:RecruitmentResponse)=>recruitmentApi.vote(session!,selectedId!,value),
@@ -332,22 +338,18 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
       {detail.error&&<Feedback error={detail.error} retry={()=>void detail.refetch()}/>}
       {item&&<>
         <div className="recruitment-detail-head">
-          <div className="recruitment-title-row"><h3>{item.title}</h3>{item.status === 'CLOSED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
+          <div className="recruitment-title-row"><h3>{item.title}</h3>{item.status === 'CLOSED' && item.closeReason !== 'CONFIRMED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
           <span>작성자 {item.authorNickname}</span>
         </div>
         {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
-        <div className="recruitment-facts">
-          <div><strong>시작</strong><span>{dateLabel(item.startsAt)}</span></div>
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
-          <div><strong>참여 현황</strong><RecruitmentProgress item={item}/></div>
-        </div>
+        <RecruitmentFacts item={item} now={now} />
         <h4>{item.status==='CLOSED'?'최종 결과':'내 참여 여부'}</h4>
         {item.status!=='CLOSED' && <div className="recruitment-vote-actions">
           {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>
             <button type="button" key={value}
               className={'recruitment-vote-button '+responseClass[value]+' '+(item.myResponse===value?'selected':'')}
-              disabled={item.status==='CLOSED'||response.isPending||
+              disabled={finish.isPending||response.isPending||
                 (value==='PARTICIPATING'&&item.status==='FULL'&&item.myResponse!=='PARTICIPATING')}
               onClick={()=>response.mutate(value)}>
               {value==='PARTICIPATING'?<CheckCircle2 size={17}/>:value==='DECLINED'?<XCircle size={17}/>:<HelpCircle size={17}/>}
@@ -360,13 +362,13 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
         <RecruitmentResults item={item}/>
         {canManage&&item.status!=='CLOSED'&&<div className="actions">
-          <button type="button" className="button primary" disabled={finish.isPending} onClick={()=>{
+          <button type="button" className="button primary" disabled={finish.isPending || response.isPending} onClick={()=>{
             if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))finish.mutate(true)
           }}>모임 확정</button>
           <button type="button" className="button danger"
           disabled={finish.isPending} onClick={()=>{
             if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate(false)
-          }}>투표 마감하기</button></div>}
+          }}>투표 마감</button></div>}
         {finish.error&&<Feedback error={finish.error}/>}
       </>}
     </div>:<>

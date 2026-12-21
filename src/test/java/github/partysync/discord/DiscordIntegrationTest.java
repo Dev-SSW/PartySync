@@ -97,12 +97,16 @@ class DiscordIntegrationTest {
         when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
         when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
         dispatcher.dispatch();assertThat(state(id)).isEqualTo("IDLE");
-        verify(transport,times(1)).send(eq(URL),isNull(),argThat(payload->payload.toString().contains("2 / 2명")
+        verify(transport,times(1)).send(eq(URL),isNull(),argThat(payload->payload.toString().contains("2 / 2명") && payload.toString().contains("🟢 정원 충족")
             &&!payload.toString().contains("PrivateNickname")&&!payload.toString().contains("Private description")));
+        db.update("UPDATE recruitment SET final_participating_count=2 WHERE id=?",id);
         vote(id,member,"DECLINED");dispatcher.dispatch();
-        verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("1 / 2명")));
+        vote(id,member,"PARTICIPATING");dispatcher.dispatch();
+        vote(id,member,"UNDECIDED");dispatcher.dispatch();
+        verify(transport,times(2)).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("1 / 2명")));
+        db.update("UPDATE recruitment SET final_participating_count=NULL WHERE id=?",id);
         mvc.perform(auth(post(root+"/recruitments/"+id+"/close"),owner)).andExpect(status().isNoContent());
-        dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("value=수동 마감") && payload.toString().contains("color=15548997")));
+        dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("value=🔴 수동 마감") && payload.toString().contains("color=15548997")));
         mvc.perform(auth(delete(root+"/recruitments/"+id),owner)).andExpect(status().isNoContent());
         dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("삭제됨")));
         verify(transport,times(1)).send(eq(URL),isNull(),anyMap());
