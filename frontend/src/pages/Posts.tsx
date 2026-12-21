@@ -10,7 +10,7 @@ import { Feedback, Loading } from '../components/Feedback'
 import { postDate, refreshPosts } from '../features/board/queries'
 import { FormattedContent, validateFormatting } from '../features/board/formatting'
 import { FormatEditor } from '../features/board/FormatEditor'
-import { CalendarDateField, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime } from '../components/DateTimeFields'
+import { CalendarDaysPicker, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime } from '../components/DateTimeFields'
 import { VotingDeadline } from '../components/VotingDeadline'
 import { Comments } from '../features/board/Comments'
 import { TargetReportDialog } from '../features/support/TargetReportDialog'
@@ -100,21 +100,21 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const [pollVisibility, setPollVisibility] = useState<Visibility>(restored?.pollVisibility ?? 'PUBLIC')
   const [pollMode, setPollMode] = useState<SelectionMode>(restored?.pollMode ?? 'SINGLE')
   const [pollDeadline, setPollDeadline] = useState(restored?.pollDeadline ?? defaultDeadline)
+  const [pollCustomDeadline, setPollCustomDeadline] = useState(restored?.pollCustomDeadline ?? !!restored?.pollDeadline)
   const [pollOptions, setPollOptions] = useState(restored?.pollOptions ?? ['', ''])
-  const [pollDateOptions, setPollDateOptions] = useState(restored?.pollDateOptions ?? ['', ''])
+  const [pollDateOptions, setPollDateOptions] = useState(() => [...new Set(restored?.pollDateOptions?.filter(Boolean) ?? [])].slice(0, 10).sort())
   const [pollOptionKind, setPollOptionKind] = useState<'text' | 'date'>(restored?.pollOptionKind ?? 'text')
   const choices = pollOptionKind === 'date' ? pollDateOptions : pollOptions
-  const setChoices = pollOptionKind === 'date' ? setPollDateOptions : setPollOptions
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
   const [destination, setDestination] = useState<number | null>(null)
   const saveNavigationStarted = useRef(false)
   const [original] = useState(() => JSON.stringify({
     category: defaultCategory, title: initial?.title ?? '', content: initial?.content ?? '',
     contentFormat: defaultFormat, pollEnabled, pollVisibility: 'PUBLIC', pollMode: 'SINGLE',
-    pollDeadline: defaultDeadline, pollOptions: ['', ''], pollOptionKind: 'text', pollDateOptions: ['', ''],
+    pollDeadline: defaultDeadline, pollCustomDeadline: false, pollOptions: ['', ''], pollOptionKind: 'text', pollDateOptions: [],
   }))
   const snapshot = { category, title, content, contentFormat, pollEnabled,
-    pollVisibility, pollMode, pollDeadline, pollOptions, pollOptionKind, pollDateOptions }
+    pollVisibility, pollMode, pollDeadline, pollCustomDeadline, pollOptions, pollOptionKind, pollDateOptions }
   const dirty = !saved && original !== JSON.stringify(snapshot)
   useUnsaved(dirty)
   useEffect(() => {
@@ -127,13 +127,13 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
       if (!dirty || !value || value.groupId !== session!.groupId || value.token !== session!.token) return
       keepPostDraftForRecovery(draftKey, {
         category, title, content, contentFormat, pollVisibility, pollMode,
-        pollDeadline, pollOptions, pollOptionKind, pollDateOptions,
+        pollDeadline, pollCustomDeadline, pollOptions, pollOptionKind, pollDateOptions,
       })
     }
     window.addEventListener(AUTH_INVALID, preserveOnTokenExpiry)
     return () => window.removeEventListener(AUTH_INVALID, preserveOnTokenExpiry)
   }, [draftKey, dirty, session, category, title, content, contentFormat,
-    pollVisibility, pollMode, pollDeadline, pollOptions, pollOptionKind, pollDateOptions])
+    pollVisibility, pollMode, pollDeadline, pollCustomDeadline, pollOptions, pollOptionKind, pollDateOptions])
   const save = useMutation({ mutationFn: async () => {
     const poll: PollCreation | undefined = !initial && pollEnabled ? {
       visibility: pollVisibility,
@@ -233,19 +233,32 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
               </div>
             </fieldset>
             <p className="board-composer-option-count" aria-live="polite">현재 {choices.length}/10개</p>
-            {choices.map((value, i) => <div className="board-poll-option-row" key={i}>
-              <span className="board-composer-option-number" aria-hidden="true">{i + 1}</span>
-              {pollOptionKind === 'date' ? <CalendarDateField value={value} label={'선택지 ' + (i + 1)} disabled={save.isPending} initiallyOpen={i === 0 && !value}
-                onChange={date => setChoices(values => values.map((v, j) => j === i ? date : v))}/> :
-              <input aria-label={'선택지 ' + (i + 1)} required maxLength={100}
-                placeholder={'선택지 ' + (i + 1)} disabled={save.isPending} value={value}
-                onChange={e => setChoices(values => values.map((v, j) => j === i ? e.target.value : v))} />}
-              <button type="button" className="button small board-composer-remove" aria-label={'선택지 ' + (i + 1) + ' 삭제'}
-                disabled={choices.length <= 2 || save.isPending}
-                onClick={() => setChoices(values => values.filter((_, j) => j !== i))}>삭제</button>
-            </div>)}
-            <button type="button" className="button board-composer-add" disabled={choices.length >= 10 || save.isPending}
-              onClick={() => setChoices(values => [...values, ''])}><Plus size={17} /> 선택지 추가</button>
+            {pollOptionKind === 'date' ? <div className="board-poll-date-selection">
+              <p className="muted small-text">달력에서 날짜를 2~10개 선택하세요. 선택한 날짜를 다시 누르면 해제됩니다.</p>
+              <CalendarDaysPicker label="선택지 달력" selected={pollDateOptions} atLimit={pollDateOptions.length >= 10}
+                disabled={save.isPending} onSelect={date => setPollDateOptions(current =>
+                  current.includes(date) ? current.filter(value => value !== date)
+                    : current.length < 10 ? [...current, date].sort() : current)}/>
+              <ul className="board-poll-picked-dates" aria-label="선택한 날짜">
+                {pollDateOptions.map(date => <li key={date}><button type="button" className="button small"
+                  aria-label={date + ' 선택 해제'} disabled={save.isPending}
+                  onClick={() => setPollDateOptions(current => current.filter(value => value !== date))}>
+                  {date} ×
+                </button></li>)}
+              </ul>
+            </div> : <>
+              {pollOptions.map((value, i) => <div className="board-poll-option-row" key={i}>
+                <span className="board-composer-option-number" aria-hidden="true">{i + 1}</span>
+                <input aria-label={'선택지 ' + (i + 1)} required maxLength={100}
+                  placeholder={'선택지 ' + (i + 1)} disabled={save.isPending} value={value}
+                  onChange={event => setPollOptions(values => values.map((v, j) => j === i ? event.target.value : v))}/>
+                <button type="button" className="button small board-composer-remove" aria-label={'선택지 ' + (i + 1) + ' 삭제'}
+                  disabled={pollOptions.length <= 2 || save.isPending}
+                  onClick={() => setPollOptions(values => values.filter((_, j) => j !== i))}>삭제</button>
+              </div>)}
+              <button type="button" className="button board-composer-add" disabled={pollOptions.length >= 10 || save.isPending}
+                onClick={() => setPollOptions(values => [...values, ''])}><Plus size={17}/> 선택지 추가</button>
+            </>}
           </div>
           <div className="board-composer-settings">
             <div className="board-composer-section-title"><h2>투표 설정</h2></div>
@@ -282,8 +295,11 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
               </fieldset>
             </div>
             <fieldset className="board-poll-deadline board-composer-radio-group">
-              <legend>투표 마감 (한국시간)</legend>
-              <VotingDeadline value={pollDeadline} onChange={setPollDeadline} disabled={save.isPending}/>
+              <VotingDeadline value={pollDeadline} onChange={setPollDeadline} disabled={save.isPending}
+                custom={pollCustomDeadline} onCustomChange={enabled => {
+                  setPollCustomDeadline(enabled)
+                  if (!enabled) setPollDeadline(defaultDeadline)
+                }}/>
               <p className="muted small-text">최소 3시간 · 기본 3일 · 최대 7일</p>
             </fieldset>
           </div>

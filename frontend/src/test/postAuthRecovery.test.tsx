@@ -70,7 +70,7 @@ it('계정 연결 파티 토큰이 401로 교체되어도 게시판 투표의 �
   fireEvent.change(screen.getByRole('textbox',{name:'선택지 2'}),{target:{value:'두 번째'}})
   await userEvent.click(screen.getByRole('radio',{name:/익명 투표/}))
   await userEvent.click(screen.getByRole('radio',{name:/복수 선택/}))
-  await userEvent.click(screen.getByRole('button',{name:'응답 마감'}))
+  await userEvent.click(screen.getByRole('switch',{name:/투표 마감/}))
   await userEvent.selectOptions(screen.getByLabelText('분'),'35')
   const deadline = screen.getByText(/마감 예정:/).textContent
   await act(async()=>{window.dispatchEvent(new CustomEvent(AUTH_INVALID,{detail:{groupId:1,token:firstToken}}))})
@@ -84,7 +84,7 @@ it('계정 연결 파티 토큰이 401로 교체되어도 게시판 투표의 �
   expect(screen.getByRole('radio',{name:/익명 투표/})).toBeChecked()
   expect(screen.getByRole('radio',{name:/복수 선택/})).toBeChecked()
   expect(screen.getByText(/마감 예정:/)).toHaveTextContent(deadline!)
-  await userEvent.click(screen.getByRole('button',{name:'응답 마감'}))
+  expect(screen.getByRole('switch',{name:/투표 마감/})).toBeChecked()
   expect(screen.getByLabelText('분')).toHaveValue('35')
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
   await userEvent.click(screen.getByRole('link',{name:'목록으로'}))

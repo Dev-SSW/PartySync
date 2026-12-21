@@ -557,7 +557,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <div className="recruitment-compact-core">
           <DateTimeFields value={startsAt} disabled={submit.isPending}
             fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
-            minDate={todayInSeoul()} summaryLabel="모임 시작"
+            minDate={todayInSeoul()} initiallyOpen keepOpen summaryLabel="모임 시작"
             onChange={next => {
               setStartsAt(next)
               if (!editing && !customDeadline) setDeadline(proposedDeadline(next))
@@ -573,8 +573,12 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         </div>
       </fieldset>
       <fieldset>
-        <legend>응답 마감 기간 (한국시간)</legend>
-        <VotingDeadline value={deadline} disabled={submit.isPending}
+        <VotingDeadline value={deadline} disabled={submit.isPending} custom={customDeadline}
+          onCustomChange={enabled => {
+            setCustomDeadline(enabled)
+            if (!enabled) setDeadline(editing && editBaseline ? toLocalDateTime(editBaseline.responseDeadline) : proposedDeadline(startsAt))
+            updateId()
+          }}
           latest={Number.isFinite(latestDeadline) ? latestDeadline : undefined}
           onChange={next => { setDeadline(next); setCustomDeadline(true); updateId() }}/>
         <p className="muted recruitment-compact-deadline-help">최소 3시간 · 기본 3일 · 최대 7일 · 모임 시작 2시간 전까지</p>

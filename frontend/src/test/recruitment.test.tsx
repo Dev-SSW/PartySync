@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -97,7 +97,6 @@ it('모임 생성 폼은 파티 인원 수를 기본 정원으로 적용하고 �
 })
 
 async function chooseStart(date: string) {
-  await userEvent.click(screen.getByLabelText('날짜 선택'))
   await screen.findByRole('button', {name:'이전 달'})
   if (!screen.queryByRole('button', {name:date})) await userEvent.click(screen.getByRole('button', {name:'다음 달'}))
   await userEvent.click(screen.getByRole('button', {name:date}))
@@ -175,9 +174,14 @@ it('응답 마감 버튼을 열면 7일 범위 밖 날짜가 비활성화된다'
   try {
     setup('/groups/1/recruitments/new')
     await chooseStart(seoulDay(10))
-    await userEvent.click(screen.getByRole('button', {name:'응답 마감'}))
-    expect(await screen.findByRole('button', {name:seoulDay(8)})).toBeDisabled()
-    expect(screen.getByRole('button', {name:seoulDay(7)})).toBeEnabled()
+    const toggle = screen.getByRole('switch', {name:/투표 마감/})
+    expect(toggle).not.toBeChecked()
+    await userEvent.click(toggle)
+    const calendar = within(screen.getAllByRole('group', {name:'날짜 달력'})[1])
+    expect(await calendar.findByRole('button', {name:seoulDay(8)})).toBeDisabled()
+    expect(calendar.getByRole('button', {name:seoulDay(7)})).toBeEnabled()
+    await userEvent.click(calendar.getByRole('button', {name:seoulDay(7)}))
+    await userEvent.click(toggle)
     expect(screen.getByText('마감 예정: ' + seoulDay(3) + ' 12:00 (한국시간)')).toBeInTheDocument()
   } finally { now.mockRestore() }
 })
