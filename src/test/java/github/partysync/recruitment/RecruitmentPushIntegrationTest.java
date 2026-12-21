@@ -132,6 +132,29 @@ class RecruitmentPushIntegrationTest {
         verify(gateway).send(eq("https://fcm.googleapis.com/fcm/send/owner-close"),anyString(),anyString(),argThat(payload->payload.contains("RECRUITMENT_CLOSED")));
     }
 
+    @Test void deletedRecruitmentDoesNotSendQueuedClosure() throws Exception {
+        subscribe(ownerPrincipal,owner.memberAccessToken(),ENDPOINT);
+        long id=create(UUID.randomUUID().toString(),2);
+        recruitments.close(owner.group().groupId(),id,ownerPrincipal);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE target_id=?",Long.class,id)).isEqualTo(1);
+        recruitments.delete(owner.group().groupId(),id,ownerPrincipal);
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    @Test void instantConfirmationExpiresFromActualConfirmationTime() throws Exception {
+        var time=java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Seoul"));
+        Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));
+        subscribe(ownerPrincipal,owner.memberAccessToken(),ENDPOINT);
+        var item=recruitments.createInstant(owner.group().groupId(),ownerPrincipal,UUID.randomUUID().toString(),
+            new RecruitmentService.InstantCreate("Today","",2,15));
+        recruitments.confirm(owner.group().groupId(),item.recruitmentId(),ownerPrincipal);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE target_id=?",Long.class,item.recruitmentId())).isEqualTo(1);
+        db.update("UPDATE recruitment SET updated_at=now()-interval '16 minutes' WHERE id=?",item.recruitmentId());
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
     @Test void unansweredPushIsSentOnceWhenTheDeadlineReachesTwentyFourHours() throws Exception {
         long id=create(UUID.randomUUID().toString(),3);
         db.update("UPDATE recruitment SET response_deadline=now()+interval '25 hours' WHERE id=?",id);

@@ -386,7 +386,7 @@ public class EngagementPushNotifications {
         };
         if(job.kind().equals("INSTANT_CLOSED")&&!Boolean.TRUE.equals(db.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM recruitment r WHERE r.id=? AND r.group_id=? AND r.recruitment_type='INSTANT'
-                AND r.status='CLOSED' AND (CASE WHEN r.cancelled THEN r.updated_at ELSE r.response_deadline END)>now()-interval '15 minutes')
+                AND r.status='CLOSED' AND (CASE WHEN r.cancelled OR r.manually_confirmed THEN r.updated_at ELSE r.response_deadline END)>now()-interval '15 minutes')
             """,Boolean.class,job.targetId(),job.groupId()))) {complete(job);return;}
         if(!rules.mayDeliver(job.memberId()) || !rules.enabled(job.memberId(),event)) {complete(job);return;}
         if(job.kind().equals("WEEKLY") &&
@@ -518,8 +518,9 @@ public class EngagementPushNotifications {
                     SELECT r.title,r.cancelled,r.manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id) AS success
                     FROM recruitment r WHERE r.id=? AND r.group_id=?
                     """,job.targetId(),job.groupId());
+                if(outcomes.isEmpty()) {complete(job);return;}
                 displayEvent="RECRUITMENT_CLOSED";
-                if(!outcomes.isEmpty()) {
+                {
                     var outcome=outcomes.getFirst();
                     if(Boolean.TRUE.equals(outcome.get("cancelled"))) displayEvent="RECRUITMENT_CANCELLED";
                     else if(Boolean.TRUE.equals(outcome.get("manually_confirmed"))||Boolean.TRUE.equals(outcome.get("success"))) {
