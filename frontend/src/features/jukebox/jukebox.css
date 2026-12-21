@@ -48,7 +48,8 @@
 .jukebox-track-index{width:20px;text-align:center;flex:none;font-size:11px;color:#c9b9dc}
 .jukebox-queue-row .jukebox-track-play{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;flex:1;min-width:0;gap:4px;border:0;background:transparent;padding:5px 3px;font-size:12px}
 .jukebox-queue-row .jukebox-track-play.current{border:0;background:transparent;color:#f2d5ff}
-.jukebox-queue-row .jukebox-track-play span{font-weight:650;text-align:left}
+.jukebox-queue-row .jukebox-track-play :is(span,small){width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.jukebox-queue-row .jukebox-track-play span{font-weight:650}
 .jukebox-queue-row .jukebox-track-play small{font-size:10px;color:#c7b8da}
 .jukebox-track-action{border:1px solid #62556e;border-radius:7px;padding:7px;background:transparent;color:#ddd0fa;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .jukebox-queue-empty{padding:24px 12px;text-align:center;color:#bcb4ce;font-size:12px;line-height:1.6}

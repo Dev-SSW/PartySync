@@ -14,7 +14,7 @@ const focusedScreens = [
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom','B-date-poll','B-comment-reply',
  'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal','R-recruitment-schedule-pickers',
  'R-instant-recruitment-modal','R-instant-recruitment-detail','R-full-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
- 'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
+ 'L-01-jukebox','L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
  {id:'desktop',width:1440,height:900},
@@ -287,6 +287,11 @@ async function capture(browser,viewport,scenario){
    if(response.status>=400&&!response.body.includes('UNAUTHENTICATED')&&!response.body.includes('POLL_NOT_FOUND')){
     warnings.add(request.method()+' '+url.pathname+' -> '+response.status);
    }
+   if(scenario.id==='L-01-jukebox' && url.pathname==='/api/groups/1/jukebox/playlists/1'){
+    const body=JSON.parse(response.body);
+    body.tracks[0].title='아주 긴 재생 목록 곡 제목 '.repeat(15).slice(0,200);
+    response.body=JSON.stringify(body);
+   }
    await route.fulfill(response);
   });
   // 외부 동영상·추적 리소스는 차단해 온라인 서비스 의존성을 제거한다.
@@ -354,6 +359,15 @@ async function capture(browser,viewport,scenario){
   if(scenario.id==='A-password-change' && visible){
     const background=await tab.locator('.password-change-actions .primary').evaluate(el=>getComputedStyle(el).backgroundColor);
     if(background!=='rgb(135, 64, 220)'){visible=false;warnings.add('PASSWORD_SAVE_BACKGROUND_INVALID');}
+  }
+  if(scenario.id==='L-01-jukebox' && visible){
+    const title=tab.locator('.jukebox-track-play > span').first();
+    const fits=await title.evaluate(element=>{
+      const list=element.closest('.jukebox-track-list');
+      return getComputedStyle(element).textOverflow==='ellipsis' && element.scrollWidth>element.clientWidth &&
+        list.scrollWidth<=list.clientWidth+1;
+    }).catch(()=>false);
+    if(!fits){visible=false;warnings.add('LONG_TRACK_TITLE_OVERFLOW');}
   }
   if(scenario.id==='B-date-poll' && visible){
     const width=(await tab.locator('.board-poll-date-selection .ps-datetime-calendar').boundingBox())?.width;

@@ -154,7 +154,7 @@ export function SortableTrackList({
         <span className="jukebox-track-index">{index + 1}</span>
         <button type="button" className={'jukebox-track-play ' + (song.trackId === playingId ? 'current' : '')}
           onClick={() => onPlay(song)} aria-label={song.title + ' 재생'}>
-          <span>{song.title}</span><small>{song.artist || '아티스트 미지정'} · {song.addedByNickname} 추가</small>
+          <span title={song.title}>{song.title}</span><small>{song.artist || '아티스트 미지정'} · {song.addedByNickname} 추가</small>
         </button>
         {onEdit && <button type="button" className="jukebox-track-action" aria-label={song.title + ' 수정'}
           onClick={() => onEdit(song)}><Pencil size={15}/></button>}
