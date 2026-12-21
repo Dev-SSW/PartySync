@@ -515,15 +515,18 @@ public class EngagementPushNotifications {
             String displayEvent=event;
             if(job.kind().equals("RECRUITMENT_CLOSED")||job.kind().equals("INSTANT_CLOSED")) {
                 var outcomes=db.queryForList("""
-                    SELECT r.cancelled,r.manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id) AS success
+                    SELECT r.title,r.cancelled,r.manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id) AS success
                     FROM recruitment r WHERE r.id=? AND r.group_id=?
                     """,job.targetId(),job.groupId());
                 displayEvent="RECRUITMENT_CLOSED";
                 if(!outcomes.isEmpty()) {
                     var outcome=outcomes.getFirst();
                     if(Boolean.TRUE.equals(outcome.get("cancelled"))) displayEvent="RECRUITMENT_CANCELLED";
-                    else if(Boolean.TRUE.equals(outcome.get("manually_confirmed"))) displayEvent="RECRUITMENT_CONFIRMED";
-                    else if(Boolean.TRUE.equals(outcome.get("success"))) displayEvent="RECRUITMENT_SUCCESS";
+                    else if(Boolean.TRUE.equals(outcome.get("manually_confirmed"))||Boolean.TRUE.equals(outcome.get("success"))) {
+                        displayEvent="RECRUITMENT_CONFIRMED";
+                        title=PushTitles.party(member.get("name"),"모임 확정");
+                        body="모임이 확정되었어요: "+outcome.get("title");
+                    }
                 }
             }
             String payload=json.writeValueAsString(PushPayload.of(title,body,url,
