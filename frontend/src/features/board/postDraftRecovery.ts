@@ -9,6 +9,7 @@ export interface PostRecoveryDraft {
   pollVisibility: 'PUBLIC' | 'ANONYMOUS'
   pollMode: 'SINGLE' | 'MULTIPLE'
   pollDeadline: string
+  pollCustomDeadline?: boolean
   pollPeriod?: number | 'custom'
   pollOptionKind?: 'text' | 'date'
   pollDateOptions?: string[]

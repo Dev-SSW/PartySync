@@ -112,7 +112,6 @@ describe('월간 캘린더 조회와 시간 선택', () => {
     await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
     const old=await screen.findByRole('dialog',{name:'모임 투표 만들기'})
     await userEvent.type(within(old).getByPlaceholderText('예: 토요일 저녁 게임 모임'),'이전 모임')
-    await userEvent.click(within(old).getByLabelText('날짜 선택'))
     const targetDate = addDays(seoulToday(),2)
     await within(old).findByRole('button',{name:'이전 달'})
     if (!within(old).queryByRole('button',{name:targetDate})) await userEvent.click(within(old).getByRole('button',{name:'다음 달'}))

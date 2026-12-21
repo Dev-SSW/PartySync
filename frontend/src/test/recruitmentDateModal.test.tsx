@@ -36,7 +36,7 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
  expect(fetch.mock.calls.some(([url])=>url.includes('date=2030-01-01'))).toBe(true)
  await userEvent.click(within(dialog).getByRole('button',{name:'새 모임 만들기'}))
  expect(within(dialog).getByLabelText('시')).toHaveValue('19')
- expect(within(dialog).getByRole('button',{name:'응답 마감'})).toHaveAttribute('aria-expanded','false')
+ expect(within(dialog).getByRole('switch',{name:/투표 마감/})).not.toBeChecked()
  expect(within(dialog).getByText('2030-01-01')).toBeInTheDocument()
  expect(dialog).toHaveTextContent('모임 시작: 2030-01-01 19:00')
  await userEvent.click(within(dialog).getByRole('button',{name:'취소'}))

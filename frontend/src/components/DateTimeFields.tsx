@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { monthDates, monthStart, moveMonth } from '../utils/month'
 import { CALENDAR_DAY_LABELS } from '../utils/schedule'
 import './dateTimeFields.css'
@@ -22,40 +22,56 @@ type DateField = {
   disabled?: boolean
   label?: string
   initiallyOpen?: boolean
+  keepOpen?: boolean
 }
 
-export function CalendarDateField({ value, onChange, minDate, maxDate, disabled, label = '날짜', initiallyOpen = false }: DateField) {
-  const preferred = value || minDate || todayInSeoul()
+export function CalendarDaysPicker({ selected, onSelect, minDate, maxDate, disabled,
+  atLimit = false, label = '날짜 달력' }: {
+  selected: readonly string[]
+  onSelect: (date: string) => void
+  minDate?: string
+  maxDate?: string
+  disabled?: boolean
+  atLimit?: boolean
+  label?: string
+}) {
+  const preferred = selected[0] || minDate || todayInSeoul()
   const initialDate = minDate && preferred < minDate ? minDate : maxDate && preferred > maxDate ? maxDate : preferred
   const [month, setMonth] = useState(() => monthStart(initialDate))
+  return <div className="ps-datetime-calendar" role="group" aria-label={label}>
+    <div className="ps-datetime-calendar-nav">
+      <button type="button" className="button small" aria-label="이전 달"
+        disabled={disabled || (!!minDate && month <= monthStart(minDate))}
+        onClick={() => setMonth(current => moveMonth(current, -1))}>‹</button>
+      <strong aria-live="polite">{Number(month.slice(0, 4))}년 {Number(month.slice(5, 7))}월</strong>
+      <button type="button" className="button small" aria-label="다음 달"
+        disabled={disabled || (!!maxDate && month >= monthStart(maxDate))}
+        onClick={() => setMonth(current => moveMonth(current, 1))}>›</button>
+    </div>
+    <div className="ps-datetime-calendar-grid">
+      {CALENDAR_DAY_LABELS.map(day => <span key={day}>{day}</span>)}
+      {monthDates(month).map(day => {
+        if (day.slice(0, 7) !== month.slice(0, 7)) return <span key={day}/>
+        const picked = selected.includes(day)
+        return <button key={day} type="button" aria-label={day} aria-pressed={picked}
+          disabled={disabled || (atLimit && !picked) || (!!minDate && day < minDate) || (!!maxDate && day > maxDate)}
+          onClick={() => onSelect(day)}>{Number(day.slice(8))}</button>
+      })}
+    </div>
+  </div>
+}
+
+export function CalendarDateField({ value, onChange, minDate, maxDate, disabled,
+  label = '날짜', initiallyOpen = false, keepOpen = false }: DateField) {
   const [expanded, setExpanded] = useState(initiallyOpen)
-  return <details className="ps-date-picker" open={expanded} onToggle={event => {
-    setExpanded(event.currentTarget.open)
-    if (event.currentTarget.open) setMonth(monthStart(initialDate))
-  }}>
-    <summary aria-label={label + ' 선택'}>{label} <strong>{value || '선택'}</strong></summary>
-    {expanded && <div className="ps-datetime-calendar" aria-label={label + ' 달력'}>
-      <div className="ps-datetime-calendar-nav">
-        <button type="button" className="button small" aria-label="이전 달"
-          disabled={disabled || (!!minDate && month <= monthStart(minDate))}
-          onClick={() => setMonth(moveMonth(month, -1))}>‹</button>
-        <strong aria-live="polite">{Number(month.slice(0, 4))}년 {Number(month.slice(5, 7))}월</strong>
-        <button type="button" className="button small" aria-label="다음 달"
-          disabled={disabled || (!!maxDate && month >= monthStart(maxDate))}
-          onClick={() => setMonth(moveMonth(month, 1))}>›</button>
-      </div>
-      <div className="ps-datetime-calendar-grid">
-        {CALENDAR_DAY_LABELS.map(day => <span key={day}>{day}</span>)}
-        {monthDates(month).map(day => day.slice(0, 7) !== month.slice(0, 7) ? <span key={day}/> :
-          <button key={day} type="button" aria-label={day} aria-pressed={value === day}
-            disabled={disabled || (!!minDate && day < minDate) || (!!maxDate && day > maxDate)}
-            onClick={event => {
-              const picker = event.currentTarget.closest('details')
-              onChange(day)
-              if (picker) { picker.open = false; setExpanded(false); picker.querySelector('summary')?.focus() }
-            }}>{Number(day.slice(8))}</button>)}
-      </div>
-    </div>}
+  const summary = useRef<HTMLElement>(null)
+  return <details className="ps-date-picker" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary ref={summary} aria-label={label + ' 선택'}>{label} <strong>{value || '선택'}</strong></summary>
+    {expanded && <CalendarDaysPicker selected={value ? [value] : []} minDate={minDate} maxDate={maxDate}
+      disabled={disabled} label={label + ' 달력'} onSelect={date => {
+        onChange(date)
+        if (!keepOpen) { setExpanded(false); summary.current?.focus() }
+      }}/>}
   </details>
 }
 
@@ -69,7 +85,7 @@ type DateTimeFieldsProps = DateField & {
 const times = Array.from({length:288}, (_, index) => pad(Math.floor(index / 12)) + ':' + pad(index % 12 * 5))
 
 export function DateTimeFields({ value, onChange, minDate, maxDate, disabled, fixedDate,
-  minValue, maxValue, initiallyOpen, summaryLabel = '선택한 일시' }: DateTimeFieldsProps) {
+  minValue, maxValue, initiallyOpen, keepOpen, summaryLabel = '선택한 일시' }: DateTimeFieldsProps) {
   const date = fixedDate ?? value.slice(0, 10)
   const allowed = (day: string) => times.filter(time => {
     const stamp = day + 'T' + time
@@ -96,7 +112,7 @@ export function DateTimeFields({ value, onChange, minDate, maxDate, disabled, fi
   return <div className="ps-datetime-fields">
     {fixedDate ? <div className="ps-datetime-locked">날짜 <strong>{fixedDate}</strong></div> :
       <CalendarDateField value={date} onChange={changeDate} minDate={minDate ?? minValue?.slice(0, 10)}
-        maxDate={maxDate ?? maxValue?.slice(0, 10)} disabled={disabled} initiallyOpen={initiallyOpen} />}
+        maxDate={maxDate ?? maxValue?.slice(0, 10)} disabled={disabled} initiallyOpen={initiallyOpen} keepOpen={keepOpen} />}
     <div className="ps-datetime-clock" role="group" aria-label="시간 선택">
       <label>오전/오후<select aria-label="오전/오후" value={period} disabled={disabled || !choices.length}
         onChange={event => {
