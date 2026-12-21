@@ -54,7 +54,7 @@ export function pwaReturnPath(current: TabLocation, fallback: string): string {
   return parent && parent.split('?')[0] === fallback.split('?')[0] ? parent : fallback
 }
 
-/** Android app hierarchy. Home or the active party calendar is the root;
+/** Android app hierarchy. The active party home is the root;
  * peer menu entries are mutually exclusive. */
 export type PartyHistory = {version:3; baseIndex:number; paths:string[]}
 export type PartyHistoryStep = {action:'PUSH'|'REPLACE'|'POP'; path:string; index:number; paths:string[]; delta?:number; state?:unknown}
@@ -62,7 +62,7 @@ const pathOnly = (path:string) => path.split(/[?#]/)[0]
 const groupRoot = (path:string) => /^\/groups\/([1-9]\d*)(?:\/|$)/.exec(pathOnly(path))?.[1]
 const validIndex = (value:unknown):value is number => typeof value==='number' && Number.isSafeInteger(value) && value>=0
 const localPath = (path:unknown):path is string => typeof path==='string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
-/** Global pages use the active calendar when entered from a party, or home
+/** Global pages use the active party home when entered from a party, or service home
  * on cold entry. Auth transitions deliberately do not retain protected pages. */
 function globalRouteChain(url:URL,target:string,state:unknown,previous:string[]):string[]|null {
   const path=url.pathname
@@ -116,6 +116,10 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   if(!id)return globalRouteChain(url,target,state,previous)
   const root='/groups/'+id
   const segment=url.pathname.slice(root.length)
+  // Old calendar deep links must not become the party history root.
+  if(segment==='' && url.searchParams.get('view')!=='recruitment' &&
+      (url.searchParams.has('date')||url.searchParams.has('meetingDate')))
+    return partyRouteChain(root+'/calendar'+url.search+url.hash,state,previous)
   const known=previous.filter(path=>groupRoot(path)===id)
   const ancestor=(path:string)=>known.find(entry=>pathOnly(entry)===path && !new URL(entry,'https://partysync.invalid').searchParams.has('chat') && !new URL(entry,'https://partysync.invalid').searchParams.has('meetingDate')) ?? path
   const overlay=new URLSearchParams(url.search)
@@ -128,6 +132,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   const underlying=url.pathname+(overlay.size?'?'+overlay.toString():'')+url.hash
   let chain:string[]
   if(segment==='')chain=overlay.get('view')==='recruitment'?[root,underlying]:[underlying]
+  else if(segment==='/calendar')chain=[root,underlying]
   else if(segment==='/schedule/weekly'){
     chain=overlay.get('mode')==='repeating'?[root,ancestor(root+'/calendar'),root+segment,underlying]:[root,ancestor(root+'/calendar'),underlying]
   }else if(segment==='/lounge'){
