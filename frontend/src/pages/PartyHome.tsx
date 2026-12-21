@@ -73,14 +73,14 @@ function PartyHome() {
     {group.error && <Feedback error={group.error} retry={() => void group.refetch()} />}
     <DailyAttendance/>
     <InstantRecruitment items={query.data?.instant??[]} base={base} origin={origin} pending={query.isPending} error={query.error} retry={()=>void refetchHome()}/>
-    <section className="party-home-meetings" aria-labelledby="party-home-meetings">
+    <section className="card party-home-meetings" aria-labelledby="party-home-meetings">
       <h2 id="party-home-meetings">모임</h2>
       {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void refetchHome()} /> :
         meetings.length ? <ul className="party-home-meeting-list">{meetings.map(item=>
           <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} />)}</ul> :
           <p className="muted small-text">진행 중인 모임 투표가 없습니다.</p>}
     </section>
-    <section className="party-home-meetings" aria-labelledby="party-home-upcoming">
+    <section className="card party-home-meetings" aria-labelledby="party-home-upcoming">
       <h2 id="party-home-upcoming">다가오는 모임</h2>
       {!query.isPending&&!query.error&&(upcoming.length?<ul className="party-home-meeting-list">{upcoming.map(item=>
         <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin}/>)}</ul>:

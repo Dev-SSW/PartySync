@@ -262,5 +262,7 @@
 .day-meeting-summary { display:grid; gap:.3rem; margin-block:.4rem; }
 .day-meeting-summary button { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.4rem; text-align:left; background:var(--ps-button-bg); color:inherit; border:1px solid var(--ps-border); border-radius:.4rem; padding:.4rem; font-size:.8rem; }
 
-.meeting-date-icon { position:absolute; top:5px; right:5px; width:clamp(10px, 2.7vw, 15px); height:auto; color:currentColor; }
+.meeting-date-icon { position:absolute; top:5px; right:5px; width:clamp(14px, 3.6vw, 20px); height:auto; color:currentColor; }
 .monthly-dashboard .month-date.meeting-date .own-day-dot { top:auto; bottom:7px; right:4px; }
+
+@media(max-width:360px) { .meeting-date-icon { right:3px; } }

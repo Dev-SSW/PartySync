@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.OffsetDateTime;
@@ -80,6 +81,13 @@ public class RecruitmentService {
             throw bad("제목, 인원, 모임 시작과 응답 마감 시각을 확인하세요.");
         }
         return new Fields(name, body, start.toInstant(), deadline.toInstant(), capacity);
+    }
+
+    private void validatePlannedDeadline(Fields fields, Instant now) {
+        if (fields.deadline().isAfter(now.plus(30, ChronoUnit.DAYS))
+            || fields.deadline().isAfter(fields.start().minus(2, ChronoUnit.HOURS))) {
+            throw bad("응답 마감은 지금부터 30일 이내이며 모임 시작 2시간 전까지여야 합니다.");
+        }
     }
 
     private ApiException bad(String message) { return new ApiException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST",message); }
@@ -210,15 +218,14 @@ public class RecruitmentService {
     }
 
     // Historical records remain visible without retroactively inventing success ledger entries.
-    // Manual early closures are excluded.
+    // A full planned meeting is upcoming after either manual closure or its deadline.
     private static final String UPCOMING="""
-        r.response_deadline<=now() AND r.starts_at>now()
-        AND (r.status='OPEN' OR r.updated_at>=r.response_deadline)
-        AND NOT r.cancelled
+        r.recruitment_type='PLANNED' AND r.starts_at>now() AND NOT r.cancelled
+        AND (r.status='CLOSED' OR r.response_deadline<=now())
         AND (EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id)
-          OR ((r.status='OPEN' OR NOT r.settlement_eligible) AND (SELECT count(*) FROM recruitment_response rr JOIN group_member m
+          OR COALESCE(r.final_participating_count, (SELECT count(*) FROM recruitment_response rr JOIN group_member m
              ON m.id=rr.member_id AND m.group_id=rr.group_id AND m.active
-             WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING')>=r.capacity))
+             WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'))>=r.capacity)
         """;
 
     @Transactional(readOnly=true)
@@ -282,6 +289,16 @@ public class RecruitmentService {
         catch (RuntimeException exception) { throw bad("Idempotency-Key는 UUID여야 합니다."); }
         String payload=f.title()+"\u0000"+f.description()+"\u0000"+f.start()+"\u0000"+f.deadline()+"\u0000"+f.capacity();
         String fingerprint=hash(payload);
+        var previous=db.queryForList("""
+            SELECT id,payload_hash FROM recruitment
+            WHERE group_id=? AND author_member_id=? AND idempotency_key=?
+            """,groupId,principal.groupMemberId(),key);
+        if(!previous.isEmpty()) {
+            if(!fingerprint.equals(previous.getFirst().get("payload_hash")))
+                throw conflict("IDEMPOTENCY_CONFLICT","다른 내용에 동일한 요청 ID를 사용할 수 없습니다.");
+            return get(groupId,lng(previous.getFirst().get("id")),principal);
+        }
+        validatePlannedDeadline(f,Instant.now());
         var inserted=db.query("""
             INSERT INTO recruitment(group_id,author_member_id,title,description,starts_at,response_deadline,
                                     capacity,idempotency_key,payload_hash)
@@ -292,7 +309,7 @@ public class RecruitmentService {
             stamp(f.start()),stamp(f.deadline()),f.capacity(),key,fingerprint);
         long id;
         if(inserted.isEmpty()) {
-            var previous=db.queryForList("""
+            previous=db.queryForList("""
                 SELECT id,payload_hash FROM recruitment
                 WHERE group_id=? AND author_member_id=? AND idempotency_key=?
                 """,groupId,principal.groupMemberId(),key);
@@ -413,6 +430,7 @@ public class RecruitmentService {
         if(f.capacity()<count) throw conflict("CAPACITY_CONFLICT","현재 참여 인원보다 정원을 줄일 수 없습니다.");
         boolean scheduleChanged=!f.start().equals(instant(row.get("starts_at")));
         boolean deadlineChanged=!f.deadline().equals(instant(row.get("response_deadline")));
+        if(scheduleChanged || deadlineChanged) validatePlannedDeadline(f,Instant.now());
         boolean changed=!(f.title().equals(row.get("title")) && f.description().equals(row.get("description"))
             && f.capacity()==integer(row.get("capacity")) && !scheduleChanged && !deadlineChanged);
         if(!changed) return detailFrom(row,principal);
@@ -447,6 +465,8 @@ public class RecruitmentService {
         if("OPEN".equals(row.get("status"))) {
             Timestamp boundary=db.queryForObject("select clock_timestamp()",Timestamp.class);
             settlement.captureDueAt(groupId,boundary);
+            if ("PLANNED".equals(row.get("recruitment_type")) && instant(row.get("response_deadline")).isAfter(boundary.toInstant()))
+                settlement.captureManualPlanned(groupId,id);
             db.update("""
                 UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=?,
                   cancelled=(recruitment_type='INSTANT' AND response_deadline>?)
