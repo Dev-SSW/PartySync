@@ -102,9 +102,10 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const [requestedPollDeadline, setPollDeadline] = useState(restored?.pollDeadline ?? defaultDeadline)
   const [pollCustomDeadline, setPollCustomDeadline] = useState(restored?.pollCustomDeadline ?? !!restored?.pollDeadline)
   const [pollOptions, setPollOptions] = useState(restored?.pollOptions ?? ['', ''])
-  const [pollDateOptions, setPollDateOptions] = useState(() => [...new Set(restored?.pollDateOptions?.filter(date => date >= todayInSeoul()) ?? [])].slice(0, 10).sort())
+  const firstPollDate = todayInSeoul(1)
+  const [pollDateOptions, setPollDateOptions] = useState(() => [...new Set(restored?.pollDateOptions?.filter(date => date >= firstPollDate) ?? [])].slice(0, 10).sort())
   const [pollOptionKind, setPollOptionKind] = useState<'text' | 'date'>(restored?.pollOptionKind ?? 'text')
-  const choices = pollOptionKind === 'date' ? pollDateOptions.filter(date => date >= todayInSeoul()) : pollOptions
+  const choices = pollOptionKind === 'date' ? pollDateOptions.filter(date => date >= firstPollDate) : pollOptions
   const earliestDate = pollOptionKind === 'date' ? choices[0] : undefined
   const latestDeadline = earliestDate ? earliestDate + 'T23:55' : undefined
   const selectedDeadline = pollCustomDeadline ? requestedPollDeadline : defaultDeadline
@@ -246,13 +247,15 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
             </fieldset>
             <p className="board-composer-option-count" aria-live="polite">현재 {choices.length}/10개</p>
             {pollOptionKind === 'date' ? <div className="board-poll-date-selection">
-              <p className="muted small-text">달력에서 날짜를 2~10개 선택하세요. 선택한 날짜를 다시 누르면 해제됩니다.</p>
-              <CalendarDaysPicker label="선택지 달력" minDate={todayInSeoul()} selected={pollDateOptions} atLimit={pollDateOptions.length >= 10}
-                disabled={save.isPending} onSelect={date => setPollDateOptions(current =>
-                  current.includes(date) ? current.filter(value => value !== date)
-                    : current.length < 10 ? [...current, date].sort() : current)}/>
+              <p className="muted small-text">내일부터 날짜를 2~10개 선택하세요. 선택한 날짜를 다시 누르면 해제됩니다.</p>
+              <CalendarDaysPicker label="선택지 달력" minDate={firstPollDate} selected={choices} atLimit={choices.length >= 10}
+                disabled={save.isPending} onSelect={date => setPollDateOptions(current => {
+                  const available = current.filter(value => value >= firstPollDate)
+                  if (available.includes(date)) return available.filter(value => value !== date)
+                  return available.length < 10 ? [...available, date].sort() : available
+                })}/>
               <ul className="board-poll-picked-dates" aria-label="선택한 날짜">
-                {pollDateOptions.map(date => <li key={date}><button type="button" className="button small"
+                {choices.map(date => <li key={date}><button type="button" className="button small"
                   aria-label={date + ' 선택 해제'} disabled={save.isPending}
                   onClick={() => setPollDateOptions(current => current.filter(value => value !== date))}>
                   {dateOptionLabel(date)} ×
