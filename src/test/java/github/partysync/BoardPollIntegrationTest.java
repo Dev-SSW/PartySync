@@ -93,7 +93,7 @@ class BoardPollIntegrationTest {
     @Test void dateOptionsAreVotableAndClosingTimeMustBeWithinThreeHoursAndSevenDays() throws Exception {
         var choices=List.of("2030-01-01","2030-01-02");
         var schedule=new LinkedHashMap<>(poll("PUBLIC","SINGLE",choices));
-        var request=Map.of("categoryId",categoryId,"title","Date poll","content","Pick a day","poll",schedule);
+        var request=Map.of("categoryId",categoryId,"title","Date poll","content","Pick a day","contentFormat","PLAIN","poll",schedule);
         for(var invalid:List.of(OffsetDateTime.now().plusHours(2),OffsetDateTime.now().plusDays(8))) {
             schedule.put("closesAt",invalid.toString());
             mvc.perform(body(auth(post(base(owner)+"/posts"),owner),request)).andExpect(status().isBadRequest());
