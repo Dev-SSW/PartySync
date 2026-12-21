@@ -13,7 +13,7 @@
 .voting-deadline-switch input:checked { background:#7042a6; }
 .voting-deadline-switch input:checked::before { transform:translateX(16px);background:white; }
 .voting-deadline-switch input:focus-visible { outline:2px solid var(--ps-focus);outline-offset:2px; }
-.board-poll-date-selection .ps-datetime-calendar { width:100%;max-width:22rem;padding:.6rem; }
+.board-poll-date-selection .ps-datetime-calendar { width:100%;max-width:none;padding:.6rem; }
 .board-poll-date-selection .ps-datetime-calendar-grid button { min-height:36px; }
 .board-poll-date-selection .ps-datetime-calendar-grid button:disabled { opacity:.38; }
 .board-poll-date-selection .board-poll-picked-dates { display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0 0;padding:0;list-style:none; }

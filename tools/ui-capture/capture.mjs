@@ -11,7 +11,7 @@ const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'loca
 const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
- 'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
+ 'B-02-new-post','B-03-new-poll','B-07-new-poll-custom','B-date-poll','B-comment-reply',
  'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal','R-recruitment-schedule-pickers',
  'R-instant-recruitment-modal','R-instant-recruitment-detail','R-full-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
  'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
@@ -224,10 +224,15 @@ async function interact(page,scenario){
   }
   case 'team-balancer':
   case 'team-result':
+   if(new URL(page.url()).searchParams.get('tab')!=='games') {
+    await page.getByRole('button',{name:'파티 놀이',exact:true}).click();
+   }
    await page.getByRole('button',{name:'팀 밸런서',exact:true}).click();
    if(scenario.action==='team-result') {
     await page.getByRole('button',{name:'예시 입력'}).click();
-    await page.getByRole('button',{name:'팀 자동 구성하기'}).click();
+    const balance=page.getByRole('button',{name:'팀 자동 구성하기'});
+    await balance.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+    await balance.click();
    }
    break;
   case 'week':
@@ -291,7 +296,7 @@ async function capture(browser,viewport,scenario){
   });
   await tab.goto(base+scenario.url,{waitUntil:'domcontentloaded',timeout:25000});
   if(scenario.action){
-   try{await interact(tab,scenario);}catch(error){warnings.add('INTERACTION_NOT_COMPLETE: '+String(error.message||error).slice(0,100));}
+   try{await interact(tab,scenario);}catch(error){warnings.add('INTERACTION_NOT_COMPLETE: '+String(error.message||error).slice(0,300));}
   }
   let visible = true;
   try{await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:8000});}
@@ -352,7 +357,8 @@ async function capture(browser,viewport,scenario){
   }
   if(scenario.id==='B-date-poll' && visible){
     const width=(await tab.locator('.board-poll-date-selection .ps-datetime-calendar').boundingBox())?.width;
-    if(!width||width>310){visible=false;warnings.add('DATE_POLL_CALENDAR_TOO_WIDE');}
+    const available=(await tab.locator('.board-poll-date-selection').boundingBox())?.width;
+    if(!width||!available||Math.abs(available-width)>2){visible=false;warnings.add('DATE_POLL_CALENDAR_TOO_WIDE');}
   }
   entry.actionButtonOverflows=buttonOverflows;
   if(buttonOverflows.length){warnings.add('ACTION_BUTTON_LINE_WRAP_OR_OVERFLOW: '+buttonOverflows.join(', '));}

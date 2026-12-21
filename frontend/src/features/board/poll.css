@@ -40,3 +40,6 @@
 .board-poll-result-label { display:flex; justify-content:space-between; align-items:baseline; gap:.65rem; }
 .board-poll-closed-options summary { cursor:pointer; }
 .board-poll-closed-options ol { list-style:decimal; padding-inline-start:1.5rem; }
+
+.board-poll-closed-options li { padding-block:.25rem; }
+.board-poll-closed-options li strong { margin-inline-start:.65rem; }

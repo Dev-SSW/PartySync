@@ -363,9 +363,10 @@
 
 .comment-thread {min-width:0}
 .comment-tools {display:flex;gap:5px;flex:none}
-.comment-reply,.comment-reply-form {margin-left:24px;padding-left:12px;border-left:2px solid #76539d}
+.comment-reply,.comment-reply-form {margin-inline-start:24px;padding-inline-start:12px;border-inline-start:3px solid #a87bd9;background:#28213b;border-radius:0 10px 10px 0}
+.comment-reply-label {display:flex;align-items:center;gap:5px;margin-block-end:4px;color:#dfc2fa;font-size:var(--type-status-size);font-weight:var(--type-status-weight)}
 .comment-reply-action {background:none;border:0;color:#d5b0fa;padding:5px 0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .comment-reply-form {padding:12px;display:grid;gap:8px}
 .comment-reply-form textarea {width:100%;resize:vertical}
 .comment-deleted {padding:12px 0}
-@media(max-width:480px){.comment-reply,.comment-reply-form{margin-left:10px;padding-left:8px}.comment-tools{flex-direction:column}}
+@media(max-width:480px){.comment-reply,.comment-reply-form{margin-inline-start:10px;padding-inline-start:8px}.comment-tools{flex-direction:column}}

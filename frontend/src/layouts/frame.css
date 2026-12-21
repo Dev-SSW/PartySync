@@ -114,7 +114,7 @@
   .party-context .default-badge { font-size: 10px; padding: 2px 5px; }.party-member-count { font-size: 11px; gap: 4px; }.party-member-count svg { width: 15px; }
   .party-content { padding: 0 12px calc(96px + env(safe-area-inset-bottom,0px)); }
   .party-content .page { padding-top: 22px; }
-  .party-content input, .party-content textarea, .party-content select { scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom,0px)); }
+  .party-content input, .party-content textarea, .party-content select, .party-content button { scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom,0px)); }
   .party-bottom-nav { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom,0px)); border-top: 1px solid #514364; background: #151329f5; backdrop-filter: blur(16px); }
   .party-bottom-nav a { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 54px; padding: 7px 2px; border-radius: 12px; font-size: 11px; white-space: nowrap; color: #ddd6ec; }
   .party-bottom-nav a.active { background: #493064; color: #fff; }

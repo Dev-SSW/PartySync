@@ -379,6 +379,8 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   expect(screen.getByRole('radio', { name: /복수 선택/ })).toBeChecked()
   await userEvent.click(screen.getByRole('radio', {name:'날짜'}))
   const calendar = screen.getByRole('group', {name:'선택지 달력'})
+  expect(within(calendar).getByRole('button', {name:'이전 달'})).toBeDisabled()
+  await userEvent.click(within(calendar).getByRole('button', {name:'다음 달'}))
   const days = within(calendar).getAllByRole('button', {name:/^\d{4}-\d{2}-\d{2}$/})
   const dates = days.slice(0,10).map(day => day.getAttribute('aria-label')!)
   for (const day of days.slice(0,10)) await userEvent.click(day)
