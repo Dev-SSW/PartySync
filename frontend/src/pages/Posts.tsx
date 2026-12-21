@@ -99,12 +99,16 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const [contentFormat, setContentFormat] = useState<ContentFormat>(restored?.contentFormat ?? defaultFormat)
   const [pollVisibility, setPollVisibility] = useState<Visibility>(restored?.pollVisibility ?? 'PUBLIC')
   const [pollMode, setPollMode] = useState<SelectionMode>(restored?.pollMode ?? 'SINGLE')
-  const [pollDeadline, setPollDeadline] = useState(restored?.pollDeadline ?? defaultDeadline)
+  const [requestedPollDeadline, setPollDeadline] = useState(restored?.pollDeadline ?? defaultDeadline)
   const [pollCustomDeadline, setPollCustomDeadline] = useState(restored?.pollCustomDeadline ?? !!restored?.pollDeadline)
   const [pollOptions, setPollOptions] = useState(restored?.pollOptions ?? ['', ''])
   const [pollDateOptions, setPollDateOptions] = useState(() => [...new Set(restored?.pollDateOptions?.filter(date => date >= todayInSeoul()) ?? [])].slice(0, 10).sort())
   const [pollOptionKind, setPollOptionKind] = useState<'text' | 'date'>(restored?.pollOptionKind ?? 'text')
   const choices = pollOptionKind === 'date' ? pollDateOptions.filter(date => date >= todayInSeoul()) : pollOptions
+  const earliestDate = pollOptionKind === 'date' ? choices[0] : undefined
+  const latestDeadline = earliestDate ? earliestDate + 'T23:55' : undefined
+  const selectedDeadline = pollCustomDeadline ? requestedPollDeadline : defaultDeadline
+  const pollDeadline = latestDeadline && selectedDeadline > latestDeadline ? latestDeadline : selectedDeadline
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
   const [destination, setDestination] = useState<number | null>(null)
   const saveNavigationStarted = useRef(false)
@@ -197,6 +201,10 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
         if (pollEnabled && !initial) {
           const trimmed = choices.map(value => value.trim())
           const closes = new Date(pollDeadline + ':00+09:00')
+          if (latestDeadline && Date.parse(latestDeadline + ':00+09:00') < deadlineMinimum(Date.now())) {
+            setValidation('최소 3시간 동안 투표할 수 있도록 가장 이른 날짜를 변경해 주세요.')
+            return
+          }
           if (trimmed.length < 2 || trimmed.length > 10 || trimmed.some(value => !value || value.length > 100) ||
             new Set(trimmed.map(value => value.toLowerCase())).size !== trimmed.length ||
             !pollDeadline || !Number.isFinite(closes.getTime()) || closes.getTime() < deadlineMinimum(Date.now()) || closes.getTime() > deadlineMaximum(Date.now())) {
@@ -301,11 +309,12 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
             </div>
             <fieldset className="board-poll-deadline board-composer-radio-group">
               <VotingDeadline value={pollDeadline} onChange={setPollDeadline} disabled={save.isPending}
+                latest={latestDeadline ? Date.parse(latestDeadline + ':00+09:00') : undefined}
                 custom={pollCustomDeadline} onCustomChange={enabled => {
                   setPollCustomDeadline(enabled)
                   if (!enabled) setPollDeadline(defaultDeadline)
                 }}/>
-              <p className="muted small-text">최소 3시간 · 기본 3일 · 최대 7일</p>
+              <p className="muted small-text">최소 3시간 · 기본 3일 · 최대 7일{earliestDate && ' · 가장 이른 선택 날짜까지'}</p>
             </fieldset>
           </div>
           <p className="board-composer-notice">투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
