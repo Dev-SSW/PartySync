@@ -346,7 +346,7 @@ async function capture(browser,viewport,scenario){
         const badge=title?.nextElementSibling;
         return bar?.max>0&&bar.getBoundingClientRect().width>=85&&badge?.matches('.recruitment-status');
       }));
-    if(await tab.locator('.card.party-home-meetings').count()!==2
+    if(await tab.locator('.card.party-home-meetings[aria-labelledby]').count()!==2
       ||await tab.locator('.daily-attendance-counts button').count()!==3){
       visible=false;warnings.add('HOME_PANELS_OR_ATTENDANCE_CONTROLS_MISSING');
     }
