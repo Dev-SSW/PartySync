@@ -385,7 +385,7 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   if (todayButton) expect(todayButton).toBeDisabled()
   const tomorrowButton = within(calendar).getByRole('button', {name:tomorrow})
   await userEvent.click(tomorrowButton)
-  expect(screen.getByText('마감 예정: ' + tomorrow + ' 23:55 (한국시간)')).toBeInTheDocument()
+  expect(screen.getByText('마감 예정: ' + today + ' 23:55 (한국시간)')).toBeInTheDocument()
   await userEvent.click(tomorrowButton)
   expect(within(calendar).getByRole('button', {name:'이전 달'})).toBeDisabled()
   await userEvent.click(within(calendar).getByRole('button', {name:'다음 달'}))

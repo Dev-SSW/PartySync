@@ -12,7 +12,8 @@ public class DiscordOutbox {
     public DiscordOutbox(JdbcTemplate db){this.db=db;}
     private static final String SNAPSHOT="""
         SELECT r.group_id,r.id,c.generation,r.recruitment_type,r.title,r.starts_at,r.response_deadline,r.capacity,
-            coalesce(r.final_participating_count,s.participating_count,p.total)::int AS participants,
+            CASE WHEN r.status='OPEN' AND r.response_deadline>now() THEN p.total
+                 ELSE coalesce(r.final_participating_count,s.participating_count,p.total) END::int AS participants,
             CASE WHEN r.cancelled THEN 'CANCELLED'
                  WHEN r.manually_confirmed THEN 'CONFIRMED'
                  WHEN s.source_id IS NOT NULL THEN 'SUCCESS'
