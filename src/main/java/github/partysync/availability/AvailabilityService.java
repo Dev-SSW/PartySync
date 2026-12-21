@@ -26,6 +26,7 @@ import static github.partysync.availability.AvailabilityResponses.*;
 @Service
 public class AvailabilityService {
     private final github.partysync.notification.InAppNotifications inbox;
+    private final DailyAttendanceService attendance;
     private final WeeklyAvailabilityRepository weekly;
     private final AvailabilityOverrideRepository overrides;
     private final AvailabilityOverrideSlotRepository slots;
@@ -35,8 +36,9 @@ public class AvailabilityService {
 
     public AvailabilityService(WeeklyAvailabilityRepository weekly, AvailabilityOverrideRepository overrides,
                                AvailabilityOverrideSlotRepository slots, GroupMemberRepository members,
-                               GroupService groups, github.partysync.notification.SchedulePushNotifications notifications, github.partysync.notification.InAppNotifications inbox) {
+                               GroupService groups, github.partysync.notification.SchedulePushNotifications notifications, github.partysync.notification.InAppNotifications inbox, DailyAttendanceService attendance) {
         this.inbox=inbox;
+        this.attendance=attendance;
         this.weekly = weekly;
         this.overrides = overrides;
         this.slots = slots;
@@ -69,6 +71,7 @@ public class AvailabilityService {
         // 삭제와 저장은 같은 트랜잭션이므로 저장 실패 시 기존 일정도 복구된다.
         weekly.saveAllAndFlush(normalized.stream().map(slot -> new WeeklyAvailability(
                 member, slot.dayOfWeek(), slot.startMinute(), slot.endMinute())).toList());
+        attendance.clearIfAutomatic(principal);
         inbox.schedule(principal, null);
         notifications.changed(principal);
         return new WeeklySchedule(List.copyOf(normalized));
@@ -111,6 +114,7 @@ public class AvailabilityService {
         // 빈 목록이어도 부모는 남겨 하루 전체 불가능을 표현한다.
         slots.saveAllAndFlush(normalized.stream()
                 .map(slot -> new AvailabilityOverrideSlot(target, slot.startMinute(), slot.endMinute())).toList());
+        attendance.clearIfAutomatic(principal);
         inbox.schedule(principal, date);
         notifications.changed(principal);
         return new OverrideSchedule(date, normalized);
@@ -146,6 +150,7 @@ public class AvailabilityService {
         slots.saveAllAndFlush(merged.stream()
                 .map(slot -> new AvailabilityOverrideSlot(target, slot.startMinute(), slot.endMinute())).toList());
         // 슬롯 저장과 같은 트랜잭션. 실패하면 일정과 알림 대기가 함께 롤백된다.
+        attendance.clearIfAutomatic(principal);
         inbox.schedule(principal, date);
         notifications.changed(principal);
         return new AvailableHoursResult(date, Source.OVERRIDE, merged, true);
@@ -159,8 +164,9 @@ public class AvailabilityService {
         overrides.findByGroupMemberIdAndTargetDate(principal.groupMemberId(), date).ifPresent(value -> {
             overrides.delete(value);
             overrides.flush();
+            attendance.clearIfAutomatic(principal);
             inbox.schedule(principal, date);
-        notifications.changed(principal);
+            notifications.changed(principal);
         });
     }
 

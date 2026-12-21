@@ -5,7 +5,6 @@ import github.partysync.group.GroupService;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import github.partysync.notification.InAppNotifications;
 import github.partysync.notification.EngagementPushNotifications;
-import github.partysync.chat.PartyChatService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,13 +26,12 @@ public class BoardPollService {
     private final GroupService groups;
     private final InAppNotifications inbox;
     private final EngagementPushNotifications engagement;
-    private final PartyChatService chats;
     private final TransactionTemplate writes;
 
     public BoardPollService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
-                            PartyChatService chats,EngagementPushNotifications engagement,
+                            EngagementPushNotifications engagement,
                             PlatformTransactionManager manager) {
-        this.db=db; this.groups=groups; this.inbox=inbox; this.chats=chats;this.engagement=engagement;
+        this.db=db; this.groups=groups; this.inbox=inbox;this.engagement=engagement;
         this.writes=new TransactionTemplate(manager);
     }
 
@@ -72,8 +70,9 @@ public class BoardPollService {
            input.options().size()<2 || input.options().size()>10)
             throw invalid("공개 범위, 선택 방식, 마감 시각 또는 선택지를 확인하세요.");
         Instant closesAt=input.closesAt().toInstant();
-        if(!closesAt.isAfter(Instant.now()) || closesAt.isAfter(Instant.now().plusSeconds(366L*86400)))
-            throw invalid("투표 마감은 미래 1년 이내여야 합니다.");
+        Instant now=Instant.now();
+        if(closesAt.isBefore(now.plusSeconds(2*3600)) || closesAt.isAfter(now.plusSeconds(7L*86400)))
+            throw invalid("투표 마감은 지금부터 2시간 이상 7일 이내여야 합니다.");
         List<String> choices=new ArrayList<>();
         Set<String> seen=new HashSet<>();
         for(String value:input.options()) {
@@ -101,7 +100,6 @@ public class BoardPollService {
                       postId,i,v.labels.get(i));
         String title=db.queryForObject(
             "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId);
-        chats.announceBoardPoll(groupId,postId,actor,title);
         inbox.emit(actor,"BOARD_POLL","새 게시판 투표","새 게시판 투표가 등록됐어요: "+title,
             postId,null,null,null,"board-poll-created:"+postId);
         engagement.enqueueBoardPollCreated(groupId,postId,actor);

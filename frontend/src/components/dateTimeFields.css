@@ -1,0 +1,20 @@
+.ps-datetime-calendar { margin-top:.55rem;border:1px solid var(--ps-border);border-radius:8px;padding:.6rem; }
+.ps-datetime-calendar-nav { display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin-bottom:.5rem; }
+.ps-datetime-calendar-grid { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center; }
+.ps-datetime-calendar-grid button { min-height:36px;padding:0;border:1px solid var(--ps-border);border-radius:6px;background:var(--ps-button-bg);color:inherit; }
+.ps-datetime-calendar-grid button[aria-pressed=true] { background:#7042a6;border-color:#c496f4; }
+.ps-datetime-calendar-grid button:disabled { opacity:.38;background:transparent; }
+.ps-datetime-clock { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem; }
+.ps-datetime-clock select { width:100%;min-width:0;min-height:42px;border-radius:8px;background:var(--ps-field-bg);color:inherit; }
+.voting-deadline { margin-top:.6rem; }
+.voting-deadline .voting-deadline-switch { display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.5rem; }
+.voting-deadline-switch input[type="checkbox"] { width:40px;height:24px;flex:none;appearance:none;border:1px solid var(--ps-border);border-radius:999px;background:var(--ps-field-bg);padding:2px;cursor:pointer; }
+.voting-deadline-switch input[type="checkbox"]::before { content:"";display:block;width:18px;height:18px;border-radius:50%;background:#ddd1ea; }
+.voting-deadline-switch input:checked { background:#7042a6; }
+.voting-deadline-switch input:checked::before { transform:translateX(16px);background:white; }
+.voting-deadline-switch input:focus-visible { outline:2px solid var(--ps-focus);outline-offset:2px; }
+.board-poll-date-selection .ps-datetime-calendar { width:100%;max-width:none;padding:.6rem; }
+.board-poll-date-selection .ps-datetime-calendar-grid button { min-height:36px; }
+.board-poll-date-selection .ps-datetime-calendar-grid button:disabled { opacity:.38; }
+.board-poll-date-selection .board-poll-picked-dates { display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0 0;padding:0;list-style:none; }
+.board-poll-picked-dates button { font-variant-numeric:tabular-nums; }

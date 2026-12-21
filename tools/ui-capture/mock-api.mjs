@@ -6,7 +6,8 @@ const members = [member(1,'테스트 파티장','OWNER'),member(2,'테스트 멤
 const categories = [{categoryId:1,name:'공통',description:'공통',createdAt:'2026-12-01T10:00:00'}];
 const post = (id,title,authorId,poll=false) => ({postId:id,title,categoryId:1,categoryName:'공통',authorId,authorNickname:members[authorId-1].nickname,pinned:id===1,poll,pollClosed:false,createdAt:'2026-12-01T10:00:00',updatedAt:'2026-12-01T10:00:00',content:'디자인 확인을 위한 테스트 게시글입니다.',contentFormat:'PLAIN'});
 const posts = [post(1,'파티 이용 안내',1),post(2,'주말 일정 투표',2,true)];
-const meeting = {recruitmentId:1,groupId:1,authorMemberId:1,authorNickname:members[0].nickname,title:'주말 모임 모집',description:'디자인 검수용 모임',startsAt:'2030-12-14T19:00:00+09:00',responseDeadline:'2030-12-13T19:00:00+09:00',capacity:5,participatingCount:2,availableSeats:3,status:'OPEN',responseCounts:{PARTICIPATING:2,DECLINED:0,UNDECIDED:1},myResponse:'PARTICIPATING',participants:[{memberId:1,nickname:members[0].nickname},{memberId:2,nickname:members[1].nickname}],version:1,createdAt:'2026-12-01T10:00:00+09:00',updatedAt:'2026-12-01T10:00:00+09:00'};
+const calendarDate = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const meeting = {recruitmentId:1,groupId:1,authorMemberId:1,authorNickname:members[0].nickname,title:'주말 모임 모집',description:'디자인 검수용 모임',startsAt:calendarDate+'T19:00:00+09:00',responseDeadline:calendarDate+'T18:00:00+09:00',capacity:5,participatingCount:2,availableSeats:3,status:'OPEN',responseCounts:{PARTICIPATING:2,DECLINED:0,UNDECIDED:1},myResponse:'PARTICIPATING',participants:[{memberId:1,nickname:members[0].nickname},{memberId:2,nickname:members[1].nickname}],version:1,createdAt:'2026-12-01T10:00:00+09:00',updatedAt:'2026-12-01T10:00:00+09:00'};
 const playlist = {playlistId:1,groupId:1,name:'함께 듣는 음악',isDefault:true,trackCount:1,createdAt:'2026-12-01T10:00:00+09:00'};
 const track = {trackId:1,playlistId:1,provider:'YOUTUBE',videoId:'aqz-KE-bpKQ',title:'테스트 영상',artist:'샘플',addedByMemberId:2,addedByNickname:members[1].nickname,createdAt:'2026-12-01T10:00:00+09:00'};
 const notices = ['SCHEDULE','COMMENT','NOTICE','RECRUITMENT','BOARD_POLL','CHAT'].map((type,i)=>({notificationId:i+1,groupId:1,type,title:type+' 알림 예시',body:'디자인 검수용 알림 메시지입니다.',targetId:type==='RECRUITMENT'?1:1,commentId:null,targetDate:null,createdAt:'2026-12-01T10:00:00+09:00',readAt:i%2?'2026-12-02T10:00:00+09:00':null}));
@@ -83,7 +84,7 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/members/me/notifications')return json(pg(empty?[]:notices));
  if(p==='/members/me/push/preferences')return json(['SCHEDULE','RECRUITMENT','BOARD_POLL','CHAT','COMMENT','NOTICE'].map(category=>({category,enabled:true})));
  if(p==='/members/me/push/events')return json([
-   {event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
+   {event:'INSTANT_RECRUITMENT',enabled:true},{event:'RECRUITMENT_CREATED',enabled:true},{event:'RECRUITMENT_CHANGED',enabled:true},
    {event:'RECRUITMENT_FULL',enabled:true},{event:'RECRUITMENT_CLOSED',enabled:false},
    {event:'RECRUITMENT_START',enabled:true},{event:'RECRUITMENT_UNANSWERED',enabled:true},
    {event:'SCHEDULE_CHANGED',enabled:true},{event:'WEEKLY_CHECK',enabled:true},
@@ -100,10 +101,27 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/groups/1/common-availability')return json({groupId:1,days:span(q.get('from'),q.get('to')).map(common)});
  if(p==='/groups/1/categories')return json(categories);
  if(p==='/groups/1/posts')return json(pg(empty?[]:posts));
- if(/^\/groups\/1\/posts\/\d+\/comments$/.test(p))return json({content:empty?[]:[{commentId:1,postId:1,authorId:2,authorNickname:'테스트 멤버',content:'확인했습니다.',createdAt:'2026-12-01T10:00:00',updatedAt:'2026-12-01T10:00:00'}],totalElements:empty?0:1,hasNext:false,nextAfter:0});
+ if(/^\/groups\/1\/posts\/\d+\/comments$/.test(p))return json({content:empty?[]:[{commentId:1,postId:1,authorId:2,authorNickname:'테스트 멤버',content:'확인했습니다.',createdAt:'2026-12-01T10:00:00',updatedAt:'2026-12-01T10:00:00'},{commentId:2,parentCommentId:1,postId:1,authorId:1,authorNickname:'파티장',content:'답글 예시입니다.',createdAt:'2026-12-01T10:01:00',updatedAt:'2026-12-01T10:01:00'}],totalElements:empty?0:2,hasNext:false,nextAfter:0});
  if(/^\/groups\/1\/posts\/\d+\/poll$/.test(p))return p.endsWith('/posts/1/poll')?json({code:'POLL_NOT_FOUND'},404):json({postId:2,visibility:'PUBLIC',selectionMode:'SINGLE',closesAt:'2035-12-31T00:00:00+09:00',closed:false,resultsVisible:true,ballotCount:2,myOptionIds:[1],options:[{optionId:1,label:'토요일',voteCount:2,voters:[]},{optionId:2,label:'일요일',voteCount:0,voters:[]}]});
  if(/^\/groups\/1\/posts\/\d+$/.test(p))return json(posts.find(v=>String(v.postId)===p.split('/').at(-1))||posts[0]);
- if(p==='/groups/1/recruitments')return json(pg(empty?[]:[meeting]));
+ if(p==='/groups/1/attendance/today'){
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+  return json({date,members:members.map((m,i)=>({memberId:m.memberId,nickname:m.nickname,response:i===0?'UNDECIDED':'ATTENDING',source:i===0?'NONE':'SCHEDULE'}))})
+ }
+ if(p==='/groups/1/discord')return json({available:true,connected:!empty,plannedEnabled:true,instantEnabled:true,testStatus:empty?'NONE':'IDLE'});
+ const fullMeeting={...meeting,recruitmentId:2,title:'두 번째 모임 모집',status:'FULL',capacity:2,availableSeats:0,myResponse:null};
+ const instantMeeting={...fullMeeting,recruitmentId:9,recruitmentType:'INSTANT',title:'오늘 함께 게임하기',responseDeadline:new Date(Date.now()+1800000).toISOString()};
+ if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting,fullMeeting],upcoming:empty?[]:[{...meeting,recruitmentId:3,title:'다가오는 모임',status:'CLOSED',closeReason:'DEADLINE',participatingCount:5}],instant:empty?[]:[instantMeeting],monthlySuccess:empty?0:3});
+ if(p==='/groups/1/recruitments/calendar'){
+  const from=q.get('from'),to=q.get('to');
+  return json(empty||(from&&calendarDate<from)||(to&&calendarDate>to)?[]:[{date:calendarDate,count:1,meetings:[fullMeeting]}]);
+ }
+ if(p==='/groups/1/recruitments'){
+  const date=q.get('date');
+  return json(pg(empty||(date&&date!==calendarDate)?[]:date?[meeting]:[meeting,fullMeeting]));
+ }
+ if(p==='/groups/1/recruitments/2')return json(fullMeeting);
+ if(p==='/groups/1/recruitments/9')return json(instantMeeting);
  if(/^\/groups\/1\/recruitments\/\d+$/.test(p))return json(meeting);
  if(p==='/groups/1/jukebox/playlists')return json(empty?[]:[playlist]);
  if(p==='/groups/1/jukebox/playlists/1')return json({playlist,tracks:[track]});

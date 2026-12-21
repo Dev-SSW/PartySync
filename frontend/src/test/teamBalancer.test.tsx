@@ -86,8 +86,8 @@ it('결과는 자동 전송되지 않고 채팅 공유를 누른 뒤 한 번만 
   await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1))
   const payload=JSON.parse(fetch.mock.calls[0][1]?.body as string) as {content:string;clientMessageId:string}
   expect(payload.content).toContain('[파티 놀이 · 팀 밸런서]')
-  expect(payload.content).toMatch(/블루팀: .*참가자/)
-  expect(payload.content).toMatch(/레드팀: .*참가자/)
+  expect(payload.content).toMatch(/블루팀 · 평균[^\n]*\n• 참가자/)
+  expect(payload.content).toMatch(/레드팀 · 평균[^\n]*\n• 참가자/)
   expect(payload.content.length).toBeLessThanOrEqual(500)
   expect(payload.clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
   expect(await screen.findByRole('button',{name:'공유됨'})).toBeDisabled()

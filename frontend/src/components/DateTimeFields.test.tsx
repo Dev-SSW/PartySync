@@ -1,40 +1,39 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import { DateTimeFields } from './DateTimeFields'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { CalendarDaysPicker, DateTimeFields } from './DateTimeFields'
 
-describe('DateTimeFields', () => {
-  it('requires choosing a date before editing time and then defaults to 19:00', () => {
+describe('투표 날짜·시간 선택기', () => {
+  it('범위 밖 날짜를 비활성화하고 선택한 날짜만 돌려준다', async () => {
     const onChange = vi.fn()
-    render(<DateTimeFields value="" minDate="2030-01-01" onChange={onChange} />)
-
-    expect((screen.getByLabelText('시간') as HTMLInputElement).disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2030-01-02' } })
-    expect(onChange).toHaveBeenCalledWith('2030-01-02T19:00')
+    render(<CalendarDaysPicker selected={[]} minDate="2030-01-05" maxDate="2030-01-12" onSelect={onChange}/>)
+    expect((await screen.findByRole<HTMLButtonElement>('button', {name:'2030-01-04'})).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', {name:'2030-01-13'}).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', {name:'다음 달'}).disabled).toBe(true)
+    await userEvent.click(screen.getByRole('button', {name:'2030-01-07'}))
+    expect(onChange).toHaveBeenCalledWith('2030-01-07')
   })
 
-  it('keeps an explicitly chosen time when the date changes', () => {
+  it('오전과 오후를 바꾸고 5분 단위로 시각을 선택한다', async () => {
     const onChange = vi.fn()
-    render(<DateTimeFields value="2030-01-02T20:30" onChange={onChange} />)
-
-    fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2030-01-03' } })
-    expect(onChange).toHaveBeenCalledWith('2030-01-03T20:30')
+    render(<DateTimeFields value="2030-01-02T18:00" onChange={onChange}/>)
+    await userEvent.selectOptions(screen.getByLabelText('오전/오후'), 'AM')
+    expect(onChange).toHaveBeenCalledWith('2030-01-02T06:00')
+    const minutes = screen.getByLabelText('분')
+    expect(within(minutes).getAllByRole('option')).toHaveLength(12)
+    expect(within(minutes).queryByRole('option', {name:'06'})).toBeNull()
+    await userEvent.selectOptions(minutes, '05')
+    expect(onChange).toHaveBeenCalledWith('2030-01-02T18:05')
   })
 
-  it('uses the fixed calendar date when choosing a quick meeting time', () => {
-    const onChange = vi.fn()
-    render(<DateTimeFields value="" fixedDate="2030-01-02"
-      onChange={onChange} quickTimes={['18:00', '20:00']} />)
-
-    expect(screen.queryByLabelText('날짜')).toBeNull()
-    expect((screen.getByLabelText('시간') as HTMLInputElement).value).toBe('')
-    fireEvent.click(screen.getByRole('button', { name: '20:00' }))
-    expect(onChange).toHaveBeenCalledWith('2030-01-02T20:00')
+  it('마지막 날짜에서 최대 시간 이후를 숨긴다', () => {
+    render(<DateTimeFields value="2030-01-02T18:00" maxValue="2030-01-02T18:10" onChange={vi.fn()}/>)
+    expect(within(screen.getByLabelText('분')).getAllByRole('option').map(option => option.textContent))
+      .toEqual(['00','05','10'])
   })
 
-  it('respects disabled state for the date, time and quick options', () => {
-    render(<DateTimeFields value="2030-01-02T18:00" disabled onChange={vi.fn()} />)
-    expect((screen.getByLabelText('날짜') as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByLabelText('시간') as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: '18:00' }) as HTMLButtonElement).disabled).toBe(true)
+  it('캘린더에 고정된 날짜는 다시 선택할 수 없다', () => {
+    render(<DateTimeFields value="2030-01-02T18:00" fixedDate="2030-01-02" onChange={vi.fn()}/>)
+    expect(screen.queryByLabelText('날짜 선택')).toBeNull()
+    expect(screen.getByText('2030-01-02')).toBeTruthy()
   })
 })

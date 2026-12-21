@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BarChart3, EyeOff } from 'lucide-react'
+import { dateOptionLabel } from './boardLabels'
+import { deadlineRemaining, useDeadlineClock } from '../../hooks/useDeadlineClock'
 import { pollApi } from './pollApi'
 import { useGroupSession } from '../member/Auth'
 import { Feedback } from '../../components/Feedback'
@@ -14,6 +16,7 @@ const date = (value: string) => new Date(value).toLocaleString('ko-KR', {
 export function PollPanel({ postId }: { postId: number }) {
   const { session, key, me } = useGroupSession()
   const client = useQueryClient()
+  const now = useDeadlineClock()
   const pollKey = [...key, 'board', 'poll', postId]
   const query = useQuery({ queryKey: pollKey, queryFn: () => pollApi.get(session!, postId) })
   const [selected, setSelected] = useState<number[]>([])
@@ -38,6 +41,11 @@ export function PollPanel({ postId }: { postId: number }) {
   const single = poll.selectionMode === 'SINGLE'
   const anonymous = poll.visibility === 'ANONYMOUS'
   const same = selected.length === poll.myOptionIds.length && selected.every(id => poll.myOptionIds.includes(id))
+  const highest = Math.max(0, ...poll.options.map(option => option.voteCount ?? 0))
+  const isLeader = (count: number | null) => highest > 0 && count === highest
+  const leaders = poll.options.filter(option => isLeader(option.voteCount))
+  const otherOptions = poll.options.filter(option => !isLeader(option.voteCount))
+  const totalVotes = poll.options.reduce((total, option) => total + (option.voteCount ?? 0), 0)
   const ballotTotal = poll.ballotCount || 0
   const canClose = me.data?.role === 'OWNER' || me.data?.memberId === poll.authorMemberId
   function toggle(id: number) {
@@ -53,20 +61,25 @@ export function PollPanel({ postId }: { postId: number }) {
         <span className="badge">{poll.closed ? '마감' : '진행 중'}</span>
       </div>
     </div>
-    <p className="muted small-text">마감: {date(poll.closesAt)} · 마감 전까지 선택을 변경할 수 있습니다.</p>
+    <p className="muted small-text">마감: {date(poll.closesAt)}{!poll.closed && ' · ' + deadlineRemaining(poll.closesAt,now)}</p>
+    {poll.closed && <h3>투표 결과</h3>}
+    {poll.closed && highest === 0 && <p className="muted small-text">득표한 선택지가 없습니다.</p>}
     <div className="board-poll-options">
-      {poll.options.map(option => {
+      {(poll.closed ? leaders : poll.options).map(option => {
         const checked = selected.includes(option.optionId)
         const count = option.voteCount
-        const percentage = count === null || ballotTotal === 0 ? 0 : (count / ballotTotal) * 100
-        return <div className="board-poll-choice" key={option.optionId}>
-          <label className={checked ? 'board-poll-selected' : ''}>
+        const percentage = count === null || totalVotes === 0 ? 0 : (count / totalVotes) * 100
+        return <div className={'board-poll-choice' + (poll.resultsVisible && isLeader(count) && (poll.closed || leaders.length === 1) ? ' board-poll-leading' : '')} key={option.optionId}>
+          {poll.closed ? <div className="board-poll-result-label">
+            <span className="board-poll-choice-name">{dateOptionLabel(option.label)}</span>
+            {poll.resultsVisible && <strong>{count ?? 0}표</strong>}
+          </div> : <label className={checked ? 'board-poll-selected' : ''}>
             <input type={single ? 'radio' : 'checkbox'} name={'board-poll-'+postId}
               checked={checked} disabled={poll.closed || vote.isPending}
               onChange={() => toggle(option.optionId)}/>
-            <span className="board-poll-choice-name">{option.label}</span>
+            <span className="board-poll-choice-name">{dateOptionLabel(option.label)}</span>
             {poll.resultsVisible && <strong>{count ?? 0}표</strong>}
-          </label>
+          </label>}
           {poll.resultsVisible &&
             <div className="board-poll-track" aria-hidden="true">
               <span style={{ width: Math.min(100,percentage) + '%' }}/>
@@ -78,18 +91,25 @@ export function PollPanel({ postId }: { postId: number }) {
         </div>
       })}
     </div>
-    {anonymous && <p className="muted small-text">익명 투표는 득표수만 공개되며 응답자의 닉네임과 개별 선택은 공개되지 않습니다.</p>}
+    {poll.closed && otherOptions.length > 0 && <details className="board-poll-closed-options">
+      <summary>선택지 보기</summary>
+      <ol>{otherOptions.map(option => <li key={option.optionId}>
+        <span>{dateOptionLabel(option.label)}</span>{poll.resultsVisible && <strong>{option.voteCount ?? 0}표</strong>}
+      </li>)}</ol>
+    </details>}
+    {anonymous && <p className="muted small-text">응답자 이름을 숨겨요.</p>}
     {poll.resultsVisible && <p className="muted small-text">총 {ballotTotal}명 응답</p>}
-    {!poll.closed &&
+    {!poll.closed && <div className="board-poll-actions">
       <button type="button" className="button primary" disabled={vote.isPending || !selected.length || same}
         onClick={() => vote.mutate([...selected])}>
         {vote.isPending ? '저장 중…' : poll.myOptionIds.length ? '선택 변경 저장' : '투표하기'}
-      </button>}
-    {!poll.closed && canClose &&
+      </button>
+    {canClose &&
       <button type="button" className="button" disabled={close.isPending}
-        onClick={() => { if (window.confirm('이 게시판 투표를 종료할까요? 종료 후에는 투표를 변경할 수 없습니다.')) close.mutate() }}>
-        {close.isPending ? '종료 중…' : '투표 종료하기'}
+        onClick={() => { if (window.confirm('이 게시판 투표를 마감할까요? 마감 후에는 투표를 변경할 수 없습니다.')) close.mutate() }}>
+        {close.isPending ? '마감 중…' : '투표 마감하기'}
       </button>}
+    </div>}
     {close.error && <Feedback error={close.error}/>}
     {poll.closed && <p className="feedback">투표가 마감되어 더 이상 응답할 수 없습니다.</p>}
     {vote.isSuccess && !vote.isPending && <p className="feedback success" role="status">투표 응답이 저장되었습니다.</p>}

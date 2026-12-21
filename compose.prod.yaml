@@ -59,6 +59,8 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      DISCORD_WEBHOOK_ENCRYPTION_KEY: ${DISCORD_WEBHOOK_ENCRYPTION_KEY:-}
+      DISCORD_PUBLIC_ORIGIN: ${DISCORD_PUBLIC_ORIGIN:-https://leoan.p-e.kr}
       JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:InitialRAMPercentage=15 -XX:MaxRAMPercentage=55 -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:+ExitOnOutOfMemoryError -Duser.timezone=Asia/Seoul}
     secrets: [DB_PASSWORD]
     depends_on:

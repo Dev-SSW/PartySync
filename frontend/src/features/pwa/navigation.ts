@@ -54,7 +54,7 @@ export function pwaReturnPath(current: TabLocation, fallback: string): string {
   return parent && parent.split('?')[0] === fallback.split('?')[0] ? parent : fallback
 }
 
-/** Android app hierarchy. Home or the active party calendar is the root;
+/** Android app hierarchy. The active party home is the root;
  * peer menu entries are mutually exclusive. */
 export type PartyHistory = {version:3; baseIndex:number; paths:string[]}
 export type PartyHistoryStep = {action:'PUSH'|'REPLACE'|'POP'; path:string; index:number; paths:string[]; delta?:number; state?:unknown}
@@ -62,7 +62,7 @@ const pathOnly = (path:string) => path.split(/[?#]/)[0]
 const groupRoot = (path:string) => /^\/groups\/([1-9]\d*)(?:\/|$)/.exec(pathOnly(path))?.[1]
 const validIndex = (value:unknown):value is number => typeof value==='number' && Number.isSafeInteger(value) && value>=0
 const localPath = (path:unknown):path is string => typeof path==='string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
-/** Global pages use the active calendar when entered from a party, or home
+/** Global pages use the active party home when entered from a party, or service home
  * on cold entry. Auth transitions deliberately do not retain protected pages. */
 function globalRouteChain(url:URL,target:string,state:unknown,previous:string[]):string[]|null {
   const path=url.pathname
@@ -116,27 +116,32 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   if(!id)return globalRouteChain(url,target,state,previous)
   const root='/groups/'+id
   const segment=url.pathname.slice(root.length)
+  // Old calendar deep links must not become the party history root.
+  if(segment==='' && url.searchParams.get('view')!=='recruitment' &&
+      (url.searchParams.has('date')||url.searchParams.has('meetingDate')))
+    return partyRouteChain(root+'/calendar'+url.search+url.hash,state,previous)
   const known=previous.filter(path=>groupRoot(path)===id)
   const ancestor=(path:string)=>known.find(entry=>pathOnly(entry)===path && !new URL(entry,'https://partysync.invalid').searchParams.has('chat') && !new URL(entry,'https://partysync.invalid').searchParams.has('meetingDate')) ?? path
   const overlay=new URLSearchParams(url.search)
   const chat=overlay.get('chat')==='1'
   const requestedMeeting=overlay.get('meetingDate')
-  const meeting=segment===''&&overlay.get('view')!=='recruitment'&&requestedMeeting&&
+  const meeting=(segment===''||segment==='/calendar')&&overlay.get('view')!=='recruitment'&&requestedMeeting&&
     /^\d{4}-\d{2}-\d{2}$/.test(requestedMeeting)&&Number.isFinite(Date.parse(requestedMeeting))&&
     new Date(requestedMeeting).toISOString().slice(0,10)===requestedMeeting?requestedMeeting:null
   overlay.delete('chat'); overlay.delete('meetingDate')
   const underlying=url.pathname+(overlay.size?'?'+overlay.toString():'')+url.hash
   let chain:string[]
   if(segment==='')chain=overlay.get('view')==='recruitment'?[root,underlying]:[underlying]
+  else if(segment==='/calendar')chain=[root,underlying]
   else if(segment==='/schedule/weekly'){
-    chain=overlay.get('mode')==='repeating'?[root,root+segment,underlying]:[root,underlying]
+    chain=[root,ancestor(root+'/calendar'),underlying]
   }else if(segment==='/lounge'){
     const games=overlay.get('tab')==='games'
     const game=overlay.get('game')
     chain=games?(game==='ladder'||game==='balance'?[root,root+segment,root+segment+'?tab=games',underlying]:[root,root+segment,underlying]):[root,underlying]
   }
   else if(['/posts','/manage','/notifications'].includes(segment))chain=[root,underlying]
-  else if(['/members','/invite','/settings','/help'].includes(segment))chain=[root,root+'/manage',underlying]
+  else if(['/members','/invite','/settings','/discord','/help'].includes(segment))chain=[root,root+'/manage',underlying]
   else if(segment==='/notification-settings')chain=[root,root+'/notifications',underlying]
   else if(segment==='/categories'||segment==='/posts/new'||segment==='/posts/polls/new')chain=[root,ancestor(root+'/posts'),underlying]
   else {
@@ -149,11 +154,16 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
     }else if(recruit){
       const fromBoard=(state as {fromBoard?:boolean}|null)?.fromBoard===true ||
         (known.some(p=>pathOnly(p)===root+'/posts') && known.some(p=>pathOnly(p)===root+'/recruitments/'+recruit[1]))
-      chain=fromBoard?[root,ancestor(root+'/posts')]:[root,root+'?view=recruitment']
+      const fromHome=(state as {fromHome?:boolean}|null)?.fromHome===true ||
+        (known[0]===root && known[1]===root+'/recruitments/'+recruit[1])
+      const list=known.find(p=>pathOnly(p)===root&&new URL(p,'https://partysync.invalid').searchParams.get('view')==='recruitment')
+      const listSearch=(state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch
+      const explicitList=typeof listSearch==='string'&&listSearch.startsWith('?view=recruitment')?root+listSearch:null
+      chain=fromBoard?[root,ancestor(root+'/posts')]:fromHome||!(list||explicitList)?[root]:[root,list||explicitList!]
       if(recruit[2])chain.push(ancestor(root+'/recruitments/'+recruit[1]))
       chain.push(underlying)
     }else if(segment==='/report')chain=[root,underlying]
-    else chain=[root,underlying] // invalid party route -> calendar
+    else chain=[root,underlying] // invalid party route -> home
   }
   if(meeting){overlay.set('meetingDate',meeting);chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
   if(chat){overlay.set('chat','1');chain.push(url.pathname+'?'+overlay.toString()+url.hash)}
@@ -187,6 +197,9 @@ function childState(paths:string[],index:number,requested:unknown):Record<string
     state.postListSearch=new URL(board,'https://partysync.invalid').search
     if(pathOnly(path).includes('/recruitments/'))state.fromBoard=true
   }
+  const meetingList=paths.find(p=>pathOnly(p)==='/groups/'+id&&new URL(p,'https://partysync.invalid').searchParams.get('view')==='recruitment')
+  if(meetingList&&pathOnly(path).includes('/recruitments/'))state.recruitmentListSearch=new URL(meetingList,'https://partysync.invalid').search
+  if(pathOnly(path).includes('/recruitments/') && paths[0]==='/groups/'+id && paths[1]?.startsWith('/groups/'+id+'/recruitments/'))state.fromHome=true
   const url=new URL(path,'https://partysync.invalid')
   if(url.searchParams.get('chat')==='1')state.partySyncChatAnchor={path:url.pathname,index}
   if(url.searchParams.has('meetingDate'))state.partySyncMeetingAnchor={date:url.searchParams.get('meetingDate'),path:url.pathname+url.search,index}

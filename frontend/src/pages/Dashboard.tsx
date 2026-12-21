@@ -1,23 +1,21 @@
 import { useState } from 'react'
-import { isAndroidStandalonePwa } from '../features/pwa/navigation'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { LogOut } from 'lucide-react'
+import { CalendarDays, LogOut } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
 import { useAuth, useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { MonthlyAvailability } from '../features/availability/MonthlyAvailability'
 import { PartyNotifications } from '../features/pwa/PartyNotifications'
 import { pushApi } from '../api/push'
+import { CalendarViewTabs } from '../components/CalendarViewTabs'
 import { RecruitmentList } from '../features/recruitment/Recruitment'
 
 export function Dashboard() {
   const { session, me, key } = useGroupSession()
-  const location = useLocation()
   const { forget } = useAuth(), navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const recruitmentView = params.get('view') === 'recruitment'
-  function showView(recruitment: boolean) { const updated = new URLSearchParams(params); if (recruitment) updated.set('view','recruitment'); else updated.delete('view'); setParams(updated, { replace: isAndroidStandalonePwa(), state: location.state }) }
   const [calendarBusy, setCalendarBusy] = useState(false)
   const [forgetting, setForgetting] = useState(false), [forgetError, setForgetError] = useState(false)
   const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })
@@ -39,12 +37,13 @@ export function Dashboard() {
   if (!group.data || !members.data || (group.error && !isTemporaryError(group.error)) || (members.error && !isTemporaryError(members.error)))
     return <div className="page"><Feedback error={group.error || members.error} retry={() => { void group.refetch(); void members.refetch() }} /></div>
   return <section className="page dashboard monthly-dashboard">
-    <h1 className="sr-only">{group.data.name}</h1>
+    {recruitmentView && <h1 className="sr-only">{group.data.name}</h1>}
     {(group.error || members.error) && <Feedback error={group.error || members.error} retry={() => { void group.refetch(); void members.refetch() }} />}
-    <div className="calendar-view-tabs" role="group" aria-label="캘린더 보기 선택">
-      <button type="button" className={!recruitmentView ? 'active' : ''} onClick={() => showView(false)}>가능 시간</button>
-      <button type="button" className={recruitmentView ? 'active' : ''} onClick={() => showView(true)}>모임 투표</button>
-    </div>
+    {recruitmentView ? <Link className="back-link" to={'/groups/' + session!.groupId}>홈으로</Link>
+      : <header className="section-head party-page-heading">
+        <div><h1><CalendarDays size={27} aria-hidden="true"/>파티 캘린더</h1><p className="muted">함께 가능한 시간과 예정된 모임을 확인하세요.</p></div>
+        <CalendarViewTabs groupId={session!.groupId} mode="available"/>
+      </header>}
     {recruitmentView
       ? <RecruitmentList />
       : <MonthlyAvailability key={session!.revision} members={members.data} memberId={me.data!.memberId} onBusy={setCalendarBusy} />}

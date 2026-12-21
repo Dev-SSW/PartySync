@@ -1,8 +1,7 @@
 .team-balancer { display:flex; flex-direction:column; gap:16px; min-width:0; }
-.team-balancer-heading,.team-editor-header,.team-result-title { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
-.team-balancer-heading h3 { margin:0 0 6px; font-size:21px; }
+.team-editor-header,.team-result-title { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
 .team-mode-badge { padding:7px 12px; border:1px solid #7851a4; border-radius:999px; background:#3c2b56; color:#e8d3ff; font-size:12px; white-space:nowrap; }
-.team-input-layout { display:grid; grid-template-columns:minmax(0,1fr) 270px; align-items:start; gap:16px; }
+.team-input-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(230px,.36fr); align-items:stretch; gap:16px; }
 .team-player-editor,.team-guide,.team-roster,.team-summary { min-width:0; padding:18px; border:1px solid var(--ps-border); background:linear-gradient(135deg,var(--ps-muted-card-bg),var(--ps-card-bg)); }
 .team-player-editor { container-type:inline-size; }
 .team-editor-header { margin-bottom:16px; flex-wrap:wrap; }
@@ -119,7 +118,7 @@
   .team-player-row { grid-template-columns:22px minmax(0,1fr) 82px; gap:7px; }
   .team-player-index { grid-row:1/3; }
   .team-player-name { grid-column:2/4; }.team-player-tier { grid-column:2; }.team-player-division { grid-column:3; }
-  .team-balancer-heading { flex-wrap:wrap; }.team-mode-badge { font-size:11px; }
+
   .team-editor-tools { width:100%; }.team-editor-tools .button { flex:1; }
   .team-result-title { align-items:flex-start; flex-wrap:wrap; }
   .team-roster li { padding:9px 7px; }.team-rank { font-size:10px; padding:4px 5px; }

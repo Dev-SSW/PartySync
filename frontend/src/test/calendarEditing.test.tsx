@@ -9,7 +9,7 @@ import { addDays, cellsToSlots, seoulToday, setHour, slotsToCells, weekdayIndex 
 import { monthDates, monthStart, moveMonth } from '../utils/month'
 import { DAYS, type Slot, type WeeklySlot } from '../types/api'
 
-function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; shuffled?: boolean; otherSlots?: Slot[]; deferred?: Promise<void>; refreshFail?: boolean } = {}) {
+function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; shuffled?: boolean; otherSlots?: Slot[]; deferred?: Promise<void>; refreshFail?: boolean; recruitmentResponse?: Promise<Response> } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   const month = monthStart(seoulToday()), dates = monthDates(month)
   const date = dates.find(date => date.slice(0, 7) === month.slice(0, 7) && weekdayIndex(date) === 0)!
@@ -26,6 +26,8 @@ function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; s
     if (path === '/api/auth/refresh') return json({}, 401)
     if (path.endsWith('/members/me')) return failures.has('me') ? json({}, 503) : json({ ...members[0], groupId: 1 })
     if (path.endsWith('/members')) return failures.has('members') ? json({}, 503) : json(members)
+    if (path.endsWith('/recruitments') && init.method === 'POST' && options.recruitmentResponse) return options.recruitmentResponse
+    if (path.endsWith('/recruitments/calendar')) return json([])
     if (path.endsWith('/posts')) return json({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0, hasNext: false })
     const baseline = (target: string) => overrides.has(target) ? overrides.get(target)! : weekly.filter(slot => slot.dayOfWeek === DAYS[weekdayIndex(target)])
     if (init.method === 'PATCH') {
@@ -64,7 +66,7 @@ function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; s
   vi.stubGlobal('fetch', fetch)
   writeSessions([{ groupId: 1, name: '편집 테스트 파티', token: 'A'.repeat(43), revision: 'edit' }])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  const router = createMemoryRouter(routes, { initialEntries: ['/groups/1'] })
+  const router = createMemoryRouter(routes, { initialEntries: ['/groups/1/calendar'] })
   render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
   const writes = () => fetch.mock.calls.filter(([, init]) => ['PATCH', 'PUT', 'DELETE'].includes(init?.method || ''))
   return { date, dates, fetch, writes, overrides, client, router, failures, recover: () => { fail = false; refreshFail = false; failures.clear() } }
@@ -77,15 +79,57 @@ async function select(date: string) {
   await userEvent.click(dayButton(date))
 }
 describe('월간 캘린더 조회와 시간 선택', () => {
-  it('최초에는 상세 패널의 상단·요약·버튼을 유지하고 시간대 목록만 비운다', async () => {
+  it('최초에는 상세 패널의 상단·버튼을 유지하고 날짜별 목록은 선택 후 표시한다', async () => {
     const { date } = setup()
     await waitFor(() => expect(dayButton(date)).toBeEnabled())
     const panel = screen.getByRole('region', { name: '날짜 상세' })
     expect(within(panel).getByText('날짜를 선택해 주세요')).toBeInTheDocument()
-    expect(within(panel).getByText('이번 달 최대 동시 가능')).toBeInTheDocument()
+    expect(within(panel).queryByText('이번 달 최대 동시 가능')).not.toBeInTheDocument()
+    expect(screen.queryByText('이번 달 모이기 좋은 날짜')).not.toBeInTheDocument()
     expect(within(panel).getByRole('region', { name: '시간대별 멤버 목록' })).toBeEmptyDOMElement()
     expect(within(panel).getByRole('button', { name: '이 날짜 내 일정 수정' })).toBeDisabled()
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+  })
+  it('시간을 선택하면 일정 수정 및 모임 투표가 활성화되고 가장 이른 시작 시간이 입력된다',async()=>{
+    const {date}=setup()
+    await select(date)
+    const button=screen.getByRole('button',{name:'모임 투표'})
+    expect(button).toBeDisabled()
+    await userEvent.click(hour('20:00~21:00'))
+    await userEvent.click(hour('18:00~19:00'))
+    expect(button).toBeEnabled()
+    await userEvent.click(button)
+    const dialog=await screen.findByRole('dialog',{name:'모임 투표 만들기'})
+    expect(within(dialog).getByLabelText('시')).toHaveValue('18')
+    expect(dialog).toHaveTextContent(date)
+  })
+  it('닫은 이전 모임 작성창의 성공 응답이 새 작성창을 닫지 않는다',async()=>{
+    let resolve!: (response:Response)=>void
+    const recruitmentResponse=new Promise<Response>(r=>{resolve=r})
+    const {date,fetch,client}=setup({recruitmentResponse})
+    await select(date)
+    await userEvent.click(hour('19:00~20:00'))
+    await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
+    const old=await screen.findByRole('dialog',{name:'모임 투표 만들기'})
+    await userEvent.type(within(old).getByPlaceholderText('예: 토요일 저녁 게임 모임'),'이전 모임')
+    const targetDate = addDays(seoulToday(),2)
+    await within(old).findByRole('button',{name:'이전 달'})
+    if (!within(old).queryByRole('button',{name:targetDate})) await userEvent.click(within(old).getByRole('button',{name:'다음 달'}))
+    await userEvent.click(await within(old).findByRole('button',{name:targetDate}))
+    await userEvent.click(within(old).getByRole('button',{name:'모임 모집 시작'}))
+    await waitFor(()=>expect(fetch.mock.calls.some(([url,init])=>url.endsWith('/recruitments')&&init?.method==='POST')).toBe(true))
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    await userEvent.click(within(old).getByRole('button',{name:'닫기'}))
+    expect(screen.queryByRole('dialog',{name:'모임 투표 만들기'})).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'모임 투표'}))
+    const next=await screen.findByRole('dialog',{name:'모임 투표 만들기'})
+    const field=within(next).getByPlaceholderText('예: 토요일 저녁 게임 모임')
+    await userEvent.type(field,'새 작성 내용')
+    await act(async()=>resolve(new Response(JSON.stringify({recruitmentId:55}),{status:201})))
+    await waitFor(()=>expect(client.isMutating()).toBe(0))
+    expect(next).toBeInTheDocument()
+    expect(field).toHaveValue('새 작성 내용')
+    expect(fetch.mock.calls.filter(([url])=>url.includes('/recruitments/calendar')).length).toBeGreaterThan(1)
   })
   it('선택 날짜의 1시간 전체 인원과 실제 닉네임·본인 표시를 제공한다', async () => {
     const { date } = setup()
@@ -93,6 +137,10 @@ describe('월간 캘린더 조회와 시간 선택', () => {
     expect(hour('19:00~20:00')).toHaveTextContent('2/2명')
     expect(hour('19:00~20:00')).toHaveTextContent('나 (나), 다른멤버')
     expect(dayButton(date)).toHaveAttribute('aria-pressed', 'true')
+    const panel=screen.getByRole('region',{name:'날짜 상세'})
+    expect(within(panel).queryByText('최대 동시 가능')).not.toBeInTheDocument()
+    expect(within(panel).queryByText('추천 시간')).not.toBeInTheDocument()
+    expect(within(panel).getByText('예정된 모임이 없습니다.')).toBeInTheDocument()
   })
   it('반시간만 가능한 멤버는 1시간 전체 인원과 닉네임 목록에서 제외한다', async () => {
     const { date } = setup({ override: [{ startMinute: 1140, endMinute: 1170 }] })
@@ -253,8 +301,11 @@ describe('월간 버튼 PATCH 저장', () => {
   it('다른 메뉴로 이동해도 미저장 선택을 자동 저장하지 않는다', async () => {
     const { date, writes, router } = setup()
     await select(date); await userEvent.click(hour('22:00~23:00'))
-    await userEvent.click(within(screen.getByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '도움말' }))
-    expect(router.state.location.pathname).toBe('/groups/1/help')
+    const desktop = within(screen.getByRole('navigation', { name: '파티 메뉴' }))
+    expect(desktop.getByRole('heading', { name: '파티 관리' })).toBeInTheDocument()
+    expect(desktop.queryByRole('link', { name: '파티 관리' })).not.toBeInTheDocument()
+    await userEvent.click(desktop.getByRole('link', { name: '멤버 관리' }))
+    expect(router.state.location.pathname).toBe('/groups/1/members')
     expect(writes()).toHaveLength(0)
   })
 })

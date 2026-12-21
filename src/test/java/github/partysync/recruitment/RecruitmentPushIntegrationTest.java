@@ -81,6 +81,31 @@ class RecruitmentPushIntegrationTest {
         assertThat(json.readTree(captured.getValue()).get("title").asText())
             .isEqualTo("Push group · 새 모임 투표");
     }
+    @Test void instantPushTtlAndPayloadExpireAtDeadline() throws Exception {
+        var time=java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Seoul"));
+        Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));
+        subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
+        when(gateway.send(anyString(),anyString(),anyString(),anyString(),anyInt())).thenReturn(201);
+        var item=recruitments.createInstant(owner.group().groupId(),ownerPrincipal,UUID.randomUUID().toString(),
+            new RecruitmentService.InstantCreate("Today","",2,15));
+        var payload=org.mockito.ArgumentCaptor.forClass(String.class);
+        var ttl=org.mockito.ArgumentCaptor.forClass(Integer.class);
+        push.dispatch();
+        verify(gateway).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture(),ttl.capture());
+        assertThat(ttl.getValue()).isBetween(1,900);
+        var body=json.readTree(payload.getValue());
+        assertThat(body.get("event").asText()).isEqualTo("INSTANT_RECRUITMENT");
+        assertThat(Long.parseLong(body.get("expiresAt").asText())).isEqualTo(item.responseDeadline().toEpochMilli());
+        String ownerEndpoint="https://fcm.googleapis.com/fcm/send/owner-instant";
+        subscribe(ownerPrincipal,owner.memberAccessToken(),ownerEndpoint);
+        recruitments.vote(owner.group().groupId(),item.recruitmentId(),memberPrincipal,RecruitmentService.Response.PARTICIPATING);
+        push.dispatch();
+        verify(gateway).send(eq(ownerEndpoint),eq(KEY),eq(AUTH),payload.capture(),ttl.capture());
+        assertThat(ttl.getValue()).isBetween(1,900);
+        assertThat(json.readTree(payload.getValue()).get("expiresAt").asText()).isEqualTo(Long.toString(item.responseDeadline().toEpochMilli()));
+        assertThat(json.readTree(payload.getValue()).get("title").asText()).contains("정원 충족");
+    }
+
     @Test void optOutPreventsNewPushAndFullEventTargetsOnlyInterestedMembers() {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
         subscriptions.setPreference(memberPrincipal,"RECRUITMENT",false);
@@ -95,52 +120,56 @@ class RecruitmentPushIntegrationTest {
     @Test void closedRecruitmentCancelsQueuedCreationPush() throws Exception {
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
         long id=create(UUID.randomUUID().toString(),2);
+        subscribe(ownerPrincipal,owner.memberAccessToken(),"https://fcm.googleapis.com/fcm/send/owner-close");
         recruitments.close(owner.group().groupId(),id,ownerPrincipal);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='RECRUITMENT_CLOSED'",Long.class)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=?",Long.class,"recruitment-closed:"+id)).isEqualTo(1);
         db.update("UPDATE recruitment_push_delivery SET due_at=now()-interval '1 second'");
         push.dispatch();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
         assertThat(db.queryForObject("SELECT count(*) FROM recruitment_push_delivery",Long.class)).isZero();
+        engagement.dispatch();
+        verify(gateway).send(eq("https://fcm.googleapis.com/fcm/send/owner-close"),anyString(),anyString(),argThat(payload->payload.contains("RECRUITMENT_CLOSED")));
     }
 
-    @Test void lateSubscriptionWaitsForActualFirstSuccessfulUnansweredPush() throws Exception {
+    @Test void deletedRecruitmentDoesNotSendQueuedClosure() throws Exception {
+        subscribe(ownerPrincipal,owner.memberAccessToken(),ENDPOINT);
+        long id=create(UUID.randomUUID().toString(),2);
+        recruitments.close(owner.group().groupId(),id,ownerPrincipal);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE target_id=?",Long.class,id)).isEqualTo(1);
+        recruitments.delete(owner.group().groupId(),id,ownerPrincipal);
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    @Test void instantConfirmationExpiresFromActualConfirmationTime() throws Exception {
+        var time=java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Seoul"));
+        Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));
+        subscribe(ownerPrincipal,owner.memberAccessToken(),ENDPOINT);
+        var item=recruitments.createInstant(owner.group().groupId(),ownerPrincipal,UUID.randomUUID().toString(),
+            new RecruitmentService.InstantCreate("Today","",2,15));
+        recruitments.confirm(owner.group().groupId(),item.recruitmentId(),ownerPrincipal);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE target_id=?",Long.class,item.recruitmentId())).isEqualTo(1);
+        db.update("UPDATE recruitment SET updated_at=now()-interval '16 minutes' WHERE id=?",item.recruitmentId());
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    @Test void unansweredPushIsSentOnceWhenTheDeadlineReachesTwentyFourHours() throws Exception {
         long id=create(UUID.randomUUID().toString(),3);
-        db.update("UPDATE recruitment SET created_at=now()-interval '25 hours' WHERE id=?",id);
-        engagement.enqueueDue();
-        // Inbox reminder may be old even though Web Push was never enabled.
-        db.update("""
-            UPDATE in_app_notification SET created_at=now()-interval '49 hours'
-            WHERE recipient_id=? AND event_key=?
-            """,participant.member().memberId(),"unanswered:"+id+":1");
-        db.update("UPDATE recruitment SET created_at=now()-interval '73 hours' WHERE id=?",id);
+        db.update("UPDATE recruitment SET response_deadline=now()+interval '25 hours' WHERE id=?",id);
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
         engagement.enqueueDue();
-        assertThat(db.queryForObject("""
-            SELECT count(*) FROM engagement_push_delivery
-            WHERE member_id=? AND kind='UNANSWERED_1'
-            """,Long.class,participant.member().memberId())).isEqualTo(1);
-        assertThat(db.queryForObject("""
-            SELECT count(*) FROM engagement_push_delivery
-            WHERE member_id=? AND kind='UNANSWERED_2'
-            """,Long.class,participant.member().memberId())).isZero();
-        engagement.dispatch();
-        assertThat(db.queryForObject("""
-            SELECT count(*) FROM engagement_push_delivery
-            WHERE member_id=? AND kind='UNANSWERED_1' AND delivered_at IS NOT NULL
-            """,Long.class,participant.member().memberId())).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE target_id=?",Long.class,id)).isZero();
+
+        db.update("UPDATE recruitment SET response_deadline=now()+interval '23 hours 59 minutes', created_at=now()-interval '1 day' WHERE id=?",id);
         engagement.enqueueDue();
-        assertThat(db.queryForObject("""
-            SELECT count(*) FROM engagement_push_delivery WHERE kind='UNANSWERED_2'
-            """,Long.class)).isZero();
-        db.update("""
-            UPDATE engagement_push_delivery SET delivered_at=now()-interval '49 hours'
-            WHERE member_id=? AND kind='UNANSWERED_1'
-            """,participant.member().memberId());
         engagement.enqueueDue();
-        assertThat(db.queryForObject("""
-            SELECT count(*) FROM engagement_push_delivery WHERE kind='UNANSWERED_2'
-            """,Long.class)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",Long.class,"unanswered:"+id+":24h")).isEqualTo(1);
         engagement.dispatch();
-        verify(gateway,times(2)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
+        engagement.enqueueDue();
+        engagement.dispatch();
+        verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
     }
 
     @Test void removingSubscriptionOrDeletingPartyClearsPendingPushRows() {

@@ -33,7 +33,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
       <label>새 비밀번호 확인<input type="password" autoComplete="new-password" required maxLength={72} value={confirm} onChange={e => setConfirm(e.target.value)} disabled={save.isPending} /></label>
       <p className="muted small-text">12자 이상, UTF-8 최대 72바이트입니다.</p>
       {validation && <p role="alert" className="feedback error">{validation}</p>}{save.error && <Feedback error={save.error} />}
-      <div className="actions"><button type="button" className="button" disabled={save.isPending} onClick={onClose}>취소</button><button type="submit" className="button primary" disabled={save.isPending}>{save.isPending ? '변경 중…' : '변경 저장'}</button></div>
+      <div className="actions password-change-actions"><button type="button" className="button" disabled={save.isPending} onClick={onClose}>취소</button><button type="submit" className="button primary" disabled={save.isPending}>{save.isPending ? '변경 중…' : '변경 저장'}</button></div>
     </form>
   </Modal>
 }

@@ -183,7 +183,7 @@ class PushApiIntegrationTest {
             INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
                 capacity,idempotency_key,payload_hash)
             VALUES (?,?,'Restricted push poll',now()+interval '3 days',
-                now()+interval '1 day',5,?,?) RETURNING id
+                now()+interval '2 days',5,?,?) RETURNING id
             """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"a".repeat(64));
         tx.executeWithoutResult(status->recruitmentPush.enqueue(groupId,recruitmentId,actor,
             "restricted-recruitment-test","CREATED",null));
@@ -209,7 +209,7 @@ class PushApiIntegrationTest {
             INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
                 capacity,idempotency_key,payload_hash,created_at)
             VALUES (?,?,'Unanswered while restricted',now()+interval '3 days',
-                now()+interval '2 days',5,?,?,now()-interval '25 hours') RETURNING id
+                now()+interval '23 hours 59 minutes',5,?,?,now()-interval '25 hours') RETURNING id
             """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"c".repeat(64));
         var week=java.time.LocalDate.of(2026,12,14);
         engagement.enqueueDue();
@@ -222,7 +222,7 @@ class PushApiIntegrationTest {
             """,Long.class,userId,"start:"+startId+":%")).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM suppressed_push_event WHERE user_id=? AND event_key=?
-            """,Long.class,userId,"unanswered:"+unansweredId+":1")).isEqualTo(1);
+            """,Long.class,userId,"unanswered:"+unansweredId+":24h")).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM suppressed_push_event WHERE user_id=? AND event_key=?
             """,Long.class,userId,"weekly:"+week)).isEqualTo(1);
@@ -283,6 +283,12 @@ class PushApiIntegrationTest {
         long memberId=member.member().memberId();
         assertThat(deliveryRules.enabled(memberId,"BOARD_POLL_CLOSED")).isTrue();
         assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_CLOSED")).isTrue();
+        assertThat(deliveryRules.enabled(memberId,"INSTANT_RECRUITMENT")).isTrue();
+        mvc.perform(put("/api/members/me/push/events/INSTANT_RECRUITMENT")
+                .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
+                .contentType("application/json").content("{\"enabled\":false}"))
+            .andExpect(status().isNoContent());
+        assertThat(deliveryRules.enabled(memberId,"INSTANT_RECRUITMENT")).isFalse();
         assertThat(deliveryRules.enabled(memberId,"RECRUITMENT_START")).isTrue();
         mvc.perform(put("/api/members/me/push/events/BOARD_POLL_CLOSED")
                 .header(HttpHeaders.AUTHORIZATION,bearer(member.memberAccessToken()))
@@ -318,6 +324,10 @@ class PushApiIntegrationTest {
                 .content("{\"slots\":[{\"startMinute\":600,\"endMinute\":660}]}"))
             .andExpect(status().isOk());
         assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isFalse();
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        engagement.enqueueWeeklyForWeek(monday);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE member_id=? AND kind='WEEKLY'",Long.class,id)).isZero();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
     }
 
     @Test void weeklyPushReceiptSurvivesRepresentativeSubscriptionDeletion() throws Exception {
@@ -452,11 +462,17 @@ class PushApiIntegrationTest {
             WHERE kind='POLL_CLOSED' AND due_at<=now() AND sent_at IS NULL
             """,Long.class)).isEqualTo(1);
 
-        String recruitKey="recruitment-closed:987654";
+        long recruitmentId=jdbc.queryForObject("""
+            INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
+                capacity,idempotency_key,payload_hash,status)
+            VALUES (?,?,'Closed recruitment',now()+interval '3 days',
+                now()+interval '2 days',5,?,?,'CLOSED') RETURNING id
+            """,Long.class,group,owner.member().memberId(),java.util.UUID.randomUUID(),"d".repeat(64));
+        String recruitKey="recruitment-closed:"+recruitmentId;
         jdbc.update("""
             INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
-            VALUES (?,?,'RECRUITMENT','Recruitment closed','Recruitment ended',987654,?)
-            """,recipient,group,recruitKey);
+            VALUES (?,?,'RECRUITMENT','Recruitment closed','Recruitment ended',?,?)
+            """,recipient,group,recruitmentId,recruitKey);
         engagement.enqueueInbox(group,recruitKey,"RECRUITMENT_CLOSED");
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery

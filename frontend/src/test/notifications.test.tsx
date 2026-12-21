@@ -55,11 +55,16 @@ describe('인앱 알림함', () => {
   expect(await within(panel).findByText('새 댓글')).toBeInTheDocument()
   expect(within(panel).getByText('새 공지')).toBeInTheDocument()
   expect(screen.getByLabelText('읽지 않은 알림 3개')).toBeInTheDocument()
+  await userEvent.click(within(panel).getByRole('button', { name: '모두 읽음' }))
+  await waitFor(() => expect(within(panel).getByRole('button', { name: '모두 읽음' })).toBeDisabled())
   await userEvent.click(within(panel).getByRole('link', { name: '전체 알림함 보기' }))
   await screen.findByRole('heading', { name: '알림함' })
  })
- it('모바일 종은 팝오버 없이 전체 화면으로 이동', async () => {
+ it('모바일 종은 먼저 최근 알림 시트를 열고 전체 링크로 이동', async () => {
   const { router } = setup({ mobile: true }); await userEvent.click(await screen.findByRole('button', { name: '알림함' }))
+  const panel = await screen.findByRole('dialog', { name: '최근 알림' })
+  expect(router.state.location.pathname).toBe('/groups/1/help')
+  await userEvent.click(within(panel).getByRole('link', { name: '전체 알림함 보기' }))
   await screen.findByRole('heading', { name: '알림함' }); expect(router.state.location.pathname).toBe('/groups/1/notifications')
   expect(screen.queryByRole('dialog', { name: '최근 알림' })).not.toBeInTheDocument()
  })
@@ -106,7 +111,7 @@ describe('인앱 알림함', () => {
  it('일정 알림은 날짜가 포함된 캘린더로 이동', async () => {
   const { router } = setup({ path: '/groups/1/notifications' })
   await userEvent.click(await screen.findByRole('button', { name: /일정 변경/ }))
-  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/groups/1?date=2026-12-10'))
+  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/groups/1/calendar?date=2026-12-10'))
  })
  it.each(['새 댓글', '새 공지'])('%s 클릭은 입장 검증 뒤 게시글 상세로 이동', async title => {
   const { router, fetch } = setup({ path: '/groups/1/notifications' })
@@ -140,7 +145,7 @@ describe('인앱 알림함', () => {
   const title = await screen.findByRole('heading', { name: '다른 파티' })
   const section = title.closest('.inbox-section')!
   await userEvent.click(await within(section as HTMLElement).findByRole('button', { name: /일정 변경/ }))
-  await waitFor(() => expect(app.router.state.location.pathname).toBe('/groups/2'))
+  await waitFor(() => expect(app.router.state.location.pathname).toBe('/groups/2/calendar'))
   expect(app.fetch.mock.calls.some(([url, init]) => url === '/api/members/me' && (init?.headers as Record<string,string>)?.Authorization === 'Bearer ' + 'H'.repeat(43))).toBe(true)
  })
  it('입장 검증에서 권한 상실하면 이동과 읽음을 차단', async () => {

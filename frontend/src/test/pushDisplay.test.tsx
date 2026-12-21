@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { PushDisplaySettings } from '../features/pwa/PushDisplaySettings'
 import { displayCache, displayKey, readPushDisplayMode, savePushDisplayMode } from '../features/pwa/pushDisplayMode'
 
-const important = ['RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_FULL','RECRUITMENT_START']
-const general = ['RECRUITMENT_UNANSWERED','RECRUITMENT_CLOSED','BOARD_POLL_CREATED','BOARD_POLL_CLOSED','NOTICE_NEW','COMMENT_NEW','SCHEDULE_CHANGED','WEEKLY_CHECK']
+const important = ['INSTANT_RECRUITMENT','RECRUITMENT_CREATED','RECRUITMENT_CHANGED','RECRUITMENT_START','RECRUITMENT_CONFIRMED','RECRUITMENT_CANCELLED']
+const general = ['RECRUITMENT_FULL','RECRUITMENT_UNANSWERED','RECRUITMENT_CLOSED','BOARD_POLL_CREATED','BOARD_POLL_CLOSED','NOTICE_NEW','COMMENT_NEW','SCHEDULE_CHANGED','WEEKLY_CHECK']
 type Card = {title:string;tag?:string;body:string;renotify?:boolean;data:{url:string;scope?:string;eventId?:string;summaryVersion?:number;incomplete?:boolean;overflowIds?:string[];summary?:{id:string;event:string;party:string;group:string}[]}}
 type Message = {title:string;body:string;url:string;tag:string;event:string;group:string;party:string;scope:string}
 function message(event:string,id:number,group='1',party='친구 파티',scope='account:1'): Message {
@@ -71,12 +71,12 @@ function worker(initialMode='balanced', cards=new Map<string,Card>(), storage=ne
 }
 const summaryTag='partysync:summary:v1:account:1'
 
-it('중요 4종은 개별, 나머지 8종은 하나의 카드로 통합한다',async()=>{
+it('중요 6종은 개별, 나머지 9종은 하나의 카드로 통합한다',async()=>{
   const w=worker()
   await Promise.all([...important,...general].map((event,index)=>w.push(message(event,index+1))))
-  expect(w.cards.size).toBe(5)
+  expect(w.cards.size).toBe(7)
   const summary=w.cards.get(summaryTag)!
-  expect(summary.title).toBe('새로운 소식 8건')
+  expect(summary.title).toBe('새로운 소식 9건')
   expect(summary.data.summary?.map(e=>e.event)).toEqual(general)
   expect(summary.data.url).toBe('/notifications')
   expect(summary.renotify).toBe(false)
@@ -469,4 +469,31 @@ it('저장 실패는 기존 설정을 유지하며 오류로 표시한다',async
   await screen.findByRole('alert')
   expect(individual).toBeChecked()
   expect(await readPushDisplayMode()).toBe('individual')
+})
+
+
+it('만료된 즉석 모집 푸시는 표시하지 않고 아직 유효한 푸시와 마감 알림은 유지한다',async()=>{
+  const w=worker()
+  const expiresAt=Date.now()+60_000
+  await w.push({...message('INSTANT_RECRUITMENT',1),expiresAt:String(expiresAt)})
+  expect(w.showNotification).toHaveBeenCalledTimes(1)
+  w.advance(61_000)
+  await w.push({...message('INSTANT_RECRUITMENT',2),expiresAt:String(expiresAt)})
+  expect(w.showNotification).toHaveBeenCalledTimes(1)
+  // Closure uses the same notification preference/event but has no expiry.
+  await w.push(message('INSTANT_RECRUITMENT',3))
+  expect(w.showNotification).toHaveBeenCalledTimes(2)
+})
+
+ it.each(['balanced','individual','summary'])('기존 성사와 신규 확정 이벤트의 %s 표시 정책을 유지한다',async(mode)=>{
+  const w=worker(mode)
+  await w.push(message('RECRUITMENT_SUCCESS',1))
+  await w.push(message('RECRUITMENT_CONFIRMED',2))
+  if(mode==='summary'){
+    expect(w.cards.size).toBe(1)
+    expect(w.cards.get(summaryTag)?.body).toContain('모임 확정 2건')
+  }else{
+    expect(w.cards.size).toBe(2)
+    expect(w.cards.has(summaryTag)).toBe(false)
+  }
 })

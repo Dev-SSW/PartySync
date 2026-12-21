@@ -1,24 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useUnsaved } from '../../hooks/useUnsaved'
 import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath } from '../pwa/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
+import { ArrowLeft, CalendarDays, CalendarPlus, Clock3, UsersRound, CheckCircle2, XCircle, HelpCircle } from 'lucide-react'
 import { recruitmentApi, type Recruitment, type RecruitmentInput, type RecruitmentResponse } from './api'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
-import { DateTimeFields, todayInSeoul } from '../../components/DateTimeFields'
-import './recruitment.css'
+import { VotingDeadline } from '../../components/VotingDeadline'
+import { DateTimeFields, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime } from '../../components/DateTimeFields'
+import { RecruitmentProgress } from './RecruitmentProgress'
+import { deadlineRemaining, useDeadlineClock } from '../../hooks/useDeadlineClock'
+import { FullRecruitmentNotice, RecruitmentStatus } from './RecruitmentStatus'
 
 const dateLabel = (value: string) =>
   new Date(value).toLocaleString('ko-KR', {
     timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short',
     hour: '2-digit', minute: '2-digit', hour12: false,
   })
-const statusLabel: Record<Recruitment['status'], string> = {
-  OPEN: '모집 중', FULL: '정원 충족', CLOSED: '투표 종료',
+const responseClass: Record<RecruitmentResponse, string> = {
+  PARTICIPATING: 'attending', DECLINED: 'declined', UNDECIDED: 'undecided',
 }
 const responseLabel: Record<RecruitmentResponse, string> = {
   PARTICIPATING: '참여', DECLINED: '불참', UNDECIDED: '미정',
@@ -35,14 +38,6 @@ function toIso(value: string) {
   const result = new Date(value + ':00+09:00')
   return Number.isNaN(result.getTime()) ? '' : result.toISOString()
 }
-function recruitmentStatusText(item: Recruitment) {
-  return item.status==='CLOSED'
-    ? item.closeReason==='MANUAL'?'수동 종료':item.closeReason==='DEADLINE'?'기간 마감':statusLabel[item.status]
-    : statusLabel[item.status]
-}
-function cardStatus(item: Recruitment) {
-  return <span className={'recruitment-status ' + item.status.toLowerCase()}>{recruitmentStatusText(item)}</span>
-}
 function RecruitmentResults({item}: {item: Recruitment}) {
   return <div className="recruitment-response-overview" aria-label="모임 응답 현황">
     <h3>파티원 응답 현황</h3>
@@ -50,29 +45,33 @@ function RecruitmentResults({item}: {item: Recruitment}) {
       {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>{
         const members = item.responseMembers?.[value] ?? (value==='PARTICIPATING'?item.participants:[])
         const count = item.responseCounts?.[value] ?? (value==='PARTICIPATING'?item.participatingCount:0)
-        return <section className="recruitment-response-section" key={value}>
+        return <section className={'recruitment-response-section ' + responseClass[value]} key={value}>
           <strong>{responseLabel[value]} · {count}명</strong>
           <div className="recruitment-participants">
-            {members.length ? members.map(member=><span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)
-              : <span className="muted small-text">응답한 파티원이 없습니다.</span>}
+            {members.map(member=><span className="recruitment-person" key={member.memberId}>{member.nickname}</span>)}
+            {item.status==='CLOSED' && count > members.length && <span className="muted small-text">탈퇴 등으로 표시되지 않는 응답 {count-members.length}명</span>}
+            {!members.length && count===0 && <span className="muted small-text">응답한 파티원이 없습니다.</span>}
           </div>
         </section>
       })}
     </div>
   </div>
 }
-function summary(item: Recruitment) {
-  return <><span><Clock3 size={16} />{dateLabel(item.startsAt)}</span>
-    <span><UsersRound size={16} />{item.participatingCount}/{item.capacity}명 참여</span></>
-}
+
 function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] }
-function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
+let savedListScroll:{key:string;y:number}|null=null
+function RecruitmentCard({ item, base, now, upcoming }: { item: Recruitment; base: string; now: number; upcoming: boolean }) {
   const location = useLocation()
-  return <li className="card recruitment-card"><Link to={base + '/recruitments/' + item.recruitmentId}
-    state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
-    <div className="recruitment-card-heading">{cardStatus(item)}<strong>{item.title}</strong></div>
-    <p className="recruitment-muted">{item.description || '모임 안내가 없습니다.'}</p>
-    <div className="recruitment-card-meta">{summary(item)}</div>
+  return <li className="card recruitment-card" data-recruitment-status={item.status}><Link to={base + '/recruitments/' + item.recruitmentId}
+    onClick={()=>{savedListScroll={key:location.pathname+location.search,y:window.scrollY}}}
+    state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
+    <div className="recruitment-title-row recruitment-card-heading"><strong>{item.title}</strong><RecruitmentStatus item={item} capacityOnly={upcoming}/></div>
+    <div className="recruitment-card-meta">
+      <span><UsersRound size={16} aria-hidden="true" /><strong>{item.participatingCount}/{item.capacity}명 참여</strong></span>
+      <span><Clock3 size={16} aria-hidden="true" />{item.status === 'CLOSED' ? '마감 ' + dateLabel(item.responseDeadline) : deadlineRemaining(item.responseDeadline,now)}</span>
+      <span><CalendarDays size={16} aria-hidden="true" />시작 {dateLabel(item.startsAt)}</span>
+    </div>
+    {item.description && <p className="muted">{item.description}</p>}
     <div className="recruitment-card-foot"><span>작성자 {item.authorNickname}</span>
       <span>{item.myResponse ? '내 응답: ' + responseLabel[item.myResponse] : '아직 응답하지 않음'}</span></div>
   </Link></li>
@@ -80,66 +79,100 @@ function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
 
 /** Displayed within the existing calendar tab, without changing availability rules. */
 export function RecruitmentList() {
+  const now = useDeadlineClock()
   const { session, key } = useGroupSession(), client = useQueryClient()
   const location = useLocation()
-  const [filter, setFilter] = useState<'OPEN' | 'CLOSED'>('OPEN')
-  const [page, setPage] = useState(0)
+  const [params,setParams]=useSearchParams()
+  const raw=params.get('status')
+  const filter=raw==='UPCOMING'||raw==='PAST'?raw:'OPEN'
+  const number=Number(params.get('page')||0)
+  const page=Number.isSafeInteger(number)&&number>=0&&number<=1000000?number:0
+  function switchList(next:'OPEN'|'UPCOMING'|'PAST',nextPage=0) {
+    const p=new URLSearchParams(params);p.set('view','recruitment')
+    if(next==='OPEN')p.delete('status');else p.set('status',next)
+    if(nextPage)p.set('page',String(nextPage));else p.delete('page')
+    setParams(p,{replace:true,state:location.state})
+  }
   const base = '/groups/' + session!.groupId
   const query = useQuery({
     queryKey: [...queryPrefix(key), filter, page],
     queryFn: () => recruitmentApi.list(session!, filter, page),
   })
+  useEffect(()=>{
+    if(!query.data||savedListScroll?.key!==location.pathname+location.search)return
+    const y=savedListScroll.y;savedListScroll=null
+    if(y>0)window.scrollTo(0,y)
+  },[query.data,location.pathname,location.search])
   return <section className="recruitment-workspace" aria-label="모임 모집 투표">
     <div className="recruitment-toolbar">
       <div><h2>모임 모집·참여 투표</h2>
         <p className="muted">가능 시간을 등록하지 않아도 누구나 모임에 응답할 수 있어요.</p></div>
-      <Link className="button primary" to={base + '/recruitments/new'} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><CalendarPlus size={18} />모임 모집</Link>
+      <Link className="button primary" to={base + '/recruitments/new'} state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><CalendarPlus size={18} />모임 모집</Link>
     </div>
     <div className="recruitment-tabs" role="group" aria-label="모임 모집 상태">
-      <button type="button" className={filter === 'OPEN' ? 'active' : ''} onClick={() => { setFilter('OPEN'); setPage(0) }}>모집 중</button>
-      <button type="button" className={filter === 'CLOSED' ? 'active' : ''} onClick={() => { setFilter('CLOSED'); setPage(0) }}>마감</button>
+      <button type="button" className={filter === 'OPEN' ? 'active' : ''} aria-pressed={filter === 'OPEN'} onClick={() => switchList('OPEN')}>진행 모임 투표</button>
+      <button type="button" className={filter === 'UPCOMING' ? 'active' : ''} aria-pressed={filter === 'UPCOMING'} onClick={()=>switchList('UPCOMING')}>다가오는 모임</button>
+      <button type="button" className={filter === 'PAST' ? 'active' : ''} aria-pressed={filter === 'PAST'} onClick={()=>switchList('PAST')}>지난 모임</button>
       <button type="button" className="button small" onClick={() => void client.invalidateQueries({ queryKey: queryPrefix(key) })}>새로고침</button>
     </div>
     {query.isPending && <Loading />}
     {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
     {query.data && <>
       {query.data.content.length ?
-        <ul className="recruitment-list">{query.data.content.map(item => <RecruitmentCard key={item.recruitmentId} item={item} base={base}/>)}</ul> :
-        <div className="card recruitment-empty">{filter === 'OPEN' ? '현재 모집 중인 모임이 없습니다.' : '마감된 모임이 없습니다.'}</div>}
+        <ul className="recruitment-list">{query.data.content.map(item => <RecruitmentCard key={item.recruitmentId} item={item} base={base} now={now} upcoming={filter === 'UPCOMING'}/>)}</ul> :
+        <div className="card recruitment-empty">{filter === 'OPEN' ? '현재 모집 중인 모임이 없습니다.' : filter==='UPCOMING'?'다가오는 모임이 없습니다.':'지난 모임이 없습니다.'}</div>}
       <div className="recruitment-pagination">
-        <button className="button small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>이전</button>
+        <button className="button small" disabled={page === 0} onClick={() => switchList(filter,page-1)}>이전</button>
         <span>{page + 1}페이지 · 총 {query.data.totalElements}개</span>
-        <button className="button small" disabled={!query.data.hasNext} onClick={() => setPage(p => p + 1)}>다음</button>
+        <button className="button small" disabled={!query.data.hasNext} onClick={() => switchList(filter,page+1)}>다음</button>
       </div>
     </>}
   </section>
 }
 
 export function RecruitmentDetail() {
+  const now = useDeadlineClock()
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
   const client = useQueryClient(), navigate = useNavigate(), location = useLocation()
   const base = '/groups/' + session!.groupId
   const fromBoard = (location.state as {fromBoard?:boolean} | null)?.fromBoard===true
+  const fromHome = (location.state as {fromHome?:boolean} | null)?.fromHome===true
   const boardListSearch = (location.state as {postListSearch?:unknown} | null)?.postListSearch
   const boardBack = base+'/posts'+(typeof boardListSearch==='string' && boardListSearch.startsWith('?') &&
     boardListSearch.length<1000 ? boardListSearch : '')
+  const listSearch=(location.state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch
+  const backPath = fromBoard ? boardBack : fromHome ? base : typeof listSearch==='string'&&listSearch.startsWith('?view=recruitment')?base+listSearch:base
   const listKey = queryPrefix(key), itemKey = [...listKey, 'detail', id]
   const query = useQuery({
     queryKey: itemKey, queryFn: () => recruitmentApi.get(session!, id),
     enabled: Number.isSafeInteger(id) && id > 0,
+    // Refresh at the deadline even while the detail remains open. The server
+    // determines closure; a short retry covers clock skew or delayed responses.
+    refetchInterval: query => {
+      const item=query.state.data
+      if(!item || item.status==='CLOSED')return false
+      const remaining=Date.parse(item.responseDeadline)-Date.now()
+      if(!Number.isFinite(remaining))return false
+      return remaining<=0?5000:Math.min(2147483000,Math.max(100,remaining+100))
+    },
   })
   const vote = useMutation({
     mutationFn: (value: RecruitmentResponse) => recruitmentApi.vote(session!, id, value),
     onSuccess: data => { client.setQueryData(itemKey, data); void client.invalidateQueries({ queryKey: listKey }) },
+    onError: error => { if(error instanceof ApiError && error.status===409) void client.invalidateQueries({queryKey:listKey}) },
   })
   const close = useMutation({
     mutationFn: () => recruitmentApi.close(session!, id),
     onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); void query.refetch() },
   })
+  const confirm = useMutation({
+    mutationFn: () => recruitmentApi.confirm(session!, id),
+    onSuccess: data => { client.setQueryData(itemKey,data); void client.invalidateQueries({queryKey:listKey}) },
+  })
   const remove = useMutation({
     mutationFn: () => recruitmentApi.delete(session!, id),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); navigate(base + '?view=recruitment', { replace: true }) },
+    onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); navigate(backPath, { replace: true }) },
   })
   if (!Number.isSafeInteger(id) || id < 1) return <p role="alert">잘못된 모집 주소입니다.</p>
   if (query.isPending) return <Loading />
@@ -147,53 +180,68 @@ export function RecruitmentDetail() {
   const item = query.data
   const canManage = item.authorMemberId === me.data!.memberId || me.data!.role === 'OWNER'
   const own = item.authorMemberId === me.data!.memberId
+  const instant=item.recruitmentType==='INSTANT'
+  const detailBack=instant?base:backPath
   const locked = item.status === 'CLOSED'
   return <section className="page recruitment-detail-page">
-    <Link className="back-link" to={fromBoard?boardBack:base + '?view=recruitment'}
-      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')}
+    <Link className="back-link" to={detailBack}
+      replace={isAndroidStandalonePwa() && !canPopPwaDetail(location, detailBack)}
       onClick={event=>{
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      if (canPopPwaDetail(location, fromBoard?boardBack:base+'?view=recruitment')) {
+      if (canPopPwaDetail(location, detailBack)) {
         event.preventDefault(); navigate(-1)
       }
-    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':'모임 목록'}</Link>
-    <article className="card recruitment-detail-card">
-      <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
-      <h1>{item.title}</h1>
-      <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
-      <div className="recruitment-facts">
-        <div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>
-        <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}</span></div>
-        <div><strong>정원</strong><span>{item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span></div>
-      </div>
-      <h2>{locked?'최종 결과':'참여 여부 선택'}</h2>
-      <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>
-      {!locked && <div className="recruitment-vote-actions">
-        {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).map(value =>
-          <button type="button" className={'recruitment-vote-button ' + (item.myResponse === value ? 'selected' : '')}
-            key={value} aria-pressed={item.myResponse === value}
-            aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
-            disabled={locked || vote.isPending ||
-              (value === 'PARTICIPATING' && item.status === 'FULL' && item.myResponse !== 'PARTICIPATING')}
-            onClick={() => vote.mutate(value)}>
-            {value === 'PARTICIPATING' ? <CheckCircle2 size={19}/> : value === 'DECLINED' ? <XCircle size={19}/> : <HelpCircle size={19}/>}
-            {responseLabel[value]}
-          </button>)}
-      </div>}
-      {vote.error && <Feedback error={vote.error} />}
-      {vote.isSuccess && <p className="feedback success" role="status">응답이 저장되었습니다.</p>}
-      {locked && <p className="feedback">응답 기간이 종료됐습니다.</p>}
-      <RecruitmentResults item={item}/>
-      <div className="recruitment-manage-actions">
-        {own && !locked && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
-          state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
-        {canManage && !locked && <button className="button" disabled={close.isPending}
-          onClick={() => { if (window.confirm('이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>투표 종료하기</button>}
-        {canManage && <button className="button danger" disabled={remove.isPending}
-          onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
-      </div>
-      {close.error && <Feedback error={close.error} />}
-      {remove.error && <Feedback error={remove.error} />}
+    }}><ArrowLeft size={17}/>{fromBoard?'게시판 목록':(detailBack===base)?'파티 홈':'모임 목록'}</Link>
+    <article className="card recruitment-detail-card" data-recruitment-status={item.status}>
+      <header>
+        <div className="recruitment-detail-head">
+          <div className="recruitment-title-row"><h1>{item.title}</h1>{item.status === 'CLOSED' && item.closeReason !== 'CONFIRMED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
+          <span>작성자 {item.authorNickname}</span>
+        </div>
+        <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
+        <div className="recruitment-facts">
+          {!instant&&<div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
+          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{!locked && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
+          <div><strong>정원</strong><RecruitmentProgress item={item}/><span>남은 자리 {item.availableSeats}명</span></div>
+        </div>
+      </header>
+      <section className="recruitment-detail-section" aria-labelledby="recruitment-participation">
+        {item.status === 'FULL' && <FullRecruitmentNotice/>}
+        <h2 id="recruitment-participation">{locked?'최종 결과':'참여 여부 선택'}</h2>
+        {!locked && <p className="muted">언제든 마감 전까지 변경할 수 있습니다. 선착순으로 정원을 채웁니다.</p>}
+        {!locked && (!instant||!own) && <div className="recruitment-vote-actions">
+          {(['PARTICIPATING', 'DECLINED', 'UNDECIDED'] as const).filter(value=>!instant||value!=='UNDECIDED').map(value =>
+            <button type="button" className={'recruitment-vote-button ' + responseClass[value] + ' ' + (item.myResponse === value ? 'selected' : '')}
+              key={value} aria-pressed={item.myResponse === value}
+              aria-label={responseLabel[value] + (item.myResponse === value ? ' (선택됨)' : '')}
+              disabled={locked || vote.isPending ||
+                (value === 'PARTICIPATING' && item.status === 'FULL' && item.myResponse !== 'PARTICIPATING')}
+              onClick={() => vote.mutate(value)}>
+              {value === 'PARTICIPATING' ? <CheckCircle2 size={19}/> : value === 'DECLINED' ? <XCircle size={19}/> : <HelpCircle size={19}/>}
+              {instant?(value==='PARTICIPATING'?'합류':'참여 취소'):responseLabel[value]}
+            </button>)}
+        </div>}
+        {vote.error && <Feedback error={vote.error} />}
+        {vote.isSuccess && <p className="feedback success" role="status">응답이 저장되었습니다.</p>}
+        {locked && <p className="feedback">응답 기간이 종료됐습니다.</p>}
+        <RecruitmentResults item={item}/>
+      </section>
+      {canManage && (!instant || !locked) && <section className="recruitment-detail-section" aria-labelledby="recruitment-management">
+        <h2 id="recruitment-management">모임 관리</h2>
+        <div className="recruitment-manage-actions">
+          {own && !locked && !instant && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
+            state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
+          {canManage && !locked && <button type="button" className="button primary" disabled={confirm.isPending || close.isPending}
+            onClick={() => { if (window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?')) confirm.mutate() }}>모임 확정</button>}
+          {canManage && !locked && <button className="button" disabled={close.isPending || confirm.isPending}
+            onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 마감하기'}</button>}
+          {canManage && !instant && <button className="button danger" disabled={remove.isPending}
+            onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
+        </div>
+        {close.error && <Feedback error={close.error} />}
+        {confirm.error && <Feedback error={confirm.error} />}
+        {remove.error && <Feedback error={remove.error} />}
+      </section>}
     </article>
   </section>
 }
@@ -201,8 +249,8 @@ export function RecruitmentDetail() {
 
 /** Start a meeting vote directly from the selected calendar date. */
 
-export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged = false }: {
-  selectedDate: string; onClose: () => void; historyManaged?: boolean
+export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged = false, listOnly=false, initialSelection=null }: {
+  selectedDate: string; onClose: () => void; historyManaged?: boolean; listOnly?:boolean; initialSelection?:number|null
 }) {
   const {session, me, key}=useGroupSession()
   const client=useQueryClient()
@@ -215,10 +263,16 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
     action()
   }
   const [page,setPage]=useState(0)
-  const [selectedId,setSelectedId]=useState<number | null>(null)
+  const [selectedId,setSelectedId]=useState<number | null>(initialSelection)
+  const now = useDeadlineClock()
   const datePolls=useQuery({
-    queryKey:[...key,'recruitments','by-date',selectedDate,page],
-    queryFn:()=>recruitmentApi.byDate(session!,selectedDate,page),
+    queryKey:[...key,'recruitments','by-date',selectedDate,page,listOnly],
+    queryFn:async()=>{
+      if (!listOnly) return recruitmentApi.byDate(session!,selectedDate,page)
+      const [day] = await recruitmentApi.calendar(session!,selectedDate,selectedDate)
+      const content = day?.meetings ?? []
+      return { content, page:0, size:content.length, totalElements:content.length, hasNext:false }
+    },
     enabled:tab==='list',
   })
   const detail=useQuery({
@@ -234,7 +288,10 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
     },
   })
   const finish=useMutation({
-    mutationFn:()=>recruitmentApi.close(session!,selectedId!),
+    mutationFn:async (confirm: boolean)=> {
+      if(confirm) await recruitmentApi.confirm(session!,selectedId!)
+      else await recruitmentApi.close(session!,selectedId!)
+    },
     onSuccess:()=>{
       void detail.refetch()
       void client.invalidateQueries({queryKey:queryPrefix(key)})
@@ -249,9 +306,9 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           {datePolls.error&&<Feedback error={datePolls.error} retry={()=>void datePolls.refetch()}/>}
           {datePolls.data&&<>
             {datePolls.data.content.length?<ul>{datePolls.data.content.map(poll=><li key={poll.recruitmentId}>
-              <button type="button" aria-pressed={selectedId===poll.recruitmentId} onClick={()=>setSelectedId(poll.recruitmentId)}>
-                <strong>{poll.title}</strong>
-                <span>{dateLabel(poll.startsAt)} · {poll.participatingCount}/{poll.capacity}명 · {recruitmentStatusText(poll)}</span>
+              <button type="button" data-recruitment-status={poll.status} aria-pressed={selectedId===poll.recruitmentId} onClick={()=>setSelectedId(poll.recruitmentId)}>
+                <span className="recruitment-title-row"><strong>{poll.title}</strong><RecruitmentStatus item={poll} capacityOnly={listOnly}/></span>
+                <span className="recruitment-day-meta">{dateLabel(poll.startsAt)}{!listOnly && ` · ${poll.participatingCount}/${poll.capacity}명`}</span>
               </button>
             </li>)}</ul>:<p className="recruitment-day-empty">아직 이 날짜에 등록된 모임 투표가 없습니다.</p>}
             {datePolls.data.totalElements>datePolls.data.size&&<div className="recruitment-date-pagination">
@@ -260,34 +317,36 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
               <button type="button" className="button small" disabled={!datePolls.data.hasNext} onClick={()=>setPage(v=>v+1)}>다음</button>
             </div>}
           </>}
-          <Link className="button" to={'/groups/'+session!.groupId+'?view=recruitment'}>전체 모임 목록 보기</Link>
-          <button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
-            <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>
+          {!listOnly&&<Link className="button" to={'/groups/'+session!.groupId+'?view=recruitment'}>전체 모임 목록 보기</Link>}
+          {!listOnly&&<button type="button" className="button primary" onClick={()=>{setSelectedId(null);setTab('create')}}>
+            <CalendarPlus size={17}/>이 날짜에 새 모임 투표</button>}
         </div>
   return <Modal historyManaged={historyManaged} title={dayLabel+' 모임 투표'} onClose={historyManaged ? onClose : () => leaveCreate(onClose)} className="recruitment-date-modal">
     <div className={'recruitment-date-layout '+(selectedId!==null?'has-selection':'')}>
     {tab==='list'&&selectedId!==null&&<aside className="recruitment-date-sidebar" aria-label="선택 날짜 모임 목록"><h3>{dayLabel} 모임</h3>{dateList}</aside>}
-    {selectedId!==null ? <div className="recruitment-modal-detail">
+    {selectedId!==null ? <div className="recruitment-modal-detail" data-recruitment-status={item?.status}>
       <button type="button" className="button small" onClick={()=>setSelectedId(null)}>
         <ArrowLeft size={15}/>이 날짜 모임으로
       </button>
       {detail.isPending&&<Loading/>}
       {detail.error&&<Feedback error={detail.error} retry={()=>void detail.refetch()}/>}
       {item&&<>
-        <div className="recruitment-detail-head">{cardStatus(item)}<span>작성자 {item.authorNickname}</span></div>
-        <h3>{item.title}</h3>
-        <Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>
+        <div className="recruitment-detail-head">
+          <div className="recruitment-title-row"><h3>{item.title}</h3>{item.status === 'CLOSED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
+          <span>작성자 {item.authorNickname}</span>
+        </div>
+        {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
           <div><strong>시작</strong><span>{dateLabel(item.startsAt)}</span></div>
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}</span></div>
-          <div><strong>참여 현황</strong><span>{item.participatingCount}/{item.capacity}명</span></div>
+          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
+          <div><strong>참여 현황</strong><RecruitmentProgress item={item}/></div>
         </div>
         <h4>{item.status==='CLOSED'?'최종 결과':'내 참여 여부'}</h4>
         {item.status!=='CLOSED' && <div className="recruitment-vote-actions">
           {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>
             <button type="button" key={value}
-              className={'recruitment-vote-button '+(item.myResponse===value?'selected':'')}
+              className={'recruitment-vote-button '+responseClass[value]+' '+(item.myResponse===value?'selected':'')}
               disabled={item.status==='CLOSED'||response.isPending||
                 (value==='PARTICIPATING'&&item.status==='FULL'&&item.myResponse!=='PARTICIPATING')}
               onClick={()=>response.mutate(value)}>
@@ -295,23 +354,26 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
               {responseLabel[value]}
             </button>)}
         </div>}
-        {item.status==='FULL'&&<p className="muted small-text">정원이 차서 신규 참여만 제한됩니다. 빈자리가 생기면 다시 참여할 수 있습니다.</p>}
+        {item.status==='FULL'&&<FullRecruitmentNotice/>}
         {item.status==='CLOSED'&&<p className="muted small-text">응답이 종료되어 최종 결과를 확인할 수 있습니다.</p>}
         {response.error&&<Feedback error={response.error}/>}
         {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
-        <div className="recruitment-capacity"><span>참여 현황 {item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span><progress aria-label="모임 참여 정원" max={item.capacity} value={item.participatingCount}/></div>
         <RecruitmentResults item={item}/>
-        {canManage&&item.status!=='CLOSED'&&<button type="button" className="button danger"
+        {canManage&&item.status!=='CLOSED'&&<div className="actions">
+          <button type="button" className="button primary" disabled={finish.isPending} onClick={()=>{
+            if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))finish.mutate(true)
+          }}>모임 확정</button>
+          <button type="button" className="button danger"
           disabled={finish.isPending} onClick={()=>{
-            if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate()
-          }}>투표 종료하기</button>}
+            if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate(false)
+          }}>투표 마감하기</button></div>}
         {finish.error&&<Feedback error={finish.error}/>}
       </>}
     </div>:<>
-      <div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
+      {!listOnly&&<div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">
         <button type="button" className={tab==='list'?'active':''} onClick={()=>leaveCreate(()=>setTab('list'))}>이 날짜 모임</button>
         <button type="button" className={tab==='create'?'active':''} onClick={()=>{setSelectedId(null);setTab('create')}}>새 모임 만들기</button>
-      </div>
+      </div>}
       {tab==='create'
         ? <RecruitmentForm embedded initialDate={selectedDate}
             onDraftChange={setCreateDirty}
@@ -323,35 +385,33 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
   </Modal>
 }
 
-function proposedDeadline(startValue: string, days: number): string {
+const twoHours = 2 * 3_600_000
+
+function proposedDeadline(startValue: string): string {
+  const now = Date.now()
   const startTime = Date.parse(startValue + ':00+09:00')
-  if (!Number.isFinite(startTime) || startTime <= Date.now()) return ''
-  const deadline = Math.min(Date.now() + days * 86_400_000, startTime - 60_000)
-  return new Date(deadline).toLocaleString('sv-SE', {
-    timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
-    hour:'2-digit', minute:'2-digit', hour12:false,
-  }).replace(' ', 'T').slice(0,16)
+  if (!Number.isFinite(startTime)) return ''
+  const deadline = Math.floor(Math.min(now + 3 * 86_400_000, startTime - twoHours) / fiveMinutes) * fiveMinutes
+  return deadline >= deadlineMinimum(now) ? seoulDateTime(deadline) : ''
 }
 
 function defaultRecruitmentTime(day: string | undefined, hour: number) {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return ''
   const result = day + 'T' + String(hour).padStart(2,'0') + ':00'
-  return Date.parse(result + ':00+09:00') > Date.now() + 60_000 ? result : ''
+  return result
 }
 
-export function RecruitmentForm({ editing = false, embedded = false, initialDate, onClose, onCreated, onDraftChange }: {
-  editing?: boolean; embedded?: boolean; initialDate?: string; onClose?: () => void
+export function RecruitmentForm({ editing = false, embedded = false, initialDate, initialHour, onClose, onCreated, onDraftChange }: {
+  editing?: boolean; embedded?: boolean; initialDate?: string; initialHour?: number; onClose?: () => void
   onCreated?: (id: number) => void; onDraftChange?: (dirty: boolean) => void
 }) {
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
   const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
-  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,19))
-  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,19),7))
-  const [closingDays, setClosingDays] = useState(7)
+  const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,initialHour ?? 19))
+  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,initialHour ?? 19)))
   const [customDeadline, setCustomDeadline] = useState(false)
-  const quickClosingDays = [1, 3, 7, 14, 30] as const
   const [capacity, setCapacity] = useState(5)
   const capacityTouched = useRef(false)
   const capacityInitialized = useRef(false)
@@ -360,7 +420,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   })
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  const initialDraft = useRef({ startsAt, deadline, capacity, closingDays, customDeadline })
+  const initialDraft = useRef({ startsAt, deadline, capacity, customDeadline })
   useEffect(() => {
     if (editing || capacityTouched.current || capacityInitialized.current || !partyMembers.data) return
     capacityInitialized.current=true
@@ -401,10 +461,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     mutationFn: (input: RecruitmentInput) => editing
       ? recruitmentApi.edit(session!, id, input, editBaseline!.version)
       : recruitmentApi.create(session!, input, requestId),
-    onSuccess: data => { void client.invalidateQueries({ queryKey: queryPrefix(key) });
-      if (embedded && onCreated) onCreated(data.recruitmentId)
-      else if (embedded) onClose?.()
-      else setSavedDestination('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId) },
+    // Refresh server data even if the form is closed before the response arrives.
+    onSuccess: () => { void client.invalidateQueries({ queryKey: queryPrefix(key) }) },
   })
   const base = '/groups/' + session!.groupId
   const editingDirty = editing && !!editBaseline && (
@@ -415,7 +473,6 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const creatingDirty = !editing && (
     title.length > 0 || description.length > 0 ||
     startsAt !== initialDraft.current.startsAt || deadline !== initialDraft.current.deadline ||
-    capacity !== initialDraft.current.capacity || closingDays !== initialDraft.current.closingDays ||
     customDeadline !== initialDraft.current.customDeadline
   )
   useUnsaved(!savedDestination && !submit.isSuccess && (editingDirty || creatingDirty),
@@ -424,29 +481,38 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     if (embedded) onDraftChange?.(!submit.isSuccess && (editingDirty || creatingDirty))
   }, [embedded, onDraftChange, editingDirty, creatingDirty, submit.isSuccess])
   const saveNavigationStarted = useRef(false)
-  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : base + '?view=recruitment')
+  const returnPath = pwaReturnPath(location, editing ? base + '/recruitments/' + id : typeof (location.state as {recruitmentListSearch?:unknown}|null)?.recruitmentListSearch==='string' ? base+(location.state as {recruitmentListSearch:string}).recruitmentListSearch : base)
   const popParent = canPopPwaDetail(location, returnPath)
   useEffect(() => {
     if (!savedDestination || saveNavigationStarted.current) return
     saveNavigationStarted.current = true
     if (editing && popParent) navigate(-1)
-    else navigate(savedDestination, { replace: true, state: editing ? undefined : location.state })
+    else navigate(savedDestination, { replace: true, state: location.state })
   }, [savedDestination, navigate, editing, popParent, location.state])
   const returnOptions = { replace: isAndroidStandalonePwa() && !popParent,
     onClick: (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       if (popParent) { event.preventDefault(); navigate(-1) }
     } }
+  const latestDeadline = Date.parse(startsAt + ':00+09:00') - twoHours
+
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)
     const end = editing || customDeadline ? toIso(deadline)
-      : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt,closingDays))
+      : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt))
+    const now = Date.now()
+    const scheduleChanged = !editing || !editBaseline ||
+      startsAt !== toLocalDateTime(editBaseline.startsAt) || deadline !== toLocalDateTime(editBaseline.responseDeadline)
+    if (scheduleChanged && start && (Date.parse(start) < deadlineMinimum(now) + twoHours ||
+        (end && (Date.parse(end) < deadlineMinimum(now) || Date.parse(end) > Date.parse(start) - twoHours || Date.parse(end) > deadlineMaximum(now))))) {
+      setError('응답 마감은 지금부터 2시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.')
+      return
+    }
     if (!title.trim() || title.trim().length > 200 || description.length > 2000 ||
       capacity < 1 || capacity > 100 || !Number.isSafeInteger(capacity) ||
       !start || !end || Date.parse(start) <= Date.now() || Date.parse(end) <= Date.now() ||
-      Date.parse(end) > Date.parse(start) ||
-      (!editing && customDeadline && Date.parse(end) > Date.now() + 30 * 86_400_000)) {
+      Date.parse(end) > Date.parse(start)) {
       setError('제목·정원·모임 시작·마감 시각을 확인해 주세요. 모두 미래 시각이어야 합니다.')
       return
     }
@@ -459,7 +525,15 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         submittedInput.current ??= input
         setDeadline(toLocalDateTime(submittedInput.current.responseDeadline))
       }
-      submit.mutate(editing ? input : submittedInput.current!)
+      submit.mutate(editing ? input : submittedInput.current!, {
+        // Per-call callbacks run only while this mutation observer is mounted.
+        // A previous form must not close or navigate a newly opened form.
+        onSuccess: data => {
+          if (embedded && onCreated) onCreated(data.recruitmentId)
+          else if (embedded) onClose?.()
+          else setSavedDestination('/groups/' + session!.groupId + '/recruitments/' + data.recruitmentId)
+        },
+      })
     }
   }
   if (editing && (!Number.isSafeInteger(id) || id < 1)) return <p role="alert">잘못된 모집 주소입니다.</p>
@@ -477,7 +551,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     {!embedded && <h1>{editing ? '모임 모집 수정' : '새 모임 모집'}</h1>}
     <p className="muted recruitment-form-intro">참여 가능한 시간을 등록하지 않은 파티원도 응답할 수 있습니다.</p>
     <form className="card recruitment-form recruitment-form-compact" onSubmit={save}>
-      <div className="recruitment-compact-information">
+      <fieldset className="recruitment-compact-information">
+        <legend>모임 정보</legend>
         <label className="recruitment-compact-field">
           <span className="recruitment-compact-label">
             <span>모임 제목 <span aria-hidden="true" className="recruitment-required">*</span></span>
@@ -491,65 +566,41 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
             <span>모임 안내 <span className="recruitment-optional">(선택)</span></span>
             <small aria-hidden="true">{description.length}/2,000</small>
           </span>
-          <textarea rows={3} maxLength={2000} value={description} disabled={submit.isPending}
+          <textarea rows={embedded ? 2 : 3} maxLength={2000} value={description} disabled={submit.isPending}
             onChange={e => { setDescription(e.target.value); updateId() }} placeholder="모임 목적이나 준비물을 적어 주세요."/>
         </label>
-      </div>
-      <div className="recruitment-compact-core">
-        <div className="recruitment-compact-field">
-          <span>모임 시작 날짜·시간 (한국시간) <span className="recruitment-required" aria-hidden="true">*</span></span>
+      </fieldset>
+      <fieldset>
+        <legend>일정 및 정원</legend>
+        <div className="recruitment-compact-core">
           <DateTimeFields value={startsAt} disabled={submit.isPending}
-            fixedDate={embedded && initialDate && !editing ? initialDate : undefined}
-            minDate={todayInSeoul()} quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
-            summaryLabel="모임 시작"
+            fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
+            minValue={seoulDateTime(Math.ceil((deadlineMinimum(Date.now()) + twoHours) / fiveMinutes) * fiveMinutes)} summaryLabel="모임 시작"
             onChange={next => {
               setStartsAt(next)
-              if (!editing && !customDeadline) setDeadline(proposedDeadline(next,closingDays))
+              if (!editing && !customDeadline) setDeadline(proposedDeadline(next))
               updateId()
             }} />
+          <label className="recruitment-compact-field recruitment-capacity-field">모집 정원
+            <span className="recruitment-capacity-input">
+              <input required type="number" min={1} max={100} value={capacity}
+                disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
+              <span aria-hidden="true">명</span>
+            </span>
+          </label>
         </div>
-        <label className="recruitment-compact-field recruitment-capacity-field">모집 정원 (기본값: 현재 파티원 수 · 최대 100명)
-          <span className="recruitment-capacity-input">
-            <input required type="number" min={1} max={100} value={capacity}
-              disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
-            <span aria-hidden="true">명</span>
-          </span>
-        </label>
-      </div>
-      {editing
-        ? <div className="recruitment-compact-field recruitment-edit-deadline">
-            <span>응답 마감 날짜·시간 (한국시간)</span>
-            <DateTimeFields value={deadline} disabled={submit.isPending} minDate={todayInSeoul()}
-              maxDate={startsAt.slice(0,10) || undefined} summaryLabel="응답 마감"
-              quickTimes={['18:00', '20:00', '23:00', '23:59']}
-              onChange={next => { setDeadline(next); updateId() }} />
-          </div>
-        : <fieldset className="recruitment-compact-deadline">
-            <legend>응답 마감 기간 <span className="recruitment-required" aria-hidden="true">*</span></legend>
-            <div className="recruitment-compact-presets" role="group" aria-label="응답 마감 기간">
-              {quickClosingDays.map(days =>
-                <button type="button" key={days} className={'button' + (!customDeadline && closingDays === days ? ' active' : '')}
-                  aria-pressed={!customDeadline && closingDays === days} disabled={submit.isPending}
-                  onClick={() => {
-                    setCustomDeadline(false); setClosingDays(days)
-                    setDeadline(proposedDeadline(startsAt,days)); updateId()
-                  }}>
-                  {days}일
-                </button>)}
-              <button type="button" className={'button' + (customDeadline ? ' active' : '')}
-                aria-pressed={customDeadline} disabled={submit.isPending}
-                onClick={() => { setCustomDeadline(true); updateId() }}>직접 선택</button>
-            </div>
-            {customDeadline ? <DateTimeFields value={deadline} disabled={submit.isPending}
-              minDate={todayInSeoul()} maxDate={todayInSeoul(30)}
-              quickTimes={['18:00', '20:00', '23:00', '23:59']} summaryLabel="응답 마감"
-              onChange={next => { setDeadline(next); updateId() }} /> :
-              <p className="muted recruitment-compact-deadline-help" aria-live="polite">
-                {deadline ? '마감 예정: ' + deadline.replace('T', ' ') + ' (한국시간)' :
-                  '모임 시작 시각을 선택하면 마감 일시를 계산합니다.'}
-              </p>}
-            <p className="muted recruitment-compact-deadline-help">마감은 모임 시작 전이어야 하며, 직접 선택은 30일 이내로 설정합니다.</p>
-          </fieldset>}
+      </fieldset>
+      <fieldset>
+        <VotingDeadline value={deadline} disabled={submit.isPending} custom={customDeadline}
+          onCustomChange={enabled => {
+            setCustomDeadline(enabled)
+            if (!enabled) setDeadline(editing && editBaseline ? toLocalDateTime(editBaseline.responseDeadline) : proposedDeadline(startsAt))
+            updateId()
+          }}
+          latest={Number.isFinite(latestDeadline) ? latestDeadline : undefined}
+          onChange={next => { setDeadline(next); setCustomDeadline(true); updateId() }}/>
+        <p className="muted recruitment-compact-deadline-help">최소 2시간 · 기본 3일 · 최대 7일 · 모임 시작 2시간 전까지</p>
+      </fieldset>
       {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
       {editing && detail.error && editBaseline && <Feedback error={detail.error} retry={() => void detail.refetch()}/>}

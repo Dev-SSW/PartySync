@@ -35,8 +35,8 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
  expect(await within(dialog).findByText('1월 1일 모임')).toBeInTheDocument()
  expect(fetch.mock.calls.some(([url])=>url.includes('date=2030-01-01'))).toBe(true)
  await userEvent.click(within(dialog).getByRole('button',{name:'새 모임 만들기'}))
- expect(within(dialog).getByLabelText('시간')).toHaveValue('19:00')
- expect(within(dialog).getByRole('button',{name:'7일'})).toHaveAttribute('aria-pressed','true')
+ expect(within(dialog).getByLabelText('시')).toHaveValue('19')
+ expect(within(dialog).getByRole('switch',{name:/투표 마감/})).not.toBeChecked()
  expect(within(dialog).getByText('2030-01-01')).toBeInTheDocument()
  expect(dialog).toHaveTextContent('모임 시작: 2030-01-01 19:00')
  await userEvent.click(within(dialog).getByRole('button',{name:'취소'}))
@@ -47,10 +47,10 @@ it('캘린더 날짜 모임 투표 모달은 해당 날짜의 목록과 날짜�
 it('날짜 상세의 일정 수정과 모임 투표 버튼은 나란히 존재하고 독립적으로 활성화된다',async()=>{
  const onRecruitment=vi.fn(),onSave=vi.fn()
  render(<DayAvailabilityPanel date="2030-01-01" names={new Map()} memberId={1}
-   selectedHours={[]} busy={false} summary={{count:0,total:1,hour:18}}
+   selectedHours={[20]} meetingCount={1} busy={false}
    onToggle={vi.fn()} onSave={onSave} onRecruitment={onRecruitment}/>)
  const panel=screen.getByRole('region',{name:'날짜 상세'})
- expect(within(panel).getByRole('button',{name:'이 날짜 내 일정 수정'})).toBeDisabled()
+ expect(within(panel).getByRole('button',{name:'이 날짜 내 일정 수정'})).toBeEnabled()
  const vote=within(panel).getByRole('button',{name:'모임 투표'})
  expect(vote).toBeEnabled()
  await userEvent.click(vote)
@@ -88,10 +88,14 @@ it.each([
   expect(result).toHaveTextContent('불참 · 1명')
   expect(result).toHaveTextContent('미정 · 3명')
   expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
-  expect(screen.getByText(state.closeReason==='MANUAL'?'수동 종료':'기간 마감')).toBeInTheDocument()
+  expect(screen.getByText('투표 마감', {selector:'.recruitment-detail-head .recruitment-status'})).toBeInTheDocument()
  } else {
   const join=screen.getByRole('button',{name:'참여'})
-  if(state.status==='FULL')expect(join).toBeDisabled()
+  if(state.status==='FULL'){
+   expect(join).toBeDisabled()
+   expect(screen.getByText('정원 충족', {selector:'.recruitment-detail-head .recruitment-status'})).toBeVisible()
+   expect(screen.getByText('정원이 찼습니다. 빈자리가 생기면 참여할 수 있습니다.')).toBeVisible()
+  }
   else expect(join).toBeEnabled()
   expect(screen.getByRole('button',{name:'불참'})).toBeEnabled()
   expect(screen.getByRole('button',{name:'미정'})).toBeEnabled()

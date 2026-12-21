@@ -5,13 +5,16 @@ import { mockApi, user, group } from './mock-api.mjs';
 
 const base = process.env.CAPTURE_BASE_URL || 'http://localhost:5173';
 const out = process.env.CAPTURE_OUTPUT || 'ui-capture-output';
+const onlyScreens = process.env.CAPTURE_SCREENS?.split(',');
+const onlyViewports = process.env.CAPTURE_VIEWPORTS?.split(',');
 const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'local';
 const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
- 'B-02-new-post','B-03-new-poll','B-07-new-poll-custom',
- 'P-01-calendar','R-01-recruitment-create','R-recruitment-create-modal',
- 'L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
+ 'B-02-new-post','B-03-new-poll','B-07-new-poll-custom','B-date-poll','B-comment-reply',
+ 'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal','R-recruitment-schedule-pickers',
+ 'R-instant-recruitment-modal','R-instant-recruitment-detail','R-full-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
+ 'L-01-jukebox','L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
 const setups = [
  {id:'desktop',width:1440,height:900},
@@ -31,16 +34,21 @@ const pages = [
  ['G-03-create-party-member','/groups/new','owner','.create-scene .party-entry-form'],
  ['G-04-join','/join','public','h1'],
  ['G-07-not-found','/does-not-exist','public','h1'],
+ ['A-password-change','/account','owner','.password-change-actions','', 'password-change'],
+ ['B-date-poll','/groups/1/posts/polls/new','owner','.board-poll-date-selection','', 'date-poll'],
  ['A-07-account','/account','owner','.account-page'],
  ['A-08-parties','/account/groups','owner','h1'],
  ['A-06-recovery','/account/recovery','owner','h1'],
  ['N-01-notifications','/notifications','owner','.inbox-page'],
  ['N-02-notification-settings','/notification-settings','owner','.push-display-settings'],
- ['P-01-calendar','/groups/1','owner','[aria-label="월간 캘린더"]'],
+ ['P-00-party-home','/groups/1','owner','.party-home-page'],
+ ['P-01-calendar','/groups/1/calendar','owner','[aria-label="월간 캘린더"]'],
  ['P-03-recruitments','/groups/1?view=recruitment','owner','.recruitment-workspace'],
  ['S-01-schedule','/groups/1/schedule/weekly','owner','.weekly-page'],
  ['R-01-recruitment-create','/groups/1/recruitments/new','owner','.recruitment-form-compact'],
  ['R-03-recruitment-detail','/groups/1/recruitments/1','owner','h1'],
+ ['R-full-recruitment-detail','/groups/1/recruitments/2','member','.recruitment-full-notice'],
+ ['R-instant-recruitment-detail','/groups/1/recruitments/9','member','.recruitment-results'],
  ['R-04-recruitment-edit','/groups/1/recruitments/1/edit','owner','h1'],
  ['B-01-board','/groups/1/posts','owner','.board-page'],
  ['B-02-new-post','/groups/1/posts/new','owner','.board-composer'],
@@ -57,6 +65,8 @@ const pages = [
  ['M-02-members','/groups/1/members','owner','.management-page'],
  ['M-03-invite','/groups/1/invite','owner','.management-page'],
  ['M-04-settings','/groups/1/settings','owner','.management-page'],
+ ['M-06-discord','/groups/1/discord','owner','.discord-settings-grid'],
+ ['M-06-discord-empty','/groups/1/discord','owner','.discord-settings-grid','empty'],
  ['M-05-help','/groups/1/help','owner','.management-page'],
  ['N-03-party-notifications','/groups/1/notifications','owner','.inbox-page'],
  ['N-04-party-notification-settings','/groups/1/notification-settings','owner','.push-display-settings'],
@@ -68,11 +78,16 @@ const pages = [
 const overlays = [
  {id:'G-profile-menu',url:'/',mode:'owner',ready:'[role="dialog"]',action:'profile'},
  {id:'P-party-switcher',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'switcher'},
- {id:'P-calendar-day',url:'/groups/1',mode:'owner',ready:'.day-hour-row',action:'date'},
- {id:'R-recruitment-modal',url:'/groups/1',mode:'owner',ready:'[role="dialog"]',action:'recruitment'},
+ {id:'P-calendar-day',url:'/groups/1/calendar',mode:'owner',ready:'.day-hour-row',action:'date'},
+ {id:'R-calendar-create',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'calendar-create'},
+ {id:'L-ladder',url:'/groups/1/lounge?tab=games',mode:'owner',ready:'.ladder-layout',action:'ladder'},
+ {id:'B-comment-reply',url:'/groups/1/posts/1',mode:'owner',ready:'.comment-reply-form',action:'comment-reply'},
+ {id:'R-recruitment-modal',url:'/groups/1/calendar',mode:'owner',ready:'.recruitment-modal-detail .recruitment-facts',action:'recruitment'},
+ {id:'R-instant-recruitment-modal',url:'/groups/1',mode:'owner',ready:'.instant-recruitment-form',action:'instant-recruitment-create'},
+ {id:'R-recruitment-schedule-pickers',url:'/groups/1/recruitments/new',mode:'owner',ready:'.ps-datetime-calendar-grid',action:'recruitment-schedule-pickers'},
  {id:'R-recruitment-create-modal',url:'/groups/1',mode:'owner',ready:'.recruitment-embedded-form .ps-datetime-fields',action:'recruitment-create'},
- {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'week',expectedText:'주간 일정 설정'},
- {id:'S-repeating-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-setting-panel',action:'repeating',expectedText:'반복 일정 적용 안내'},
+ {id:'S-week-tab',url:'/groups/1/schedule/weekly',mode:'owner',ready:'.schedule-week-editor',expectedText:'이 주에만 적용되는 날짜별 일정을 한꺼번에 편집합니다.'},
+ {id:'S-repeating-tab',url:'/groups/1/schedule/weekly?mode=repeating',mode:'owner',ready:'.schedule-setting-panel',expectedText:'반복 일정 적용 안내'},
  {id:'A-recovery-panel',url:'/account',mode:'owner',ready:'#recovery-account-panel',action:'recovery'},
  {id:'P-chat-panel',url:'/groups/1',mode:'owner',ready:'[role="dialog"], .party-chat-panel',action:'chat'},
  {id:'M-member-transfer',url:'/groups/1/members',mode:'owner',ready:'[role="dialog"]',action:'transfer'}
@@ -175,28 +190,61 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'프로필 메뉴'}).click();break;
   case 'switcher':
    await page.getByRole('button',{name:/현재 파티.*파티 선택/}).click();break;
+  case 'instant-recruitment-create':
+   await page.getByRole('button',{name:'즉석 모집',exact:true}).click();
+   break;
+  case 'recruitment-schedule-pickers': {
+   await page.locator('.ps-datetime-calendar-grid button:enabled').first().click();
+   await page.getByRole('combobox',{name:'시',exact:true}).selectOption('21');
+   break;
+  }
+  case 'recruitment-create':
+   await page.getByRole('button',{name:'모임 투표',exact:true}).click();
+   break;
+  case 'ladder':
+   await page.getByRole('button',{name:'사다리 타기',exact:true}).click();break;
+  case 'comment-reply':
+   await page.getByRole('button',{name:'답글',exact:true}).first().click();break;
+  case 'calendar-create':
+   await page.locator('.month-date.meeting-date').first().click();
+   await page.locator('.day-hour-row[data-hour="19"]').click();
+   await page.locator('.day-panel-footer-actions .day-recruitment-button').click();break;
   case 'date':
   case 'recruitment':
-  case 'recruitment-create':
-   await page.locator('.month-date:not(.outside-month)').first().click();
-   if(scenario.action!=='date')await page.locator('.day-panel-footer-actions .day-recruitment-button').click();
-   if(scenario.action==='recruitment-create')await page.getByRole('button',{name:'새 모임 만들기'}).click();
+   await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
+   if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
-  case 'poll-custom':
-   await page.getByRole('button',{name:'직접 설정'}).click();
+  case 'poll-custom': {
+   const options=page.locator('.board-poll-options-editor');
+   const before=await options.evaluate(element=>element.offsetTop);
+   await page.getByRole('switch',{name:/투표 마감/}).click();
+   const after=await options.evaluate(element=>element.offsetTop);
+   if(Math.abs(before-after)>2)throw new Error('Poll deadline moved the options panel');
    break;
+  }
   case 'team-balancer':
   case 'team-result':
+   if(new URL(page.url()).searchParams.get('tab')!=='games') {
+    await page.getByRole('button',{name:'파티 놀이',exact:true}).click();
+   }
    await page.getByRole('button',{name:'팀 밸런서',exact:true}).click();
    if(scenario.action==='team-result') {
     await page.getByRole('button',{name:'예시 입력'}).click();
-    await page.getByRole('button',{name:'팀 자동 구성하기'}).click();
+    const balance=page.getByRole('button',{name:'팀 자동 구성하기'});
+    await balance.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+    await balance.click();
    }
    break;
   case 'week':
-   await page.getByRole('button',{name:'주간 일정 설정'}).click();break;
+   await page.getByRole('link',{name:'주간 일정',exact:true}).click();break;
   case 'repeating':
-   await page.getByRole('button',{name:'반복 일정 설정'}).click();break;
+   await page.getByRole('link',{name:'반복 일정',exact:true}).click();break;
+  case 'password-change':
+   await page.getByRole('button',{name:'비밀번호 변경',exact:true}).click();
+   break;
+  case 'date-poll':
+   await page.getByRole('radio',{name:'날짜',exact:true}).check();
+   break;
   case 'recovery':
    await page.getByRole('button',{name:/복구 코드 관리/}).first().click();break;
   case 'chat':
@@ -239,6 +287,11 @@ async function capture(browser,viewport,scenario){
    if(response.status>=400&&!response.body.includes('UNAUTHENTICATED')&&!response.body.includes('POLL_NOT_FOUND')){
     warnings.add(request.method()+' '+url.pathname+' -> '+response.status);
    }
+   if(scenario.id==='L-01-jukebox' && url.pathname==='/api/groups/1/jukebox/playlists/1'){
+    const body=JSON.parse(response.body);
+    body.tracks[0].title='아주 긴 재생 목록 곡 제목 '.repeat(15).slice(0,200);
+    response.body=JSON.stringify(body);
+   }
    await route.fulfill(response);
   });
   // 외부 동영상·추적 리소스는 차단해 온라인 서비스 의존성을 제거한다.
@@ -248,7 +301,7 @@ async function capture(browser,viewport,scenario){
   });
   await tab.goto(base+scenario.url,{waitUntil:'domcontentloaded',timeout:25000});
   if(scenario.action){
-   try{await interact(tab,scenario);}catch(error){warnings.add('INTERACTION_NOT_COMPLETE: '+String(error.message||error).slice(0,100));}
+   try{await interact(tab,scenario);}catch(error){warnings.add('INTERACTION_NOT_COMPLETE: '+String(error.message||error).slice(0,300));}
   }
   let visible = true;
   try{await tab.locator(scenario.ready).first().waitFor({state:'visible',timeout:8000});}
@@ -289,8 +342,105 @@ async function capture(browser,viewport,scenario){
     return rect.width>0&&rect.height>0&&getComputedStyle(element).visibility!=='hidden'
       &&(element.scrollWidth>element.clientWidth+3 || getComputedStyle(element).whiteSpace!=='nowrap');
   }).map(element=>element.textContent?.trim().slice(0,60)||element.getAttribute('aria-label')||'button').slice(0,8));
+  const typography = await tab.evaluate(async () => {
+    const loaded = await document.fonts.load('400 15px "Wanted Sans Variable"', '파티싱크');
+    return getComputedStyle(document.body).fontFamily.includes('Wanted Sans Variable') &&
+      loaded.some(font => font.status === 'loaded');
+  }).catch(() => false);
+  if(!typography){visible=false;warnings.add('SELF_HOSTED_FONT_NOT_LOADED');}
+  if(!viewport.isMobile && ['A-07-account','A-recovery-panel'].includes(scenario.id)){
+    const aligned=await tab.evaluate(()=>{
+      const left=document.querySelector('.account-security-main')?.getBoundingClientRect();
+      const right=document.querySelector('#recovery-account-panel')?.getBoundingClientRect();
+      return left&&right&&Math.abs(left.bottom-right.bottom)<2;
+    });
+    if(!aligned){visible=false;warnings.add('ACCOUNT_PANELS_NOT_ALIGNED');}
+  }
+  if(scenario.id==='A-password-change' && visible){
+    const background=await tab.locator('.password-change-actions .primary').evaluate(el=>getComputedStyle(el).backgroundColor);
+    if(background!=='rgb(135, 64, 220)'){visible=false;warnings.add('PASSWORD_SAVE_BACKGROUND_INVALID');}
+  }
+  if(scenario.id==='L-01-jukebox' && visible){
+    const title=tab.locator('.jukebox-track-play > span').first();
+    const fits=await title.evaluate(element=>{
+      const list=element.closest('.jukebox-track-list');
+      return getComputedStyle(element).textOverflow==='ellipsis' && element.scrollWidth>element.clientWidth &&
+        list.scrollWidth<=list.clientWidth+1;
+    }).catch(()=>false);
+    if(!fits){visible=false;warnings.add('LONG_TRACK_TITLE_OVERFLOW');}
+  }
+  if(scenario.id==='B-date-poll' && visible){
+    const width=(await tab.locator('.board-poll-date-selection .ps-datetime-calendar').boundingBox())?.width;
+    const available=(await tab.locator('.board-poll-date-selection').boundingBox())?.width;
+    if(!width||!available||Math.abs(available-width)>2){visible=false;warnings.add('DATE_POLL_CALENDAR_TOO_WIDE');}
+  }
   entry.actionButtonOverflows=buttonOverflows;
   if(buttonOverflows.length){warnings.add('ACTION_BUTTON_LINE_WRAP_OR_OVERFLOW: '+buttonOverflows.join(', '));}
+  if(scenario.id==='P-03-recruitments'){
+    const aligned=await tab.evaluate(()=>{
+      const cards=[...document.querySelectorAll('.recruitment-list>.recruitment-card')].map(e=>e.getBoundingClientRect());
+      const metadata=[...document.querySelectorAll('.recruitment-card-meta')];
+      return cards.length>=2&&metadata.length===cards.length&&metadata.every(e=>e.textContent.includes('마감')&&e.textContent.includes('참여'))&&cards.every((r,i)=>i===0||Math.abs(r.left-cards[0].left)<2&&r.top>=cards[i-1].bottom);
+    });
+    if(!aligned){visible=false;warnings.add('RECRUITMENT_LIST_NOT_SINGLE_COLUMN');}
+  }
+  if(scenario.id==='P-01-calendar'){
+    const hasMeetingIcon=await tab.locator('.month-date.meeting-date .meeting-date-icon').count();
+    const hasRecommendations=await tab.getByText('이번 달 모이기 좋은 날짜',{exact:true}).count();
+    if(!hasMeetingIcon||hasRecommendations){visible=false;warnings.add('CALENDAR_MEETING_MARKERS_INVALID');}
+  }
+  if (scenario.id==='P-00-party-home') {
+    const sections=await tab.locator('.party-home-page h2').allTextContents();
+    const names=await tab.locator('.daily-attendance-names li').allTextContents();
+    const progress=await tab.locator('.party-home-meeting-list li').evaluateAll(cards=>
+      cards.length>=3&&cards.every(card=>{
+        const bar=card.querySelector('progress');
+        const title=card.querySelector('.recruitment-title-row strong');
+        const badge=title?.nextElementSibling;
+        return bar?.max>0&&bar.getBoundingClientRect().width>=85&&badge?.matches('.recruitment-status');
+      }));
+    if(await tab.locator('.card.party-home-meetings[aria-labelledby]').count()!==2
+      ||await tab.locator('.daily-attendance-counts button').count()!==3){
+      visible=false;warnings.add('HOME_PANELS_OR_ATTENDANCE_CONTROLS_MISSING');
+    }
+    if(!progress){visible=false;warnings.add('HOME_RECRUITMENT_PROGRESS_OR_STATUS_MISSING');}
+    if(sections.join('|')!=='오늘 참석 현황|즉석 모임|모임|다가오는 모임'||names.length!==3||names.some(name=>!name.trim())){
+      visible=false;warnings.add('HOME_SECTIONS_OR_ATTENDEES_MISSING');
+    }
+  }
+  if (scenario.id.startsWith('M-06-discord')) {
+    const aligned=await tab.evaluate(()=>{
+      const panels=[...document.querySelectorAll('.discord-settings-card')].map(panel=>panel.getBoundingClientRect());
+      if(panels.length!==2||Math.abs(panels[0].width-panels[1].width)>1)return false;
+      if(Math.abs(panels[0].top-panels[1].top)<1&&Math.abs(panels[0].height-panels[1].height)>1)return false;
+      return [...document.querySelectorAll('.discord-toggle')].every(row=>{
+        const label=row.querySelector('span'), checkbox=row.querySelector('input');
+        return label&&checkbox&&checkbox.getBoundingClientRect().width<=21
+          &&label.getBoundingClientRect().height<=parseFloat(getComputedStyle(label).lineHeight)+1;
+      });
+    });
+    if(!aligned){visible=false;warnings.add('DISCORD_PANELS_OR_TOGGLES_MISALIGNED');}
+  }
+  if (['P-00-party-home','P-03-recruitments','R-full-recruitment-detail','R-instant-recruitment-detail'].includes(scenario.id)) {
+    const marked=await tab.locator('[data-recruitment-status="FULL"]').evaluateAll(cards=>cards.some(card=>{
+      const badge=card.querySelector('.recruitment-status--full');
+      return badge?.textContent.trim()==='정원 충족'&&Boolean(badge.querySelector('svg'))
+        &&badge.parentElement?.matches('.recruitment-title-row')
+        &&getComputedStyle(badge).borderTopColor===getComputedStyle(card).borderInlineStartColor
+        &&badge.getBoundingClientRect().width<card.getBoundingClientRect().width/2
+        &&parseFloat(getComputedStyle(card).borderInlineStartWidth)>=3;
+    }));
+    if(!marked){visible=false;warnings.add('FULL_RECRUITMENT_NOT_DISTINGUISHABLE');}
+  }
+  if (['R-03-recruitment-detail','R-instant-recruitment-detail'].includes(scenario.id)) {
+    const distinct=await tab.locator('.recruitment-response-section').evaluateAll(rows=>
+      new Set(rows.map(row=>getComputedStyle(row).backgroundColor)).size===3);
+    if(!distinct){visible=false;warnings.add('RECRUITMENT_RESPONSE_COLORS_MISSING');}
+  }
+  if (['R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-04-recruitment-edit'].includes(scenario.id)) {
+    const capacity=await tab.locator('.recruitment-capacity-field input[type="number"]').count();
+    if(capacity!==1){visible=false;warnings.add('RECRUITMENT_CAPACITY_INPUT_MISSING');}
+  }
   // The ordinary post writer must remain one aligned column at every breakpoint.
   if (scenario.id==='B-02-new-post') {
     const layout=await tab.evaluate(()=>{
@@ -308,18 +458,10 @@ async function capture(browser,viewport,scenario){
       visible=false;warnings.add('POST_WRITER_NOT_SINGLE_COLUMN');
     }
   }
-  // Confirm the native date/time inputs survive after preset/custom switches.
-  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal'].includes(scenario.id)) {
-    const fields=await tab.evaluate(()=>{
-      const picker=document.querySelector('.ps-datetime-fields');
-      return picker?{dateInputs:picker.querySelectorAll('input[type="date"]').length,
-        timeInputs:picker.querySelectorAll('input[type="time"]').length,
-        fixedDate:!!picker.querySelector('.ps-datetime-locked')}:null;
-    });
-    entry.dateTimeFields=fields;
-    if(!fields||fields.timeInputs!==1||
-       (scenario.id==='R-recruitment-create-modal'
-         ? !fields.fixedDate||fields.dateInputs!==0 : fields.dateInputs!==1)){
+  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-recruitment-schedule-pickers'].includes(scenario.id)) {
+    const picker=tab.locator('.ps-datetime-fields').first();
+    if(await picker.locator('.ps-datetime-calendar, .ps-datetime-locked').count()!==1 ||
+       await picker.locator('.ps-datetime-clock select').count()!==3){
       visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
     }
   }
@@ -384,6 +526,8 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  for(const viewport of setups)for(const scenario of cases){
+  if(onlyScreens && !onlyScreens.includes(scenario.id))continue;
+  if(onlyViewports && !onlyViewports.includes(viewport.id))continue;
   if(viewport.focusOnly && !viewport.focusOnly.includes(scenario.id))continue;
   if(scenario.mobileOnly && !viewport.isMobile)continue;
   await capture(browser,viewport,scenario);

@@ -46,7 +46,7 @@ function setup(poll: PollResult) {
 it('익명 투표는 진행 중 집계만 공개하고 응답자 신원을 숨기며 내 응답을 저장한다', async () => {
   const { fetch } = setup(base)
   await screen.findByRole('heading', { name: '선택지 투표' })
-  expect(screen.getByText(/익명 투표는 득표수만 공개/)).toBeInTheDocument()
+  expect(screen.getByText('응답자 이름을 숨겨요.')).toBeInTheDocument()
   expect(screen.getByText('총 0명 응답')).toBeInTheDocument()
   expect(screen.queryByText(/응답자:/)).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('checkbox', { name: /금요일/ }))
@@ -84,7 +84,13 @@ it('익명 투표 마감 후에도 응답자 신원 없이 집계만 표시하�
   })
   await screen.findByRole('heading', { name: '선택지 투표' })
   expect(screen.getByText('총 3명 응답')).toBeInTheDocument()
-  expect(screen.getByRole('checkbox', { name: /금요일/ })).toBeDisabled()
+  expect(screen.queryByRole('checkbox', { name: /금요일/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '투표 결과' })).toBeInTheDocument()
+  expect(screen.getByText('2표')).toBeVisible()
+  expect(screen.getByText('1표')).not.toBeVisible()
+  await userEvent.click(screen.getByText('선택지 보기'))
+  expect(screen.getByRole('listitem')).toHaveTextContent('토요일1표')
+  expect(screen.getByText('1표')).toBeVisible()
   expect(screen.queryByRole('button', { name: '투표하기' })).not.toBeInTheDocument()
   expect(screen.queryByText(/응답자:/)).not.toBeInTheDocument()
 })
@@ -99,16 +105,28 @@ it('서버 투표 응답 후 UI에 새로운 내 선택이 반영된다', async 
   await waitFor(() => expect(screen.getByRole('radio', { name: /토요일/ })).toBeChecked())
 })
 
-it('투표 작성자·파티장이 수동 종료하면 수정 버튼이 사라지고 결과가 유지된다', async () => {
+it('투표 작성자·파티장이 마감하면 수정 버튼이 사라지고 결과가 유지된다', async () => {
   const { fetch } = setup({ ...base, ballotCount: 1,
     options: [{ optionId: 10, label: '금요일', voteCount: 1, voters: [] },
       { optionId: 11, label: '토요일', voteCount: 0, voters: [] }] })
   const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true)
   await screen.findByRole('heading', { name: '선택지 투표' })
-  await userEvent.click(screen.getByRole('button', { name: '투표 종료하기' }))
+  await userEvent.click(screen.getByRole('button', { name: '투표 마감하기' }))
   await waitFor(() => expect(screen.getByText(/투표가 마감되어/)).toBeInTheDocument())
   expect(confirmation).toHaveBeenCalled()
   expect(fetch.mock.calls.some(([,options]) => options?.method === 'PATCH')).toBe(true)
   expect(screen.getByText('총 1명 응답')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '투표하기' })).not.toBeInTheDocument()
+})
+
+it('날짜 선택지에 요일을 표시하고 총 득표에서 3표와 2표를 60%와 40%로 보여준다', async () => {
+  setup({...base, ballotCount:3, options:[
+    {optionId:10,label:'2030-01-01',voteCount:3,voters:[]},
+    {optionId:11,label:'2030-01-02',voteCount:2,voters:[]},
+  ]})
+  const leader = (await screen.findByText('2030-01-01 (화)')).closest('.board-poll-choice')!
+  const runnerUp = screen.getByText('2030-01-02 (수)').closest('.board-poll-choice')!
+  expect(leader).toHaveClass('board-poll-leading')
+  expect(leader.querySelector('.board-poll-track span')).toHaveStyle({width:'60%'})
+  expect(runnerUp.querySelector('.board-poll-track span')).toHaveStyle({width:'40%'})
 })

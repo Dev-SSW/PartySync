@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -13,7 +13,7 @@ const post = { postId: 3, groupId: 1, categoryId: 1, categoryName: '로스트아
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
 function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean; withMeetings?: boolean } = {}) {
   let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
-  let comments: PostComment[] = options.manyComments ? Array.from({ length: 32 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
+  let comments: PostComment[] = options.manyComments ? Array.from({ length: 35 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
   let categories = options.emptyCategories ? [] : [category, { ...category, categoryId: 99, name: '공통' }]
   const meeting = {recruitmentId:44,groupId:1,authorMemberId:10,authorNickname:'주최자',
     title:'협동 게임 모임',description:'참여자 모집',startsAt:'2030-01-01T10:00:00Z',
@@ -78,26 +78,15 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { fetch, router, client }
+  return { fetch, router, client, deleteExternally: (id: number) => { comments = comments.filter(item => item.commentId !== id) } }
 }
 describe('게시판 화면과 API', () => {
-  it('게시판에 진행·마감 모임 투표를 표시하고 기존 모임 상세로 이동한다',async()=>{
-    const {router,fetch}=setup('/groups/1/posts',{withMeetings:true})
-    const active=await screen.findByRole('link',{name:/모집 중 모임 투표.*협동 게임 모임/})
-    expect(await screen.findByRole('link',{name:/마감된 모임 투표.*종료된 모임/})).toBeInTheDocument()
-    expect(screen.getByRole('link',{name:/레이드 공략/})).toBeInTheDocument()
-    await userEvent.click(active)
-    expect(router.state.location.pathname).toBe('/groups/1/recruitments/44')
-    expect(await screen.findByRole('heading',{name:'협동 게임 모임'})).toBeInTheDocument()
-    expect(screen.getByRole('link',{name:'게시판 목록'})).toHaveAttribute('href','/groups/1/posts')
-    expect(fetch.mock.calls.some(([url,init])=>String(url).includes('/posts')&&init?.method==='POST')).toBe(false)
-  })
-  it('게시판 카테고리를 선택하면 모임과 게시글의 분류가 섞이지 않는다',async()=>{
-    setup('/groups/1/posts',{withMeetings:true})
-    await screen.findByRole('link',{name:/모집 중 모임 투표/})
-    await userEvent.click(screen.getByRole('button',{name:'로스트아크'}))
-    await waitFor(()=>expect(screen.queryByRole('link',{name:/모집 중 모임 투표/})).not.toBeInTheDocument())
-    expect(screen.getByRole('link',{name:/레이드 공략/})).toBeInTheDocument()
+  it('게시판에서 일반 모임 중복 목록과 조회 요청을 제거한다',async()=>{
+    const {fetch}=setup('/groups/1/posts',{withMeetings:true})
+    await screen.findByRole('link',{name:/레이드 공략/})
+    expect(screen.queryByText('협동 게임 모임')).not.toBeInTheDocument()
+    expect(screen.queryByText('종료된 모임')).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([url])=>url.includes('/recruitments'))).toBe(false)
   })
 
   it('목록·카테고리 필터·페이지네이션을 API 쿼리에 반영한다', async () => {
@@ -201,13 +190,13 @@ describe('카테고리 관리와 독립 게시판 진입', () => {
     await screen.findByText(/게시글을 먼저 정리해 주세요/)
   })
   it('캘린더는 최신 게시글 카드와 조회 요청 없이 유지한다', async () => {
-    const { fetch } = setup('/groups/1', { failLatest: true })
+    const { fetch } = setup('/groups/1/calendar', { failLatest: true })
     await screen.findByRole('region', { name: '월간 캘린더' })
     expect(screen.queryByRole('heading', { name: '최신 게시글' })).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(c => c[0].includes('/posts?'))).toBe(false)
   })
   it('캘린더에서 독립 게시판 메뉴를 거쳐 상세로 이동한다', async () => {
-    setup('/groups/1')
+    setup('/groups/1/calendar')
     await userEvent.click(within(await screen.findByRole('navigation', { name: '파티 메뉴' })).getByRole('link', { name: '게시판' }))
     await userEvent.click(await screen.findByRole('link', { name: /레이드 공략/ }))
     await screen.findByRole('heading', { name: '레이드 공략' })
@@ -236,6 +225,65 @@ describe('댓글과 고정 공지', () => {
     await userEvent.click(screen.getByRole('button', { name: '현재 멤버 댓글 삭제' }))
     await screen.findByText('아직 댓글이 없습니다. 첫 댓글을 남겨 주세요.')
     expect(fetch.mock.calls.some(c => c[0].endsWith('/comments') && c[1].method === 'POST' && JSON.parse(c[1].body).content === '새 댓글')).toBe(true)
+  })
+  it('원본 댓글에 답글을 등록하고 답글에는 다시 답글 버튼을 표시하지 않는다',async()=>{
+    const {fetch}=setup('/groups/1/posts/3')
+    await userEvent.type(await screen.findByLabelText('댓글 내용'),'원본 댓글')
+    await userEvent.click(screen.getByRole('button',{name:'댓글 등록'}))
+    await screen.findByText('원본 댓글')
+    await userEvent.click(screen.getByRole('button',{name:'답글'}))
+    await userEvent.type(screen.getByLabelText('답글 내용'),'답글 내용 예시')
+    await userEvent.click(screen.getByRole('button',{name:'답글 등록'}))
+    expect(await screen.findByText('답글 내용 예시')).toBeInTheDocument()
+    expect(screen.getAllByRole('button',{name:'답글'})).toHaveLength(1)
+    expect(fetch.mock.calls.some(c=>c[1]?.method==='POST'&&JSON.parse(c[1].body).parentCommentId===1)).toBe(true)
+  })
+  it('첫 페이지가 가득 차도 새 답글을 바로 표시하고 더 보기 후 중복하지 않는다',async()=>{
+    setup('/groups/1/posts/3',{manyComments:true})
+    await screen.findByText('댓글 1')
+    const thread=screen.getByText('댓글 1').closest('.comment-thread') as HTMLElement
+    await userEvent.click(within(thread).getByRole('button',{name:'답글'}))
+    await userEvent.type(within(thread).getByLabelText('답글 내용'),'페이지 밖 답글')
+    await userEvent.click(within(thread).getByRole('button',{name:'답글 등록'}))
+    expect(await within(thread).findByText('페이지 밖 답글')).toBeInTheDocument()
+    expect(screen.queryByText('댓글 32')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{name:'댓글 더 보기'}))
+    await screen.findByText('댓글 32')
+    expect(screen.getAllByText('페이지 밖 답글')).toHaveLength(1)
+    expect(within(thread).getByText('페이지 밖 답글')).toBeInTheDocument()
+  })
+  it('파티장이 다른 세션에서 삭제한 페이지 밖 답글은 첫 페이지 재조회 후 제거한다',async()=>{
+    const {client,fetch,deleteExternally}=setup('/groups/1/posts/3',{manyComments:true})
+    await screen.findByText('댓글 1')
+    const thread=screen.getByText('댓글 1').closest('.comment-thread') as HTMLElement
+    await userEvent.click(within(thread).getByRole('button',{name:'답글'}))
+    await userEvent.type(within(thread).getByLabelText('답글 내용'),'관리자가 삭제할 답글')
+    await userEvent.click(within(thread).getByRole('button',{name:'답글 등록'}))
+    expect(await within(thread).findByText('관리자가 삭제할 답글')).toBeInTheDocument()
+    await waitFor(()=>expect(fetch.mock.calls.some(([url])=>url.includes('/comments?after=35'))).toBe(true))
+    // An external owner removes the row while this author's cursor remains at 30.
+    deleteExternally(36)
+    const before=fetch.mock.calls.filter(([url])=>url.includes('/comments?after=35')).length
+    await act(async()=>{await client.refetchQueries({predicate:query=>query.queryKey.includes('comments')})})
+    await waitFor(()=>expect(fetch.mock.calls.filter(([url])=>url.includes('/comments?after=35')).length).toBeGreaterThan(before))
+    await waitFor(()=>expect(within(thread).queryByText('관리자가 삭제할 답글')).not.toBeInTheDocument())
+    expect(screen.getByRole('button',{name:'댓글 더 보기'})).toBeInTheDocument()
+    expect(screen.queryByText('댓글 35')).not.toBeInTheDocument()
+  })
+  it('페이지 밖 답글도 즉시 삭제할 수 있다',async()=>{
+    setup('/groups/1/posts/3',{manyComments:true})
+    await screen.findByText('댓글 1')
+    const thread=screen.getByText('댓글 1').closest('.comment-thread') as HTMLElement
+    await userEvent.click(within(thread).getByRole('button',{name:'답글'}))
+    await userEvent.type(within(thread).getByLabelText('답글 내용'),'삭제할 답글')
+    await userEvent.click(within(thread).getByRole('button',{name:'답글 등록'}))
+    const answer=(await within(thread).findByText('삭제할 답글')).closest('article')!
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    await userEvent.click(within(answer).getByRole('button',{name:'현재 멤버 댓글 삭제'}))
+    await waitFor(()=>expect(within(thread).queryByText('삭제할 답글')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button',{name:'댓글 더 보기'}))
+    await screen.findByText('댓글 32')
+    expect(screen.queryByText('삭제할 답글')).not.toBeInTheDocument()
   })
   it('실패한 댓글 초안을 유지한다', async () => {
     setup('/groups/1/posts/3', { failComment: true })
@@ -329,19 +377,35 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   await userEvent.click(screen.getByRole('radio', { name: /복수 선택/ }))
   expect(screen.getByRole('radio', { name: /익명 투표/ })).toBeChecked()
   expect(screen.getByRole('radio', { name: /복수 선택/ })).toBeChecked()
-  await userEvent.click(screen.getByRole('button', { name: '직접 설정' }))
-  fireEvent.change(screen.getByLabelText('날짜'), { target: { value: '2030-01-01' } })
-  fireEvent.change(screen.getByLabelText('시간'), { target: { value: '19:00' } })
-  await userEvent.type(screen.getByLabelText('선택지 1'), '토요일')
-  await userEvent.type(screen.getByLabelText('선택지 2'), '일요일')
+  await userEvent.click(screen.getByRole('radio', {name:'날짜'}))
+  const calendar = screen.getByRole('group', {name:'선택지 달력'})
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date())
+  const tomorrow = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date(Date.now() + 86_400_000))
+  const todayButton = within(calendar).queryByRole('button', {name:today})
+  if (todayButton) expect(todayButton).toBeDisabled()
+  const tomorrowButton = within(calendar).getByRole('button', {name:tomorrow})
+  await userEvent.click(tomorrowButton)
+  expect(screen.getByText('마감 예정: ' + tomorrow + ' 23:55 (한국시간)')).toBeInTheDocument()
+  await userEvent.click(tomorrowButton)
+  expect(within(calendar).getByRole('button', {name:'이전 달'})).toBeDisabled()
+  await userEvent.click(within(calendar).getByRole('button', {name:'다음 달'}))
+  const days = within(calendar).getAllByRole('button', {name:/^\d{4}-\d{2}-\d{2}$/})
+  const dates = days.slice(0,10).map(day => day.getAttribute('aria-label')!)
+  for (const day of days.slice(0,10)) await userEvent.click(day)
+  expect(days[10]).toBeDisabled()
+  await userEvent.click(days[0])
+  expect(days[10]).toBeEnabled()
+  await userEvent.click(days[0])
+  expect(days[0]).toHaveAttribute('aria-pressed','true')
+  expect(screen.getByText('현재 10/10개')).toBeInTheDocument()
+  expect(screen.queryByRole('group', {name:'시간 선택'})).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '투표 등록' }))
   await screen.findByRole('heading', { name: '일요일 모임 투표' })
   const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
   expect(JSON.parse(sent[1].body).categoryId).toBe(99)
-  expect(JSON.parse(sent[1].body).poll).toEqual({
-    visibility: 'ANONYMOUS', selectionMode: 'MULTIPLE',
-    closesAt: '2030-01-01T10:00:00.000Z', options: ['토요일','일요일'],
-  })
+  const poll = JSON.parse(sent[1].body).poll
+  expect(poll).toMatchObject({visibility:'ANONYMOUS', selectionMode:'MULTIPLE', options:dates})
+  expect(Math.abs(Date.parse(poll.closesAt) - Date.now() - 3 * 86_400_000)).toBeLessThan(310_000)
 })
 
 it('게시글 편집에는 투표 새로 만들기 컨트롤이 표시되지 않는다', async () => {
