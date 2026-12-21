@@ -215,6 +215,7 @@ async function interact(page,scenario){
    if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
   case 'poll-custom': {
+   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
    const options=page.locator('.board-poll-options-editor');
    const before=await options.evaluate(element=>element.offsetTop);
    await page.getByRole('switch',{name:/투표 마감/}).click();
@@ -436,6 +437,21 @@ async function capture(browser,viewport,scenario){
     const distinct=await tab.locator('.recruitment-response-section').evaluateAll(rows=>
       new Set(rows.map(row=>getComputedStyle(row).backgroundColor)).size===3);
     if(!distinct){visible=false;warnings.add('RECRUITMENT_RESPONSE_COLORS_MISSING');}
+  }
+  if(scenario.id==='R-03-recruitment-detail' && visible) {
+    const manages=await tab.locator('.recruitment-manage-actions').evaluate(actions=>{
+      const buttons=Array.from(actions.querySelectorAll('.button'));
+      const boxes=buttons.map(button=>button.getBoundingClientRect());
+      const expectedRows=matchMedia('(max-width:760px)').matches?2:1;
+      const bounds=actions.getBoundingClientRect();
+      return buttons.map(button=>button.textContent.trim()).join('|')==='모임 수정|모임 확정|투표 마감|모임 삭제'
+        && !buttons[0].classList.contains('primary') && buttons[3].classList.contains('danger')
+        && getComputedStyle(buttons[1]).backgroundImage===getComputedStyle(buttons[2]).backgroundImage
+        && getComputedStyle(buttons[1]).backgroundImage.includes('linear-gradient')
+        && new Set(boxes.map(box=>Math.round(box.top))).size===expectedRows
+        && boxes.every(box=>Math.abs(box.width-boxes[0].width)<2 && box.height>=44 && box.right<=bounds.right+1);
+    }).catch(()=>false);
+    if(!manages){visible=false;warnings.add('RECRUITMENT_MANAGEMENT_LAYOUT_MISMATCH');}
   }
   if(scenario.id==='R-recruitment-modal' && visible) {
     const fits=await tab.locator('.recruitment-modal-detail .recruitment-progress progress').evaluate(bar=>{

@@ -36,6 +36,9 @@
 .recruitment-form{display:flex;flex-direction:column;gap:1.2rem;padding:1.3rem}
 .recruitment-form label{display:flex;flex-direction:column;gap:.4rem;font-weight:600}
 .recruitment-form input,.recruitment-form textarea{width:100%;max-width:100%;box-sizing:border-box;font:inherit}
+.recruitment-manage-actions--planned{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.recruitment-manage-actions--planned>.button{min-width:0;min-height:44px;justify-content:center;text-align:center}
+@media(max-width:760px){.recruitment-manage-actions--planned{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .recruitment-form-actions{justify-content:flex-end}
 @media(max-width:760px){.recruitment-list{grid-template-columns:1fr}.recruitment-toolbar{align-items:flex-start;flex-wrap:wrap}
 .recruitment-facts{grid-template-columns:1fr}
