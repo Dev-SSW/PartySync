@@ -210,9 +210,14 @@ async function interact(page,scenario){
    await page.locator(scenario.action==='recruitment'?'.month-date.meeting-date':'.month-date:not(.outside-month)').first().click();
    if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
-  case 'poll-custom':
+  case 'poll-custom': {
+   const options=page.locator('.board-poll-options-editor');
+   const before=await options.evaluate(element=>element.offsetTop);
    await page.getByRole('switch',{name:/투표 마감/}).click();
+   const after=await options.evaluate(element=>element.offsetTop);
+   if(Math.abs(before-after)>2)throw new Error('Poll deadline moved the options panel');
    break;
+  }
   case 'team-balancer':
   case 'team-result':
    await page.getByRole('button',{name:'팀 밸런서',exact:true}).click();
