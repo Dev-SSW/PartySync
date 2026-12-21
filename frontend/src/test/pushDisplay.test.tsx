@@ -484,3 +484,16 @@ it('만료된 즉석 모집 푸시는 표시하지 않고 아직 유효한 푸�
   await w.push(message('INSTANT_RECRUITMENT',3))
   expect(w.showNotification).toHaveBeenCalledTimes(2)
 })
+
+ it.each(['balanced','individual','summary'])('기존 성사와 신규 확정 이벤트의 %s 표시 정책을 유지한다',async(mode)=>{
+  const w=worker(mode)
+  await w.push(message('RECRUITMENT_SUCCESS',1))
+  await w.push(message('RECRUITMENT_CONFIRMED',2))
+  if(mode==='summary'){
+    expect(w.cards.size).toBe(1)
+    expect(w.cards.get(summaryTag)?.body).toContain('모임 확정 2건')
+  }else{
+    expect(w.cards.size).toBe(2)
+    expect(w.cards.has(summaryTag)).toBe(false)
+  }
+})

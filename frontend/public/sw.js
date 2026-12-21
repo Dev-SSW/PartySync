@@ -64,7 +64,8 @@ function summaryBody(entries) {
     if (!groups.has(entry.group)) groups.set(entry.group, { party: entry.party, counts: new Map() })
     const group = groups.get(entry.group)
     group.party = entry.party
-    group.counts.set(entry.event, (group.counts.get(entry.event) || 0) + 1)
+    const event = entry.event === 'RECRUITMENT_SUCCESS' ? 'RECRUITMENT_CONFIRMED' : entry.event
+    group.counts.set(event, (group.counts.get(event) || 0) + 1)
   }
   const lines = Array.from(groups.values()).slice(0, 3).map(group =>
     group.party + ' · ' + Array.from(group.counts).map(([event, count]) =>
