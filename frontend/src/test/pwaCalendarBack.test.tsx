@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { prepareAndroidPartyHistory } from '../features/pwa/navigation'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MonthlyAvailability } from '../features/availability/MonthlyAvailability'
@@ -31,7 +32,10 @@ function setup(initialPath='/groups/1/calendar?date=2030-01-01',androidPwa=true,
   const routes=[{path:'/groups/:groupId',element:<div>파티 홈</div>},{path:'/groups/:groupId/calendar',element:<><UnsavedNavigationGuard/><MonthlyAvailability
     members={[{memberId:10,nickname:'Host',role:'OWNER',joinedAt:''}]}
     memberId={10} onBusy={vi.fn()} /></>}]
-  if(browser)window.history.replaceState({idx:0,usr:null,key:'default'},'',initialPath)
+  if(browser){
+    window.history.replaceState({idx:0,usr:null,key:'default'},'',initialPath)
+    prepareAndroidPartyHistory()
+  }
   const router=browser?createBrowserRouter(routes):createMemoryRouter(routes,{initialEntries:[initialPath]})
   render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
   return router
