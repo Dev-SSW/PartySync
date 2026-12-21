@@ -129,7 +129,8 @@ public class DiscordDispatcher {
     }
     Map<String,Object> embed(Map<String,Object> row){
         if(number(row,"source_id")==0)return Map.of("title","PartySync Discord 연결 테스트","description","웹훅 연결이 정상적으로 작동합니다.");
-        String status=switch((String)row.get("meeting_status")){
+        String state=(String)row.get("meeting_status");
+        String status=switch(state){
             case "FULL" -> "정원 충족 · 응답 가능";case "SUCCESS" -> "모집 성사";case "CONFIRMED" -> "모임 확정";
             case "MANUAL" -> "수동 마감";case "DEADLINE" -> "기한 마감";case "CLOSED" -> "마감";
             case "CANCELLED" -> "모집 중단";case "DELETED" -> "삭제됨";default -> "모집 중";
@@ -143,12 +144,17 @@ public class DiscordDispatcher {
         int filled=capacity>0?(int)Math.min(10,Math.max(0,Math.floor(10.0*participants/capacity))):0;
         fields.add(Map.of("name","참여 인원  ·  "+participants+" / "+capacity+"명",
             "value","🟩".repeat(filled)+"⬛".repeat(10-filled),"inline",true));
-        fields.add(Map.of("name","상태","value",status,"inline",true));
-        int color=switch((String)row.get("meeting_status")){
+        int color=switch(state){
             case "FULL","SUCCESS","CONFIRMED" -> 0x23A559;
             case "CLOSED","CANCELLED","DELETED","MANUAL","DEADLINE" -> 0xED4245;
             default -> 0x7757BB;
         };
+        String marker=switch(color){
+            case 0x23A559 -> "🟢 ";
+            case 0xED4245 -> "🔴 ";
+            default -> "";
+        };
+        fields.add(Map.of("name","상태","value",marker+status,"inline",true));
         String title=((String)row.get("title")).replaceAll("[\\p{Cntrl}]"," ").replace("@","＠");
         return Map.of("title",(instant?"즉석 모임 · ":"모임 투표 · ")+title,"fields",fields,
             "url",publicOrigin+"/groups/"+number(row,"group_id")+"/recruitments/"+number(row,"source_id"),
