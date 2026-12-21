@@ -396,7 +396,7 @@ describe('공통 프레임과 내비게이션', () => {
     await within(panel).findByRole('alert')
     expect(readAccount()?.user.userId).toBe(1)
   })
-  it('내 계정에는 파티 목록이 없고 내 파티에는 기존 그룹 세션 종료가 있다', async () => {
+  it('내 계정과 내 파티에서 그룹 세션 종료를 표시하지 않는다', async () => {
     const { router } = setup('/account')
     await screen.findByRole('heading', { name: '내 계정' })
     expect(screen.queryByRole('heading', { name: '계정에 연결된 파티' })).not.toBeInTheDocument()
@@ -404,9 +404,8 @@ describe('공통 프레임과 내비게이션', () => {
     expect(screen.getByRole('button', { name: '비밀번호 변경' })).toBeInTheDocument()
     await act(async () => { await router.navigate('/account/groups') })
     await screen.findByRole('heading', { name: '내 파티' })
-    await userEvent.click(await screen.findByRole('button', { name: '주말 레이드 파티 추가 작업' }))
-    await userEvent.click(screen.getByRole('button', { name: '그룹 세션 로그아웃' }))
-    await waitFor(() => expect(readSessions()).toEqual([]))
+    await screen.findByText('주말 레이드 파티')
+    expect(screen.queryByRole('button', { name: '그룹 세션 로그아웃' })).not.toBeInTheDocument()
     expect(readAccount()?.user.userId).toBe(1)
     expect(screen.getByText('주말 레이드 파티')).toBeInTheDocument()
   })

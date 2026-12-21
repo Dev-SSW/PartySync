@@ -1,7 +1,6 @@
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays } from 'lucide-react'
 import { api } from '../../api/client'
 import type { CommonAvailability, GroupAvailability, Member } from '../../types/api'
 import { Feedback, Loading } from '../../components/Feedback'
@@ -136,7 +135,6 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
       <RecruitmentForm embedded initialDate={createAt.date} initialHour={createAt.hour} onDraftChange={setCreateDirty}
         onClose={closeCreate} onCreated={()=>{setCreateAt(null);setCreateDirty(false)}}/>
     </Modal>}
-    <div className="monthly-heading"><div><h2><CalendarDays size={27} />파티 캘린더</h2><p className="muted">파티원들이 함께 가능한 시간을 확인하세요.</p></div></div>
     {query.isPending && <Loading />}
     {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
     {calendarPolls.error&&<Feedback error={calendarPolls.error} retry={()=>void calendarPolls.refetch()}/>}

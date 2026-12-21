@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CalendarViewTabs } from '../components/CalendarViewTabs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Save, RotateCcw } from 'lucide-react'
+import { CalendarDays, Save, RotateCcw } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
@@ -23,10 +23,9 @@ export function Weekly() {
     return <Feedback error={query.error} retry={() => void query.refetch()} />
   return (
     <section className="page weekly-page">
-      <CalendarViewTabs groupId={session!.groupId} mode={mode} />
-      <div className="section-head editor-heading">
-        <div><h1>{mode === 'week' ? '주간 일정' : '반복 일정'}</h1><p className="muted">반복 일정과 선택한 한 주의 가능 시간을 설정하세요.</p></div>
-        <span className="badge">1시간 단위 · KST</span>
+      <div className="section-head editor-heading party-page-heading">
+        <div><h1><CalendarDays size={27} aria-hidden="true"/>{mode === 'week' ? '주간 일정' : '반복 일정'}</h1><p className="muted">반복 일정과 선택한 한 주의 가능 시간을 설정하세요.</p></div>
+        <CalendarViewTabs groupId={session!.groupId} mode={mode}/>
       </div>
       {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
       {mode === 'repeating'

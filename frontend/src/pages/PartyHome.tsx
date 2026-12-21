@@ -1,5 +1,5 @@
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
-import { CalendarDays, CalendarPlus, ChevronRight, List } from 'lucide-react'
+import { House, CalendarPlus, ChevronRight, List } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useGroupSession } from '../features/member/Auth'
 import { PartyNotifications } from '../features/pwa/PartyNotifications'
@@ -10,6 +10,7 @@ import { pwaDetailOrigin } from '../features/pwa/navigation'
 import { api } from '../api/client'
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/Modal'
+import { deadlineRemaining, useDeadlineClock } from '../hooks/useDeadlineClock'
 import { RecruitmentProgress } from '../features/recruitment/RecruitmentProgress'
 import { RecruitmentStatus } from '../features/recruitment/RecruitmentStatus'
 import { RecruitmentForm } from '../features/recruitment/Recruitment'
@@ -27,6 +28,7 @@ export function PartyHomeEntry() {
 }
 
 function PartyHome() {
+  const now = useDeadlineClock()
   const { session, key, me } = useGroupSession()
   const location = useLocation()
   const base = '/groups/' + session!.groupId
@@ -63,10 +65,9 @@ function PartyHome() {
   if (group.isPending) return <Loading />
   return <section className="page party-home-page">
     <header className="party-home-header">
-      <h1>{group.data?.name || session!.name}</h1>
+      <div><h1><House size={26} aria-hidden="true"/>{group.data?.name || session!.name}</h1><p className="muted">참석 현황과 모임을 확인하세요.</p></div>
       <div className="party-home-actions">
         <button className="button primary" type="button" onClick={()=>setCreating(true)}><CalendarPlus size={18} />모임 투표</button>
-        <Link className="button" to={base + '/calendar'}><CalendarDays size={18} />가능 시간</Link>
         <Link className="button" to={base + '?view=recruitment'}><List size={18} />전체 모임</Link>
       </div>
     </header>
@@ -77,13 +78,13 @@ function PartyHome() {
       <h2 id="party-home-meetings">모임</h2>
       {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void refetchHome()} /> :
         meetings.length ? <ul className="party-home-meeting-list">{meetings.map(item=>
-          <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} />)}</ul> :
+          <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} now={now} />)}</ul> :
           <p className="muted small-text">진행 중인 모임 투표가 없습니다.</p>}
     </section>
     <section className="card party-home-meetings" aria-labelledby="party-home-upcoming">
       <h2 id="party-home-upcoming">다가오는 모임</h2>
       {!query.isPending&&!query.error&&(upcoming.length?<ul className="party-home-meeting-list">{upcoming.map(item=>
-        <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin}/>)}</ul>:
+        <HomeMeeting key={item.recruitmentId} item={item} base={base} origin={origin} now={now}/>)}</ul>:
         <p className="muted small-text">다가오는 모임이 없습니다.</p>)}
     </section>
     {home?.monthlySuccess!==undefined && <p className="party-home-activity muted small-text">
@@ -97,13 +98,13 @@ function PartyHome() {
 }
 
 
-function HomeMeeting({item,base,origin}: {item:Recruitment;base:string;origin:unknown}) {
+function HomeMeeting({item,base,origin,now}: {item:Recruitment;base:string;origin:unknown;now:number}) {
   const {session,key}=useGroupSession(),client=useQueryClient()
   const vote=useMutation({mutationFn:(response:RecruitmentResponse)=>recruitmentApi.vote(session!,item.recruitmentId,response),
     onSuccess:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']}),
     onError:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
   return <li data-recruitment-status={item.status}><Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
-    <div className="home-meeting-info"><span className="recruitment-title-row"><strong>{item.title}</strong><RecruitmentStatus item={item}/></span><span className="muted small-text">{new Date(item.startsAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</span></div>
+    <div className="home-meeting-info"><span className="recruitment-title-row"><strong>{item.title}</strong><RecruitmentStatus item={item} capacityOnly={item.status === 'CLOSED' && item.participatingCount >= item.capacity}/></span><span className="muted small-text">{new Date(item.startsAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
     <RecruitmentProgress item={item}/><ChevronRight size={16} aria-hidden="true"/>
   </Link>
   {item.status!=='CLOSED'&&<div className="daily-attendance-actions home-meeting-vote" role="group" aria-label={item.title+' 응답'}>

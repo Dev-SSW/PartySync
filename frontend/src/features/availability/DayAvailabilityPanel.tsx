@@ -24,10 +24,10 @@ export function DayAvailabilityPanel({ date, day, own, names, memberId, selected
       <span className="source-badge">{date ? own?.source === 'OVERRIDE' ? '예외 일정 적용' : '반복 일정 적용' : '날짜 선택 대기'}</span>
     </div>
     {date&&<section className="day-meeting-summary" aria-label="이 날짜 모임">
-      <h4>모임 투표 ({meetingCount})</h4>
-      {meetings.length===0&&<p className="muted small-text">등록된 모임 투표가 없습니다.</p>}
+      <h4>예정된 모임 ({meetingCount})</h4>
+      {meetings.length===0&&<p className="muted small-text">예정된 모임이 없습니다.</p>}
       {meetings.map(item=><button type="button" key={item.recruitmentId} data-recruitment-status={item.status} disabled={busy} onClick={()=>onMeetingSelect?.(item.recruitmentId)}>
-        <span className="recruitment-title-row"><span>{new Date(item.startsAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})} · {item.title}</span><RecruitmentStatus item={{...item,status:'FULL'}}/></span></button>)}
+        <span className="recruitment-title-row"><span>{new Date(item.startsAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})} · {item.title}</span><RecruitmentStatus item={item} capacityOnly/></span></button>)}
     </section>}
     <h4>시간대별 가능 인원 및 멤버</h4>
     <div ref={scroll} className="day-hour-scroll" role="region" aria-label="시간대별 멤버 목록" tabIndex={0} data-selected-date={date || ''}>

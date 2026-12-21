@@ -140,7 +140,7 @@ describe('월간 캘린더 조회와 시간 선택', () => {
     const panel=screen.getByRole('region',{name:'날짜 상세'})
     expect(within(panel).queryByText('최대 동시 가능')).not.toBeInTheDocument()
     expect(within(panel).queryByText('추천 시간')).not.toBeInTheDocument()
-    expect(within(panel).getByText('등록된 모임 투표가 없습니다.')).toBeInTheDocument()
+    expect(within(panel).getByText('예정된 모임이 없습니다.')).toBeInTheDocument()
   })
   it('반시간만 가능한 멤버는 1시간 전체 인원과 닉네임 목록에서 제외한다', async () => {
     const { date } = setup({ override: [{ startMinute: 1140, endMinute: 1170 }] })

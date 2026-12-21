@@ -26,7 +26,7 @@ export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: 
         <Link className="button small" to="/login">로그인</Link></div></header>
   }
 
-  if (authScreen) return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a><div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><img src="/icons/icon-192.png?v=approved-20261204" alt="" width={36} height={36} /></span>PartySync</Link><HeaderInstall /><Link className="icon-button" to="/" aria-label="홈으로 돌아가기"><Home size={22} /></Link></div></header>
+  if (authScreen) return <header className="app-header frame-header"><a className="skip-link" href="#main-content">본문 바로가기</a><div className="header-inner"><Link to="/" className="brand"><span className="brand-icon"><img src="/icons/icon-192.png?v=approved-20261204" alt="" width={36} height={36} /></span>PartySync</Link><nav className="header-actions" aria-label="사용자 메뉴"><HeaderInstall /><Link className="icon-button" to="/" aria-label="홈으로 돌아가기"><Home size={22} /></Link></nav></div></header>
   return <header className="app-header frame-header">
     <a className="skip-link" href="#main-content">본문 바로가기</a>
     <div className="header-inner">

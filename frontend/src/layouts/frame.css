@@ -235,3 +235,17 @@
   .home-meeting-info { grid-column:1/-1; }
   .party-home-meeting-list .recruitment-progress { width:100%; }
 }
+
+.password-change-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem; }
+.password-change-actions .button { width:100%;min-height:44px;justify-content:center; }
+.password-change-actions .primary { background:var(--ps-primary);border-color:var(--ps-primary);color:white; }
+.party-page-heading { display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap; }
+.party-page-heading h1,.party-home-header h1 { display:flex;align-items:center;gap:.55rem;margin:0 0 .35rem; }
+.party-page-heading h1 svg,.party-home-header h1 svg { flex:none;color:#ca99ef; }
+.party-page-heading .calendar-view-tabs,.party-page-heading .lounge-tabs,.party-page-heading .games-mode { margin:0 0 0 auto; }
+.party-page-heading p,.party-home-header p { margin:0; }
+@media(max-width:760px) {
+  .party-page-heading .calendar-view-tabs,.party-page-heading .lounge-tabs,.party-page-heading .games-mode { margin-inline-start:0; }
+}
+
+.party-page-heading .calendar-view-tabs a,.party-page-heading .games-mode button { display:inline-flex;align-items:center;gap:.4rem; }

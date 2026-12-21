@@ -454,7 +454,7 @@ describe('회원 탈퇴',()=>{
 
 
 describe('내 파티 목록 2차 UI/UX', () => {
-  it('회원 파티에서 기본 지정과 세션 로그아웃 메뉴를 구분한다', async () => {
+  it('회원 파티에 기본 지정은 유지하고 세션 로그아웃 메뉴는 숨긴다', async () => {
     seedAccount()
     writeSessions([{ groupId: 1, name: '원래 파티', token: memberToken, revision: 'member-one', accountUserId: 1 }])
     setup('/account/groups')
@@ -463,19 +463,9 @@ describe('내 파티 목록 2차 UI/UX', () => {
     await userEvent.click(screen.getByRole('button', { name: '기본 파티로 설정' }))
     expect(screen.getByText('기본 파티')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '기본 파티 해제' })).toBeInTheDocument()
-    const more = screen.getByRole('button', { name: '원래 파티 추가 작업' })
-    await userEvent.click(more)
-    const menu = screen.getByRole('group', { name: '원래 파티 추가 작업' })
-    expect(within(menu).getByRole('button', { name: '그룹 세션 로그아웃' })).toBeInTheDocument()
-    expect(more).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('group', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
-    expect(more).toHaveFocus()
-    await userEvent.click(more)
-    await userEvent.click(within(screen.getByRole('group', { name: '원래 파티 추가 작업' }))
-      .getByRole('button', { name: '그룹 세션 로그아웃' }))
-    await waitFor(() => expect(readSessions()).toHaveLength(0))
-    expect(screen.getByRole('heading', { name: '내 파티' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '원래 파티 추가 작업' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '그룹 세션 로그아웃' })).not.toBeInTheDocument()
+    expect(readSessions()).toHaveLength(1)
   })
   it('비회원 파티는 입장 버튼을 유지하고 로그인 전 계정 연결을 차단한다', async () => {
     writeSessions([guest])
