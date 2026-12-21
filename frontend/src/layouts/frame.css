@@ -218,15 +218,16 @@
 .party-home-page h2 {font-size:17px;margin:0}
 .party-home-activity {margin:0;padding-top:12px;border-top:1px solid var(--ps-border)}
 .party-home-activity strong {color:#dcb6ff}
-.daily-attendance-mine h3 {font-size:14px;margin:0;color:#e7d9f6}
 .party-home-meeting-list li {border:1px solid var(--ps-border);border-radius:9px;background:var(--ps-muted-card-bg);min-width:0}
-.daily-attendance-content {grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+.daily-attendance-content {gap:12px}
 .daily-attendance-counts {align-items:stretch}
-.daily-attendance-mine {border-left:1px solid var(--ps-border);padding-left:16px;display:grid;gap:5px}
-.daily-attendance-count h3 {margin:0;font-size:.88rem;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px;align-items:baseline}
+.daily-attendance-count h3 {margin:0;font-size:.88rem}
+.daily-attendance-count button {width:100%;min-height:40px;padding:4px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.daily-attendance-count button[aria-pressed=true] {border-color:currentColor}
+.daily-attendance-count button:not(:disabled):hover {background:rgba(255,255,255,.09)}
+.daily-attendance-count button:disabled {cursor:default}
 .daily-attendance-count h3 strong {font-size:1rem}
 .daily-attendance-content>.feedback {grid-column:1/-1}
-@media(max-width:1000px){.daily-attendance-content {grid-template-columns:1fr}.daily-attendance-mine{border-left:0;padding-left:0}}
 @media(max-width:760px){.party-home-page {gap:12px}.party-home-page .card{padding:14px}.party-home-actions .button{font-size:.85rem;gap:5px;padding-inline:9px}}
 
 @media(max-width:480px) {
