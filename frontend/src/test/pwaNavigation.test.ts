@@ -91,7 +91,7 @@ it('초대 경로 인증 및 파티 생성 약관 모달은 해당 부모를 보
 it('캘린더·일정·라운지 내부 탭은 각 기본 화면 아래 계층으로 복귀한다',()=>{
   expect(partyRouteChain(root+'?view=recruitment',null)).toEqual([root,root+'?view=recruitment'])
   const weekly=root+'/schedule/weekly'
-  expect(partyRouteChain(weekly+'?mode=repeating',null)).toEqual([root,root+'/calendar',weekly,weekly+'?mode=repeating'])
+  expect(partyRouteChain(weekly+'?mode=repeating',null)).toEqual([root,root+'/calendar',weekly+'?mode=repeating'])
   expect(partyRouteChain(root+'/calendar?date=2030-01-01&meetingDate=2030-01-01',null)).toEqual([root,root+'/calendar?date=2030-01-01',root+'/calendar?date=2030-01-01&meetingDate=2030-01-01'])
   expect(partyRouteChain(root+'/recruitments/9',{fromHome:true})).toEqual([root,root+'/recruitments/9'])
   expect(partyRouteChain(root+'/recruitments/9/edit',{fromHome:true})).toEqual([root,root+'/recruitments/9',root+'/recruitments/9/edit'])
@@ -107,4 +107,11 @@ it('캘린더·일정·라운지 내부 탭은 각 기본 화면 아래 계층�
   expect(partyRouteChain(root+'/calendar?date=2030-01-01',null)).toEqual([root,root+'/calendar?date=2030-01-01'])
   expect(partyRouteChain(root+'/posts/9',null,[root,root+'/calendar?date=2030-01-01'])).toEqual([root,root+'/posts',root+'/posts/9'])
   expect(partyRouteChain(root+'/schedule/weekly',null,[root,root+'/calendar?date=2030-01-01'])).toEqual([root,root+'/calendar?date=2030-01-01',root+'/schedule/weekly'])
+})
+
+it('주간 일정과 반복 일정은 동급이며 캘린더로 복귀한다',()=>{
+  const calendar=root+'/calendar?date=2030-01-01', weekly=root+'/schedule/weekly', repeating=weekly+'?mode=repeating'
+  expect(planPartyHistory(history([root,calendar,weekly]),2,repeating,null)).toMatchObject([{action:'REPLACE',index:2,paths:[root,calendar,repeating]}])
+  expect(planPartyHistory(history([root,calendar,repeating]),2,weekly,null)).toMatchObject([{action:'REPLACE',index:2,paths:[root,calendar,weekly]}])
+  expect(planPartyHistory(history([root,calendar,repeating]),2,calendar,null)).toMatchObject([{action:'POP',index:1,delta:-1}])
 })

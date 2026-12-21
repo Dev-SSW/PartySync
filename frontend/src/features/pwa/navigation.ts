@@ -134,7 +134,7 @@ export function partyRouteChain(target:string, state:unknown, previous:string[]=
   if(segment==='')chain=overlay.get('view')==='recruitment'?[root,underlying]:[underlying]
   else if(segment==='/calendar')chain=[root,underlying]
   else if(segment==='/schedule/weekly'){
-    chain=overlay.get('mode')==='repeating'?[root,ancestor(root+'/calendar'),root+segment,underlying]:[root,ancestor(root+'/calendar'),underlying]
+    chain=[root,ancestor(root+'/calendar'),underlying]
   }else if(segment==='/lounge'){
     const games=overlay.get('tab')==='games'
     const game=overlay.get('game')
