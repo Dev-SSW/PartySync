@@ -159,7 +159,7 @@ public class RecruitmentService {
         if ("CLOSED".equals(status(row, count))) {
             // Closed rows cannot be edited: updated_at records the close transition.
             // The scheduler runs at or after the deadline; an earlier close is manual.
-            closeReason = Boolean.TRUE.equals(row.get("cancelled"))?"CANCELLED":"CLOSED".equals(row.get("status"))
+            closeReason = Boolean.TRUE.equals(row.get("manually_confirmed"))?"CONFIRMED":Boolean.TRUE.equals(row.get("cancelled"))?"CANCELLED":"CLOSED".equals(row.get("status"))
                 && instant(row.get("updated_at")).isBefore(instant(row.get("response_deadline")))
                 ? "MANUAL" : "DEADLINE";
         }
@@ -265,11 +265,11 @@ public class RecruitmentService {
                 FROM recruitment r JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
                 WHERE r.group_id=? AND r.recruitment_type='PLANNED' AND r.starts_at>=? AND r.starts_at<?
                   AND NOT r.cancelled
-                  AND COALESCE(r.final_participating_count, (
+                  AND (r.manually_confirmed OR COALESCE(r.final_participating_count, (
                     SELECT count(*) FROM recruitment_response rr
                     JOIN group_member active ON active.id=rr.member_id AND active.group_id=rr.group_id AND active.active
                     WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'
-                  ))>=r.capacity
+                  ))>=r.capacity)
                 ORDER BY calendar_date,r.starts_at,r.id
             """,groupId,from.atStartOfDay(zone).toOffsetDateTime(),to.plusDays(1).atStartOfDay(zone).toOffsetDateTime());
         var details=detailsFrom(rows,principal);
@@ -479,6 +479,25 @@ public class RecruitmentService {
     }
 
     @Transactional
+    public Detail confirm(long groupId,long id,MemberPrincipal principal) {
+        groups.requireGroupMember(groupId,principal);
+        var row=one(groupId,id,true);
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && principal.role()!=GroupRole.OWNER)
+            throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 모임을 확정할 수 있습니다.");
+        if(Boolean.TRUE.equals(row.get("manually_confirmed"))) return detailFrom(row,principal);
+        var boundary=db.queryForObject("select clock_timestamp()",Timestamp.class);
+        if(!"OPEN".equals(row.get("status")) || !instant(row.get("response_deadline")).isAfter(boundary.toInstant()))
+            throw conflict("RECRUITMENT_CLOSED","모집 중인 모임만 확정할 수 있습니다.");
+        settlement.captureConfirmed(groupId,id,boundary);
+        db.update("""
+            UPDATE recruitment SET status='CLOSED',manually_confirmed=TRUE,version=version+1,updated_at=?
+            WHERE id=?
+            """,boundary,id);
+        emitClosed(id,groupId,(String)row.get("title"),true);
+        return detailFrom(one(groupId,id,false),principal);
+    }
+
+    @Transactional
     public void delete(long groupId,long id,MemberPrincipal principal) {
         groups.requireGroupMember(groupId,principal);
         Map<String,Object> row=one(groupId,id,true);
@@ -513,10 +532,10 @@ public class RecruitmentService {
 
     private void emitClosed(long id,long groupId,String title,boolean manual) {
         discord.changed(id);
-        var closed=db.queryForMap("SELECT recruitment_type,cancelled,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
+        var closed=db.queryForMap("SELECT recruitment_type,cancelled,manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
         boolean instant="INSTANT".equals(closed.get("recruitment_type"));
         boolean cancelled=Boolean.TRUE.equals(closed.get("cancelled")),success=Boolean.TRUE.equals(closed.get("success"));
-        String label=instant?(cancelled?"즉석 모집 취소":success?"즉석 모집 성사":"즉석 모집 마감"):"모임 모집 마감";
+        String label=Boolean.TRUE.equals(closed.get("manually_confirmed"))?"모임 확정":instant?(cancelled?"즉석 모집 취소":success?"즉석 모집 성사":"즉석 모집 마감"):"모임 모집 마감";
         // Scheduler has no authenticated actor, so insert through the same
         // recipient/event uniqueness boundary without forging a principal.
         db.update("""
@@ -530,7 +549,7 @@ public class RecruitmentService {
                          AND rr.member_id=m.id AND rr.response='PARTICIPATING')
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
-            """,groupId,label,(instant?label+": ":"모임 모집이 마감됐어요: ")+title,id,id,groupId,id,id);
+            """,groupId,label,(instant||Boolean.TRUE.equals(closed.get("manually_confirmed"))?label+": ":"모임 모집이 마감됐어요: ")+title,id,id,groupId,id,id);
         boolean full = success || (manual && Boolean.TRUE.equals(db.queryForObject("""
             SELECT COALESCE(r.final_participating_count, (
                 SELECT count(*) FROM recruitment_response rr

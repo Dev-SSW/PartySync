@@ -20,7 +20,7 @@ const base={recruitmentId:100,groupId:1,authorMemberId:10,authorNickname:'Owner'
 function setup(path='/groups/1', full=false, scenario: {
   initialGetFails?: boolean; backgroundGetFails?: boolean; conflictOnEdit?: boolean; conflictOnVote?: boolean; instantDeadline?: string
 } = {}) {
-  let item={...base,myResponse:null as null | string,status:full?'FULL':'OPEN',
+  let item={...base,closeReason:null as null | string,myResponse:null as null | string,status:full?'FULL':'OPEN',
     ...(scenario.instantDeadline?{recruitmentType:'INSTANT',authorMemberId:11,responseDeadline:scenario.instantDeadline}:{})}
   let lastKey=''
   let detailGets=0
@@ -54,6 +54,10 @@ function setup(path='/groups/1', full=false, scenario: {
       item={...item,title:payload.title,version:item.version+1}
       return reply(item)
     }
+    if(p==='/api/groups/1/recruitments/100/confirm' && options.method==='POST') {
+      item={...item,status:'CLOSED',closeReason:'CONFIRMED'}
+      return reply(item)
+    }
     if(p==='/api/groups/1/recruitments/100') {
       detailGets++
       if((detailGets===1 && scenario.initialGetFails) ||
@@ -85,6 +89,18 @@ it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 �
   await userEvent.click(screen.getByRole('button',{name:'참여'}))
   await waitFor(()=>expect(screen.getByRole('button',{name:'참여 (선택됨)'})).toHaveAttribute('aria-pressed','true'))
   expect(fetch.mock.calls.some(([url,options])=>url.includes('/my-response') && options?.method==='PUT')).toBe(true)
+})
+
+it('정원에 미달한 모임을 별도 버튼으로 확정하고 응답을 마감한다',async()=>{
+  const {fetch}=setup('/groups/1/recruitments/100')
+  const prompt=vi.spyOn(window,'confirm').mockReturnValue(true)
+  try {
+    expect(await screen.findByRole('button',{name:'투표 마감하기'})).toBeEnabled()
+    await userEvent.click(screen.getByRole('button',{name:'모임 확정'}))
+    expect(await screen.findByText('모임 확정')).toHaveClass('recruitment-status--full')
+    expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([url,options])=>url.endsWith('/confirm') && options?.method==='POST')).toBe(true)
+  } finally { prompt.mockRestore() }
 })
 
 it('모임 생성 폼은 파티 인원 수를 기본 정원으로 적용하고 직접 입력을 보존한다',async()=>{

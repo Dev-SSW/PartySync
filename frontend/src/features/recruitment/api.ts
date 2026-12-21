@@ -15,7 +15,7 @@ export interface Recruitment {
   participatingCount: number
   availableSeats: number
   status: RecruitmentStatus
-  closeReason?: 'MANUAL' | 'DEADLINE' | 'CANCELLED' | null
+  closeReason?: 'MANUAL' | 'DEADLINE' | 'CANCELLED' | 'CONFIRMED' | null
   recruitmentType?: 'PLANNED' | 'INSTANT'
   responseCounts?: Record<RecruitmentResponse, number>
   responseMembers?: Record<RecruitmentResponse, { memberId: number; nickname: string }[]>
@@ -57,6 +57,8 @@ export const recruitmentApi = {
     request<Recruitment>(base(auth) + '/' + id, { auth, method: 'PATCH', body: { ...input, version } }),
   vote: (auth: Credentials, id: number, response: RecruitmentResponse) =>
     request<Recruitment>(base(auth) + '/' + id + '/my-response', { auth, method: 'PUT', body: { response } }),
+  confirm: (auth: Credentials, id: number) =>
+    request<Recruitment>(base(auth) + '/' + id + '/confirm', { auth, method: 'POST' }),
   close: (auth: Credentials, id: number) =>
     request<void>(base(auth) + '/' + id + '/close', { auth, method: 'POST' }),
   delete: (auth: Credentials, id: number) =>

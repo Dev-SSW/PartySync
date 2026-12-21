@@ -166,6 +166,10 @@ export function RecruitmentDetail() {
     mutationFn: () => recruitmentApi.close(session!, id),
     onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); void query.refetch() },
   })
+  const confirm = useMutation({
+    mutationFn: () => recruitmentApi.confirm(session!, id),
+    onSuccess: data => { client.setQueryData(itemKey,data); void client.invalidateQueries({queryKey:listKey}) },
+  })
   const remove = useMutation({
     mutationFn: () => recruitmentApi.delete(session!, id),
     onSuccess: () => { void client.invalidateQueries({ queryKey: listKey }); navigate(backPath, { replace: true }) },
@@ -191,7 +195,7 @@ export function RecruitmentDetail() {
     <article className="card recruitment-detail-card" data-recruitment-status={item.status}>
       <header>
         <div className="recruitment-detail-head">
-          <div className="recruitment-title-row"><h1>{item.title}</h1>{item.status === 'CLOSED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
+          <div className="recruitment-title-row"><h1>{item.title}</h1>{item.status === 'CLOSED' && item.closeReason !== 'CONFIRMED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
           <span>작성자 {item.authorNickname}</span>
         </div>
         <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
@@ -227,12 +231,15 @@ export function RecruitmentDetail() {
         <div className="recruitment-manage-actions">
           {own && !locked && !instant && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
             state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
-          {canManage && !locked && <button className="button" disabled={close.isPending}
+          {canManage && !locked && <button type="button" className="button primary" disabled={confirm.isPending || close.isPending}
+            onClick={() => { if (window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?')) confirm.mutate() }}>모임 확정</button>}
+          {canManage && !locked && <button className="button" disabled={close.isPending || confirm.isPending}
             onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 마감하기'}</button>}
           {canManage && !instant && <button className="button danger" disabled={remove.isPending}
             onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
         </div>
         {close.error && <Feedback error={close.error} />}
+        {confirm.error && <Feedback error={confirm.error} />}
         {remove.error && <Feedback error={remove.error} />}
       </section>}
     </article>
@@ -281,7 +288,10 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
     },
   })
   const finish=useMutation({
-    mutationFn:()=>recruitmentApi.close(session!,selectedId!),
+    mutationFn:async (confirm: boolean)=> {
+      if(confirm) await recruitmentApi.confirm(session!,selectedId!)
+      else await recruitmentApi.close(session!,selectedId!)
+    },
     onSuccess:()=>{
       void detail.refetch()
       void client.invalidateQueries({queryKey:queryPrefix(key)})
@@ -349,10 +359,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         {response.error&&<Feedback error={response.error}/>}
         {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
         <RecruitmentResults item={item}/>
-        {canManage&&item.status!=='CLOSED'&&<button type="button" className="button danger"
+        {canManage&&item.status!=='CLOSED'&&<div className="actions">
+          <button type="button" className="button primary" disabled={finish.isPending} onClick={()=>{
+            if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))finish.mutate(true)
+          }}>모임 확정</button>
+          <button type="button" className="button danger"
           disabled={finish.isPending} onClick={()=>{
-            if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate()
-          }}>투표 마감하기</button>}
+            if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate(false)
+          }}>투표 마감하기</button></div>}
         {finish.error&&<Feedback error={finish.error}/>}
       </>}
     </div>:<>

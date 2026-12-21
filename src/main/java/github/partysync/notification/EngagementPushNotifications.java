@@ -448,7 +448,7 @@ public class EngagementPushNotifications {
             title=PushTitles.party(member.get("name"),switch(job.kind()) {
                 case "NOTICE" -> "고정 공지";
                 case "COMMENT" -> "새 댓글";
-                case "RECRUITMENT_CLOSED" -> "모임 투표 마감";
+                case "RECRUITMENT_CLOSED" -> "모임 확정".equals(inbox.getFirst().get("title")) ? "모임 확정" : "모임 투표 마감";
                 case "INSTANT_CLOSED" -> (String)inbox.getFirst().get("title");
                 default -> "게시판 투표 마감";
             });
