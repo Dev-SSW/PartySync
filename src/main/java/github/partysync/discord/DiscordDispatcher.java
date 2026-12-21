@@ -137,11 +137,19 @@ public class DiscordDispatcher {
         List<Map<String,Object>> fields=new ArrayList<>();
         if(!instant)fields.add(Map.of("name","모임 예정","value",TIME.format(((Timestamp)row.get("starts_at")).toInstant())+" KST","inline",true));
         fields.add(Map.of("name","응답 마감","value",TIME.format(((Timestamp)row.get("deadline")).toInstant())+" KST","inline",true));
-        fields.add(Map.of("name","참여 인원","value",number(row,"participants")+" / "+number(row,"capacity")+"명","inline",true));
+        long participants=number(row,"participants"), capacity=number(row,"capacity");
+        int filled=capacity>0?(int)Math.min(10,Math.max(0,Math.floor(10.0*participants/capacity))):0;
+        fields.add(Map.of("name","참여 인원  ·  "+participants+" / "+capacity+"명",
+            "value","🟩".repeat(filled)+"⬛".repeat(10-filled),"inline",false));
         fields.add(Map.of("name","상태","value",status,"inline",true));
+        int color=switch((String)row.get("meeting_status")){
+            case "FULL","SUCCESS","CONFIRMED" -> 0x23A559;
+            case "CLOSED","CANCELLED","DELETED","MANUAL","DEADLINE" -> 0xED4245;
+            default -> 0x7757BB;
+        };
         String title=((String)row.get("title")).replaceAll("[\\p{Cntrl}]"," ").replace("@","＠");
         return Map.of("title",(instant?"즉석 모임 · ":"모임 투표 · ")+title,"fields",fields,
             "url",publicOrigin+"/groups/"+number(row,"group_id")+"/recruitments/"+number(row,"source_id"),
-            "description","PartySync에서 모임 상세 확인 및 응답");
+            "description","PartySync에서 모임 상세 확인 및 응답","color",color);
     }
 }
