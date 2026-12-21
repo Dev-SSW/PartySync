@@ -1,17 +1,18 @@
 import { useId } from 'react'
 import { DateTimeFields, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime } from './DateTimeFields'
 
-export function VotingDeadline({ value, onChange, disabled, latest, custom, onCustomChange }: {
+export function VotingDeadline({ value, onChange, disabled, earliest, latest, custom, onCustomChange }: {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  earliest?: number
   latest?: number
   custom: boolean
   onCustomChange: (enabled: boolean) => void
 }) {
   const field = useId()
   const now = Date.now()
-  const min = Math.ceil(deadlineMinimum(now) / fiveMinutes) * fiveMinutes
+  const min = Math.ceil((earliest ?? deadlineMinimum(now)) / fiveMinutes) * fiveMinutes
   const max = Math.floor(Math.min(deadlineMaximum(now), latest ?? Infinity) / fiveMinutes) * fiveMinutes
   return <div className="voting-deadline">
     <label className="voting-deadline-switch">

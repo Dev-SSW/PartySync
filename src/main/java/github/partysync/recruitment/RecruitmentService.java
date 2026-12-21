@@ -84,10 +84,10 @@ public class RecruitmentService {
     }
 
     private void validatePlannedDeadline(Fields fields, Instant now) {
-        if (fields.deadline().isBefore(now.plus(3, ChronoUnit.HOURS))
+        if (fields.deadline().isBefore(now.plus(2, ChronoUnit.HOURS))
             || fields.deadline().isAfter(now.plus(7, ChronoUnit.DAYS))
             || fields.deadline().isAfter(fields.start().minus(2, ChronoUnit.HOURS))) {
-            throw bad("응답 마감은 지금부터 3시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.");
+            throw bad("응답 마감은 지금부터 2시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.");
         }
     }
 

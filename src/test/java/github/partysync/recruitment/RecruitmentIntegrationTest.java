@@ -99,16 +99,18 @@ class RecruitmentIntegrationTest {
             .andExpect(jsonPath("$.upcoming[0].participatingCount").value(1));
     }
 
-    @Test void plannedDeadlineMustBeBetweenThreeHoursAndSevenDaysAndAtLeastTwoHoursBeforeStart() throws Exception {
+    @Test void plannedDeadlineMustBeBetweenTwoHoursAndSevenDaysAndAtLeastTwoHoursBeforeStart() throws Exception {
         var now=OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
         var input=new HashMap<>(form("Deadline validation",2));
         input.put("startsAt",now.plusDays(2).toString());
         input.put("responseDeadline",now.plusDays(2).minusMinutes(119).toString());
         mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
             .andExpect(status().isBadRequest());
-        input.put("responseDeadline",now.plusHours(2).toString());
+        input.put("responseDeadline",now.plusMinutes(119).toString());
         mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
             .andExpect(status().isBadRequest());
+        input.put("responseDeadline",now.plusMinutes(121).toString());
+        create(owner,UUID.randomUUID().toString(),input);
         input.put("startsAt",now.plusDays(32).toString());
         input.put("responseDeadline",now.plusDays(8).toString());
         mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))

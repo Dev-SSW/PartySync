@@ -10,7 +10,7 @@ import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { VotingDeadline } from '../../components/VotingDeadline'
-import { DateTimeFields, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime, todayInSeoul } from '../../components/DateTimeFields'
+import { DateTimeFields, deadlineMaximum, fiveMinutes, seoulDateTime } from '../../components/DateTimeFields'
 import { RecruitmentProgress } from './RecruitmentProgress'
 import { deadlineRemaining, useDeadlineClock } from '../../hooks/useDeadlineClock'
 import { FullRecruitmentNotice, RecruitmentStatus } from './RecruitmentStatus'
@@ -372,13 +372,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
 }
 
 const twoHours = 2 * 3_600_000
+const recruitmentDeadlineMinimum = (now: number) => now + twoHours
 
 function proposedDeadline(startValue: string): string {
   const now = Date.now()
   const startTime = Date.parse(startValue + ':00+09:00')
   if (!Number.isFinite(startTime)) return ''
   const deadline = Math.floor(Math.min(now + 3 * 86_400_000, startTime - twoHours) / fiveMinutes) * fiveMinutes
-  return deadline >= deadlineMinimum(now) ? seoulDateTime(deadline) : ''
+  return deadline >= recruitmentDeadlineMinimum(now) ? seoulDateTime(deadline) : ''
 }
 
 function defaultRecruitmentTime(day: string | undefined, hour: number) {
@@ -490,9 +491,9 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
     const now = Date.now()
     const scheduleChanged = !editing || !editBaseline ||
       startsAt !== toLocalDateTime(editBaseline.startsAt) || deadline !== toLocalDateTime(editBaseline.responseDeadline)
-    if (scheduleChanged && start && (Date.parse(start) < deadlineMinimum(now) + twoHours ||
-        (end && (Date.parse(end) < deadlineMinimum(now) || Date.parse(end) > Date.parse(start) - twoHours || Date.parse(end) > deadlineMaximum(now))))) {
-      setError('응답 마감은 지금부터 3시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.')
+    if (scheduleChanged && start && (Date.parse(start) < recruitmentDeadlineMinimum(now) + twoHours ||
+        (end && (Date.parse(end) < recruitmentDeadlineMinimum(now) || Date.parse(end) > Date.parse(start) - twoHours || Date.parse(end) > deadlineMaximum(now))))) {
+      setError('응답 마감은 지금부터 2시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.')
       return
     }
     if (!title.trim() || title.trim().length > 200 || description.length > 2000 ||
@@ -561,7 +562,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <div className="recruitment-compact-core">
           <DateTimeFields value={startsAt} disabled={submit.isPending}
             fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
-            minDate={todayInSeoul()} summaryLabel="모임 시작"
+            minValue={seoulDateTime(Math.ceil((recruitmentDeadlineMinimum(Date.now()) + twoHours) / fiveMinutes) * fiveMinutes)} summaryLabel="모임 시작"
             onChange={next => {
               setStartsAt(next)
               if (!editing && !customDeadline) setDeadline(proposedDeadline(next))
@@ -583,9 +584,10 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
             if (!enabled) setDeadline(editing && editBaseline ? toLocalDateTime(editBaseline.responseDeadline) : proposedDeadline(startsAt))
             updateId()
           }}
+          earliest={recruitmentDeadlineMinimum(Date.now())}
           latest={Number.isFinite(latestDeadline) ? latestDeadline : undefined}
           onChange={next => { setDeadline(next); setCustomDeadline(true); updateId() }}/>
-        <p className="muted recruitment-compact-deadline-help">최소 3시간 · 기본 3일 · 최대 7일 · 모임 시작 2시간 전까지</p>
+        <p className="muted recruitment-compact-deadline-help">최소 2시간 · 기본 3일 · 최대 7일 · 모임 시작 2시간 전까지</p>
       </fieldset>
       {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
