@@ -187,7 +187,7 @@ class RecruitmentIntegrationTest {
         firstDay.put("startsAt",date+"T23:30:00+09:00");
         firstDay.put("responseDeadline",date+"T21:30:00+09:00");
         long one=create(owner,UUID.randomUUID().toString(),firstDay);
-        var nextDay=new HashMap<String,Object>(form("Jan 2 Seoul",3));
+        var nextDay=new HashMap<String,Object>(form("Next Seoul day",1));
         nextDay.put("startsAt",date.plusDays(1)+"T00:30:00+09:00");
         nextDay.put("responseDeadline",date+"T22:30:00+09:00");
         long two=create(owner,UUID.randomUUID().toString(),nextDay);
@@ -200,6 +200,8 @@ class RecruitmentIntegrationTest {
         mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),owner))
             .andExpect(jsonPath("$.length()").value(0));
         assertThat(voteStatus(first,one,"PARTICIPATING")).isEqualTo(200);
+        mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),owner))
+            .andExpect(jsonPath("$.length()").value(1));
         assertThat(voteStatus(first,two,"PARTICIPATING")).isEqualTo(200);
         mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].date").value(date.toString()))
