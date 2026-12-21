@@ -361,10 +361,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
   </Modal>
 }
 
+const twoHours = 2 * 60 * 60 * 1000
+const thirtyDays = 30 * 86_400_000
+
 function proposedDeadline(startValue: string, days: number): string {
+  const now = Date.now()
   const startTime = Date.parse(startValue + ':00+09:00')
-  if (!Number.isFinite(startTime) || startTime <= Date.now()) return ''
-  const deadline = Math.min(Date.now() + days * 86_400_000, startTime - 60_000)
+  if (!Number.isFinite(startTime) || startTime - twoHours <= now) return ''
+  const deadline = Math.min(now + days * 86_400_000, startTime - twoHours)
   return new Date(deadline).toLocaleString('sv-SE', {
     timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
     hour:'2-digit', minute:'2-digit', hour12:false,
@@ -473,16 +477,25 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       if (popParent) { event.preventDefault(); navigate(-1) }
     } }
+  const latestDeadline = proposedDeadline(startsAt, 30).slice(0, 10) || todayInSeoul(30)
+
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)
     const end = editing || customDeadline ? toIso(deadline)
       : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt,closingDays))
+    const now = Date.now()
+    const scheduleChanged = !editing || !editBaseline ||
+      startsAt !== toLocalDateTime(editBaseline.startsAt) || deadline !== toLocalDateTime(editBaseline.responseDeadline)
+    if (scheduleChanged && start && (Date.parse(start) <= now + twoHours ||
+        (end && (Date.parse(end) > Date.parse(start) - twoHours || Date.parse(end) > now + thirtyDays)))) {
+      setError('응답 마감은 지금부터 30일 이내이며 모임 시작 2시간 전까지여야 합니다.')
+      return
+    }
     if (!title.trim() || title.trim().length > 200 || description.length > 2000 ||
       capacity < 1 || capacity > 100 || !Number.isSafeInteger(capacity) ||
       !start || !end || Date.parse(start) <= Date.now() || Date.parse(end) <= Date.now() ||
-      Date.parse(end) > Date.parse(start) ||
-      (!editing && customDeadline && Date.parse(end) > Date.now() + 30 * 86_400_000)) {
+      Date.parse(end) > Date.parse(start)) {
       setError('제목·정원·모임 시작·마감 시각을 확인해 주세요. 모두 미래 시각이어야 합니다.')
       return
     }
@@ -547,7 +560,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
             <span>시작 날짜·시간 (한국시간) <span className="recruitment-required" aria-hidden="true">*</span></span>
             <DateTimeFields value={startsAt} disabled={submit.isPending}
               fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
-              minDate={todayInSeoul()} quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
+              minDate={todayInSeoul()} inlinePickers quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
               summaryLabel="모임 시작"
               additionalField={
                 <label className="recruitment-capacity-field">모집 정원
@@ -570,8 +583,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       {editing
         ? <fieldset className="recruitment-compact-deadline recruitment-edit-deadline">
             <legend>응답 마감 날짜·시간 (한국시간)</legend>
-            <DateTimeFields value={deadline} disabled={submit.isPending} minDate={todayInSeoul()}
-              maxDate={startsAt.slice(0,10) || undefined} summaryLabel="응답 마감"
+            <DateTimeFields value={deadline} disabled={submit.isPending} minDate={todayInSeoul()} inlinePickers
+              maxDate={deadline.slice(0,10) > latestDeadline ? deadline.slice(0,10) : latestDeadline} summaryLabel="응답 마감"
               quickTimes={['18:00', '20:00', '23:00', '23:59']}
               onChange={next => { setDeadline(next); updateId() }} />
           </fieldset>
@@ -591,15 +604,15 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
                 aria-pressed={customDeadline} disabled={submit.isPending}
                 onClick={() => { setCustomDeadline(true); updateId() }}>직접 선택</button>
             </div>
-            {customDeadline ? <DateTimeFields value={deadline} disabled={submit.isPending}
-              minDate={todayInSeoul()} maxDate={todayInSeoul(30)}
+            {customDeadline ? <DateTimeFields value={deadline} disabled={submit.isPending} inlinePickers
+              minDate={todayInSeoul()} maxDate={latestDeadline}
               quickTimes={['18:00', '20:00', '23:00', '23:59']} summaryLabel="응답 마감"
               onChange={next => { setDeadline(next); updateId() }} /> :
               <p className="muted recruitment-compact-deadline-help" aria-live="polite">
                 {deadline ? '마감 예정: ' + deadline.replace('T', ' ') + ' (한국시간)' :
-                  '모임 시작 시각을 선택하면 마감 일시를 계산합니다.'}
+                  startsAt ? '마감할 수 있도록 시작 시각을 지금부터 2시간보다 뒤로 설정해 주세요.' : '모임 시작 시각을 선택하면 마감 일시를 계산합니다.'}
               </p>}
-            <p className="muted recruitment-compact-deadline-help">마감은 모임 시작 전이어야 하며, 직접 선택은 30일 이내로 설정합니다.</p>
+            <p className="muted recruitment-compact-deadline-help">마감은 지금부터 최대 30일, 모임 시작 2시간 전까지 설정할 수 있습니다.</p>
           </fieldset>}
       {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}

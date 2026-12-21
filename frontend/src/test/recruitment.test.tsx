@@ -151,6 +151,24 @@ it('생성 응답 유실 후 시간이 지나도 같은 요청 키와 payload로
  } finally { now.mockRestore() }
 })
 
+it('모집 달력과 시·분 선택으로 시작 시간을 지정하면 2시간 전으로 마감한다', async () => {
+  setup('/groups/1/recruitments/new')
+  const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', {timeZone:'Asia/Seoul'})
+  await userEvent.click(screen.getByText('달력에서 날짜 선택'))
+  let day = screen.queryByRole('button', {name:tomorrow})
+  if (!day) {
+    await userEvent.click(screen.getByRole('button', {name:'다음 달'}))
+    day = screen.getByRole('button', {name:tomorrow})
+  }
+  await userEvent.click(day)
+  expect(screen.getByLabelText('날짜')).toHaveValue(tomorrow)
+  await userEvent.click(screen.getByText('시·분 직접 선택'))
+  await userEvent.selectOptions(screen.getByRole('combobox', {name:'시'}), '21')
+  await userEvent.selectOptions(screen.getByRole('combobox', {name:'분'}), '35')
+  expect(screen.getByLabelText('시간')).toHaveValue('21:35')
+  expect(screen.getByText('마감 예정: ' + tomorrow + ' 19:35 (한국시간)')).toBeInTheDocument()
+})
+
 it('응답 마감의 빠른 선택과 30일 이내 직접 날짜·시간 입력을 지원한다', async () => {
   setup('/groups/1/recruitments/new')
   expect(screen.getByRole('button', {name:'7일'})).toHaveAttribute('aria-pressed','true')

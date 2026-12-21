@@ -245,3 +245,16 @@
 .recruitment-progress progress::-webkit-progress-bar { background:var(--ps-field-bg); }
 .recruitment-progress progress::-webkit-progress-value { background:currentColor;border-radius:999px; }
 .recruitment-progress progress::-moz-progress-bar { background:currentColor;border-radius:999px; }
+
+.ps-datetime-pickers { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem; }
+.ps-datetime-pickers details { min-width:0; }
+.ps-datetime-pickers details[open] { grid-column:1/-1; }
+.ps-datetime-pickers summary { cursor:pointer;border:1px solid var(--ps-border);border-radius:8px;padding:.55rem .65rem;background:var(--ps-button-bg); }
+.ps-datetime-calendar,.ps-datetime-clock { margin-top:.55rem;border:1px solid var(--ps-border);border-radius:8px;padding:.6rem; }
+.ps-datetime-calendar-nav { display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin-bottom:.5rem; }
+.ps-datetime-calendar-grid { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center; }
+.ps-datetime-calendar-grid button { min-height:36px;padding:0;border:1px solid var(--ps-border);border-radius:6px;background:var(--ps-field-bg);color:inherit; }
+.ps-datetime-calendar-grid button[aria-pressed=true] { background:#7042a6;border-color:#c496f4; }
+.ps-datetime-calendar-grid button:disabled { opacity:.45; }
+.ps-datetime-clock { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem; }
+.ps-datetime-clock select { min-height:42px;border-radius:8px;background:var(--ps-field-bg);color:inherit; }
