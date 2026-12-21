@@ -99,6 +99,27 @@ class RecruitmentIntegrationTest {
             .andExpect(jsonPath("$.upcoming[0].participatingCount").value(1));
     }
 
+    @Test void manualConfirmationPreservesCountsAndShowsAnUnderfilledPlannedMeeting() throws Exception {
+        var input=form("Confirmed meeting",5);
+        long id=create(owner,UUID.randomUUID().toString(),input);
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        mvc.perform(auth(post(uri(first,id)+"/confirm"),first)).andExpect(status().isForbidden());
+        for(int attempt=0;attempt<2;attempt++) {
+            mvc.perform(auth(post(uri(owner,id)+"/confirm"),owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closeReason").value("CONFIRMED"))
+                .andExpect(jsonPath("$.capacity").value(5))
+                .andExpect(jsonPath("$.participatingCount").value(1));
+        }
+        assertThat(voteStatus(first,id,"DECLINED")).isEqualTo(409);
+        mvc.perform(auth(get(base(owner)+"/home"),owner))
+            .andExpect(jsonPath("$.upcoming[0].recruitmentId").value(id))
+            .andExpect(jsonPath("$.monthlySuccess").value(1));
+        var date=OffsetDateTime.parse((String)input.get("startsAt")).atZoneSameInstant(java.time.ZoneId.of("Asia/Seoul")).toLocalDate();
+        mvc.perform(auth(get(base(owner)+"/calendar").param("from",date.toString()).param("to",date.toString()),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].meetings[0].recruitmentId").value(id));
+    }
+
     @Test void plannedDeadlineMustBeBetweenTwoHoursAndSevenDaysAndAtLeastTwoHoursBeforeStart() throws Exception {
         var now=OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
         var input=new HashMap<>(form("Deadline validation",2));
@@ -160,6 +181,23 @@ class RecruitmentIntegrationTest {
             .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1))
             .andExpect(jsonPath("$.participants.length()").value(0));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_success WHERE source_id=?",Long.class,id)).isZero();
+    }
+
+    @Test void instantRecruitmentCanBeConfirmedInsteadOfCancelled() throws Exception {
+        var time=ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
+        Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));
+        var data=Map.of("title","Instant confirmed","description","","capacity",3,"durationMinutes",15);
+        var created=mvc.perform(body(auth(post(base(owner)+"/instant"),owner)
+            .header("Idempotency-Key",UUID.randomUUID().toString()),data))
+            .andExpect(status().isCreated()).andReturn();
+        long id=json.readTree(created.getResponse().getContentAsByteArray()).get("recruitmentId").asLong();
+        mvc.perform(auth(post(uri(owner,id)+"/confirm"),owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.closeReason").value("CONFIRMED"))
+            .andExpect(jsonPath("$.participatingCount").value(1))
+            .andExpect(jsonPath("$.capacity").value(3));
+        assertThat(jdbc.queryForObject("SELECT manually_confirmed FROM recruitment_success WHERE source_id=?",Boolean.class,id)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT title FROM in_app_notification WHERE event_key=?",String.class,
+            "recruitment-closed:"+id)).isEqualTo("모임 확정");
     }
 
     @Test void instantRecruitmentIsIsolatedAndCancelable() throws Exception {

@@ -13,10 +13,11 @@ function recruitmentStatusText(item: Recruitment) {
 }
 
 export function RecruitmentStatus({ item, capacityOnly = false }: { item: Recruitment; capacityOnly?: boolean }) {
-  const full = capacityOnly || item.status === 'FULL'
+  const confirmed = item.closeReason === 'CONFIRMED'
+  const full = capacityOnly || item.status === 'FULL' || confirmed
   return <span className={'recruitment-status recruitment-status--' + (full ? 'full' : item.status.toLowerCase())}>
     {full && <UsersRound size={14} aria-hidden="true" />}
-    {full ? statusLabel.FULL : recruitmentStatusText(item)}
+    {confirmed ? '모임 확정' : full ? statusLabel.FULL : recruitmentStatusText(item)}
   </span>
 }
 

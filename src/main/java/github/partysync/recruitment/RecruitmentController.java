@@ -71,6 +71,11 @@ public class RecruitmentController {
         service.close(groupId,id,member);
         return ResponseEntity.noContent().build();
     }
+    @PostMapping("/{id}/confirm")
+    public Detail confirm(@PathVariable @Positive long groupId,@PathVariable @Positive long id,
+                          @AuthenticationPrincipal MemberPrincipal member) {
+        return service.confirm(groupId,id,member);
+    }
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable @Positive long groupId,@PathVariable @Positive long id,
                                        @AuthenticationPrincipal MemberPrincipal member) {

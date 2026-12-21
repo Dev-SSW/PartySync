@@ -35,6 +35,18 @@ public class RecruitmentSettlement {
         captureCounts(groupId, "r.id=?", recruitmentId, true);
     }
 
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void captureConfirmed(long groupId, long id, java.sql.Timestamp boundary) {
+        captureCounts(groupId, "r.id=?", id, false);
+        db.update("""
+            INSERT INTO recruitment_success(source_id,group_id,recruitment_type,capacity,
+                participating_count,closed_at,manually_confirmed)
+            SELECT id,group_id,recruitment_type,capacity,final_participating_count,?,TRUE
+            FROM recruitment WHERE group_id=? AND id=? AND status='OPEN'
+            ON CONFLICT(source_id) DO NOTHING
+            """,boundary,groupId,id);
+    }
+
     private void captureCounts(long groupId, String condition, Object value, boolean fullOnly) {
         db.update("""
             UPDATE recruitment r SET final_participating_count=s.participating,
