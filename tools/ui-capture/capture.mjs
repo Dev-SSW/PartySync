@@ -5,6 +5,8 @@ import { mockApi, user, group } from './mock-api.mjs';
 
 const base = process.env.CAPTURE_BASE_URL || 'http://localhost:5173';
 const out = process.env.CAPTURE_OUTPUT || 'ui-capture-output';
+const onlyScreens = process.env.CAPTURE_SCREENS?.split(',');
+const onlyViewports = process.env.CAPTURE_VIEWPORTS?.split(',');
 const revision = process.env.GITHUB_SHA || process.env.CAPTURE_REVISION || 'local';
 const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
@@ -32,6 +34,8 @@ const pages = [
  ['G-03-create-party-member','/groups/new','owner','.create-scene .party-entry-form'],
  ['G-04-join','/join','public','h1'],
  ['G-07-not-found','/does-not-exist','public','h1'],
+ ['A-password-change','/account','owner','.password-change-actions','', 'password-change'],
+ ['B-date-poll','/groups/1/posts/polls/new','owner','.board-poll-date-selection','', 'date-poll'],
  ['A-07-account','/account','owner','.account-page'],
  ['A-08-parties','/account/groups','owner','h1'],
  ['A-06-recovery','/account/recovery','owner','h1'],
@@ -230,6 +234,12 @@ async function interact(page,scenario){
    await page.getByRole('link',{name:'주간 일정',exact:true}).click();break;
   case 'repeating':
    await page.getByRole('link',{name:'반복 일정',exact:true}).click();break;
+  case 'password-change':
+   await page.getByRole('button',{name:'비밀번호 변경',exact:true}).click();
+   break;
+  case 'date-poll':
+   await page.getByRole('radio',{name:'날짜',exact:true}).check();
+   break;
   case 'recovery':
    await page.getByRole('button',{name:/복구 코드 관리/}).first().click();break;
   case 'chat':
@@ -322,6 +332,28 @@ async function capture(browser,viewport,scenario){
     return rect.width>0&&rect.height>0&&getComputedStyle(element).visibility!=='hidden'
       &&(element.scrollWidth>element.clientWidth+3 || getComputedStyle(element).whiteSpace!=='nowrap');
   }).map(element=>element.textContent?.trim().slice(0,60)||element.getAttribute('aria-label')||'button').slice(0,8));
+  const typography = await tab.evaluate(async () => {
+    const loaded = await document.fonts.load('400 15px "Wanted Sans Variable"', '파티싱크');
+    return getComputedStyle(document.body).fontFamily.includes('Wanted Sans Variable') &&
+      loaded.some(font => font.status === 'loaded');
+  }).catch(() => false);
+  if(!typography){visible=false;warnings.add('SELF_HOSTED_FONT_NOT_LOADED');}
+  if(!viewport.isMobile && ['A-07-account','A-recovery-panel'].includes(scenario.id)){
+    const aligned=await tab.evaluate(()=>{
+      const left=document.querySelector('.account-security-main')?.getBoundingClientRect();
+      const right=document.querySelector('#recovery-account-panel')?.getBoundingClientRect();
+      return left&&right&&Math.abs(left.bottom-right.bottom)<2;
+    });
+    if(!aligned){visible=false;warnings.add('ACCOUNT_PANELS_NOT_ALIGNED');}
+  }
+  if(scenario.id==='A-password-change' && visible){
+    const background=await tab.locator('.password-change-actions .primary').evaluate(el=>getComputedStyle(el).backgroundColor);
+    if(background!=='rgb(135, 64, 220)'){visible=false;warnings.add('PASSWORD_SAVE_BACKGROUND_INVALID');}
+  }
+  if(scenario.id==='B-date-poll' && visible){
+    const width=(await tab.locator('.board-poll-date-selection .ps-datetime-calendar').boundingBox())?.width;
+    if(!width||width>310){visible=false;warnings.add('DATE_POLL_CALENDAR_TOO_WIDE');}
+  }
   entry.actionButtonOverflows=buttonOverflows;
   if(buttonOverflows.length){warnings.add('ACTION_BUTTON_LINE_WRAP_OR_OVERFLOW: '+buttonOverflows.join(', '));}
   if(scenario.id==='P-03-recruitments'){
@@ -408,7 +440,7 @@ async function capture(browser,viewport,scenario){
   }
   if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-recruitment-schedule-pickers'].includes(scenario.id)) {
     const picker=tab.locator('.ps-datetime-fields').first();
-    if(await picker.locator('.ps-date-picker, .ps-datetime-locked').count()!==1 ||
+    if(await picker.locator('.ps-datetime-calendar, .ps-datetime-locked').count()!==1 ||
        await picker.locator('.ps-datetime-clock select').count()!==3){
       visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
     }
@@ -474,6 +506,8 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  for(const viewport of setups)for(const scenario of cases){
+  if(onlyScreens && !onlyScreens.includes(scenario.id))continue;
+  if(onlyViewports && !onlyViewports.includes(viewport.id))continue;
   if(viewport.focusOnly && !viewport.focusOnly.includes(scenario.id))continue;
   if(scenario.mobileOnly && !viewport.isMobile)continue;
   await capture(browser,viewport,scenario);

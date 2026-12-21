@@ -1,12 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { CalendarDateField, DateTimeFields } from './DateTimeFields'
+import { CalendarDaysPicker, DateTimeFields } from './DateTimeFields'
 
 describe('투표 날짜·시간 선택기', () => {
   it('범위 밖 날짜를 비활성화하고 선택한 날짜만 돌려준다', async () => {
     const onChange = vi.fn()
-    render(<CalendarDateField value="" minDate="2030-01-05" maxDate="2030-01-12" onChange={onChange}/>)
-    await userEvent.click(screen.getByLabelText('날짜 선택'))
+    render(<CalendarDaysPicker selected={[]} minDate="2030-01-05" maxDate="2030-01-12" onSelect={onChange}/>)
     expect((await screen.findByRole<HTMLButtonElement>('button', {name:'2030-01-04'})).disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', {name:'2030-01-13'}).disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', {name:'다음 달'}).disabled).toBe(true)

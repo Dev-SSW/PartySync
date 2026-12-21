@@ -1,6 +1,3 @@
-.ps-date-picker { min-width:0; }
-.ps-date-picker summary { cursor:pointer;border:1px solid var(--ps-border);border-radius:8px;padding:.65rem;background:var(--ps-button-bg); }
-.ps-date-picker summary strong { margin-inline-start:.35rem; }
 .ps-datetime-calendar { margin-top:.55rem;border:1px solid var(--ps-border);border-radius:8px;padding:.6rem; }
 .ps-datetime-calendar-nav { display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin-bottom:.5rem; }
 .ps-datetime-calendar-grid { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center; }
@@ -16,9 +13,8 @@
 .voting-deadline-switch input:checked { background:#7042a6; }
 .voting-deadline-switch input:checked::before { transform:translateX(16px);background:white; }
 .voting-deadline-switch input:focus-visible { outline:2px solid var(--ps-focus);outline-offset:2px; }
-.board-poll-date-selection .ps-datetime-calendar { width:100%;padding:clamp(.4rem,2vw,1rem); }
-.board-poll-date-selection .ps-datetime-calendar-grid { gap:clamp(3px,1.1vw,8px); }
-.board-poll-date-selection .ps-datetime-calendar-grid button { min-height:clamp(36px,7vw,60px);font-size:clamp(.8rem,2vw,1.05rem); }
+.board-poll-date-selection .ps-datetime-calendar { width:100%;max-width:22rem;padding:.6rem; }
+.board-poll-date-selection .ps-datetime-calendar-grid button { min-height:36px; }
 .board-poll-date-selection .ps-datetime-calendar-grid button:disabled { opacity:.38; }
 .board-poll-date-selection .board-poll-picked-dates { display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0 0;padding:0;list-style:none; }
 .board-poll-picked-dates button { font-variant-numeric:tabular-nums; }

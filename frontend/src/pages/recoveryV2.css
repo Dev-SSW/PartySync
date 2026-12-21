@@ -74,4 +74,9 @@
 .account-security-grid { align-items:stretch; }
 .account-security-grid .account-recovery-aside { width:100%; max-width:none; min-width:0; }
 @media(min-width:761px){.account-security-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-.account-security-grid #recovery-account-panel { block-size:clamp(28rem,62vh,36rem);min-block-size:0;overflow:auto; }
+@media(min-width:761px){
+  .account-security-grid #recovery-account-panel { block-size:0; min-block-size:100%; overflow:auto; }
+}
+@media(max-width:760px){
+  .account-security-grid #recovery-account-panel { block-size:28rem; overflow:auto; }
+}

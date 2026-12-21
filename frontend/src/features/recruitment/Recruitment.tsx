@@ -561,7 +561,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <div className="recruitment-compact-core">
           <DateTimeFields value={startsAt} disabled={submit.isPending}
             fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
-            minDate={todayInSeoul()} initiallyOpen keepOpen summaryLabel="모임 시작"
+            minDate={todayInSeoul()} summaryLabel="모임 시작"
             onChange={next => {
               setStartsAt(next)
               if (!editing && !customDeadline) setDeadline(proposedDeadline(next))
