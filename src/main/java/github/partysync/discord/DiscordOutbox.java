@@ -14,8 +14,10 @@ public class DiscordOutbox {
         SELECT r.group_id,r.id,c.generation,r.recruitment_type,r.title,r.starts_at,r.response_deadline,r.capacity,
             coalesce(r.final_participating_count,s.participating_count,p.total)::int AS participants,
             CASE WHEN r.cancelled THEN 'CANCELLED'
+                 WHEN r.manually_confirmed THEN 'CONFIRMED'
                  WHEN s.source_id IS NOT NULL THEN 'SUCCESS'
-                 WHEN r.status='CLOSED' THEN 'CLOSED'
+                 WHEN r.status='CLOSED' AND r.updated_at<r.response_deadline THEN 'MANUAL'
+                 WHEN r.status='CLOSED' THEN 'DEADLINE'
                  WHEN p.total>=r.capacity THEN 'FULL' ELSE 'OPEN' END AS meeting_status
         FROM recruitment r JOIN discord_connection c ON c.group_id=r.group_id
         LEFT JOIN recruitment_success s ON s.source_id=r.id
