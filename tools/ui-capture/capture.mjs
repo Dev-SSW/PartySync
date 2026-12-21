@@ -235,7 +235,7 @@ async function interact(page,scenario){
   case 'repeating':
    await page.getByRole('link',{name:'반복 일정',exact:true}).click();break;
   case 'password-change':
-   await page.getByRole('button',{name:'변경',exact:true}).click();
+   await page.getByRole('button',{name:'비밀번호 변경',exact:true}).click();
    break;
   case 'date-poll':
    await page.getByRole('radio',{name:'날짜',exact:true}).check();
