@@ -3,8 +3,8 @@
 > GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.
 > 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.
 
-- 기준 커밋: 3a801c15a6a31e79e5e037ac1260ece9db328544
-- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/49739632831
+- 기준 커밋: b29fe8148b204ac4b70b5567735fabe97aeed544
+- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/50794483062
 - 전체 기록: [manifest.json](manifest.json)
 
 | 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |
@@ -20,6 +20,7 @@
 | A-06-recovery | [PNG](desktop/A-06-recovery.png) | [PNG](mobile/A-06-recovery.png) | [PNG](mobile-viewport/A-06-recovery.png) | desktop:ok, mobile:ok |
 | A-07-account | [PNG](desktop/A-07-account.png) | [PNG](mobile/A-07-account.png) | [PNG](mobile-viewport/A-07-account.png) | desktop:ok, mobile:ok |
 | A-08-parties | [PNG](desktop/A-08-parties.png) | [PNG](mobile/A-08-parties.png) | [PNG](mobile-viewport/A-08-parties.png) | desktop:ok, mobile:ok |
+| A-password-change | [PNG](desktop/A-password-change.png) | [PNG](mobile/A-password-change.png) | [PNG](mobile-viewport/A-password-change.png) | desktop:ok, mobile:ok |
 | A-recovery-panel | [PNG](desktop/A-recovery-panel.png) | [PNG](mobile/A-recovery-panel.png) | [PNG](mobile-viewport/A-recovery-panel.png) | desktop:ok, mobile:ok |
 | AD-00-access-denied | [PNG](desktop/AD-00-access-denied.png) | [PNG](mobile/AD-00-access-denied.png) | [PNG](mobile-viewport/AD-00-access-denied.png) | desktop:ok, mobile:ok |
 | AD-01-dashboard | [PNG](desktop/AD-01-dashboard.png) | [PNG](mobile/AD-01-dashboard.png) | [PNG](mobile-viewport/AD-01-dashboard.png) | desktop:ok, mobile:ok |
@@ -41,6 +42,8 @@
 | B-05-edit-post | [PNG](desktop/B-05-edit-post.png) | [PNG](mobile/B-05-edit-post.png) | [PNG](mobile-viewport/B-05-edit-post.png) | desktop:ok, mobile:ok |
 | B-06-categories | [PNG](desktop/B-06-categories.png) | [PNG](mobile/B-06-categories.png) | [PNG](mobile-viewport/B-06-categories.png) | desktop:ok, mobile:ok |
 | B-07-new-poll-custom | [PNG](desktop/B-07-new-poll-custom.png) | [PNG](mobile/B-07-new-poll-custom.png) | [PNG](mobile-viewport/B-07-new-poll-custom.png) | desktop:ok, mobile:ok |
+| B-comment-reply | [PNG](desktop/B-comment-reply.png) | [PNG](mobile/B-comment-reply.png) | [PNG](mobile-viewport/B-comment-reply.png) | desktop:ok, mobile:ok |
+| B-date-poll | [PNG](desktop/B-date-poll.png) | [PNG](mobile/B-date-poll.png) | [PNG](mobile-viewport/B-date-poll.png) | desktop:ok, mobile:ok |
 | G-01-home | [PNG](desktop/G-01-home.png) | [PNG](mobile/G-01-home.png) | [PNG](mobile-viewport/G-01-home.png) | desktop:ok, mobile:ok |
 | G-02-launch-home-redirect | [PNG](desktop/G-02-launch-home-redirect.png) | [PNG](mobile/G-02-launch-home-redirect.png) | [PNG](mobile-viewport/G-02-launch-home-redirect.png) | desktop:ok, mobile:ok |
 | G-03-create-party | [PNG](desktop/G-03-create-party.png) | [PNG](mobile/G-03-create-party.png) | [PNG](mobile-viewport/G-03-create-party.png) | desktop:ok, mobile:ok |
@@ -60,6 +63,7 @@
 | L-02-games | [PNG](desktop/L-02-games.png) | [PNG](mobile/L-02-games.png) | [PNG](mobile-viewport/L-02-games.png) | desktop:ok, mobile:ok |
 | L-03-team-balancer | [PNG](desktop/L-03-team-balancer.png) | [PNG](mobile/L-03-team-balancer.png) | [PNG](mobile-viewport/L-03-team-balancer.png) | desktop:ok, mobile:ok |
 | L-04-team-result | [PNG](desktop/L-04-team-result.png) | [PNG](mobile/L-04-team-result.png) | [PNG](mobile-viewport/L-04-team-result.png) | desktop:ok, mobile:ok |
+| L-ladder | [PNG](desktop/L-ladder.png) | [PNG](mobile/L-ladder.png) | [PNG](mobile-viewport/L-ladder.png) | desktop:ok, mobile:ok |
 | M-01-management | [PNG](desktop/M-01-management.png) | [PNG](mobile/M-01-management.png) | [PNG](mobile-viewport/M-01-management.png) | desktop:ok, mobile:ok |
 | M-02-members | [PNG](desktop/M-02-members.png) | [PNG](mobile/M-02-members.png) | [PNG](mobile-viewport/M-02-members.png) | desktop:ok, mobile:ok |
 | M-02-members-role | [PNG](desktop/M-02-members-role.png) | [PNG](mobile/M-02-members-role.png) | [PNG](mobile-viewport/M-02-members-role.png) | desktop:ok, mobile:ok |
@@ -67,6 +71,8 @@
 | M-04-settings | [PNG](desktop/M-04-settings.png) | [PNG](mobile/M-04-settings.png) | [PNG](mobile-viewport/M-04-settings.png) | desktop:ok, mobile:ok |
 | M-04-settings-role | [PNG](desktop/M-04-settings-role.png) | [PNG](mobile/M-04-settings-role.png) | [PNG](mobile-viewport/M-04-settings-role.png) | desktop:ok, mobile:ok |
 | M-05-help | [PNG](desktop/M-05-help.png) | [PNG](mobile/M-05-help.png) | [PNG](mobile-viewport/M-05-help.png) | desktop:ok, mobile:ok |
+| M-06-discord | [PNG](desktop/M-06-discord.png) | [PNG](mobile/M-06-discord.png) | [PNG](mobile-viewport/M-06-discord.png) | desktop:ok, mobile:ok |
+| M-06-discord-empty | [PNG](desktop/M-06-discord-empty.png) | [PNG](mobile/M-06-discord-empty.png) | [PNG](mobile-viewport/M-06-discord-empty.png) | desktop:ok, mobile:ok |
 | M-member-transfer | [PNG](desktop/M-member-transfer.png) | [PNG](mobile/M-member-transfer.png) | [PNG](mobile-viewport/M-member-transfer.png) | desktop:ok, mobile:ok |
 | N-01-notifications | [PNG](desktop/N-01-notifications.png) | [PNG](mobile/N-01-notifications.png) | [PNG](mobile-viewport/N-01-notifications.png) | desktop:ok, mobile:ok |
 | N-02-notification-settings | [PNG](desktop/N-02-notification-settings.png) | [PNG](mobile/N-02-notification-settings.png) | [PNG](mobile-viewport/N-02-notification-settings.png) | desktop:ok, mobile:ok |
@@ -89,6 +95,7 @@
 | O-15-support-public-compose | [PNG](desktop/O-15-support-public-compose.png) | [PNG](mobile/O-15-support-public-compose.png) | [PNG](mobile-viewport/O-15-support-public-compose.png) | desktop:ok, mobile:ok |
 | O-16-support-privacy-public | [PNG](desktop/O-16-support-privacy-public.png) | [PNG](mobile/O-16-support-privacy-public.png) | [PNG](mobile-viewport/O-16-support-privacy-public.png) | desktop:ok, mobile:ok |
 | O-17-support-report-public | [PNG](desktop/O-17-support-report-public.png) | [PNG](mobile/O-17-support-report-public.png) | [PNG](mobile-viewport/O-17-support-report-public.png) | desktop:ok, mobile:ok |
+| P-00-party-home | [PNG](desktop/P-00-party-home.png) | [PNG](mobile/P-00-party-home.png) | [PNG](mobile-viewport/P-00-party-home.png) | desktop:ok, mobile:ok |
 | P-01-calendar | [PNG](desktop/P-01-calendar.png) | [PNG](mobile/P-01-calendar.png) | [PNG](mobile-viewport/P-01-calendar.png) | desktop:ok, mobile:ok |
 | P-03-recruitments | [PNG](desktop/P-03-recruitments.png) | [PNG](mobile/P-03-recruitments.png) | [PNG](mobile-viewport/P-03-recruitments.png) | desktop:ok, mobile:ok |
 | P-03-recruitments-empty | [PNG](desktop/P-03-recruitments-empty.png) | [PNG](mobile/P-03-recruitments-empty.png) | [PNG](mobile-viewport/P-03-recruitments-empty.png) | desktop:ok, mobile:ok |
@@ -98,8 +105,13 @@
 | R-01-recruitment-create | [PNG](desktop/R-01-recruitment-create.png) | [PNG](mobile/R-01-recruitment-create.png) | [PNG](mobile-viewport/R-01-recruitment-create.png) | desktop:ok, mobile:ok |
 | R-03-recruitment-detail | [PNG](desktop/R-03-recruitment-detail.png) | [PNG](mobile/R-03-recruitment-detail.png) | [PNG](mobile-viewport/R-03-recruitment-detail.png) | desktop:ok, mobile:ok |
 | R-04-recruitment-edit | [PNG](desktop/R-04-recruitment-edit.png) | [PNG](mobile/R-04-recruitment-edit.png) | [PNG](mobile-viewport/R-04-recruitment-edit.png) | desktop:ok, mobile:ok |
+| R-calendar-create | [PNG](desktop/R-calendar-create.png) | [PNG](mobile/R-calendar-create.png) | [PNG](mobile-viewport/R-calendar-create.png) | desktop:ok, mobile:ok |
+| R-full-recruitment-detail | [PNG](desktop/R-full-recruitment-detail.png) | [PNG](mobile/R-full-recruitment-detail.png) | [PNG](mobile-viewport/R-full-recruitment-detail.png) | desktop:ok, mobile:ok |
+| R-instant-recruitment-detail | [PNG](desktop/R-instant-recruitment-detail.png) | [PNG](mobile/R-instant-recruitment-detail.png) | [PNG](mobile-viewport/R-instant-recruitment-detail.png) | desktop:ok, mobile:ok |
+| R-instant-recruitment-modal | [PNG](desktop/R-instant-recruitment-modal.png) | [PNG](mobile/R-instant-recruitment-modal.png) | [PNG](mobile-viewport/R-instant-recruitment-modal.png) | desktop:ok, mobile:ok |
 | R-recruitment-create-modal | [PNG](desktop/R-recruitment-create-modal.png) | [PNG](mobile/R-recruitment-create-modal.png) | [PNG](mobile-viewport/R-recruitment-create-modal.png) | desktop:ok, mobile:ok |
 | R-recruitment-modal | [PNG](desktop/R-recruitment-modal.png) | [PNG](mobile/R-recruitment-modal.png) | [PNG](mobile-viewport/R-recruitment-modal.png) | desktop:ok, mobile:ok |
+| R-recruitment-schedule-pickers | [PNG](desktop/R-recruitment-schedule-pickers.png) | [PNG](mobile/R-recruitment-schedule-pickers.png) | [PNG](mobile-viewport/R-recruitment-schedule-pickers.png) | desktop:ok, mobile:ok |
 | S-01-schedule | [PNG](desktop/S-01-schedule.png) | [PNG](mobile/S-01-schedule.png) | [PNG](mobile-viewport/S-01-schedule.png) | desktop:ok, mobile:ok |
 | S-repeating-tab | [PNG](desktop/S-repeating-tab.png) | [PNG](mobile/S-repeating-tab.png) | [PNG](mobile-viewport/S-repeating-tab.png) | desktop:ok, mobile:ok |
 | S-week-tab | [PNG](desktop/S-week-tab.png) | [PNG](mobile/S-week-tab.png) | [PNG](mobile-viewport/S-week-tab.png) | desktop:ok, mobile:ok |
