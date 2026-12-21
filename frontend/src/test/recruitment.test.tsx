@@ -169,10 +169,13 @@ it('모집 날짜와 5분 단위 시작 시각을 고르면 2시간 전으로 �
   expect(screen.getByText('마감 예정: ' + tomorrow + ' 19:35 (한국시간)')).toBeInTheDocument()
 })
 
-it('응답 마감 버튼을 열면 7일 범위 밖 날짜가 비활성화된다', async () => {
+it('모임 시작과 응답 마감 선택을 2시간 기준으로 제한한다', async () => {
   const now=vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-12-07T03:00:00Z'))
   try {
     setup('/groups/1/recruitments/new')
+    await chooseStart(seoulDay(0))
+    expect(within(screen.getByLabelText('시')).queryByRole('option', {name:'3'})).not.toBeInTheDocument()
+    expect(within(screen.getByLabelText('시')).getByRole('option', {name:'4'})).toBeInTheDocument()
     await chooseStart(seoulDay(10))
     const toggle = screen.getByRole('switch', {name:/투표 마감/})
     expect(toggle).not.toBeChecked()
@@ -180,6 +183,10 @@ it('응답 마감 버튼을 열면 7일 범위 밖 날짜가 비활성화된다'
     const calendar = within(screen.getAllByRole('group', {name:'날짜 달력'})[1])
     expect(await calendar.findByRole('button', {name:seoulDay(8)})).toBeDisabled()
     expect(calendar.getByRole('button', {name:seoulDay(7)})).toBeEnabled()
+    await userEvent.click(calendar.getByRole('button', {name:seoulDay(0)}))
+    const deadlineHour = screen.getAllByLabelText('시')[1]
+    expect(within(deadlineHour).queryByRole('option', {name:'1'})).not.toBeInTheDocument()
+    expect(within(deadlineHour).getByRole('option', {name:'2'})).toBeInTheDocument()
     await userEvent.click(calendar.getByRole('button', {name:seoulDay(7)}))
     await userEvent.click(toggle)
     expect(screen.getByText('마감 예정: ' + seoulDay(3) + ' 12:00 (한국시간)')).toBeInTheDocument()
