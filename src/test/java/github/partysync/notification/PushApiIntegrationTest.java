@@ -183,7 +183,7 @@ class PushApiIntegrationTest {
             INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
                 capacity,idempotency_key,payload_hash)
             VALUES (?,?,'Restricted push poll',now()+interval '3 days',
-                now()+interval '1 day',5,?,?) RETURNING id
+                now()+interval '2 days',5,?,?) RETURNING id
             """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"a".repeat(64));
         tx.executeWithoutResult(status->recruitmentPush.enqueue(groupId,recruitmentId,actor,
             "restricted-recruitment-test","CREATED",null));
