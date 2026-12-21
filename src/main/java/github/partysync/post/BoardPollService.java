@@ -5,7 +5,6 @@ import github.partysync.group.GroupService;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import github.partysync.notification.InAppNotifications;
 import github.partysync.notification.EngagementPushNotifications;
-import github.partysync.chat.PartyChatService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,13 +26,12 @@ public class BoardPollService {
     private final GroupService groups;
     private final InAppNotifications inbox;
     private final EngagementPushNotifications engagement;
-    private final PartyChatService chats;
     private final TransactionTemplate writes;
 
     public BoardPollService(JdbcTemplate db, GroupService groups, InAppNotifications inbox,
-                            PartyChatService chats,EngagementPushNotifications engagement,
+                            EngagementPushNotifications engagement,
                             PlatformTransactionManager manager) {
-        this.db=db; this.groups=groups; this.inbox=inbox; this.chats=chats;this.engagement=engagement;
+        this.db=db; this.groups=groups; this.inbox=inbox;this.engagement=engagement;
         this.writes=new TransactionTemplate(manager);
     }
 
@@ -102,7 +100,6 @@ public class BoardPollService {
                       postId,i,v.labels.get(i));
         String title=db.queryForObject(
             "SELECT title FROM post WHERE id=? AND group_id=?",String.class,postId,groupId);
-        chats.announceBoardPoll(groupId,postId,actor,title);
         inbox.emit(actor,"BOARD_POLL","새 게시판 투표","새 게시판 투표가 등록됐어요: "+title,
             postId,null,null,null,"board-poll-created:"+postId);
         engagement.enqueueBoardPollCreated(groupId,postId,actor);
