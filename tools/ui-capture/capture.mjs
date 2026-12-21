@@ -215,6 +215,7 @@ async function interact(page,scenario){
    if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
   case 'poll-custom': {
+   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
    const options=page.locator('.board-poll-options-editor');
    const before=await options.evaluate(element=>element.offsetTop);
    await page.getByRole('switch',{name:/투표 마감/}).click();
