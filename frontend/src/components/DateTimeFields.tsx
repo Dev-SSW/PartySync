@@ -1,126 +1,127 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { monthDates, monthStart, moveMonth } from '../utils/month'
 import { CALENDAR_DAY_LABELS } from '../utils/schedule'
+import './dateTimeFields.css'
 
-/** Keep date/time fields in Korea local time; callers remain responsible for ISO conversion. */
-export function todayInSeoul(offsetDays = 0): string {
-  return new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('sv-SE', {
-    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
-  })
+const pad = (value: number) => String(value).padStart(2, '0')
+export function seoulDateTime(timestamp: number) {
+  return new Date(timestamp + 9 * 3_600_000).toISOString().slice(0, 16)
 }
+export function todayInSeoul(offsetDays = 0): string {
+  return seoulDateTime(Date.now() + offsetDays * 86_400_000).slice(0, 10)
+}
+export const deadlineMinimum = (now: number) => now + 3 * 3_600_000
+export const deadlineMaximum = (now: number) => now + 7 * 86_400_000
+export const fiveMinutes = 5 * 60_000
 
-type DateTimeFieldsProps = {
+type DateField = {
   value: string
-  onChange: (nextValue: string) => void
-  disabled?: boolean
-  fixedDate?: string
+  onChange: (date: string) => void
   minDate?: string
   maxDate?: string
-  quickTimes?: readonly string[]
-  defaultTime?: string
-  summaryLabel?: string
-  additionalField?: ReactNode
-  inlinePickers?: boolean
+  disabled?: boolean
+  label?: string
+  initiallyOpen?: boolean
 }
 
-export function DateTimeFields({
-  value, onChange, disabled = false, fixedDate, minDate, maxDate,
-  quickTimes = ['18:00', '19:00', '20:00', '21:00'],
-  defaultTime = '19:00', summaryLabel = '선택한 일시', additionalField, inlinePickers = false,
-}: DateTimeFieldsProps) {
-  const dateId = useId()
-  const timeId = useId()
+export function CalendarDateField({ value, onChange, minDate, maxDate, disabled, label = '날짜', initiallyOpen = false }: DateField) {
+  const preferred = value || minDate || todayInSeoul()
+  const initialDate = minDate && preferred < minDate ? minDate : maxDate && preferred > maxDate ? maxDate : preferred
+  const [month, setMonth] = useState(() => monthStart(initialDate))
+  const [expanded, setExpanded] = useState(initiallyOpen)
+  return <details className="ps-date-picker" open={expanded} onToggle={event => {
+    setExpanded(event.currentTarget.open)
+    if (event.currentTarget.open) setMonth(monthStart(initialDate))
+  }}>
+    <summary aria-label={label + ' 선택'}>{label} <strong>{value || '선택'}</strong></summary>
+    {expanded && <div className="ps-datetime-calendar" aria-label={label + ' 달력'}>
+      <div className="ps-datetime-calendar-nav">
+        <button type="button" className="button small" aria-label="이전 달"
+          disabled={disabled || (!!minDate && month <= monthStart(minDate))}
+          onClick={() => setMonth(moveMonth(month, -1))}>‹</button>
+        <strong aria-live="polite">{Number(month.slice(0, 4))}년 {Number(month.slice(5, 7))}월</strong>
+        <button type="button" className="button small" aria-label="다음 달"
+          disabled={disabled || (!!maxDate && month >= monthStart(maxDate))}
+          onClick={() => setMonth(moveMonth(month, 1))}>›</button>
+      </div>
+      <div className="ps-datetime-calendar-grid">
+        {CALENDAR_DAY_LABELS.map(day => <span key={day}>{day}</span>)}
+        {monthDates(month).map(day => day.slice(0, 7) !== month.slice(0, 7) ? <span key={day}/> :
+          <button key={day} type="button" aria-label={day} aria-pressed={value === day}
+            disabled={disabled || (!!minDate && day < minDate) || (!!maxDate && day > maxDate)}
+            onClick={event => {
+              const picker = event.currentTarget.closest('details')
+              onChange(day)
+              if (picker) { picker.open = false; setExpanded(false); picker.querySelector('summary')?.focus() }
+            }}>{Number(day.slice(8))}</button>)}
+      </div>
+    </div>}
+  </details>
+}
+
+type DateTimeFieldsProps = DateField & {
+  fixedDate?: string
+  minValue?: string
+  maxValue?: string
+  summaryLabel?: string
+}
+
+const times = Array.from({length:288}, (_, index) => pad(Math.floor(index / 12)) + ':' + pad(index % 12 * 5))
+
+export function DateTimeFields({ value, onChange, minDate, maxDate, disabled, fixedDate,
+  minValue, maxValue, initiallyOpen, summaryLabel = '선택한 일시' }: DateTimeFieldsProps) {
   const date = fixedDate ?? value.slice(0, 10)
-  const time = value.slice(11, 16)
-  const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
-  const canEditTime = hasDate && !disabled
-  const [calendarMonth, setCalendarMonth] = useState(() => monthStart(fixedDate || value || minDate || todayInSeoul()))
-  const selectableMonth = monthStart(date || minDate || todayInSeoul())
-  const hours = time.slice(0, 2) || defaultTime.slice(0, 2)
-  const minutes = time.slice(3, 5) || defaultTime.slice(3, 5)
-
-  function changeDate(nextDate: string) {
-    onChange(nextDate ? nextDate + 'T' + (time || defaultTime) : '')
+  const allowed = (day: string) => times.filter(time => {
+    const stamp = day + 'T' + time
+    return (!minValue || stamp >= minValue) && (!maxValue || stamp <= maxValue)
+  })
+  const choices = date ? allowed(date) : []
+  const time = value.slice(11, 16) || (choices.includes('19:00') ? '19:00' : choices[0]) || ''
+  const hour = Number(time.slice(0, 2))
+  const period = hour < 12 ? 'AM' : 'PM'
+  const minute = time.slice(3, 5)
+  function changeDate(next: string) {
+    const nextChoices = allowed(next)
+    const preferred = time || '19:00'
+    const nextTime = nextChoices.includes(preferred) ? preferred : nextChoices.find(option => option >= preferred) ?? nextChoices.at(-1)
+    if (nextTime) onChange(next + 'T' + nextTime)
   }
-
-  function changeTime(nextTime: string) {
-    if (hasDate && /^\d{2}:\d{2}$/.test(nextTime)) onChange(date + 'T' + nextTime)
+  function changeHour(next: string) {
+    const match = choices.find(option => option === next + ':' + minute) ?? choices.find(option => option.startsWith(next + ':'))
+    if (match) onChange(date + 'T' + match)
   }
-
+  const selectableHours = [...new Set(choices.map(option => option.slice(0, 2)))]
+  const shownHours = selectableHours.filter(value => (Number(value) < 12 ? 'AM' : 'PM') === period)
+  const shownMinutes = choices.filter(option => option.startsWith(pad(hour) + ':')).map(option => option.slice(3))
   return <div className="ps-datetime-fields">
-    <div className={additionalField ? 'ps-datetime-grid ps-datetime-grid-expanded' : 'ps-datetime-grid'}>
-      {fixedDate ? <div className="ps-datetime-locked">
-        <span>날짜</span>
-        <strong>{fixedDate}</strong>
-      </div> : <label htmlFor={dateId}>
-        날짜
-        <input id={dateId} type="date" required value={date}
-          min={minDate} max={maxDate} disabled={disabled}
-          onChange={event => changeDate(event.target.value)} />
-      </label>}
-      <label htmlFor={timeId}>
-        시간
-        <input id={timeId} type="time" required step={60} value={time}
-          disabled={!canEditTime}
-          onChange={event => changeTime(event.target.value)} />
-      </label>
-      {additionalField}
+    {fixedDate ? <div className="ps-datetime-locked">날짜 <strong>{fixedDate}</strong></div> :
+      <CalendarDateField value={date} onChange={changeDate} minDate={minDate ?? minValue?.slice(0, 10)}
+        maxDate={maxDate ?? maxValue?.slice(0, 10)} disabled={disabled} initiallyOpen={initiallyOpen} />}
+    <div className="ps-datetime-clock" role="group" aria-label="시간 선택">
+      <label>오전/오후<select aria-label="오전/오후" value={period} disabled={disabled || !choices.length}
+        onChange={event => {
+          const next = pad(hour % 12 + (event.target.value === 'AM' ? 0 : 12))
+          const fallback = selectableHours.find(value => (Number(value) < 12 ? 'AM' : 'PM') === event.target.value)
+          if (selectableHours.includes(next)) changeHour(next)
+          else if (fallback) changeHour(fallback)
+        }}>
+        <option value="AM" disabled={!selectableHours.some(value => Number(value) < 12)}>오전</option>
+        <option value="PM" disabled={!selectableHours.some(value => Number(value) >= 12)}>오후</option>
+      </select></label>
+      <label>시<select aria-label="시" disabled={disabled || !choices.length} value={pad(hour)}
+        onChange={event => changeHour(event.target.value)}>
+        {time && !shownHours.includes(pad(hour)) && <option value={pad(hour)}>{hour % 12 || 12}</option>}
+        {!time && <option value="00">시 선택</option>}
+        {shownHours.map(value => <option key={value} value={value}>{Number(value) % 12 || 12}</option>)}
+      </select></label>
+      <label>분<select aria-label="분" disabled={disabled || !choices.length} value={minute}
+        onChange={event => onChange(date + 'T' + pad(hour) + ':' + event.target.value)}>
+        {!shownMinutes.includes(minute) && <option value={minute}>{minute || '분 선택'}</option>}
+        {shownMinutes.map(value => <option key={value} value={value}>{value}</option>)}
+      </select></label>
     </div>
-    {inlinePickers && <div className="ps-datetime-pickers">
-      {!fixedDate && <details onToggle={event => { if (event.currentTarget.open) setCalendarMonth(selectableMonth) }}>
-        <summary>달력에서 날짜 선택</summary>
-        <div className="ps-datetime-calendar">
-          <div className="ps-datetime-calendar-nav">
-            <button type="button" className="button small" aria-label="이전 달"
-              disabled={disabled || (!!minDate && calendarMonth <= monthStart(minDate))}
-              onClick={() => setCalendarMonth(month => moveMonth(month, -1))}>‹</button>
-            <strong aria-live="polite">{Number(calendarMonth.slice(0, 4))}년 {Number(calendarMonth.slice(5, 7))}월</strong>
-            <button type="button" className="button small" aria-label="다음 달"
-              disabled={disabled || (!!maxDate && calendarMonth >= monthStart(maxDate))}
-              onClick={() => setCalendarMonth(month => moveMonth(month, 1))}>›</button>
-          </div>
-          <div className="ps-datetime-calendar-grid">
-            {CALENDAR_DAY_LABELS.map(day => <span key={day}>{day}</span>)}
-            {monthDates(calendarMonth).map(day => day.slice(0, 7) !== calendarMonth.slice(0, 7) ? <span key={day}/> :
-              <button key={day} type="button" aria-label={day} aria-pressed={date === day}
-                disabled={disabled || (!!minDate && day < minDate) || (!!maxDate && day > maxDate)}
-                onClick={event => {
-                  const picker = event.currentTarget.closest('details')
-                  changeDate(day)
-                  if (picker) {
-                    picker.open = false
-                    picker.querySelector('summary')?.focus()
-                  }
-                }}>
-                {Number(day.slice(8))}
-              </button>)}
-          </div>
-        </div>
-      </details>}
-      <details>
-        <summary>시·분 직접 선택</summary>
-        <div className="ps-datetime-clock">
-          <label>시<select disabled={!canEditTime} value={hours} onChange={event => changeTime(event.target.value + ':' + minutes)}>
-            {Array.from({length:24}, (_, hour) => String(hour).padStart(2, '0')).map(hour => <option key={hour}>{hour}</option>)}
-          </select></label>
-          <label>분<select disabled={!canEditTime} value={minutes} onChange={event => changeTime(hours + ':' + event.target.value)}>
-            {Array.from({length:60}, (_, minute) => String(minute).padStart(2, '0')).map(minute => <option key={minute}>{minute}</option>)}
-          </select></label>
-        </div>
-      </details>
-    </div>}
-    {quickTimes.length > 0 && <div className="ps-datetime-quick-times" role="group" aria-label="빠른 시간 선택">
-      <span>빠른 선택</span>
-      {quickTimes.map(quickTime => <button key={quickTime} type="button"
-        className="button small ps-datetime-quick"
-        aria-pressed={hasDate && time === quickTime}
-        disabled={!canEditTime}
-        onClick={() => changeTime(quickTime)}>{quickTime}</button>)}
-    </div>}
-    <p className="ps-datetime-summary" aria-live="polite">
-      {hasDate && value.slice(11, 16)
-        ? summaryLabel + ': ' + date + ' ' + value.slice(11, 16) + ' (한국시간)'
-        : hasDate ? '선택 날짜: ' + date + ' · 시간을 선택해 주세요.' : '날짜를 먼저 선택해 주세요.'}
-    </p>
+    <p className="ps-datetime-summary" aria-live="polite">{value
+      ? summaryLabel + ': ' + value.replace('T', ' ') + ' (한국시간)'
+      : '날짜를 먼저 선택해 주세요.'}</p>
   </div>
 }

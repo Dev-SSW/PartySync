@@ -9,7 +9,8 @@ import { api, ApiError } from '../../api/client'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
-import { DateTimeFields, todayInSeoul } from '../../components/DateTimeFields'
+import { VotingDeadline } from '../../components/VotingDeadline'
+import { DateTimeFields, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime, todayInSeoul } from '../../components/DateTimeFields'
 import { FullRecruitmentNotice, RecruitmentStatus } from './RecruitmentStatus'
 
 const dateLabel = (value: string) =>
@@ -253,8 +254,13 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
   const [page,setPage]=useState(0)
   const [selectedId,setSelectedId]=useState<number | null>(initialSelection)
   const datePolls=useQuery({
-    queryKey:[...key,'recruitments','by-date',selectedDate,page],
-    queryFn:()=>recruitmentApi.byDate(session!,selectedDate,page),
+    queryKey:[...key,'recruitments','by-date',selectedDate,page,listOnly],
+    queryFn:async()=>{
+      if (!listOnly) return recruitmentApi.byDate(session!,selectedDate,page)
+      const [day] = await recruitmentApi.calendar(session!,selectedDate,selectedDate)
+      const content = day?.meetings ?? []
+      return { content, page:0, size:content.length, totalElements:content.length, hasNext:false }
+    },
     enabled:tab==='list',
   })
   const detail=useQuery({
@@ -361,18 +367,14 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
   </Modal>
 }
 
-const twoHours = 2 * 60 * 60 * 1000
-const thirtyDays = 30 * 86_400_000
+const twoHours = 2 * 3_600_000
 
-function proposedDeadline(startValue: string, days: number): string {
+function proposedDeadline(startValue: string): string {
   const now = Date.now()
   const startTime = Date.parse(startValue + ':00+09:00')
-  if (!Number.isFinite(startTime) || startTime - twoHours <= now) return ''
-  const deadline = Math.min(now + days * 86_400_000, startTime - twoHours)
-  return new Date(deadline).toLocaleString('sv-SE', {
-    timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
-    hour:'2-digit', minute:'2-digit', hour12:false,
-  }).replace(' ', 'T').slice(0,16)
+  if (!Number.isFinite(startTime)) return ''
+  const deadline = Math.floor(Math.min(now + 3 * 86_400_000, startTime - twoHours) / fiveMinutes) * fiveMinutes
+  return deadline >= deadlineMinimum(now) ? seoulDateTime(deadline) : ''
 }
 
 function defaultRecruitmentTime(day: string | undefined, hour: number) {
@@ -390,10 +392,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const navigate = useNavigate(), client = useQueryClient(), location = useLocation()
   const [title, setTitle] = useState(''), [description, setDescription] = useState('')
   const [startsAt, setStartsAt] = useState(() => defaultRecruitmentTime(initialDate,initialHour ?? 19))
-  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,initialHour ?? 19),7))
-  const [closingDays, setClosingDays] = useState(7)
+  const [deadline, setDeadline] = useState(() => proposedDeadline(defaultRecruitmentTime(initialDate,initialHour ?? 19)))
   const [customDeadline, setCustomDeadline] = useState(false)
-  const quickClosingDays = [1, 3, 7, 14, 30] as const
   const [capacity, setCapacity] = useState(5)
   const capacityTouched = useRef(false)
   const capacityInitialized = useRef(false)
@@ -402,7 +402,7 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   })
   const [error, setError] = useState('')
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
-  const initialDraft = useRef({ startsAt, deadline, capacity, closingDays, customDeadline })
+  const initialDraft = useRef({ startsAt, deadline, capacity, customDeadline })
   useEffect(() => {
     if (editing || capacityTouched.current || capacityInitialized.current || !partyMembers.data) return
     capacityInitialized.current=true
@@ -455,7 +455,6 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
   const creatingDirty = !editing && (
     title.length > 0 || description.length > 0 ||
     startsAt !== initialDraft.current.startsAt || deadline !== initialDraft.current.deadline ||
-    capacity !== initialDraft.current.capacity || closingDays !== initialDraft.current.closingDays ||
     customDeadline !== initialDraft.current.customDeadline
   )
   useUnsaved(!savedDestination && !submit.isSuccess && (editingDirty || creatingDirty),
@@ -477,19 +476,19 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       if (popParent) { event.preventDefault(); navigate(-1) }
     } }
-  const latestDeadline = proposedDeadline(startsAt, 30).slice(0, 10) || todayInSeoul(30)
+  const latestDeadline = Date.parse(startsAt + ':00+09:00') - twoHours
 
   function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const start = toIso(startsAt)
     const end = editing || customDeadline ? toIso(deadline)
-      : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt,closingDays))
+      : submittedInput.current?.responseDeadline ?? toIso(proposedDeadline(startsAt))
     const now = Date.now()
     const scheduleChanged = !editing || !editBaseline ||
       startsAt !== toLocalDateTime(editBaseline.startsAt) || deadline !== toLocalDateTime(editBaseline.responseDeadline)
-    if (scheduleChanged && start && (Date.parse(start) <= now + twoHours ||
-        (end && (Date.parse(end) > Date.parse(start) - twoHours || Date.parse(end) > now + thirtyDays)))) {
-      setError('응답 마감은 지금부터 30일 이내이며 모임 시작 2시간 전까지여야 합니다.')
+    if (scheduleChanged && start && (Date.parse(start) < deadlineMinimum(now) + twoHours ||
+        (end && (Date.parse(end) < deadlineMinimum(now) || Date.parse(end) > Date.parse(start) - twoHours || Date.parse(end) > deadlineMaximum(now))))) {
+      setError('응답 마감은 지금부터 3시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.')
       return
     }
     if (!title.trim() || title.trim().length > 200 || description.length > 2000 ||
@@ -556,64 +555,30 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
       <fieldset>
         <legend>일정 및 정원</legend>
         <div className="recruitment-compact-core">
-          <div className="recruitment-compact-field">
-            <span>시작 날짜·시간 (한국시간) <span className="recruitment-required" aria-hidden="true">*</span></span>
-            <DateTimeFields value={startsAt} disabled={submit.isPending}
-              fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
-              minDate={todayInSeoul()} inlinePickers quickTimes={['18:00', '19:00', '20:00', '21:00', '22:00']}
-              summaryLabel="모임 시작"
-              additionalField={
-                <label className="recruitment-capacity-field">모집 정원
-                  <span className="recruitment-capacity-input">
-                    <input required type="number" min={1} max={100} value={capacity}
-                      disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
-                    <span aria-hidden="true">명</span>
-                  </span>
-                  <small className="muted">기본값은 파티원 수 · 최대 100명</small>
-                </label>
-              }
-              onChange={next => {
-                setStartsAt(next)
-                if (!editing && !customDeadline) setDeadline(proposedDeadline(next,closingDays))
-                updateId()
-              }} />
-          </div>
+          <DateTimeFields value={startsAt} disabled={submit.isPending}
+            fixedDate={embedded && initialDate && initialHour===undefined && !editing ? initialDate : undefined}
+            minDate={todayInSeoul()} summaryLabel="모임 시작"
+            onChange={next => {
+              setStartsAt(next)
+              if (!editing && !customDeadline) setDeadline(proposedDeadline(next))
+              updateId()
+            }} />
+          <label className="recruitment-compact-field recruitment-capacity-field">모집 정원
+            <span className="recruitment-capacity-input">
+              <input required type="number" min={1} max={100} value={capacity}
+                disabled={submit.isPending} onChange={e => { capacityTouched.current=true;setCapacity(Number(e.target.value)); updateId() }}/>
+              <span aria-hidden="true">명</span>
+            </span>
+          </label>
         </div>
       </fieldset>
-      {editing
-        ? <fieldset className="recruitment-compact-deadline recruitment-edit-deadline">
-            <legend>응답 마감 날짜·시간 (한국시간)</legend>
-            <DateTimeFields value={deadline} disabled={submit.isPending} minDate={todayInSeoul()} inlinePickers
-              maxDate={deadline.slice(0,10) > latestDeadline ? deadline.slice(0,10) : latestDeadline} summaryLabel="응답 마감"
-              quickTimes={['18:00', '20:00', '23:00', '23:59']}
-              onChange={next => { setDeadline(next); updateId() }} />
-          </fieldset>
-        : <fieldset className="recruitment-compact-deadline">
-            <legend>응답 마감 기간 <span className="recruitment-required" aria-hidden="true">*</span></legend>
-            <div className="recruitment-compact-presets" role="group" aria-label="응답 마감 기간">
-              {quickClosingDays.map(days =>
-                <button type="button" key={days} className={'button' + (!customDeadline && closingDays === days ? ' active' : '')}
-                  aria-pressed={!customDeadline && closingDays === days} disabled={submit.isPending}
-                  onClick={() => {
-                    setCustomDeadline(false); setClosingDays(days)
-                    setDeadline(proposedDeadline(startsAt,days)); updateId()
-                  }}>
-                  {days}일
-                </button>)}
-              <button type="button" className={'button' + (customDeadline ? ' active' : '')}
-                aria-pressed={customDeadline} disabled={submit.isPending}
-                onClick={() => { setCustomDeadline(true); updateId() }}>직접 선택</button>
-            </div>
-            {customDeadline ? <DateTimeFields value={deadline} disabled={submit.isPending} inlinePickers
-              minDate={todayInSeoul()} maxDate={latestDeadline}
-              quickTimes={['18:00', '20:00', '23:00', '23:59']} summaryLabel="응답 마감"
-              onChange={next => { setDeadline(next); updateId() }} /> :
-              <p className="muted recruitment-compact-deadline-help" aria-live="polite">
-                {deadline ? '마감 예정: ' + deadline.replace('T', ' ') + ' (한국시간)' :
-                  startsAt ? '마감할 수 있도록 시작 시각을 지금부터 2시간보다 뒤로 설정해 주세요.' : '모임 시작 시각을 선택하면 마감 일시를 계산합니다.'}
-              </p>}
-            <p className="muted recruitment-compact-deadline-help">마감은 지금부터 최대 30일, 모임 시작 2시간 전까지 설정할 수 있습니다.</p>
-          </fieldset>}
+      <fieldset>
+        <legend>응답 마감 기간 (한국시간)</legend>
+        <VotingDeadline value={deadline} disabled={submit.isPending}
+          latest={Number.isFinite(latestDeadline) ? latestDeadline : undefined}
+          onChange={next => { setDeadline(next); setCustomDeadline(true); updateId() }}/>
+        <p className="muted recruitment-compact-deadline-help">최소 3시간 · 기본 3일 · 최대 7일 · 모임 시작 2시간 전까지</p>
+      </fieldset>
       {!editing && <p className="recruitment-compact-notice">모집자는 자동 참여하지 않습니다. 생성 후 참여 여부를 선택하세요.</p>}
       {error && <p role="alert" className="feedback error">{error}</p>}
       {editing && detail.error && editBaseline && <Feedback error={detail.error} retry={() => void detail.refetch()}/>}

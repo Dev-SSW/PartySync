@@ -55,11 +55,16 @@ describe('인앱 알림함', () => {
   expect(await within(panel).findByText('새 댓글')).toBeInTheDocument()
   expect(within(panel).getByText('새 공지')).toBeInTheDocument()
   expect(screen.getByLabelText('읽지 않은 알림 3개')).toBeInTheDocument()
+  await userEvent.click(within(panel).getByRole('button', { name: '모두 읽음' }))
+  await waitFor(() => expect(within(panel).getByRole('button', { name: '모두 읽음' })).toBeDisabled())
   await userEvent.click(within(panel).getByRole('link', { name: '전체 알림함 보기' }))
   await screen.findByRole('heading', { name: '알림함' })
  })
- it('모바일 종은 팝오버 없이 전체 화면으로 이동', async () => {
+ it('모바일 종은 먼저 최근 알림 시트를 열고 전체 링크로 이동', async () => {
   const { router } = setup({ mobile: true }); await userEvent.click(await screen.findByRole('button', { name: '알림함' }))
+  const panel = await screen.findByRole('dialog', { name: '최근 알림' })
+  expect(router.state.location.pathname).toBe('/groups/1/help')
+  await userEvent.click(within(panel).getByRole('link', { name: '전체 알림함 보기' }))
   await screen.findByRole('heading', { name: '알림함' }); expect(router.state.location.pathname).toBe('/groups/1/notifications')
   expect(screen.queryByRole('dialog', { name: '최근 알림' })).not.toBeInTheDocument()
  })

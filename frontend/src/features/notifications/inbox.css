@@ -47,3 +47,5 @@
 .inbox-v2 .inbox-list>li.is-read {background:#211c31}
 .inbox-v2 .inbox-list>li.is-unread {background:#382747;border-color:#65507c}
 .inbox-settings-link {color:#d9b9f7}
+
+.inbox-popover-scroll .inbox-toolbar { justify-content:flex-end; }

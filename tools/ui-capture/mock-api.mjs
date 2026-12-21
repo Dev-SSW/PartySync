@@ -114,7 +114,7 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/groups/1/recruitments/home')return json({ongoing:empty?[]:[meeting,fullMeeting],upcoming:empty?[]:[{...meeting,recruitmentId:3,title:'다가오는 모임',status:'CLOSED',closeReason:'DEADLINE',participatingCount:5}],instant:empty?[]:[instantMeeting],monthlySuccess:empty?0:3});
  if(p==='/groups/1/recruitments/calendar'){
   const from=q.get('from'),to=q.get('to');
-  return json(empty||(from&&calendarDate<from)||(to&&calendarDate>to)?[]:[{date:calendarDate,count:1,meetings:[meeting]}]);
+  return json(empty||(from&&calendarDate<from)||(to&&calendarDate>to)?[]:[{date:calendarDate,count:1,meetings:[fullMeeting]}]);
  }
  if(p==='/groups/1/recruitments'){
   const date=q.get('date');

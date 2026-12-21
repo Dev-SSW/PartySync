@@ -72,8 +72,9 @@ public class BoardPollService {
            input.options().size()<2 || input.options().size()>10)
             throw invalid("공개 범위, 선택 방식, 마감 시각 또는 선택지를 확인하세요.");
         Instant closesAt=input.closesAt().toInstant();
-        if(!closesAt.isAfter(Instant.now()) || closesAt.isAfter(Instant.now().plusSeconds(366L*86400)))
-            throw invalid("투표 마감은 미래 1년 이내여야 합니다.");
+        Instant now=Instant.now();
+        if(closesAt.isBefore(now.plusSeconds(3*3600)) || closesAt.isAfter(now.plusSeconds(7L*86400)))
+            throw invalid("투표 마감은 지금부터 3시간 이상 7일 이내여야 합니다.");
         List<String> choices=new ArrayList<>();
         Set<String> seen=new HashSet<>();
         for(String value:input.options()) {

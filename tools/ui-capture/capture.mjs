@@ -190,10 +190,9 @@ async function interact(page,scenario){
    await page.getByRole('button',{name:'즉석 모집',exact:true}).click();
    break;
   case 'recruitment-schedule-pickers': {
-   const calendar=page.locator('.ps-datetime-pickers summary').filter({hasText:'달력에서 날짜 선택'});
+   const calendar=page.getByLabel('날짜 선택');
    await calendar.click();
    await page.locator('.ps-datetime-calendar-grid button:enabled').first().click();
-   await page.getByText('시·분 직접 선택',{exact:true}).click();
    await page.getByRole('combobox',{name:'시',exact:true}).selectOption('21');
    await calendar.click();
    break;
@@ -215,7 +214,7 @@ async function interact(page,scenario){
    if(scenario.action==='recruitment')await page.locator('.day-meeting-summary button').first().click();
    break;
   case 'poll-custom':
-   await page.getByRole('button',{name:'직접 설정'}).click();
+   await page.getByRole('button',{name:'응답 마감'}).click();
    break;
   case 'team-balancer':
   case 'team-result':
@@ -385,13 +384,8 @@ async function capture(browser,viewport,scenario){
     if(!distinct){visible=false;warnings.add('RECRUITMENT_RESPONSE_COLORS_MISSING');}
   }
   if (['R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-04-recruitment-edit'].includes(scenario.id)) {
-    const aligned=await tab.evaluate(()=>{
-      const inputs=[...document.querySelectorAll('.ps-datetime-grid-expanded input')].map(input=>input.getBoundingClientRect());
-      return inputs.length===3&&inputs.every((input,i)=>i===0||
-        Math.abs(input.top-inputs[i-1].top)<=1&&Math.abs(input.height-inputs[i-1].height)<=1||
-        input.top>=inputs[i-1].bottom);
-    });
-    if(!aligned){visible=false;warnings.add('RECRUITMENT_INPUTS_MISALIGNED');}
+    const capacity=await tab.locator('.recruitment-capacity-field input[type="number"]').count();
+    if(capacity!==1){visible=false;warnings.add('RECRUITMENT_CAPACITY_INPUT_MISSING');}
   }
   // The ordinary post writer must remain one aligned column at every breakpoint.
   if (scenario.id==='B-02-new-post') {
@@ -410,20 +404,10 @@ async function capture(browser,viewport,scenario){
       visible=false;warnings.add('POST_WRITER_NOT_SINGLE_COLUMN');
     }
   }
-  // Confirm the native date/time inputs survive after preset/custom switches.
-  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create'].includes(scenario.id)) {
-    const fields=await tab.evaluate(()=>{
-      const picker=document.querySelector('.ps-datetime-fields');
-      return picker?{dateInputs:picker.querySelectorAll('input[type="date"]').length,
-        timeInputs:picker.querySelectorAll('input[type="time"]').length,
-        fixedDate:!!picker.querySelector('.ps-datetime-locked')}:null;
-    });
-    entry.dateTimeFields=fields;
-    if(scenario.id!=='B-07-new-poll-custom' && await tab.locator('.ps-datetime-pickers summary').count()<2){
-      visible=false;warnings.add('RECRUITMENT_DATE_TIME_PICKERS_MISSING');
-    }
-    if(!fields||fields.timeInputs!==1||
-       fields.dateInputs!==1){
+  if(['B-07-new-poll-custom','R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-recruitment-schedule-pickers'].includes(scenario.id)) {
+    const picker=tab.locator('.ps-datetime-fields').first();
+    if(await picker.locator('.ps-date-picker, .ps-datetime-locked').count()!==1 ||
+       await picker.locator('.ps-datetime-clock select').count()!==3){
       visible=false;warnings.add('DATE_TIME_FIELDS_LAYOUT_MISSING');
     }
   }

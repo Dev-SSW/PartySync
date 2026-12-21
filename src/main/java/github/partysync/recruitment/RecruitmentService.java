@@ -84,9 +84,10 @@ public class RecruitmentService {
     }
 
     private void validatePlannedDeadline(Fields fields, Instant now) {
-        if (fields.deadline().isAfter(now.plus(30, ChronoUnit.DAYS))
+        if (fields.deadline().isBefore(now.plus(3, ChronoUnit.HOURS))
+            || fields.deadline().isAfter(now.plus(7, ChronoUnit.DAYS))
             || fields.deadline().isAfter(fields.start().minus(2, ChronoUnit.HOURS))) {
-            throw bad("응답 마감은 지금부터 30일 이내이며 모임 시작 2시간 전까지여야 합니다.");
+            throw bad("응답 마감은 지금부터 3시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.");
         }
     }
 
@@ -260,23 +261,24 @@ public class RecruitmentService {
             throw bad("캘린더 조회 범위를 확인하세요.");
         var zone=ZoneId.of("Asia/Seoul");
         var rows=db.queryForList("""
-            SELECT * FROM (
-                SELECT r.*,m.nickname AS author_nickname,(r.starts_at AT TIME ZONE 'Asia/Seoul')::date AS calendar_date,
-                count(*) OVER(PARTITION BY (r.starts_at AT TIME ZONE 'Asia/Seoul')::date) AS day_count,
-                row_number() OVER(PARTITION BY (r.starts_at AT TIME ZONE 'Asia/Seoul')::date ORDER BY r.starts_at,r.id) AS day_rank
+                SELECT r.*,m.nickname AS author_nickname,(r.starts_at AT TIME ZONE 'Asia/Seoul')::date AS calendar_date
                 FROM recruitment r JOIN group_member m ON m.id=r.author_member_id AND m.group_id=r.group_id
                 WHERE r.group_id=? AND r.recruitment_type='PLANNED' AND r.starts_at>=? AND r.starts_at<?
-            ) ranked WHERE day_rank<=2 ORDER BY calendar_date,day_rank
+                  AND NOT r.cancelled
+                  AND COALESCE(r.final_participating_count, (
+                    SELECT count(*) FROM recruitment_response rr
+                    JOIN group_member active ON active.id=rr.member_id AND active.group_id=rr.group_id AND active.active
+                    WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'
+                  ))>=r.capacity
+                ORDER BY calendar_date,r.starts_at,r.id
             """,groupId,from.atStartOfDay(zone).toOffsetDateTime(),to.plusDays(1).atStartOfDay(zone).toOffsetDateTime());
         var details=detailsFrom(rows,principal);
         Map<LocalDate,List<Detail>> byDate=new LinkedHashMap<>();
-        Map<LocalDate,Long> counts=new HashMap<>();
         for(int i=0;i<rows.size();i++){
             LocalDate date=((java.sql.Date)rows.get(i).get("calendar_date")).toLocalDate();
             byDate.computeIfAbsent(date,ignored->new ArrayList<>()).add(details.get(i));
-            counts.put(date,lng(rows.get(i).get("day_count")));
         }
-        return byDate.entrySet().stream().map(e->new CalendarDay(e.getKey(),counts.get(e.getKey()),e.getValue())).toList();
+        return byDate.entrySet().stream().map(e->new CalendarDay(e.getKey(),e.getValue().size(),e.getValue())).toList();
     }
 
     /** Creation retries use an explicit client event UUID and immutable payload fingerprint. */
