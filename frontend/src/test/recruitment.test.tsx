@@ -95,7 +95,10 @@ it('정원에 미달한 모임을 별도 버튼으로 확정하고 응답을 마
   const {fetch}=setup('/groups/1/recruitments/100')
   const prompt=vi.spyOn(window,'confirm').mockReturnValue(true)
   try {
-    expect(await screen.findByRole('button',{name:'투표 마감하기'})).toBeEnabled()
+    expect(await screen.findByRole('button',{name:'투표 마감',exact:true})).toHaveClass('primary')
+    expect(screen.getByRole('button',{name:'모임 확정'})).toHaveClass('primary')
+    expect(screen.getByRole('link',{name:'모임 수정'})).not.toHaveClass('primary')
+    expect(screen.getByRole('button',{name:'모임 삭제'})).toHaveClass('danger')
     await userEvent.click(screen.getByRole('button',{name:'모임 확정'}))
     expect(await screen.findByText('모임 확정')).toHaveClass('recruitment-status--full')
     expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
