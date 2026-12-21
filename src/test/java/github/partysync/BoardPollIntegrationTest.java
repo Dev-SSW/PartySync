@@ -33,7 +33,6 @@ class BoardPollIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired BoardPollService polls;
-    @Autowired github.partysync.chat.PartyChatService chats;
     @Autowired github.partysync.post.BoardPollRetentionCleanup retention;
 
     record Access(long groupId,long memberId,String token) {}
@@ -105,30 +104,17 @@ class BoardPollIntegrationTest {
         assertThat(vote(first,id,option(stored,0))).isEqualTo(200);
     }
 
-    @Test void boardPollCreatesOneSystemChatMessageWithDirectDetailTarget() throws Exception {
+    @Test void boardPollNotificationsStayInInboxAndAreHiddenFromChat() throws Exception {
         long id=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
-        assertThat(jdbc.queryForObject("""
-            SELECT count(*) FROM party_chat_message WHERE group_id=? AND
-              message_type='BOARD_POLL' AND target_post_id=?
-            """,Integer.class,owner.groupId,id)).isEqualTo(1);
-        mvc.perform(auth(get(base(first)+"/chat/messages"),first))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content[0].messageType").value("BOARD_POLL"))
-            .andExpect(jsonPath("$.content[0].targetPostId").value(id))
-            .andExpect(jsonPath("$.content[0].authorNickname").value("PartySync"))
-            .andExpect(jsonPath("$.content[0].content")
-                .value(org.hamcrest.Matchers.containsString("작성자: Host")));
-        mvc.perform(auth(get(base(owner)+"/chat/unread-count"),owner))
-            .andExpect(jsonPath("$.count").value(0));
-        mvc.perform(auth(get(base(first)+"/chat/unread-count"),first))
-            .andExpect(jsonPath("$.count").value(1));
-        chats.announceBoardPoll(owner.groupId,id,
-            new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER),"Game night");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM party_chat_message WHERE target_post_id=?",
-            Integer.class,id)).isEqualTo(1);
-        mvc.perform(auth(delete(base(owner)+"/posts/"+id),owner)).andExpect(status().isNoContent());
-        mvc.perform(auth(get(base(first)+"/chat/messages"),first))
-            .andExpect(jsonPath("$.content[0].targetPostId").isEmpty());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM party_chat_message WHERE target_post_id=?",Integer.class,id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM in_app_notification WHERE target_id=? AND type='BOARD_POLL'",Integer.class,id)).isPositive();
+        jdbc.update("""
+            INSERT INTO party_chat_message(group_id,sender_member_id,content,client_message_id,message_type,target_post_id)
+            VALUES (?,?,?,?,'BOARD_POLL',?)
+            """,owner.groupId,owner.memberId,"Old notification",java.util.UUID.randomUUID(),id);
+        mvc.perform(auth(get(base(first)+"/chat/messages"),first)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.content.length()").value(0));
+        mvc.perform(auth(get(base(first)+"/chat/unread-count"),first)).andExpect(jsonPath("$.count").value(0));
     }
 
     @Test void publicSingleVoteShowsNamesAndSameAnswerIsIdempotent() throws Exception {

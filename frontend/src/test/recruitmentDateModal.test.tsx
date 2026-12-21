@@ -88,7 +88,7 @@ it.each([
   expect(result).toHaveTextContent('불참 · 1명')
   expect(result).toHaveTextContent('미정 · 3명')
   expect(screen.queryByRole('button',{name:'참여'})).not.toBeInTheDocument()
-  expect(screen.getByText(state.closeReason==='MANUAL'?'수동 종료':'기간 마감', {selector:'.recruitment-detail-head .recruitment-status'})).toBeInTheDocument()
+  expect(screen.getByText('투표 마감', {selector:'.recruitment-detail-head .recruitment-status'})).toBeInTheDocument()
  } else {
   const join=screen.getByRole('button',{name:'참여'})
   if(state.status==='FULL'){

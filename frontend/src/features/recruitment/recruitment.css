@@ -225,3 +225,6 @@
 .recruitment-progress progress::-webkit-progress-bar { background:var(--ps-field-bg); }
 .recruitment-progress progress::-webkit-progress-value { background:currentColor;border-radius:999px; }
 .recruitment-progress progress::-moz-progress-bar { background:currentColor;border-radius:999px; }
+
+.recruitment-facts .recruitment-progress { width:100%;text-align:left; }
+.recruitment-facts .recruitment-progress > span { font-weight:700; }

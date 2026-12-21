@@ -39,8 +39,6 @@
 .my-parties-v2-tips{display:grid;gap:10px;padding:14px 15px;border:1px solid #50415f;border-radius:10px;color:#c7b9d3;background:#211d30;font-size:12px;line-height:1.65}
 .my-parties-v2-tips p{display:flex;align-items:flex-start;gap:9px;line-height:1.65;word-break:keep-all}
 .my-parties-v2-tips svg{flex:none;margin-top:3px;color:#c99ee8}
-.my-parties-v2-session-note{border:1px solid #554665;background:#241f35;color:#c5b9d1;font-size:12px;line-height:1.7;border-radius:10px;padding:13px 15px;margin:15px 0 0;word-break:keep-all}
-.my-parties-v2-session-note strong{color:#e4c7ff}
 .my-parties-left-v2 .approval-success-card{width:min(520px,100%);padding:30px 24px;gap:12px;margin-top:22px}
 .my-parties-left-v2 .approval-success-card h1{font-size:24px}
 .my-parties-left-v2 .approval-success-card .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:min(280px,100%);min-width:0}
@@ -64,7 +62,6 @@
 .my-parties-v2 .my-party-v2-role{font-size:10px}
 .my-parties-v2 .my-party-v2-nickname{font-size:11px}
 .my-parties-v2-tips{font-size:11px}
-.my-parties-v2-session-note{font-size:11px}
 }
 @media(max-width:360px){
 .my-parties-v2 .my-parties-grid .card{padding:11px}

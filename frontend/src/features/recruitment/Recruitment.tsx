@@ -11,6 +11,8 @@ import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { VotingDeadline } from '../../components/VotingDeadline'
 import { DateTimeFields, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime, todayInSeoul } from '../../components/DateTimeFields'
+import { RecruitmentProgress } from './RecruitmentProgress'
+import { deadlineRemaining, useDeadlineClock } from '../../hooks/useDeadlineClock'
 import { FullRecruitmentNotice, RecruitmentStatus } from './RecruitmentStatus'
 
 const dateLabel = (value: string) =>
@@ -58,15 +60,15 @@ function RecruitmentResults({item}: {item: Recruitment}) {
 
 function queryPrefix(key: readonly unknown[]) { return [...key, 'recruitments'] }
 let savedListScroll:{key:string;y:number}|null=null
-function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
+function RecruitmentCard({ item, base, now, upcoming }: { item: Recruitment; base: string; now: number; upcoming: boolean }) {
   const location = useLocation()
   return <li className="card recruitment-card" data-recruitment-status={item.status}><Link to={base + '/recruitments/' + item.recruitmentId}
     onClick={()=>{savedListScroll={key:location.pathname+location.search,y:window.scrollY}}}
     state={{recruitmentListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>
-    <div className="recruitment-title-row recruitment-card-heading"><strong>{item.title}</strong><RecruitmentStatus item={item}/></div>
+    <div className="recruitment-title-row recruitment-card-heading"><strong>{item.title}</strong><RecruitmentStatus item={item} capacityOnly={upcoming}/></div>
     <div className="recruitment-card-meta">
       <span><UsersRound size={16} aria-hidden="true" /><strong>{item.participatingCount}/{item.capacity}명 참여</strong></span>
-      <span><Clock3 size={16} aria-hidden="true" />마감 {dateLabel(item.responseDeadline)}</span>
+      <span><Clock3 size={16} aria-hidden="true" />{item.status === 'CLOSED' ? '마감 ' + dateLabel(item.responseDeadline) : deadlineRemaining(item.responseDeadline,now)}</span>
       <span><CalendarDays size={16} aria-hidden="true" />시작 {dateLabel(item.startsAt)}</span>
     </div>
     {item.description && <p className="muted">{item.description}</p>}
@@ -77,6 +79,7 @@ function RecruitmentCard({ item, base }: { item: Recruitment; base: string }) {
 
 /** Displayed within the existing calendar tab, without changing availability rules. */
 export function RecruitmentList() {
+  const now = useDeadlineClock()
   const { session, key } = useGroupSession(), client = useQueryClient()
   const location = useLocation()
   const [params,setParams]=useSearchParams()
@@ -116,7 +119,7 @@ export function RecruitmentList() {
     {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
     {query.data && <>
       {query.data.content.length ?
-        <ul className="recruitment-list">{query.data.content.map(item => <RecruitmentCard key={item.recruitmentId} item={item} base={base}/>)}</ul> :
+        <ul className="recruitment-list">{query.data.content.map(item => <RecruitmentCard key={item.recruitmentId} item={item} base={base} now={now} upcoming={filter === 'UPCOMING'}/>)}</ul> :
         <div className="card recruitment-empty">{filter === 'OPEN' ? '현재 모집 중인 모임이 없습니다.' : filter==='UPCOMING'?'다가오는 모임이 없습니다.':'지난 모임이 없습니다.'}</div>}
       <div className="recruitment-pagination">
         <button className="button small" disabled={page === 0} onClick={() => switchList(filter,page-1)}>이전</button>
@@ -128,6 +131,7 @@ export function RecruitmentList() {
 }
 
 export function RecruitmentDetail() {
+  const now = useDeadlineClock()
   const { session, me, key } = useGroupSession()
   const id = Number(useParams().id)
   const client = useQueryClient(), navigate = useNavigate(), location = useLocation()
@@ -187,14 +191,14 @@ export function RecruitmentDetail() {
     <article className="card recruitment-detail-card" data-recruitment-status={item.status}>
       <header>
         <div className="recruitment-detail-head">
-          <div className="recruitment-title-row"><h1>{item.title}</h1><RecruitmentStatus item={item}/></div>
+          <div className="recruitment-title-row"><h1>{item.title}</h1>{item.status === 'CLOSED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
           <span>작성자 {item.authorNickname}</span>
         </div>
         <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
           {!instant&&<div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}</span></div>
-          <div><strong>정원</strong><span>{item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span></div>
+          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{!locked && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
+          <div><strong>정원</strong><RecruitmentProgress item={item}/><span>남은 자리 {item.availableSeats}명</span></div>
         </div>
       </header>
       <section className="recruitment-detail-section" aria-labelledby="recruitment-participation">
@@ -224,7 +228,7 @@ export function RecruitmentDetail() {
           {own && !locked && !instant && <Link className="button" to={base + '/recruitments/' + id + '/edit'}
             state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>}
           {canManage && !locked && <button className="button" disabled={close.isPending}
-            onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 종료하기'}</button>}
+            onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 마감하기'}</button>}
           {canManage && !instant && <button className="button danger" disabled={remove.isPending}
             onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
         </div>
@@ -253,6 +257,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
   }
   const [page,setPage]=useState(0)
   const [selectedId,setSelectedId]=useState<number | null>(initialSelection)
+  const now = useDeadlineClock()
   const datePolls=useQuery({
     queryKey:[...key,'recruitments','by-date',selectedDate,page,listOnly],
     queryFn:async()=>{
@@ -292,8 +297,8 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
           {datePolls.data&&<>
             {datePolls.data.content.length?<ul>{datePolls.data.content.map(poll=><li key={poll.recruitmentId}>
               <button type="button" data-recruitment-status={poll.status} aria-pressed={selectedId===poll.recruitmentId} onClick={()=>setSelectedId(poll.recruitmentId)}>
-                <span className="recruitment-title-row"><strong>{poll.title}</strong><RecruitmentStatus item={poll}/></span>
-                <span className="recruitment-day-meta">{dateLabel(poll.startsAt)} · {poll.participatingCount}/{poll.capacity}명</span>
+                <span className="recruitment-title-row"><strong>{poll.title}</strong><RecruitmentStatus item={poll} capacityOnly={listOnly}/></span>
+                <span className="recruitment-day-meta">{dateLabel(poll.startsAt)}{!listOnly && ` · ${poll.participatingCount}/${poll.capacity}명`}</span>
               </button>
             </li>)}</ul>:<p className="recruitment-day-empty">아직 이 날짜에 등록된 모임 투표가 없습니다.</p>}
             {datePolls.data.totalElements>datePolls.data.size&&<div className="recruitment-date-pagination">
@@ -317,15 +322,15 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
       {detail.error&&<Feedback error={detail.error} retry={()=>void detail.refetch()}/>}
       {item&&<>
         <div className="recruitment-detail-head">
-          <div className="recruitment-title-row"><h3>{item.title}</h3><RecruitmentStatus item={item}/></div>
+          <div className="recruitment-title-row"><h3>{item.title}</h3>{item.status === 'CLOSED' && item.participatingCount >= item.capacity && <RecruitmentStatus item={item} capacityOnly/>}<RecruitmentStatus item={item}/></div>
           <span>작성자 {item.authorNickname}</span>
         </div>
         {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
         <div className="recruitment-facts">
           <div><strong>시작</strong><span>{dateLabel(item.startsAt)}</span></div>
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}</span></div>
-          <div><strong>참여 현황</strong><span>{item.participatingCount}/{item.capacity}명</span></div>
+          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
+          <div><strong>참여 현황</strong><RecruitmentProgress item={item}/></div>
         </div>
         <h4>{item.status==='CLOSED'?'최종 결과':'내 참여 여부'}</h4>
         {item.status!=='CLOSED' && <div className="recruitment-vote-actions">
@@ -343,12 +348,11 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         {item.status==='CLOSED'&&<p className="muted small-text">응답이 종료되어 최종 결과를 확인할 수 있습니다.</p>}
         {response.error&&<Feedback error={response.error}/>}
         {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
-        <div className="recruitment-capacity"><span>참여 현황 {item.participatingCount}/{item.capacity}명 · 남은 자리 {item.availableSeats}명</span><progress aria-label="모임 참여 정원" max={item.capacity} value={item.participatingCount}/></div>
         <RecruitmentResults item={item}/>
         {canManage&&item.status!=='CLOSED'&&<button type="button" className="button danger"
           disabled={finish.isPending} onClick={()=>{
             if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate()
-          }}>투표 종료하기</button>}
+          }}>투표 마감하기</button>}
         {finish.error&&<Feedback error={finish.error}/>}
       </>}
     </div>:<>

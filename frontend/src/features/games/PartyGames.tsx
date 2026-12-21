@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Dices, RotateCw, Send, Trash2, Plus } from 'lucide-react'
+import { Check, Dices, RotateCw, Send, Trash2, Plus, ListTree, UsersRound } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useGroupSession } from '../member/Auth'
 import { chatApi } from '../chat/api'
@@ -119,13 +119,12 @@ export function PartyGames({mode:controlledMode,onModeChange}:{mode?:PartyGameMo
   const sector=360/wheelItems.length
   const gradient='conic-gradient('+wheelItems.map((_,i)=>palette[i%palette.length]+' '+(i*sector)+'deg '+((i+1)*sector)+'deg').join(',')+')'
   return <section className="party-games">
-    <div className="games-intro"><h2><Dices size={21}/>파티 놀이</h2>
-      <p className="muted">각자 게임을 실행합니다. 결과는 직접 공유할 때만 파티 채팅에 표시됩니다.</p></div>
+    <header className="party-page-heading"><div className="games-intro"><h2><Dices size={21}/>파티 놀이</h2></div>
     <div className="games-mode" role="group" aria-label="파티 놀이 선택">
-      <button type="button" className={mode==='wheel'?'active':''} onClick={()=>{setMode('wheel');setError('')}}>돌림판</button>
-      <button type="button" className={mode==='ladder'?'active':''} onClick={()=>{setMode('ladder');setError('')}}>사다리 타기</button>
-      <button type="button" className={mode==='balance'?'active':''} onClick={()=>{setMode('balance');setError('')}}>팀 밸런서</button>
-    </div>
+      <button type="button" className={mode==='wheel'?'active':''} onClick={()=>{setMode('wheel');setError('')}}><RotateCw size={16} aria-hidden="true"/>돌림판</button>
+      <button type="button" className={mode==='ladder'?'active':''} onClick={()=>{setMode('ladder');setError('')}}><ListTree size={16} aria-hidden="true"/>사다리 타기</button>
+      <button type="button" className={mode==='balance'?'active':''} onClick={()=>{setMode('balance');setError('')}}><UsersRound size={16} aria-hidden="true"/>팀 밸런서</button>
+    </div></header>
     {mode==='wheel'?<div className="game-layout">
       <section className="card game-editor"><h3>돌림판 선택지</h3>
         <p className="muted small-text">2~12개 선택지를 같은 확률로 추첨합니다.</p>

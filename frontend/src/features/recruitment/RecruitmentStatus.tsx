@@ -3,19 +3,20 @@ import type { Recruitment } from './api'
 import './recruitment.css'
 
 const statusLabel: Record<Recruitment['status'], string> = {
-  OPEN: '모집 중', FULL: '정원 충족', CLOSED: '투표 종료',
+  OPEN: '모집 중', FULL: '정원 충족', CLOSED: '투표 마감',
 }
 
 function recruitmentStatusText(item: Recruitment) {
   return item.status==='CLOSED'
-    ? item.closeReason==='CANCELLED'?'모집 중단':item.closeReason==='MANUAL'?'수동 종료':item.closeReason==='DEADLINE'?'기간 마감':statusLabel[item.status]
+    ? item.closeReason==='CANCELLED'?'모집 중단':statusLabel[item.status]
     : statusLabel[item.status]
 }
 
-export function RecruitmentStatus({ item }: { item: Recruitment }) {
-  return <span className={'recruitment-status recruitment-status--' + item.status.toLowerCase()}>
-    {item.status === 'FULL' && <UsersRound size={14} aria-hidden="true" />}
-    {recruitmentStatusText(item)}
+export function RecruitmentStatus({ item, capacityOnly = false }: { item: Recruitment; capacityOnly?: boolean }) {
+  const full = capacityOnly || item.status === 'FULL'
+  return <span className={'recruitment-status recruitment-status--' + (full ? 'full' : item.status.toLowerCase())}>
+    {full && <UsersRound size={14} aria-hidden="true" />}
+    {full ? statusLabel.FULL : recruitmentStatusText(item)}
   </span>
 }
 

@@ -4,13 +4,14 @@ import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3 } from 'lucide-react'
 import { boardApi } from '../api/board'
-import { api, AUTH_INVALID, isTemporaryError } from '../api/client'
+import { AUTH_INVALID, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { postDate, refreshPosts } from '../features/board/queries'
 import { FormattedContent, validateFormatting } from '../features/board/formatting'
 import { FormatEditor } from '../features/board/FormatEditor'
 import { CalendarDaysPicker, deadlineMaximum, deadlineMinimum, fiveMinutes, seoulDateTime } from '../components/DateTimeFields'
+import { categoryLabel, dateOptionLabel } from '../features/board/boardLabels'
 import { VotingDeadline } from '../components/VotingDeadline'
 import { Comments } from '../features/board/Comments'
 import { TargetReportDialog } from '../features/support/TargetReportDialog'
@@ -29,17 +30,16 @@ export function PostList() {
   const page = Number.isSafeInteger(rawPage) && rawPage >= 0 && rawPage <= 10000000 ? rawPage : 0
   const categoryId = Number.isSafeInteger(rawCategory) && rawCategory > 0 ? rawCategory : undefined
   const categories = useQuery({ queryKey: [...key, 'board', 'categories'], queryFn: () => boardApi.categories(session!) })
-  const group = useQuery({ queryKey: [...key, 'details'], queryFn: () => api.group(session!) })
   const posts = useQuery({ queryKey: [...key, 'board', 'posts', { page, size: 20, categoryId }], queryFn: () => boardApi.posts(session!, page, 20, categoryId) })
   const base = `/groups/${session!.groupId}`
   const tabQueryOptions = () => ({ replace: isAndroidStandalonePwa(), state: location.state })
   function changePage(next: number) { const p = new URLSearchParams(params); p.set('page', String(next)); setParams(p, tabQueryOptions()) }
-  return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">{group.data?.name || session!.name} · 파티원들과 소식과 이야기를 나누세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`} state={{postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`} state={{postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
-    <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({}, tabQueryOptions())}>모든 글</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) }, tabQueryOptions())}>{c.name}</button>)}</div><div className="card board-list">
+  return <section className="page board-page"><div className="section-head"><div><h1><MessageSquare size={29} /> 파티 게시판</h1><p className="muted">글과 투표를 확인하세요.</p></div><div className="actions wrap">{me.data!.role === 'OWNER' && <Link className="button" to={`${base}/categories`} state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Settings2 size={16} /> 카테고리 관리</Link>}<Link className="button" to={`${base}/posts/new`} state={{postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><Plus size={16} /> 일반 글쓰기</Link><Link className="button primary" to={`${base}/posts/polls/new`} state={{postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><BarChart3 size={16} /> 투표 만들기</Link></div></div>
+    <div className="category-tabs" aria-label="카테고리 필터"><button type="button" className={!categoryId ? 'active' : ''} onClick={() => setParams({}, tabQueryOptions())}>모든 글</button>{categories.data?.map(c => <button type="button" key={c.categoryId} className={categoryId === c.categoryId ? 'active' : ''} onClick={() => setParams({ categoryId: String(c.categoryId) }, tabQueryOptions())}>{categoryLabel(c.name)}</button>)}</div><div className="card board-list">
       {categories.error && <Feedback error={categories.error} retry={() => void categories.refetch()} />}
       {categories.data?.length === 0 && <p className="feedback">기본 카테고리를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</p>}
       {posts.isPending ? <Loading /> : posts.error ? <Feedback error={posts.error} retry={() => void posts.refetch()} /> : <><div className="post-list-head"><span>제목</span><span>작성자</span><span>작성일</span></div>{posts.data.content.length>0 ? <ul className="post-list">
-      {posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`} state={{...(location.state && typeof location.state === 'object' ? location.state : {}),postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{post.categoryName}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}
+      {posts.data.content.map(post => <li key={post.postId} className={post.poll ? post.pollClosed ? 'closed-poll-post' : 'active-poll-post' : post.pinned ? 'pinned-post' : ''}><Link to={`${base}/posts/${post.postId}`} state={{...(location.state && typeof location.state === 'object' ? location.state : {}),postListSearch:location.search,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}><span className="post-list-title">{post.poll ? <span className="poll-list-badge"><BarChart3 size={16}/>{post.pollClosed ? '마감 투표' : '진행 중 투표'}</span> : <>{post.pinned && <span className="pin-badge"><Pin size={16} /> 고정 공지</span>}<span className="badge">{categoryLabel(post.categoryName)}</span></>}<strong>{post.title}</strong></span><span className="post-author">{post.authorNickname}</span><time>{postDate(post.createdAt)}</time></Link></li>)}
       </ul> : <p className="board-empty">게시글이 없습니다.</p>}<div className="pagination"><button className="button small" disabled={page === 0} onClick={() => changePage(page - 1)}>이전 페이지</button><span>{page + 1} / {Math.max(posts.data.totalPages, 1)} · 게시글 {posts.data.totalElements}개</span><button className="button small" disabled={!posts.data.hasNext} onClick={() => changePage(page + 1)}>다음 페이지</button></div></>}
     </div></section>
 }
@@ -68,7 +68,7 @@ export function PostDetail() {
         if (canPopPwaDetail(location, `/groups/${session!.groupId}/posts${listSearch}`)) {
           event.preventDefault(); navigate(-1)
         }
-      }}><ArrowLeft size={16} /> 게시글 목록</Link><div className="card post-detail"><div className="post-detail-top"><span className="badge">{data.categoryName}</span><div className="actions wrap">{data.pinned && <span className="pin-badge"><Pin size={16} />고정 공지</span>}{me.data!.role === 'OWNER' && <button className="button pin-button" disabled={pin.isPending} onClick={() => pin.mutate(!data.pinned)}><Pin size={17} />{data.pinned ? '공지 고정 해제' : '공지 고정'}</button>}</div></div><h1>{data.title}</h1><div className="post-meta"><span>{data.authorNickname}</span><span>작성 {postDate(data.createdAt)}</span>{data.updatedAt !== data.createdAt && <span>수정 {postDate(data.updatedAt)}</span>}</div><FormattedContent content={data.content || ''} format={data.contentFormat} /><PollPanel postId={id}/><div className="post-actions"><button type="button" className="button" onClick={()=>setReportOpen(true)}>게시글 신고</button>{own && <Link className="button" to={`/groups/${session!.groupId}/posts/${id}/edit`}
+      }}><ArrowLeft size={16} /> 게시글 목록</Link><div className="card post-detail"><div className="post-detail-top"><span className="badge">{categoryLabel(data.categoryName)}</span><div className="actions wrap">{data.pinned && <span className="pin-badge"><Pin size={16} />고정 공지</span>}{me.data!.role === 'OWNER' && <button className="button pin-button" disabled={pin.isPending} onClick={() => pin.mutate(!data.pinned)}><Pin size={17} />{data.pinned ? '공지 고정 해제' : '공지 고정'}</button>}</div></div><h1>{data.title}</h1><div className="post-meta"><span>{data.authorNickname}</span><span>작성 {postDate(data.createdAt)}</span>{data.updatedAt !== data.createdAt && <span>수정 {postDate(data.updatedAt)}</span>}</div><FormattedContent content={data.content || ''} format={data.contentFormat} /><PollPanel postId={id}/><div className="post-actions"><button type="button" className="button" onClick={()=>setReportOpen(true)}>게시글 신고</button>{own && <Link className="button" to={`/groups/${session!.groupId}/posts/${id}/edit`}
         state={{partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>게시글 수정</Link>}{canDelete && <button className="button danger" disabled={remove.isPending} onClick={() => { if (window.confirm('이 게시글을 삭제할까요? 삭제한 내용은 복구할 수 없습니다.')) remove.mutate() }}>{remove.isPending ? '삭제 중…' : '게시글 삭제'}</button>}</div>{remove.error && <Feedback error={remove.error} />}{pin.error && <Feedback error={pin.error} />}</div>{notificationParams.has('comment') && <p role="status" className="muted small-text">댓글 알림에서 이동했어요. 댓글이 보이지 않으면 더 보기를 확인하세요. 삭제된 댓글은 표시되지 않습니다.</p>}<Comments key={session!.groupId + ":" + session!.revision + ":" + id} postId={id} />{reportOpen&&<TargetReportDialog targetType="POST" targetId={id} targetLabel={`게시글: ${data.title}`} onClose={()=>setReportOpen(false)}/>}</article>
 }
 
@@ -166,6 +166,12 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
       if (popParent) { event.preventDefault(); navigate(-1) }
     } }
 
+  const bodyField = <div className="board-composer-field post-body-field">
+          <label htmlFor="post-content" className="board-composer-required">본문</label>
+          <FormatEditor content={content} format={contentFormat} disabled={save.isPending}
+            onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} />
+        </div>
+
   return <section className="page board-page board-composer-page">
     <Link className="back-link" to={returnPath} {...returnOptions}><ArrowLeft size={16} /> {initial ? '게시글로 돌아가기' : '목록으로'}</Link>
     {restored && <p className="feedback" role="status">인증을 복구한 뒤 작성 중이던 초안을 되살렸습니다. 저장 전 내용을 확인해 주세요.</p>}
@@ -204,7 +210,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
           <label htmlFor="board-category" className="board-composer-required">카테고리</label>
           <select id="board-category" required value={category} onChange={e => setCategory(e.target.value)} disabled={save.isPending}>
             <option value="">카테고리를 선택하세요</option>
-            {categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}
+            {categories.map(c => <option key={c.categoryId} value={c.categoryId}>{categoryLabel(c.name)}</option>)}
           </select>
         </div>}
         <div className="board-composer-field">
@@ -212,12 +218,10 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
           <input id="board-title" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)}
             disabled={save.isPending} placeholder={pollEnabled ? '투표 제목을 입력해 주세요.' : '게시글 제목을 입력해 주세요.'} />
         </div>
-        <div className="board-composer-field post-body-field">
-          <label htmlFor="post-content" className="board-composer-required">본문</label>
-          <FormatEditor content={content} format={contentFormat} disabled={save.isPending}
-            onChange={draft => { setContent(draft.content); setContentFormat(draft.format) }} />
-        </div>
+        {!pollEnabled && bodyField}
         {pollEnabled && <>
+          <div className="board-composer-main">
+          {bodyField}
           <div className="board-poll-options-editor">
             <div className="board-composer-section-title">
               <h2>선택지</h2>
@@ -243,7 +247,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                 {pollDateOptions.map(date => <li key={date}><button type="button" className="button small"
                   aria-label={date + ' 선택 해제'} disabled={save.isPending}
                   onClick={() => setPollDateOptions(current => current.filter(value => value !== date))}>
-                  {date} ×
+                  {dateOptionLabel(date)} ×
                 </button></li>)}
               </ul>
             </div> : <>
@@ -259,6 +263,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
               <button type="button" className="button board-composer-add" disabled={pollOptions.length >= 10 || save.isPending}
                 onClick={() => setPollOptions(values => [...values, ''])}><Plus size={17}/> 선택지 추가</button>
             </>}
+          </div>
           </div>
           <div className="board-composer-settings">
             <div className="board-composer-section-title"><h2>투표 설정</h2></div>

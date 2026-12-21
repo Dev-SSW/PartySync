@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Zap } from 'lucide-react'
+import { Zap , ChevronRight } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useGroupSession } from '../member/Auth'
 import { Feedback, Loading } from '../../components/Feedback'
 import { Modal } from '../../components/Modal'
 import { useUnsaved } from '../../hooks/useUnsaved'
 import { api } from '../../api/client'
+import { deadlineRemaining } from '../../hooks/useDeadlineClock'
 import { RecruitmentProgress } from './RecruitmentProgress'
 import { RecruitmentStatus } from './RecruitmentStatus'
 import { recruitmentApi, type Recruitment } from './api'
@@ -50,8 +51,8 @@ function InstantCard({item,now,base,origin}:{item:Recruitment;now:number;base:st
     onSettled:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
   return <li data-recruitment-status={item.status}>
     <Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
-      <div className="home-meeting-info"><span className="recruitment-title-row"><strong>{item.title}</strong><RecruitmentStatus item={item}/></span><span className="muted small-text">마감까지 {Math.ceil((Date.parse(item.responseDeadline)-now)/60000)}분</span></div>
-      <RecruitmentProgress item={item}/>
+      <div className="home-meeting-info"><span className="recruitment-title-row"><strong>{item.title}</strong><RecruitmentStatus item={item}/></span><span className="muted small-text">{deadlineRemaining(item.responseDeadline,now)}</span></div>
+      <RecruitmentProgress item={item}/><ChevronRight size={16} aria-hidden="true"/>
     </Link>
     <div className="daily-attendance-actions home-meeting-vote">
       <button className={own||joined?'declined':'attending'} disabled={mutation.isPending||(!own&&!joined&&item.status==='FULL')}

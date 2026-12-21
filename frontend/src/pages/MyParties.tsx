@@ -11,7 +11,7 @@ import { usePartyList, accessDenied, type Party } from '../features/party/usePar
 import { usePartyEntry } from '../features/party/usePartyEntry'
 import { useDefaultParty } from '../features/party/defaultPartyStorage'
 import { Feedback, Loading } from '../components/Feedback'
-import { readSessions, type Session } from '../features/member/storage'
+import type { Session } from '../features/member/storage'
 import './myPartiesV2.css'
 
 export function MyParties() {
@@ -46,13 +46,8 @@ export function MyParties() {
       document.removeEventListener('keydown', keydown)
     }
   }, [openMenu])
-  const action = useMutation({ mutationFn: async (operation: { kind: 'enter'; party: Party } | { kind: 'claim' | 'leave'; session: Session }) => {
+  const action = useMutation({ mutationFn: async (operation: { kind: 'enter'; party: Party } | { kind: 'claim'; session: Session }) => {
     if (operation.kind === 'enter') { const id = await enter(operation.party); navigate(`/groups/${id}`); return }
-    if (operation.kind === 'leave') {
-      await accountApi.logoutMember(operation.session)
-      if (readSessions().some(session => session.groupId === operation.session.groupId && session.token === operation.session.token)) auth.forget(operation.session.groupId)
-      return
-    }
     if (!account.ready || !account.credentials) throw new Error('Account required')
     const ownerId = account.account!.user.userId
     const checkIdentity = () => { if (identity.current !== ownerId || readAccount()?.user.userId !== ownerId) throw new ApiError(409, 'ACCOUNT_CHANGED', 'Account changed') }
@@ -70,7 +65,6 @@ export function MyParties() {
     try { defaults.set(defaults.id === id ? null : id); setStorageError(false) } catch { setStorageError(true) }
   }
   const partyCard = (party: Party) => {
-    const session = auth.sessions.find(value => value.groupId === party.groupId && value.accountUserId === account.account?.user.userId)
     const guest = party.kind === 'guest'
     const isDefault = defaults.id === party.groupId
     const expanded = openMenu === party.groupId
@@ -106,23 +100,19 @@ export function MyParties() {
           : <button type="button" className="button small"
             disabled={disabledDefault} aria-label={isDefault ? '기본 파티 해제' : '기본 파티로 설정'}
             onClick={setThisDefault}>{isDefault ? '기본 해제' : '기본 지정'}</button>}
-        <button type="button" className="button small my-party-v2-more"
+        {guest && <button type="button" className="button small my-party-v2-more"
           aria-label={party.name + ' 추가 작업'} aria-expanded={expanded}
           aria-controls={'party-menu-' + party.groupId}
           ref={node => { if (node) triggers.current.set(party.groupId, node); else triggers.current.delete(party.groupId) }}
           disabled={action.isPending} onClick={() => setOpenMenu(expanded ? null : party.groupId)}>
           <MoreHorizontal size={20} aria-hidden="true"/>
-        </button>
+        </button>}
       </div>
-      {expanded && <div id={'party-menu-' + party.groupId} className="my-party-v2-menu"
+      {guest && expanded && <div id={'party-menu-' + party.groupId} className="my-party-v2-menu"
         role="group" aria-label={party.name + ' 추가 작업'}>
-        {guest ? <button type="button" disabled={disabledDefault} onClick={setThisDefault}>
+        <button type="button" disabled={disabledDefault} onClick={setThisDefault}>
           <Star size={14} aria-hidden="true"/>{isDefault ? '기본 파티 해제' : '기본 파티로 설정'}
-        </button> : session ? <button type="button" disabled={action.isPending}
-          onClick={() => { setOpenMenu(null); action.mutate({ kind: 'leave', session }) }}>
-          그룹 세션 로그아웃
-        </button> : <p className="my-party-v2-menu-note">이 브라우저에 종료할 파티 세션이 없습니다.</p>}
-        {!guest && session && <p className="my-party-v2-menu-note">이 브라우저의 파티 세션만 종료합니다.</p>}
+        </button>
         <button type="button" onClick={() => { setOpenMenu(null); triggers.current.get(party.groupId)?.focus() }}>닫기</button>
       </div>}
     </li>
@@ -136,7 +126,7 @@ export function MyParties() {
     </div>
   </section>
   return <section className="page my-parties-page my-parties-v2">
-    <div className="section-head"><div><div className="eyebrow">MY PARTIES</div><h1><UsersRound size={28} />내 파티</h1><p className="muted">참여 중인 파티를 확인하고 새로운 파티에 참여하세요.</p></div>
+    <div className="section-head"><div><h1><UsersRound size={28} />내 파티</h1><p className="muted">참여 중인 파티를 확인하고 새로운 파티에 참여하세요.</p></div>
       <div className="actions wrap"><Link className="button primary" to="/groups/new"><Plus size={17} />새 파티 만들기</Link><Link className="button" to="/join"><Link2 size={17} />초대 링크로 참여</Link></div></div>
     {location.search.includes('deleted=1') && <p role="status" className="feedback success">파티가 삭제되었습니다. 다른 파티는 계속 이용할 수 있습니다.</p>}
     {location.search.includes('left=1') && <p role="status" className="feedback success">파티에서 나왔습니다. 계정과 다른 파티는 그대로 유지됩니다.</p>}
@@ -173,6 +163,5 @@ export function MyParties() {
         </aside>
       </div>
     </div>
-    <p className="my-parties-v2-session-note"><strong>세션 로그아웃</strong>은 파티 탈퇴가 아닙니다. 회원 파티의 <strong>⋯ 더보기</strong>에서 선택할 수 있습니다.</p>
   </section>
 }

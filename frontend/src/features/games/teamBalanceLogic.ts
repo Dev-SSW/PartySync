@@ -123,10 +123,13 @@ export function teamResultText(assignment: TeamAssignment, swapped = false): str
   const redTotal = swapped ? assignment.blueTotal : assignment.redTotal
   return [
     '[파티 놀이 · 팀 밸런서]',
-    '블루팀: ' + blue.map(player => player.name + '(' + playerRankLabel(player) + ')').join(', '),
-    '레드팀: ' + red.map(player => player.name + '(' + playerRankLabel(player) + ')').join(', '),
-    '평균 점수: ' + (blueTotal / 5).toFixed(0) + ' / ' + (redTotal / 5).toFixed(0),
+    '',
+    '🔵 블루팀 · 평균 ' + (blueTotal / 5).toFixed(0),
+    ...blue.map(player => '• ' + player.name + ' · ' + playerRankLabel(player)),
+    '',
+    '🔴 레드팀 · 평균 ' + (redTotal / 5).toFixed(0),
+    ...red.map(player => '• ' + player.name + ' · ' + playerRankLabel(player)),
+    '',
     '평균 격차: ' + assignment.gapPercent.toFixed(1) + '% (' + BALANCE_LABELS[balanceRating(assignment.gapPercent)] + ')',
-    '※ 공식 MMR/승률이 아닌 자체 티어 환산 기준',
   ].join('\n')
 }

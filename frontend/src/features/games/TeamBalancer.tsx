@@ -97,13 +97,10 @@ export function TeamBalancer() {
   const blue = selected && (swapped ? selected.red : selected.blue)
   const red = selected && (swapped ? selected.blue : selected.red)
   return <section className="team-balancer" aria-label="팀 밸런서">
-    {!selected && <div className="team-balancer-heading"><div><h3>팀 밸런서</h3>
-      <p className="muted small-text">티어를 기준으로 참가자 10명을 두 팀으로 균형 있게 나눕니다. 포지션은 고려하지 않습니다.</p></div>
-      <span className="team-mode-badge">10명 · 5:5</span></div>}
     {!selected ? <div className="team-input-layout">
       <section className="card team-player-editor" aria-label="참가자 입력">
-        <div className="team-editor-header"><div><h4>참가자 입력</h4>
-          <p className="muted small-text">이름과 티어를 입력해 주세요. <strong>{filled}/10명</strong> 입력</p></div>
+        <div className="team-editor-header"><div><h4>팀 밸런서</h4>
+          <p className="muted small-text">이름과 티어를 기준으로 5명씩 나눕니다. <strong>{filled}/10명</strong> 입력</p></div>
           <div className="team-editor-tools"><button type="button" className="button small" onClick={() => { setPlayers(examplePlayers()); setError('') }}>예시 입력</button>
             <button type="button" className="button small" onClick={() => { setPlayers(emptyPlayers()); setError('') }}><RotateCcw size={15}/>입력 초기화</button></div></div>
         <div className="team-player-grid">{players.map((player, position) => <div className="team-player-row" key={player.id}>
@@ -123,7 +120,7 @@ export function TeamBalancer() {
               DIVISIONS.map(division => <option key={division} value={division}>{division}</option>)}</select></label>
         </div>)}</div>
         {error && <p className="feedback error" role="alert">{error}</p>}
-        <div className="team-editor-footer"><p className="muted small-text">이름과 티어는 이 화면에서만 사용하며 서버에 저장하지 않습니다.</p>
+        <div className="team-editor-footer">
           <button type="button" className="button primary" onClick={generate}><Shuffle size={17}/>팀 자동 구성하기</button></div>
       </section>
       <aside className="card team-guide" aria-label="팀 밸런서 이용 안내"><h4>이용 방법</h4>

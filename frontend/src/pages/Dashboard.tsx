@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { LogOut } from 'lucide-react'
+import { CalendarDays, LogOut } from 'lucide-react'
 import { api, isTemporaryError } from '../api/client'
 import { useAuth, useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
@@ -37,10 +37,13 @@ export function Dashboard() {
   if (!group.data || !members.data || (group.error && !isTemporaryError(group.error)) || (members.error && !isTemporaryError(members.error)))
     return <div className="page"><Feedback error={group.error || members.error} retry={() => { void group.refetch(); void members.refetch() }} /></div>
   return <section className="page dashboard monthly-dashboard">
-    <h1 className="sr-only">{group.data.name}</h1>
+    {recruitmentView && <h1 className="sr-only">{group.data.name}</h1>}
     {(group.error || members.error) && <Feedback error={group.error || members.error} retry={() => { void group.refetch(); void members.refetch() }} />}
     {recruitmentView ? <Link className="back-link" to={'/groups/' + session!.groupId}>홈으로</Link>
-      : <CalendarViewTabs groupId={session!.groupId} mode="available" />}
+      : <header className="section-head party-page-heading">
+        <div><h1><CalendarDays size={27} aria-hidden="true"/>파티 캘린더</h1><p className="muted">함께 가능한 시간과 예정된 모임을 확인하세요.</p></div>
+        <CalendarViewTabs groupId={session!.groupId} mode="available"/>
+      </header>}
     {recruitmentView
       ? <RecruitmentList />
       : <MonthlyAvailability key={session!.revision} members={members.data} memberId={me.data!.memberId} onBusy={setCalendarBusy} />}
