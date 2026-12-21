@@ -57,7 +57,7 @@ export function PartyNotificationControl({ memberId, session, cacheKey: key, pro
   const eventNames: Record<PushEvent,string> = {
     INSTANT_RECRUITMENT:'즉석 모집 생성·정원·성사·취소',RECRUITMENT_CREATED:'새 모임 모집',RECRUITMENT_CHANGED:'참여 중인 모임 시간 변경',
     RECRUITMENT_FULL:'모임 정원 충족',RECRUITMENT_CLOSED:'모임 모집 마감',
-    RECRUITMENT_START:'모임 시작 1시간 전',RECRUITMENT_UNANSWERED:'진행 중인 모임 투표 미응답',
+    RECRUITMENT_START:'모임 시작 1시간 전',RECRUITMENT_UNANSWERED:'모임 투표 미응답 · 마감 24시간 전',
     SCHEDULE_CHANGED:'파티원 일정 변경',WEEKLY_CHECK:'월요일 이번 주 일정 확인',
     NOTICE_NEW:'새 공지',COMMENT_NEW:'내 게시글의 새 댓글',
     BOARD_POLL_CREATED:'새 게시판 투표',BOARD_POLL_CLOSED:'게시판 투표 마감',

@@ -95,59 +95,53 @@ public class EngagementPushNotifications {
                       WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
                 ON CONFLICT(recipient_id,event_key) DO NOTHING
                 """,suffix,Integer.valueOf(age),attempt);
-            db.update("""
-                INSERT INTO suppressed_push_event(user_id,event_key)
-                SELECT DISTINCT m.user_id,'unanswered:' || r.id || ':' || ?
-                FROM recruitment r
-                JOIN group_member m ON m.group_id=r.group_id AND m.active
-                JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
-                WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
-                  AND r.created_at<=now()-(?::int * interval '1 hour')
-                  AND (?::int=1 OR EXISTS(
-                    SELECT 1 FROM in_app_notification prior
-                    WHERE prior.recipient_id=m.id
-                      AND prior.event_key='unanswered:' || r.id || ':1'
-                      AND prior.created_at<=now()-interval '48 hours'
-                  ))
-                  AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
-                      WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
-                  AND restriction.lifted_at IS NULL
-                  AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
-                ON CONFLICT(user_id,event_key) DO NOTHING
-                """,suffix,Integer.valueOf(age),attempt);
-            if(gateway.enabled()) {
-                db.update("""
-                    INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
-                    SELECT s.id,m.id,r.group_id,?,r.id,'unanswered:' || r.id || ':' || ?
-                    FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
-                    JOIN push_subscription s ON s.group_member_id=m.id
-                    LEFT JOIN user_session u ON u.id=s.user_session_id
-                    LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
-                    LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
-                    WHERE r.recruitment_type='PLANNED' AND r.status='OPEN' AND r.response_deadline>=now()+interval '12 hours'
-                      AND r.created_at<=now()-(?::int * interval '1 hour')
-                      AND (?::int=1 OR EXISTS (
-                        SELECT 1 FROM engagement_push_delivery prior
-                        WHERE prior.subscription_id=s.id
-                          AND prior.event_key='unanswered:' || r.id || ':1'
-                          AND prior.delivered_at<=now()-interval '48 hours'
-                      ))
-                      AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
-                          WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
-                      AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
-                      AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
-                  AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
-                      WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
-                        AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
-                      AND NOT EXISTS(SELECT 1 FROM suppressed_push_event suppressed
-                          WHERE suppressed.user_id=m.user_id
-                            AND suppressed.event_key='unanswered:' || r.id || ':' || ?)
-                    ON CONFLICT(subscription_id,event_key) DO NOTHING
-                    ""","UNANSWERED_"+suffix,suffix,Integer.valueOf(age),attempt,suffix);
-            }
         }
+        enqueueUnansweredPush();
         enqueueWeekly();
         wakeup.afterCommit(java.time.Duration.ZERO);
+    }
+
+    private static final String UNANSWERED_WINDOW = """
+        r.recruitment_type='PLANNED' AND r.status='OPEN'
+          AND r.response_deadline<=now()+interval '24 hours'
+          AND r.response_deadline>now()+interval '23 hours'
+          AND r.created_at<=r.response_deadline-interval '24 hours'
+          AND NOT EXISTS(SELECT 1 FROM recruitment_response rr
+              WHERE rr.recruitment_id=r.id AND rr.member_id=m.id)
+        """;
+
+    private void enqueueUnansweredPush() {
+        db.update("""
+            INSERT INTO suppressed_push_event(user_id,event_key)
+            SELECT DISTINCT m.user_id,'unanswered:' || r.id || ':24h'
+            FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
+            JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
+            WHERE restriction.lifted_at IS NULL
+              AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
+              AND (
+            """+UNANSWERED_WINDOW+"""
+            ) ON CONFLICT(user_id,event_key) DO NOTHING
+            """);
+        if(!gateway.enabled()) return;
+        db.update("""
+            INSERT INTO engagement_push_delivery(subscription_id,member_id,group_id,kind,target_id,event_key)
+            SELECT s.id,m.id,r.group_id,'UNANSWERED_1',r.id,'unanswered:' || r.id || ':24h'
+            FROM recruitment r JOIN group_member m ON m.group_id=r.group_id AND m.active
+            JOIN push_subscription s ON s.group_member_id=m.id
+            LEFT JOIN user_session u ON u.id=s.user_session_id
+            LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
+            LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_UNANSWERED'
+            WHERE (s.user_session_id IS NULL OR u.revoked_at IS NULL)
+              AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
+              AND NOT EXISTS(SELECT 1 FROM suppressed_push_event suppressed
+                  WHERE suppressed.user_id=m.user_id AND suppressed.event_key='unanswered:' || r.id || ':24h')
+              AND NOT EXISTS(SELECT 1 FROM engagement_push_delivery prior
+                  WHERE prior.member_id=m.id AND prior.target_id=r.id
+                    AND prior.kind IN ('UNANSWERED_1','UNANSWERED_2') AND prior.delivered_at IS NOT NULL)
+              AND (
+            """+UNANSWERED_WINDOW+"""
+            ) ON CONFLICT(subscription_id,event_key) DO NOTHING
+            """);
     }
 
     /** One prompt notification per created board poll and subscribed device (not a digest).
@@ -401,13 +395,7 @@ public class EngagementPushNotifications {
                 """,Boolean.class,job.dedupKey()))) {
             complete(job);return;
         }
-        // A delivered Web Push, rather than an in-app event, starts the 48-hour timer.
-        if(job.kind().equals("UNANSWERED_2") &&
-            !Boolean.TRUE.equals(db.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM engagement_push_delivery first
-                  WHERE first.subscription_id=? AND first.event_key=?
-                    AND first.delivered_at<=now()-interval '48 hours')
-                """,Boolean.class,job.subscriptionId(),"unanswered:"+job.targetId()+":1"))) {
+        if(job.kind().startsWith("UNANSWERED_") && !job.key().equals("unanswered:"+job.targetId()+":24h")) {
             complete(job);return;
         }
         String title,body,url;
@@ -508,7 +496,8 @@ public class EngagementPushNotifications {
                 && !start.isAfter(now.plus(Duration.ofHours(1)))
                 && job.key().equals("start:"+job.targetId()+":"+r.get("starts_epoch"));
             if(!qualifies || (starting ? !validStart
-                : !"OPEN".equals(r.get("status")) || deadline.isBefore(now.plus(Duration.ofHours(12))))) {
+                : !"OPEN".equals(r.get("status")) || deadline.isAfter(now.plus(Duration.ofHours(24)))
+                    || !deadline.isAfter(now.plus(Duration.ofHours(23))))) {
                 complete(job);return;
             }
             title=PushTitles.party(member.get("name"),starting?"모임 시작 알림":"모임 투표 미응답");

@@ -474,7 +474,7 @@ public class RecruitmentService {
                   cancelled=(recruitment_type='INSTANT' AND response_deadline>?)
                 WHERE id=?
                 """,boundary,boundary,id);
-            emitClosed(id,groupId,(String)row.get("title"));
+            emitClosed(id,groupId,(String)row.get("title"),true);
         }
     }
 
@@ -511,7 +511,7 @@ public class RecruitmentService {
         }
     }
 
-    private void emitClosed(long id,long groupId,String title) {
+    private void emitClosed(long id,long groupId,String title,boolean manual) {
         discord.changed(id);
         var closed=db.queryForMap("SELECT recruitment_type,cancelled,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
         boolean instant="INSTANT".equals(closed.get("recruitment_type"));
@@ -531,7 +531,15 @@ public class RecruitmentService {
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,groupId,label,(instant?label+": ":"모임 모집이 마감됐어요: ")+title,id,id,groupId,id,id);
-        if(!instant||cancelled||success) engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
+        boolean full = success || (manual && Boolean.TRUE.equals(db.queryForObject("""
+            SELECT COALESCE(r.final_participating_count, (
+                SELECT count(*) FROM recruitment_response rr
+                JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id AND m.active
+                WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'
+            ))>=r.capacity FROM recruitment r WHERE r.id=?
+            """,Boolean.class,id)));
+        if((!manual||full) && (!instant||cancelled||success))
+            engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
     }
 
     @Scheduled(fixedDelay=30000, initialDelay=30000)
@@ -556,7 +564,7 @@ public class RecruitmentService {
                 var row=due.getFirst();
                 settlement.captureDue(groupId);
                 db.update("UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=clock_timestamp() WHERE id=?",id);
-                emitClosed(id,lng(row.get("group_id")),(String)row.get("title"));
+                emitClosed(id,lng(row.get("group_id")),(String)row.get("title"),false);
             });
         }
     }

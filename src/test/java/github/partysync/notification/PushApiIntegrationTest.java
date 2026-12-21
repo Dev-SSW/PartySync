@@ -209,7 +209,7 @@ class PushApiIntegrationTest {
             INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
                 capacity,idempotency_key,payload_hash,created_at)
             VALUES (?,?,'Unanswered while restricted',now()+interval '3 days',
-                now()+interval '2 days',5,?,?,now()-interval '25 hours') RETURNING id
+                now()+interval '23 hours 59 minutes',5,?,?,now()-interval '25 hours') RETURNING id
             """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"c".repeat(64));
         var week=java.time.LocalDate.of(2026,12,14);
         engagement.enqueueDue();
@@ -222,7 +222,7 @@ class PushApiIntegrationTest {
             """,Long.class,userId,"start:"+startId+":%")).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM suppressed_push_event WHERE user_id=? AND event_key=?
-            """,Long.class,userId,"unanswered:"+unansweredId+":1")).isEqualTo(1);
+            """,Long.class,userId,"unanswered:"+unansweredId+":24h")).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM suppressed_push_event WHERE user_id=? AND event_key=?
             """,Long.class,userId,"weekly:"+week)).isEqualTo(1);
@@ -324,6 +324,10 @@ class PushApiIntegrationTest {
                 .content("{\"slots\":[{\"startMinute\":600,\"endMinute\":660}]}"))
             .andExpect(status().isOk());
         assertThat(jdbc.queryForObject(query,Boolean.class,monday,monday,id)).isFalse();
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        engagement.enqueueWeeklyForWeek(monday);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE member_id=? AND kind='WEEKLY'",Long.class,id)).isZero();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
     }
 
     @Test void weeklyPushReceiptSurvivesRepresentativeSubscriptionDeletion() throws Exception {
