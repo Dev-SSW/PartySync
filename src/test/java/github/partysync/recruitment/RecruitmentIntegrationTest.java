@@ -72,7 +72,7 @@ class RecruitmentIntegrationTest {
         jdbc.execute("truncate user_account restart identity cascade");
     }
 
-    @Test void deadlineSuccessIsImmutableAndManualClosureIsExcluded() throws Exception {
+    @Test void deadlineSuccessIsImmutableAndManualClosureAppearsUpcomingWithoutChangingMonthlyTotal() throws Exception {
         long id=create(owner,UUID.randomUUID().toString(),form("Deadline",2));
         assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
         assertThat(voteStatus(second,id,"PARTICIPATING")).isEqualTo(200);
@@ -88,6 +88,30 @@ class RecruitmentIntegrationTest {
         assertThat(voteStatus(first,early,"PARTICIPATING")).isEqualTo(200);
         mvc.perform(auth(post(uri(owner,early)+"/close"),owner)).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM recruitment_success",Long.class)).isEqualTo(1);
+        mvc.perform(auth(get(base(owner)+"/home"),owner))
+            .andExpect(jsonPath("$.upcoming[0].recruitmentId").value(early))
+            .andExpect(jsonPath("$.monthlySuccess").value(1));
+        mvc.perform(auth(get(base(owner)+"?status=UPCOMING"),owner))
+            .andExpect(jsonPath("$.content[0].recruitmentId").value(early));
+        mvc.perform(auth(delete("/api/groups/"+owner.groupId+"/members/"+first.memberId),owner))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(get(base(owner)+"/home"),owner))
+            .andExpect(jsonPath("$.upcoming[0].participatingCount").value(1));
+    }
+
+    @Test void plannedDeadlineMustBeWithinThirtyDaysAndAtLeastTwoHoursBeforeStart() throws Exception {
+        var now=OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
+        var input=new HashMap<>(form("Deadline validation",2));
+        input.put("startsAt",now.plusDays(2).toString());
+        input.put("responseDeadline",now.plusDays(2).minusMinutes(119).toString());
+        mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
+            .andExpect(status().isBadRequest());
+        input.put("startsAt",now.plusDays(32).toString());
+        input.put("responseDeadline",now.plusDays(31).toString());
+        mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
+            .andExpect(status().isBadRequest());
+        input.put("responseDeadline",now.plusDays(30).toString());
+        create(owner,UUID.randomUUID().toString(),input);
     }
 
     @Test void finalCountsSurviveMemberRemovalBeforeAndAfterSchedulerWithoutPersonalData() throws Exception {
@@ -155,29 +179,30 @@ class RecruitmentIntegrationTest {
     }
 
     @Test void calendarDateFilterUsesSeoulLocalDayAndPartyAuthorization() throws Exception {
-        var firstDay=new HashMap<String,Object>(form("Jan 1 Seoul",3));
-        firstDay.put("startsAt","2030-01-01T14:30:00Z");
-        firstDay.put("responseDeadline","2030-01-01T13:30:00Z");
+        var date=LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(3);
+        var firstDay=new HashMap<String,Object>(form("First Seoul day",3));
+        firstDay.put("startsAt",date+"T23:30:00+09:00");
+        firstDay.put("responseDeadline",date+"T21:30:00+09:00");
         long one=create(owner,UUID.randomUUID().toString(),firstDay);
         var nextDay=new HashMap<String,Object>(form("Jan 2 Seoul",3));
-        nextDay.put("startsAt","2030-01-01T15:30:00Z");
-        nextDay.put("responseDeadline","2030-01-01T14:00:00Z");
+        nextDay.put("startsAt",date.plusDays(1)+"T00:30:00+09:00");
+        nextDay.put("responseDeadline",date+"T22:30:00+09:00");
         long two=create(owner,UUID.randomUUID().toString(),nextDay);
-        mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),owner))
+        mvc.perform(auth(get(base(owner)+"?date="+date),owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
             .andExpect(jsonPath("$.content[0].recruitmentId").value(one));
-        mvc.perform(auth(get(base(owner)+"?date=2030-01-02"),owner))
+        mvc.perform(auth(get(base(owner)+"?date="+date.plusDays(1)),owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
             .andExpect(jsonPath("$.content[0].recruitmentId").value(two));
-        mvc.perform(auth(get(base(owner)+"/calendar?from=2030-01-01&to=2030-01-31"),owner))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].date").value("2030-01-01"))
+        mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].date").value(date.toString()))
             .andExpect(jsonPath("$[0].meetings[0].recruitmentId").value(one))
             .andExpect(jsonPath("$[1].meetings[0].recruitmentId").value(two));
         mvc.perform(auth(get(base(owner)+"/home"),owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.ongoing.length()").value(2));
-        mvc.perform(auth(get(base(owner)+"/calendar?from=2030-01-01&to=2030-01-31"),outsider))
+        mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),outsider))
             .andExpect(status().isForbidden());
-        mvc.perform(auth(get(base(owner)+"?date=2030-01-01"),outsider))
+        mvc.perform(auth(get(base(owner)+"?date="+date),outsider))
             .andExpect(status().isForbidden());
     }
 

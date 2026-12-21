@@ -19,6 +19,23 @@ public class RecruitmentSettlement {
     @Transactional(propagation=Propagation.MANDATORY)
     public void captureDueAt(long groupId,java.sql.Timestamp boundary) {
         // No retroactive migration of old closed/expired rows. Capture BEFORE removing members or source rows.
+        captureCounts(groupId, "r.response_deadline<=? AND r.settlement_eligible", boundary);
+        db.update("""
+            INSERT INTO recruitment_success(source_id,group_id,recruitment_type,capacity,participating_count,closed_at)
+            SELECT r.id,r.group_id,r.recruitment_type,r.capacity,r.final_participating_count,r.response_deadline
+            FROM recruitment r
+            WHERE r.group_id=? AND r.status='OPEN' AND r.response_deadline<=?
+                AND r.settlement_eligible AND NOT r.cancelled AND r.final_participating_count>=r.capacity
+            ON CONFLICT(source_id) DO NOTHING
+            """,groupId,boundary);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void captureManualPlanned(long groupId, long recruitmentId) {
+        captureCounts(groupId, "r.id=?", recruitmentId);
+    }
+
+    private void captureCounts(long groupId, String condition, Object boundary) {
         db.update("""
             UPDATE recruitment r SET final_participating_count=s.participating,
                 final_declined_count=s.declined,final_undecided_count=s.undecided
@@ -29,19 +46,11 @@ public class RecruitmentSettlement {
                   count(m.id) FILTER (WHERE rr.response='UNDECIDED') AS undecided
                 FROM recruitment r LEFT JOIN recruitment_response rr ON rr.recruitment_id=r.id
                 LEFT JOIN group_member m ON m.id=rr.member_id AND m.group_id=rr.group_id AND m.active
-                WHERE r.group_id=? AND r.status='OPEN' AND r.response_deadline<=?
-                    AND r.settlement_eligible AND NOT r.cancelled AND r.final_participating_count IS NULL
+                WHERE r.group_id=? AND r.status='OPEN' AND %s
+                    AND NOT r.cancelled AND r.final_participating_count IS NULL
                 GROUP BY r.id
             ) s WHERE r.id=s.id AND r.final_participating_count IS NULL
-            """,groupId,boundary);
-        db.update("""
-            INSERT INTO recruitment_success(source_id,group_id,recruitment_type,capacity,participating_count,closed_at)
-            SELECT r.id,r.group_id,r.recruitment_type,r.capacity,r.final_participating_count,r.response_deadline
-            FROM recruitment r
-            WHERE r.group_id=? AND r.status='OPEN' AND r.response_deadline<=?
-                AND r.settlement_eligible AND NOT r.cancelled AND r.final_participating_count>=r.capacity
-            ON CONFLICT(source_id) DO NOTHING
-            """,groupId,boundary);
+            """.formatted(condition),groupId,boundary);
     }
 
     public long monthly(long groupId) {
