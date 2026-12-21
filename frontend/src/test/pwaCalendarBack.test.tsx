@@ -11,7 +11,7 @@ vi.mock('../features/member/Auth',()=>({
 }))
 const meeting = { recruitmentId: 1, title: '신년 모임', startsAt: '2030-01-01T19:00:00+09:00', participatingCount: 1, capacity: 4, status: 'OPEN' }
 
-function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true,browser=false){
+function setup(initialPath='/groups/1/calendar?date=2030-01-01',androidPwa=true,browser=false){
   vi.spyOn(navigator,'userAgent','get').mockReturnValue(androidPwa?'Android Chrome/144':'Android Chrome/144')
   vi.stubGlobal('matchMedia',(query:string)=>({
     matches:androidPwa&&query==='(display-mode: standalone)',
@@ -28,7 +28,7 @@ function setup(initialPath='/groups/1?date=2030-01-01',androidPwa=true,browser=f
     throw new Error('Unexpected '+url)
   }))
   const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
-  const routes=[{path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><MonthlyAvailability
+  const routes=[{path:'/groups/:groupId',element:<div>파티 홈</div>},{path:'/groups/:groupId/calendar',element:<><UnsavedNavigationGuard/><MonthlyAvailability
     members={[{memberId:10,nickname:'Host',role:'OWNER',joinedAt:''}]}
     memberId={10} onBusy={vi.fn()} /></>}]
   if(browser)window.history.replaceState({idx:0,usr:null,key:'default'},'',initialPath)
@@ -44,7 +44,7 @@ it('Android PWA에서는 모임 투표 모달을 열면 URL 기록에 남고 뒤
   expect(await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})).toBeInTheDocument()
   await act(async()=>{await router.navigate(-1)})
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'1월 1일 모임 투표'})).not.toBeInTheDocument())
-  expect(router.state.location.pathname+router.state.location.search).toBe('/groups/1?date=2030-01-01')
+  expect(router.state.location.pathname+router.state.location.search).toBe('/groups/1/calendar?date=2030-01-01')
 })
 it('Android PWA 날짜별 목록은 생성 버튼을 제공하지 않는다',async()=>{
   setup()
@@ -54,14 +54,14 @@ it('Android PWA 날짜별 목록은 생성 버튼을 제공하지 않는다',asy
   expect(within(dialog).queryByRole('button',{name:'새 모임 만들기'})).not.toBeInTheDocument()
 })
 it('일반 모바일 브라우저는 모달이 열려도 URL 기록을 추가하지 않는다',async()=>{
-  const router=setup('/groups/1?date=2030-01-01',false)
+  const router=setup('/groups/1/calendar?date=2030-01-01',false)
   await waitFor(()=>expect(screen.getByRole('button',{name:/신년 모임/})).toBeEnabled())
   await userEvent.click(screen.getByRole('button',{name:/신년 모임/}))
   expect(await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})).toBeInTheDocument()
   expect(router.state.location.search).toBe('?date=2030-01-01')
 })
 it('외부에서 모달 URL로 직접 들어와 닫으면 가짜 이전 화면을 만들지 않는다',async()=>{
-  const router=setup('/groups/1?date=2030-01-01&meetingDate=2030-01-01')
+  const router=setup('/groups/1/calendar?date=2030-01-01&meetingDate=2030-01-01')
   const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
   await userEvent.click(within(dialog).getByRole('button',{name:'닫기'}))
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'1월 1일 모임 투표'})).not.toBeInTheDocument())
@@ -71,17 +71,17 @@ it('외부에서 모달 URL로 직접 들어와 닫으면 가짜 이전 화면�
 
 it('실제 브라우저에서 모임 모달 반복 닫기는 원래 캘린더 이력 하나만 남긴다',async()=>{
   const before=window.location.pathname+window.location.search
-  const router=setup('/groups/1?date=2030-01-01',true,true)
+  const router=setup('/groups/1/calendar?date=2030-01-01',true,true)
   try{
     for(let i=0;i<3;i++){
       await waitFor(()=>expect(screen.getByRole('button',{name:/신년 모임/})).toBeEnabled())
       await userEvent.click(screen.getByRole('button',{name:/신년 모임/}))
       const dialog=await screen.findByRole('dialog',{name:'1월 1일 모임 투표'})
-      expect(window.history.state?.idx).toBe(1)
+      expect(window.history.state?.idx).toBe(2)
       await userEvent.click(within(dialog).getByRole('button',{name:'닫기'}))
       await waitFor(()=>{
         expect(router.state.location.search).toBe('?date=2030-01-01')
-        expect(window.history.state?.idx).toBe(0)
+        expect(window.history.state?.idx).toBe(1)
       })
     }
   }finally{router.dispose();window.history.replaceState(null,'',before)}

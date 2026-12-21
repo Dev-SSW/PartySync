@@ -102,7 +102,7 @@ class DiscordIntegrationTest {
         vote(id,member,"DECLINED");dispatcher.dispatch();
         verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("1 / 2명")));
         mvc.perform(auth(post(root+"/recruitments/"+id+"/close"),owner)).andExpect(status().isNoContent());
-        dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("value=마감")));
+        dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("value=수동 마감") && payload.toString().contains("color=15548997")));
         mvc.perform(auth(delete(root+"/recruitments/"+id),owner)).andExpect(status().isNoContent());
         dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("삭제됨")));
         verify(transport,times(1)).send(eq(URL),isNull(),anyMap());

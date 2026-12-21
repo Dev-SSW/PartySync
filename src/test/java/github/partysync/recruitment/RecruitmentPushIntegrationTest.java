@@ -122,12 +122,14 @@ class RecruitmentPushIntegrationTest {
         long id=create(UUID.randomUUID().toString(),2);
         subscribe(ownerPrincipal,owner.memberAccessToken(),"https://fcm.googleapis.com/fcm/send/owner-close");
         recruitments.close(owner.group().groupId(),id,ownerPrincipal);
-        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='RECRUITMENT_CLOSED'",Long.class)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE kind='RECRUITMENT_CLOSED'",Long.class)).isEqualTo(1);
         assertThat(db.queryForObject("SELECT count(*) FROM in_app_notification WHERE event_key=?",Long.class,"recruitment-closed:"+id)).isEqualTo(1);
         db.update("UPDATE recruitment_push_delivery SET due_at=now()-interval '1 second'");
         push.dispatch();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
         assertThat(db.queryForObject("SELECT count(*) FROM recruitment_push_delivery",Long.class)).isZero();
+        engagement.dispatch();
+        verify(gateway).send(eq("https://fcm.googleapis.com/fcm/send/owner-close"),anyString(),anyString(),argThat(payload->payload.contains("RECRUITMENT_CLOSED")));
     }
 
     @Test void unansweredPushIsSentOnceWhenTheDeadlineReachesTwentyFourHours() throws Exception {
