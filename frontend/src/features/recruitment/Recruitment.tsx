@@ -38,6 +38,14 @@ function toIso(value: string) {
   const result = new Date(value + ':00+09:00')
   return Number.isNaN(result.getTime()) ? '' : result.toISOString()
 }
+function RecruitmentFacts({item,now}: {item: Recruitment; now: number}) {
+  return <div className="recruitment-facts">
+    {item.recruitmentType !== 'INSTANT' && <div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
+    <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
+    <div><strong>참여 현황</strong><RecruitmentProgress item={item}/><span>남은 자리 {item.availableSeats}명</span></div>
+  </div>
+}
+
 function RecruitmentResults({item}: {item: Recruitment}) {
   return <div className="recruitment-response-overview" aria-label="모임 응답 현황">
     <h3>파티원 응답 현황</h3>
@@ -199,11 +207,7 @@ export function RecruitmentDetail() {
           <span>작성자 {item.authorNickname}</span>
         </div>
         <p className="recruitment-body">{item.description || '모임 상세 안내가 없습니다.'}</p>
-        <div className="recruitment-facts">
-          {!instant&&<div><strong>모임 날짜</strong><span>{dateLabel(item.startsAt)}</span></div>}
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{!locked && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
-          <div><strong>정원</strong><RecruitmentProgress item={item}/><span>남은 자리 {item.availableSeats}명</span></div>
-        </div>
+        <RecruitmentFacts item={item} now={now} />
       </header>
       <section className="recruitment-detail-section" aria-labelledby="recruitment-participation">
         {item.status === 'FULL' && <FullRecruitmentNotice/>}
@@ -337,11 +341,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
         </div>
         {!listOnly&&<Link className="button small" to={'/groups/'+session!.groupId+'/recruitments/'+item.recruitmentId}>모임 상세 페이지로 이동</Link>}
         <p className="recruitment-body">{item.description||'모임 상세 안내가 없습니다.'}</p>
-        <div className="recruitment-facts">
-          <div><strong>시작</strong><span>{dateLabel(item.startsAt)}</span></div>
-          <div><strong>응답 마감</strong><span>{dateLabel(item.responseDeadline)}{item.status !== 'CLOSED' && ' · ' + deadlineRemaining(item.responseDeadline,now)}</span></div>
-          <div><strong>참여 현황</strong><RecruitmentProgress item={item}/></div>
-        </div>
+        <RecruitmentFacts item={item} now={now} />
         <h4>{item.status==='CLOSED'?'최종 결과':'내 참여 여부'}</h4>
         {item.status!=='CLOSED' && <div className="recruitment-vote-actions">
           {(['PARTICIPATING','DECLINED','UNDECIDED'] as const).map(value=>

@@ -12,7 +12,7 @@ const exp = '2035-12-31T00:00:00Z';
 const focusedScreens = [
  'A-01-login','A-02-register','G-03-create-party-member','G-04-join',
  'B-02-new-post','B-03-new-poll','B-07-new-poll-custom','B-date-poll','B-comment-reply',
- 'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal','R-recruitment-schedule-pickers',
+ 'P-00-party-home','P-01-calendar','P-03-recruitments','R-01-recruitment-create','R-recruitment-create-modal','R-recruitment-modal','R-recruitment-schedule-pickers',
  'R-instant-recruitment-modal','R-instant-recruitment-detail','R-full-recruitment-detail','R-03-recruitment-detail','R-04-recruitment-edit','M-06-discord',
  'L-01-jukebox','L-04-team-result','I-install-pc','I-install-android','I-install-iphone'
 ];
@@ -436,6 +436,14 @@ async function capture(browser,viewport,scenario){
     const distinct=await tab.locator('.recruitment-response-section').evaluateAll(rows=>
       new Set(rows.map(row=>getComputedStyle(row).backgroundColor)).size===3);
     if(!distinct){visible=false;warnings.add('RECRUITMENT_RESPONSE_COLORS_MISSING');}
+  }
+  if(scenario.id==='R-recruitment-modal' && visible) {
+    const fits=await tab.locator('.recruitment-modal-detail .recruitment-progress progress').evaluate(bar=>{
+      const panel=bar.closest('.recruitment-facts > div').getBoundingClientRect();
+      const track=bar.getBoundingClientRect();
+      return track.left>=panel.left && track.right<=panel.right;
+    }).catch(()=>false);
+    if(!fits){visible=false;warnings.add('RECRUITMENT_PROGRESS_OVERFLOW');}
   }
   if (['R-01-recruitment-create','R-recruitment-create-modal','R-calendar-create','R-04-recruitment-edit'].includes(scenario.id)) {
     const capacity=await tab.locator('.recruitment-capacity-field input[type="number"]').count();

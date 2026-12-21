@@ -107,7 +107,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const [pollOptionKind, setPollOptionKind] = useState<'text' | 'date'>(restored?.pollOptionKind ?? 'text')
   const choices = pollOptionKind === 'date' ? pollDateOptions.filter(date => date >= firstPollDate) : pollOptions
   const earliestDate = pollOptionKind === 'date' ? choices[0] : undefined
-  const latestDeadline = earliestDate ? earliestDate + 'T23:55' : undefined
+  const latestDeadline = earliestDate ? seoulDateTime(Date.parse(earliestDate + 'T00:00:00+09:00') - fiveMinutes) : undefined
   const selectedDeadline = pollCustomDeadline ? requestedPollDeadline : defaultDeadline
   const pollDeadline = latestDeadline && selectedDeadline > latestDeadline ? latestDeadline : selectedDeadline
   const [validation, setValidation] = useState(''), [saved, setSaved] = useState(false)
@@ -317,7 +317,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                   setPollCustomDeadline(enabled)
                   if (!enabled) setPollDeadline(defaultDeadline)
                 }}/>
-              <p className="muted small-text">최소 2시간 · 기본 3일 · 최대 7일{earliestDate && ' · 가장 이른 선택 날짜까지'}</p>
+              <p className="muted small-text">최소 2시간 · 기본 3일 · 최대 7일{earliestDate && ' · 가장 이른 선택일 전날 23:55까지'}</p>
             </fieldset>
           </div>
           <p className="board-composer-notice">투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
