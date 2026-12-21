@@ -99,18 +99,21 @@ class RecruitmentIntegrationTest {
             .andExpect(jsonPath("$.upcoming[0].participatingCount").value(1));
     }
 
-    @Test void plannedDeadlineMustBeWithinThirtyDaysAndAtLeastTwoHoursBeforeStart() throws Exception {
+    @Test void plannedDeadlineMustBeBetweenThreeHoursAndSevenDaysAndAtLeastTwoHoursBeforeStart() throws Exception {
         var now=OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
         var input=new HashMap<>(form("Deadline validation",2));
         input.put("startsAt",now.plusDays(2).toString());
         input.put("responseDeadline",now.plusDays(2).minusMinutes(119).toString());
         mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
             .andExpect(status().isBadRequest());
-        input.put("startsAt",now.plusDays(32).toString());
-        input.put("responseDeadline",now.plusDays(31).toString());
+        input.put("responseDeadline",now.plusHours(2).toString());
         mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
             .andExpect(status().isBadRequest());
-        input.put("responseDeadline",now.plusDays(30).toString());
+        input.put("startsAt",now.plusDays(32).toString());
+        input.put("responseDeadline",now.plusDays(8).toString());
+        mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",UUID.randomUUID().toString()),input))
+            .andExpect(status().isBadRequest());
+        input.put("responseDeadline",now.plusDays(7).toString());
         create(owner,UUID.randomUUID().toString(),input);
     }
 
@@ -180,7 +183,7 @@ class RecruitmentIntegrationTest {
 
     @Test void calendarDateFilterUsesSeoulLocalDayAndPartyAuthorization() throws Exception {
         var date=LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(3);
-        var firstDay=new HashMap<String,Object>(form("First Seoul day",3));
+        var firstDay=new HashMap<String,Object>(form("First Seoul day",1));
         firstDay.put("startsAt",date+"T23:30:00+09:00");
         firstDay.put("responseDeadline",date+"T21:30:00+09:00");
         long one=create(owner,UUID.randomUUID().toString(),firstDay);
@@ -194,6 +197,10 @@ class RecruitmentIntegrationTest {
         mvc.perform(auth(get(base(owner)+"?date="+date.plusDays(1)),owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
             .andExpect(jsonPath("$.content[0].recruitmentId").value(two));
+        mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),owner))
+            .andExpect(jsonPath("$.length()").value(0));
+        assertThat(voteStatus(first,one,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(first,two,"PARTICIPATING")).isEqualTo(200);
         mvc.perform(auth(get(base(owner)+"/calendar?from="+date+"&to="+date.plusDays(1)),owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].date").value(date.toString()))
             .andExpect(jsonPath("$[0].meetings[0].recruitmentId").value(one))
