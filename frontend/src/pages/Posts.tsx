@@ -202,13 +202,13 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
           const trimmed = choices.map(value => value.trim())
           const closes = new Date(pollDeadline + ':00+09:00')
           if (latestDeadline && Date.parse(latestDeadline + ':00+09:00') < deadlineMinimum(Date.now())) {
-            setValidation('최소 3시간 동안 투표할 수 있도록 가장 이른 날짜를 변경해 주세요.')
+            setValidation('최소 2시간 동안 투표할 수 있도록 가장 이른 날짜를 변경해 주세요.')
             return
           }
           if (trimmed.length < 2 || trimmed.length > 10 || trimmed.some(value => !value || value.length > 100) ||
             new Set(trimmed.map(value => value.toLowerCase())).size !== trimmed.length ||
             !pollDeadline || !Number.isFinite(closes.getTime()) || closes.getTime() < deadlineMinimum(Date.now()) || closes.getTime() > deadlineMaximum(Date.now())) {
-            setValidation('선택지는 2~10개로 중복 없이 입력하고, 마감은 지금부터 3시간 이상 7일 이내로 설정해 주세요.')
+            setValidation('선택지는 2~10개로 중복 없이 입력하고, 마감은 지금부터 2시간 이상 7일 이내로 설정해 주세요.')
             return
           }
         }
@@ -314,7 +314,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
                   setPollCustomDeadline(enabled)
                   if (!enabled) setPollDeadline(defaultDeadline)
                 }}/>
-              <p className="muted small-text">최소 3시간 · 기본 3일 · 최대 7일{earliestDate && ' · 가장 이른 선택 날짜까지'}</p>
+              <p className="muted small-text">최소 2시간 · 기본 3일 · 최대 7일{earliestDate && ' · 가장 이른 선택 날짜까지'}</p>
             </fieldset>
           </div>
           <p className="board-composer-notice">투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>

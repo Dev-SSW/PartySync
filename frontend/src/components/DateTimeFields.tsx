@@ -10,7 +10,7 @@ export function seoulDateTime(timestamp: number) {
 export function todayInSeoul(offsetDays = 0): string {
   return seoulDateTime(Date.now() + offsetDays * 86_400_000).slice(0, 10)
 }
-export const deadlineMinimum = (now: number) => now + 3 * 3_600_000
+export const deadlineMinimum = (now: number) => now + 2 * 3_600_000
 export const deadlineMaximum = (now: number) => now + 7 * 86_400_000
 export const fiveMinutes = 5 * 60_000
 
