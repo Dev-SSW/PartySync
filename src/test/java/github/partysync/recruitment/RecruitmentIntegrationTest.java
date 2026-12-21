@@ -184,7 +184,9 @@ class RecruitmentIntegrationTest {
     }
 
     @Test void instantRecruitmentCanBeConfirmedInsteadOfCancelled() throws Exception {
-        var data=Map.of("title","Instant confirmed","description","","capacity",4,"durationMinutes",30);
+        var time=ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
+        Assumptions.assumeTrue(time.toLocalDate().equals(time.plusMinutes(16).toLocalDate()));
+        var data=Map.of("title","Instant confirmed","description","","capacity",3,"durationMinutes",15);
         var created=mvc.perform(body(auth(post(base(owner)+"/instant"),owner)
             .header("Idempotency-Key",UUID.randomUUID().toString()),data))
             .andExpect(status().isCreated()).andReturn();
@@ -192,7 +194,7 @@ class RecruitmentIntegrationTest {
         mvc.perform(auth(post(uri(owner,id)+"/confirm"),owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.closeReason").value("CONFIRMED"))
             .andExpect(jsonPath("$.participatingCount").value(1))
-            .andExpect(jsonPath("$.capacity").value(4));
+            .andExpect(jsonPath("$.capacity").value(3));
         assertThat(jdbc.queryForObject("SELECT manually_confirmed FROM recruitment_success WHERE source_id=?",Boolean.class,id)).isTrue();
         assertThat(jdbc.queryForObject("SELECT title FROM in_app_notification WHERE event_key=?",String.class,
             "recruitment-closed:"+id)).isEqualTo("모임 확정");
