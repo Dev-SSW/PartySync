@@ -512,8 +512,22 @@ public class EngagementPushNotifications {
             return;
         }
         try {
+            String displayEvent=event;
+            if(job.kind().equals("RECRUITMENT_CLOSED")||job.kind().equals("INSTANT_CLOSED")) {
+                var outcomes=db.queryForList("""
+                    SELECT r.cancelled,r.manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id) AS success
+                    FROM recruitment r WHERE r.id=? AND r.group_id=?
+                    """,job.targetId(),job.groupId());
+                displayEvent="RECRUITMENT_CLOSED";
+                if(!outcomes.isEmpty()) {
+                    var outcome=outcomes.getFirst();
+                    if(Boolean.TRUE.equals(outcome.get("cancelled"))) displayEvent="RECRUITMENT_CANCELLED";
+                    else if(Boolean.TRUE.equals(outcome.get("manually_confirmed"))) displayEvent="RECRUITMENT_CONFIRMED";
+                    else if(Boolean.TRUE.equals(outcome.get("success"))) displayEvent="RECRUITMENT_SUCCESS";
+                }
+            }
             String payload=json.writeValueAsString(PushPayload.of(title,body,url,
-                "engagement:"+job.groupId()+":"+job.kind()+":"+job.id(),event,
+                "engagement:"+job.groupId()+":"+job.kind()+":"+job.id(),displayEvent,
                 displayGroup,displayParty,member.get("user_id"),job.memberId()));
             int status=gateway.send((String)member.get("endpoint"),(String)member.get("p256dh"),
                 (String)member.get("auth"),payload);

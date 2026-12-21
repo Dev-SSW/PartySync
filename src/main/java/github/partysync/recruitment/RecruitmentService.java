@@ -550,15 +550,7 @@ public class RecruitmentService {
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,groupId,label,(instant||Boolean.TRUE.equals(closed.get("manually_confirmed"))?label+": ":"모임 모집이 마감됐어요: ")+title,id,id,groupId,id,id);
-        boolean full = success || (manual && Boolean.TRUE.equals(db.queryForObject("""
-            SELECT COALESCE(r.final_participating_count, (
-                SELECT count(*) FROM recruitment_response rr
-                JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id AND m.active
-                WHERE rr.recruitment_id=r.id AND rr.response='PARTICIPATING'
-            ))>=r.capacity FROM recruitment r WHERE r.id=?
-            """,Boolean.class,id)));
-        if((!manual||full) && (!instant||cancelled||success))
-            engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
+        engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
     }
 
     @Scheduled(fixedDelay=30000, initialDelay=30000)

@@ -131,7 +131,7 @@ public class RecruitmentPushNotifications {
                 body,
                 "/groups/"+row.get("group_id")+"/recruitments/"+job.recruitmentId(),
                 "recruitment:"+row.get("group_id")+":"+job.kind()+":"+job.id(),
-                event,row.get("group_id"),row.get("name"),row.get("user_id"),recipient
+                "FULL".equals(job.kind())?"RECRUITMENT_FULL":event,row.get("group_id"),row.get("name"),row.get("user_id"),recipient
             ));
             int status;
             if(instant){
