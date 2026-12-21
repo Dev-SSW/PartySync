@@ -25,9 +25,10 @@ const messageText = (value, fallback) => typeof value === 'string' && value.trim
 // Device-local preference shared with the settings page. No API response or credentials are cached.
 const displayCache = 'partysync-push-display-v1'
 const displayKey = '/__partysync__/push-display-mode'
-const importantEvents = new Set(['INSTANT_RECRUITMENT','RECRUITMENT_CREATED', 'RECRUITMENT_CHANGED', 'RECRUITMENT_FULL', 'RECRUITMENT_START'])
+const importantEvents = new Set(['INSTANT_RECRUITMENT','RECRUITMENT_CREATED', 'RECRUITMENT_CHANGED', 'RECRUITMENT_START', 'RECRUITMENT_CONFIRMED', 'RECRUITMENT_SUCCESS', 'RECRUITMENT_CANCELLED'])
 const eventLabels = {
   INSTANT_RECRUITMENT: '즉석 모집',
+  RECRUITMENT_CONFIRMED: '모임 확정', RECRUITMENT_SUCCESS: '모임 확정', RECRUITMENT_CANCELLED: '모집 취소·중단',
   RECRUITMENT_CREATED: '새 모임 투표', RECRUITMENT_CHANGED: '모임 일정 변경',
   RECRUITMENT_FULL: '모임 정원 충족', RECRUITMENT_START: '모임 시작 알림',
   RECRUITMENT_UNANSWERED: '모임 투표 미응답', RECRUITMENT_CLOSED: '모임 투표 마감',
@@ -63,7 +64,8 @@ function summaryBody(entries) {
     if (!groups.has(entry.group)) groups.set(entry.group, { party: entry.party, counts: new Map() })
     const group = groups.get(entry.group)
     group.party = entry.party
-    group.counts.set(entry.event, (group.counts.get(entry.event) || 0) + 1)
+    const event = entry.event === 'RECRUITMENT_SUCCESS' ? 'RECRUITMENT_CONFIRMED' : entry.event
+    group.counts.set(event, (group.counts.get(event) || 0) + 1)
   }
   const lines = Array.from(groups.values()).slice(0, 3).map(group =>
     group.party + ' · ' + Array.from(group.counts).map(([event, count]) =>
@@ -206,7 +208,7 @@ async function showAndRemember(title, options, scope, active, others = []) {
 function expiredInstantPush(message) {
   // Only transient instant-recruitment creation/full pushes carry an absolute deadline.
   // Closure events and older payloads remain compatible.
-  if (message.event !== 'INSTANT_RECRUITMENT' || message.expiresAt == null) return false
+  if (message.expiresAt == null) return false
   const expiresAt = Number(message.expiresAt)
   return !Number.isFinite(expiresAt) || expiresAt <= Date.now()
 }

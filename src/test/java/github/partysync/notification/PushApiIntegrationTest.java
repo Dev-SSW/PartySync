@@ -462,11 +462,17 @@ class PushApiIntegrationTest {
             WHERE kind='POLL_CLOSED' AND due_at<=now() AND sent_at IS NULL
             """,Long.class)).isEqualTo(1);
 
-        String recruitKey="recruitment-closed:987654";
+        long recruitmentId=jdbc.queryForObject("""
+            INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
+                capacity,idempotency_key,payload_hash,status)
+            VALUES (?,?,'Closed recruitment',now()+interval '3 days',
+                now()+interval '2 days',5,?,?,'CLOSED') RETURNING id
+            """,Long.class,group,owner.member().memberId(),java.util.UUID.randomUUID(),"d".repeat(64));
+        String recruitKey="recruitment-closed:"+recruitmentId;
         jdbc.update("""
             INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
-            VALUES (?,?,'RECRUITMENT','Recruitment closed','Recruitment ended',987654,?)
-            """,recipient,group,recruitKey);
+            VALUES (?,?,'RECRUITMENT','Recruitment closed','Recruitment ended',?,?)
+            """,recipient,group,recruitmentId,recruitKey);
         engagement.enqueueInbox(group,recruitKey,"RECRUITMENT_CLOSED");
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery
