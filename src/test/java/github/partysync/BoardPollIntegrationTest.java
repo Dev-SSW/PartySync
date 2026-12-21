@@ -89,15 +89,15 @@ class BoardPollIntegrationTest {
                     Map.of("optionIds",List.of(choices)))).andReturn().getResponse().getStatus();
     }
 
-    @Test void dateOptionsAreVotableAndClosingTimeMustBeWithinThreeHoursAndSevenDays() throws Exception {
+    @Test void dateOptionsAreVotableAndClosingTimeMustBeWithinTwoHoursAndSevenDays() throws Exception {
         var choices=List.of("2030-01-01","2030-01-02");
         var schedule=new LinkedHashMap<>(poll("PUBLIC","SINGLE",choices));
         var request=Map.of("categoryId",categoryId,"title","Date poll","content","Pick a day","contentFormat","PLAIN","poll",schedule);
-        for(var invalid:List.of(OffsetDateTime.now().plusHours(2),OffsetDateTime.now().plusDays(8))) {
+        for(var invalid:List.of(OffsetDateTime.now().plusMinutes(119),OffsetDateTime.now().plusDays(8))) {
             schedule.put("closesAt",invalid.toString());
             mvc.perform(body(auth(post(base(owner)+"/posts"),owner),request)).andExpect(status().isBadRequest());
         }
-        schedule.put("closesAt",OffsetDateTime.now().plusDays(3).toString());
+        schedule.put("closesAt",OffsetDateTime.now().plusMinutes(121).toString());
         long id=create(owner,schedule);
         var stored=detail(first,id);
         assertThat(stored.get("options").get(0).get("label").asText()).isEqualTo(choices.getFirst());
