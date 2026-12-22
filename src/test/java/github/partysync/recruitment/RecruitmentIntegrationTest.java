@@ -474,7 +474,8 @@ class RecruitmentIntegrationTest {
         groups.removeMember(owner.groupId,first.memberId,
             new MemberPrincipal(owner.memberId,owner.groupId,"Host",GroupRole.OWNER));
         mvc.perform(auth(get(uri(owner,id)),owner))
-            .andExpect(jsonPath("$.responseCounts.DECLINED").value(0));
+            .andExpect(jsonPath("$.responseCounts.DECLINED").value(1))
+            .andExpect(jsonPath("$.responseMembers.DECLINED").isEmpty());
     }
 
     @Test void deadlineExpiryRejectsVotesEvenBeforeSchedulerAndClosesOnce() throws Exception {
