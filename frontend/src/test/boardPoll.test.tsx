@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { PollPanel } from '../features/board/PollPanel'
@@ -20,7 +20,7 @@ const base: PollResult = {
     { optionId: 11, label: '토요일', voteCount: 0, voters: [] },
   ],
 }
-function setup(poll: PollResult) {
+function setup(poll: PollResult, beforeVote?: Promise<void>) {
   let current = structuredClone(poll)
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'https://test.invalid').pathname
@@ -31,6 +31,7 @@ function setup(poll: PollResult) {
       return new Response(JSON.stringify(current), { status: 200 })
     }
     if (path === '/api/groups/1/posts/42/poll/my-vote' && init.method === 'PUT') {
+      await beforeVote
       const data = JSON.parse(init.body as string) as { optionIds: number[] }
       current = { ...current, myOptionIds: data.optionIds }
       return new Response(JSON.stringify(current), { status: 200 })
@@ -40,8 +41,32 @@ function setup(poll: PollResult) {
   vi.stubGlobal('fetch', fetch)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><PollPanel postId={42}/></QueryClientProvider>)
-  return { fetch, client }
+  return { fetch, client, updatePoll: (changes: Partial<PollResult>) => { current = {...current,...changes} } }
 }
+
+it('재조회로 집계가 바뀌어도 작성 중인 선택을 보존하고 저장 중에는 마감을 잠근다', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const { client, updatePoll } = setup(base, gate)
+  const friday = await screen.findByRole('checkbox', {name:/금요일/})
+  await userEvent.click(friday)
+  updatePoll({ballotCount: 3})
+  await act(async()=>{ await client.invalidateQueries() })
+  expect(await screen.findByText('총 3명 응답')).toBeInTheDocument()
+  expect(friday).toBeChecked()
+  await userEvent.click(screen.getByRole('button',{name:'투표하기'}))
+  expect(screen.getByRole('button',{name:'투표 마감하기'})).toBeDisabled()
+  release()
+  await screen.findByRole('status')
+})
+
+it('마감 시각을 지나면 상세를 다시 읽고 최종 결과를 표시한다', async () => {
+  const { updatePoll, fetch } = setup({...base,closesAt:new Date(Date.now()+650).toISOString()})
+  await screen.findByText('진행 중')
+  updatePoll({closed:true})
+  expect(await screen.findByRole('heading',{name:'투표 결과'}, {timeout:2500})).toBeVisible()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
 
 it('익명 투표는 진행 중 집계만 공개하고 응답자 신원을 숨기며 내 응답을 저장한다', async () => {
   const { fetch } = setup(base)
