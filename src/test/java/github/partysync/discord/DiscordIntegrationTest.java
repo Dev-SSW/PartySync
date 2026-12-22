@@ -111,6 +111,20 @@ class DiscordIntegrationTest {
         dispatcher.dispatch();verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.toString().contains("삭제됨")));
         verify(transport,times(1)).send(eq(URL),isNull(),anyMap());
     }
+    @Test void manuallyClosedFullMeetingUsesGreenCapacityStatus() throws Exception {
+        connect(URL,true,true);
+        long id=create();
+        vote(id,member,"PARTICIPATING");
+        vote(id,owner,"PARTICIPATING");
+        when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        dispatcher.dispatch();
+        mvc.perform(auth(post(root+"/recruitments/"+id+"/close"),owner)).andExpect(status().isNoContent());
+        dispatcher.dispatch();
+        verify(transport).send(eq(URL),eq(MESSAGE),argThat(payload->payload.get("color").equals(0x23A559)
+            && payload.toString().contains("🟢 정원 충족 · 투표 마감")));
+    }
+
     @Test void rateLimitedRetryAndAmbiguousFirstSendNeverRecreated()throws Exception{
         connect(URL,true,true);long id=create();
         when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(429,null,60,false))

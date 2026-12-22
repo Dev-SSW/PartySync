@@ -99,6 +99,18 @@ class RecruitmentIntegrationTest {
             .andExpect(jsonPath("$.upcoming[0].participatingCount").value(1));
     }
 
+    @Test void underfilledManualCloseFreezesResponsesAfterMemberRemoval() throws Exception {
+        long id=create(owner,UUID.randomUUID().toString(),form("Underfilled",3));
+        assertThat(voteStatus(first,id,"PARTICIPATING")).isEqualTo(200);
+        assertThat(voteStatus(second,id,"UNDECIDED")).isEqualTo(200);
+        mvc.perform(auth(post(uri(owner,id)+"/close"),owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(delete("/api/groups/"+owner.groupId+"/members/"+first.memberId),owner))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(get(uri(owner,id)),owner)).andExpect(jsonPath("$.participatingCount").value(1))
+            .andExpect(jsonPath("$.responseCounts.UNDECIDED").value(1))
+            .andExpect(jsonPath("$.participants").isEmpty());
+    }
+
     @Test void manualConfirmationPreservesCountsAndShowsAnUnderfilledPlannedMeeting() throws Exception {
         var input=form("Confirmed meeting",5);
         long id=create(owner,UUID.randomUUID().toString(),input);

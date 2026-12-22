@@ -467,8 +467,7 @@ public class RecruitmentService {
         if("OPEN".equals(row.get("status"))) {
             Timestamp boundary=db.queryForObject("select clock_timestamp()",Timestamp.class);
             settlement.captureDueAt(groupId,boundary);
-            if ("PLANNED".equals(row.get("recruitment_type")) && instant(row.get("response_deadline")).isAfter(boundary.toInstant()))
-                settlement.captureManualPlanned(groupId,id);
+            settlement.captureManualClose(groupId,id);
             db.update("""
                 UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=?,
                   cancelled=(recruitment_type='INSTANT' AND response_deadline>?)

@@ -46,8 +46,12 @@ function InstantCard({item,now,base,origin}:{item:Recruitment;now:number;base:st
   const {session,me,key}=useGroupSession(),client=useQueryClient()
   const own=item.authorMemberId===me.data?.memberId
   const joined=item.myResponse==='PARTICIPATING'
-  const mutation=useMutation({mutationFn:async()=>{if(own)await recruitmentApi.close(session!,item.recruitmentId);
-    else await recruitmentApi.vote(session!,item.recruitmentId,joined?'DECLINED':'PARTICIPATING')},
+  const canConfirm=own||me.data?.role==='OWNER'
+  const mutation=useMutation({mutationFn:async(action:'confirm'|'respond')=>{
+    if(action==='confirm') await recruitmentApi.confirm(session!,item.recruitmentId)
+    else if(own) await recruitmentApi.close(session!,item.recruitmentId)
+    else await recruitmentApi.vote(session!,item.recruitmentId,joined?'DECLINED':'PARTICIPATING')
+  },
     onSettled:()=>void client.invalidateQueries({queryKey:[...key,'recruitments']})})
   return <li data-recruitment-status={item.status}>
     <Link to={base+'/recruitments/'+item.recruitmentId} state={origin}>
@@ -55,8 +59,10 @@ function InstantCard({item,now,base,origin}:{item:Recruitment;now:number;base:st
       <RecruitmentProgress item={item}/><ChevronRight size={16} aria-hidden="true"/>
     </Link>
     <div className="daily-attendance-actions home-meeting-vote">
+      {canConfirm&&<button type="button" className="button primary" disabled={mutation.isPending}
+        onClick={()=>{if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))mutation.mutate('confirm')}}>모임 확정</button>}
       <button className={own||joined?'declined':'attending'} disabled={mutation.isPending||(!own&&!joined&&item.status==='FULL')}
-        onClick={()=>{if(!own||window.confirm('즉석 모집을 중단할까요?'))mutation.mutate()}}>
+        onClick={()=>{if(!own||window.confirm('즉석 모집을 중단할까요?'))mutation.mutate('respond')}}>
         {own?'모집 중단':joined?'참여 취소':'합류'}</button>
     </div>
     {mutation.error&&<Feedback error={mutation.error}/>}
