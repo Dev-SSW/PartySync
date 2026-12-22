@@ -517,7 +517,7 @@ JWT나 쿠키를 사용하지 않는다. 비회원 토큰은 기존 43자 형식
 {"loginId":"raidmaster01","password":"example-password-123"}
 ```
 
-로그인 ID는 양 끝 공백 제거 후 소문자로 변환한다. ASCII 영문·숫자·밑줄 4~32자이며 첫 글자는 영문·숫자다. 비밀번호는 공백·Unicode 정규화를 하지 않는다. 12자 이상, UTF-8 72바이트 이하이고 NUL 문자를 허용하지 않는다. BCrypt 비용 계수 12로 저장한다. 등록은 전체 서비스에서 ID 중복을 거절하며 로그인 실패는 계정 유무와 무관하게 일반적인 401 응답이다.
+로그인 ID는 양 끝 공백 제거 후 소문자로 변환한다. ASCII 영문·숫자·밑줄 4~32자이며 첫 글자는 영문·숫자다. 비밀번호는 공백·Unicode 정규화를 하지 않는다. 일반 계정은 6자 이상, UTF-8 72바이트 이하이며 공백뿐인 값과 ISO 제어문자를 허용하지 않는다. 서비스 관리자의 비밀번호 변경·복구 재설정은 최소 12자다. BCrypt 비용 계수 12로 저장한다. 등록은 전체 서비스에서 ID 중복을 거절하며 로그인 실패는 계정 유무와 무관하게 일반적인 401 응답이다.
 
 ```json
 {"user":{"userId":1,"loginId":"raidmaster01","createdAt":"2026-11-15T10:00:00"},"accountAccessToken":"u_<random-43-characters>","expiresAt":"2026-11-22T01:00:00Z"}
@@ -638,7 +638,7 @@ GroupService.delete의 단일 트랜잭션에서 대상 파티 행을 PESSIMISTI
 
 PATCH /api/account/password는 ACCOUNT Bearer 인증, X-PartySync-Client: web 및 같은 Origin을 검증한다. 요청 필드는 currentPassword, newPassword이며 대상 계정은 인증 주체로 결정한다.
 
-새 비밀번호는 12자 이상·UTF-8 72바이트 이하. 공백뿐인 값·ISO 제어문자와 기존 비밀번호 재사용을 거절하고 Unicode/공백은 임의 정규화하지 않는다. 현재 비밀번호 오류는 400 CURRENT_PASSWORD_INVALID, 재사용은 400 PASSWORD_UNCHANGED, 반복 시도는 429 AUTH_RATE_LIMITED로 반환한다. 기존 IP·계정별 제한(기본 5분/10회)을 적용한다.
+새 비밀번호는 일반 계정 6자 이상, 서비스 관리자 12자 이상·UTF-8 72바이트 이하. 복구 코드 재설정에도 동일한 기준을 적용한다. 공백뿐인 값·ISO 제어문자와 기존 비밀번호 재사용을 거절하고 Unicode/공백은 임의 정규화하지 않는다. 현재 비밀번호 오류는 400 CURRENT_PASSWORD_INVALID, 재사용은 400 PASSWORD_UNCHANGED, 반복 시도는 429 AUTH_RATE_LIMITED로 반환한다. 기존 IP·계정별 제한(기본 5분/10회)을 적용한다.
 
 성공 시 204/no-store와 HttpOnly 복원 쿠키 만료를 반환한다. 해시 변경과 해당 계정의 모든 UserSession/MemberSession 폐기는 하나의 트랜잭션이다. 기존 복원 토큰도 부모 세션 revokedAt 검사로 거절된다. 비회원 토큰·멤버십·닉네임·일정·게시글·댓글은 유지한다. 실패 시 비밀번호와 세션 변경은 롤백한다.
 

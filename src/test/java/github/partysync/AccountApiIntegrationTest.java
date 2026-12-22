@@ -34,6 +34,7 @@ class AccountApiIntegrationTest {
     @Autowired PasswordEncoder passwords;
     @Autowired AccountDeletionService accountDeletion;
     @MockitoSpyBean MemberSessionRepository memberSessions;
+    @MockitoSpyBean github.partysync.support.ServiceDesk desk;
     private final List<Long> userIds = new ArrayList<>(), groupIds = new ArrayList<>();
     private static final String PASSWORD = "Safe-password-123!";
     private record Login(Long userId, String id, String token) { @Override public String toString() { return "Login[REDACTED]"; } }
@@ -53,6 +54,37 @@ class AccountApiIntegrationTest {
             jdbc.update("delete from groups where id=?", id);
         }
         for (Long id : userIds) jdbc.update("delete from user_account where id=?", id);
+    }
+
+    @Test void sixCharacterRegistrationAndLogin() throws Exception {
+        String id = newId();
+        JsonNode response = node(send("/auth/register", null, Map.of("loginId", id, "password", "123456", "ageConfirmed", true, "termsAgreed", true))
+            .andExpect(status().isCreated()).andReturn());
+        userIds.add(response.at("/user/userId").asLong());
+        send("/auth/login", null, Map.of("loginId", id, "password", "123456")).andExpect(status().isOk());
+    }
+
+    @Test void recoveryEnforcesMinimumAndPreservesCodeOnRejectedAdministratorReset() throws Exception {
+        Login user = register();
+        String code = node(send("/account/recovery-codes", user.token, Map.of("password", PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        send("/auth/recovery/reset", null, Map.of("loginId", user.id, "code", code, "newPassword", "12345"))
+            .andExpect(status().isBadRequest());
+        doReturn(true).when(desk).reservedAdministrator(user.userId);
+        send("/auth/recovery/reset", null, Map.of("loginId", user.id, "code", code, "newPassword", "12345678901"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("INVALID_PASSWORD"));
+        send("/auth/recovery/reset", null, Map.of("loginId", user.id, "code", code, "newPassword", "123456789012"))
+            .andExpect(status().isNoContent());
+        send("/auth/login", null, Map.of("loginId", user.id, "password", "123456789012")).andExpect(status().isOk());
+    }
+
+    @Test void ordinaryAccountCanRecoverToSixCharacters() throws Exception {
+        Login user = register();
+        String code = node(send("/account/recovery-codes", user.token, Map.of("password", PASSWORD))
+            .andExpect(status().isOk()).andReturn()).at("/codes/0").asText();
+        send("/auth/recovery/reset", null, Map.of("loginId", user.id, "code", code, "newPassword", "123456"))
+            .andExpect(status().isNoContent());
+        send("/auth/login", null, Map.of("loginId", user.id, "password", "123456")).andExpect(status().isOk());
     }
 
     @Test void registration_normalizesId_hashesPassword_and_rejectsDuplicates() throws Exception {

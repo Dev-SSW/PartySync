@@ -33,6 +33,7 @@ public class RecoveryCodeService {
     private final MemberSessionRepository memberSessions;
     private final PasswordEncoder passwords;
     private final Clock clock;
+    private final github.partysync.support.ServiceDesk desk;
 
     public record Issued(List<String> codes) {
         public Issued { codes = List.copyOf(codes); }
@@ -43,9 +44,9 @@ public class RecoveryCodeService {
 
     public RecoveryCodeService(JdbcTemplate jdbc, UserAccountRepository users,
         UserSessionRepository sessions, MemberSessionRepository memberSessions,
-        PasswordEncoder passwords, Clock clock) {
+        PasswordEncoder passwords, Clock clock, github.partysync.support.ServiceDesk desk) {
         this.jdbc = jdbc; this.users = users; this.sessions = sessions;
-        this.memberSessions = memberSessions; this.passwords = passwords; this.clock = clock;
+        this.memberSessions = memberSessions; this.passwords = passwords; this.clock = clock; this.desk = desk;
     }
 
     /** The caller must present the current password, even if the session was stolen. */
@@ -101,6 +102,7 @@ public class RecoveryCodeService {
             OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), user.getId(), sha256(code));
         if (consumed != 1)
             throw new ApiException(HttpStatus.BAD_REQUEST, "RECOVERY_CODE_INVALID", invalid);
+        AccountInput.validatePassword(newPassword, desk.reservedAdministrator(user.getId()));
         if (passwords.matches(newPassword, user.getPasswordHash()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED", "기존 비밀번호와 다른 새 비밀번호를 사용하세요.");
         user.changePassword(passwords.encode(newPassword));
