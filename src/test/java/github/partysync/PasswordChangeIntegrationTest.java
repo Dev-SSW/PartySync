@@ -30,6 +30,7 @@ class PasswordChangeIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
     @MockitoSpyBean MemberSessionRepository children;
+    @MockitoSpyBean github.partysync.support.ServiceDesk desk;
     private static final String OLD="Disposable-current-123", NEXT="Disposable-replacement-456";
     private record Login(long id,String loginId,String token,Cookie cookie) {
         @Override public String toString(){ return "Login[REDACTED]"; }
@@ -97,6 +98,22 @@ class PasswordChangeIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from group_member where user_id=?",Long.class,a.id)).isEqualTo(2);
         for(String table:List.of("weekly_availability","post","post_comment"))assertThat(jdbc.queryForObject("select count(*) from "+table,Long.class)).isEqualTo(1);
         memberStatus(party.memberAccessToken(),200);memberStatus(party2.memberAccessToken(),200);accountStatus(other.token,200);refresh(other.cookie,200);
+    }
+    @Test void ordinaryAccountCanChangeToSixCharacters() throws Exception {
+        var a=register();
+        change(a.token,OLD,"12345").andExpect(status().isBadRequest());
+        change(a.token,OLD,"123456").andExpect(status().isNoContent());
+        accountStatus(a.token,401);
+        login(a.loginId,"123456").andExpect(status().isOk());
+    }
+    @Test void administratorMustKeepTwelveCharacters() throws Exception {
+        var a=register();
+        doReturn(true).when(desk).reservedAdministrator(a.id);
+        change(a.token,OLD,"123456").andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("INVALID_PASSWORD"));
+        change(a.token,OLD,"12345678901").andExpect(status().isBadRequest());
+        accountStatus(a.token,200);
+        change(a.token,OLD,"123456789012").andExpect(status().isNoContent());
+        login(a.loginId,"123456789012").andExpect(status().isOk());
     }
     @Test void wrongCurrentPasswordKeepsSessionsAndRefresh_andIsRateLimited() throws Exception {
         var a=register();
