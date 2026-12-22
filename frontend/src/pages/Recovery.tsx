@@ -264,9 +264,9 @@ export function RecoveryReset() {
       <p className="recovery-v2-lead">보관해 둔 복구 코드 1개로 새 비밀번호를 설정하세요.</p>
       <label>로그인 ID<input placeholder="아이디를 입력하세요" autoComplete="username" value={loginId} maxLength={32} required disabled={reset.isPending} onChange={e=>setLoginId(e.target.value)}/></label>
       <label>미사용 복구 코드<input autoComplete="off" spellCheck={false} value={code} required disabled={reset.isPending} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" onChange={e=>setCode(e.target.value.toUpperCase())}/></label>
-      <label>새 비밀번호<input placeholder="12자 이상" type="password" autoComplete="new-password" value={password} minLength={12} required disabled={reset.isPending} onChange={e=>setPassword(e.target.value)}/></label>
+      <label>새 비밀번호<input placeholder="6자 이상" type="password" autoComplete="new-password" value={password} minLength={6} required disabled={reset.isPending} onChange={e=>setPassword(e.target.value)}/></label>
       <label>새 비밀번호 확인<input placeholder="새 비밀번호 다시 입력" type="password" autoComplete="new-password" value={confirm} required disabled={reset.isPending} onChange={e=>setConfirm(e.target.value)}/></label>
-      <p className="recovery-v2-notice">비밀번호는 12자 이상, UTF-8 72바이트 이하입니다. 사용한 복구 코드는 재사용할 수 없습니다.</p>
+      <p className="recovery-v2-notice">비밀번호는 6자 이상, UTF-8 72바이트 이하입니다. 서비스 관리자는 12자 이상이어야 합니다. 사용한 복구 코드는 재사용할 수 없습니다.</p>
       {validation&&<p role="alert" className="feedback error">{validation}</p>}
       {reset.error&&<Feedback error={reset.error}/>}
       <button className="button primary recovery-v2-main-action" disabled={reset.isPending}>{reset.isPending?'재설정 중…':'비밀번호 재설정'} <ArrowRight size={17} aria-hidden="true"/></button>
