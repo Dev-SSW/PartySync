@@ -3,8 +3,8 @@
 > GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.
 > 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.
 
-- 기준 커밋: a0ab2e690668aae511bea10ea7c9c1ff44e661d5
-- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/50859298868
+- 기준 커밋: dc7225565ba1907df4e3813f2575d42039e698db
+- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/50943406538
 - 전체 기록: [manifest.json](manifest.json)
 
 | 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |
