@@ -464,9 +464,9 @@ class PushApiIntegrationTest {
 
         long recruitmentId=jdbc.queryForObject("""
             INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
-                capacity,idempotency_key,payload_hash,status)
+                capacity,idempotency_key,payload_hash,status,final_participating_count)
             VALUES (?,?,'Closed recruitment',now()+interval '3 days',
-                now()+interval '2 days',5,?,?,'CLOSED') RETURNING id
+                now()+interval '2 days',5,?,?,'CLOSED',5) RETURNING id
             """,Long.class,group,owner.member().memberId(),java.util.UUID.randomUUID(),"d".repeat(64));
         String recruitKey="recruitment-closed:"+recruitmentId;
         jdbc.update("""

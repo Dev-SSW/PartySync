@@ -17,6 +17,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -36,7 +39,7 @@ public class BoardPollService {
     }
 
     public record Create(String visibility, String selectionMode, OffsetDateTime closesAt,
-                         List<String> options) {}
+                         List<String> options, String optionKind) {}
     public record Vote(List<Long> optionIds) {}
     public record Voter(long memberId,String nickname) {}
     public record Option(long optionId,String label,Integer voteCount,List<Voter> voters) {}
@@ -81,7 +84,29 @@ public class BoardPollService {
                 throw invalid("선택지는 2~10개여야 하며 비어 있거나 중복될 수 없습니다.");
             choices.add(label);
         }
+        if ("date".equals(input.optionKind())) validateDateOptions(choices, closesAt, now);
+        else if (input.optionKind()!=null && !"text".equals(input.optionKind()))
+            throw invalid("선택지 유형을 확인해 주세요.");
         return new Validated(input.visibility(),input.selectionMode(),closesAt,choices);
+    }
+
+    private void validateDateOptions(List<String> choices, Instant closesAt, Instant now) {
+        var seoul = ZoneId.of("Asia/Seoul");
+        var today = now.atZone(seoul).toLocalDate();
+        LocalDate earliest = null;
+        for (String label : choices) {
+            LocalDate date;
+            try {
+                date = LocalDate.parse(label);
+            } catch (DateTimeParseException exception) {
+                throw invalid("날짜 선택지를 확인해 주세요.");
+            }
+            if (label.length()!=10 || !date.toString().equals(label) || !date.isAfter(today))
+                throw invalid("날짜 선택지는 한국시간 기준 내일부터 선택할 수 있습니다.");
+            if (earliest == null || date.isBefore(earliest)) earliest = date;
+        }
+        if (closesAt.isAfter(earliest.atStartOfDay(seoul).minusMinutes(5).toInstant()))
+            throw invalid("투표는 가장 이른 선택일 전날 23:55까지 마감해야 합니다.");
     }
 
     /**

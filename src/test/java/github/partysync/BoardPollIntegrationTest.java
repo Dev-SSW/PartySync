@@ -104,6 +104,23 @@ class BoardPollIntegrationTest {
         assertThat(vote(first,id,option(stored,0))).isEqualTo(200);
     }
 
+    @Test void datePollRejectsTodayAndCapsDeadlineAtThePreviousDayInSeoul() throws Exception {
+        var seoul=java.time.ZoneId.of("Asia/Seoul");
+        var today=java.time.LocalDate.now(seoul);
+        var first=today.plusDays(3);
+        var schedule=new LinkedHashMap<>(poll("PUBLIC","SINGLE",List.of(first.toString(),first.plusDays(1).toString())));
+        schedule.put("optionKind","date");
+        var request=Map.of("categoryId",categoryId,"title","Date poll","content","Pick a day","contentFormat","PLAIN","poll",schedule);
+        var cutoff=first.atStartOfDay(seoul).minusMinutes(5);
+        schedule.put("closesAt",cutoff.plusMinutes(1).toOffsetDateTime().toString());
+        mvc.perform(body(auth(post(base(owner)+"/posts"),owner),request)).andExpect(status().isBadRequest());
+        schedule.put("closesAt",cutoff.toOffsetDateTime().toString());
+        schedule.put("options",List.of(today.toString(),first.toString()));
+        mvc.perform(body(auth(post(base(owner)+"/posts"),owner),request)).andExpect(status().isBadRequest());
+        schedule.put("options",List.of(first.plusDays(1).toString(),first.toString()));
+        create(owner,schedule);
+    }
+
     @Test void boardPollNotificationsStayInInboxAndAreHiddenFromChat() throws Exception {
         long id=create(owner,poll("PUBLIC","SINGLE",List.of("A","B")));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM party_chat_message WHERE target_post_id=?",Integer.class,id)).isZero();

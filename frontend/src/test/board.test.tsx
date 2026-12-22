@@ -11,9 +11,9 @@ import type { PostComment, PostDetails } from '../features/board/types'
 const category = { categoryId: 1, name: '로스트아크', description: '레이드 공략', createdAt: '2026-11-01T10:00:00' }
 const post = { postId: 3, groupId: 1, categoryId: 1, categoryName: '로스트아크', authorId: 10, authorNickname: '작성자', title: '레이드 공략', content: '공략 본문\nhttps://example.com/guide', createdAt: '2026-11-01T10:00:00', updatedAt: '2026-11-01T10:00:00' }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean; withMeetings?: boolean } = {}) {
+function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean; targetReply?: boolean; withMeetings?: boolean } = {}) {
   let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
-  let comments: PostComment[] = options.manyComments ? Array.from({ length: 35 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
+  let comments: PostComment[] = options.manyComments ? Array.from({ length: 35 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, ...(options.targetReply && i===34 ? {parentCommentId:32} : {}), createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
   let categories = options.emptyCategories ? [] : [category, { ...category, categoryId: 99, name: '공통' }]
   const meeting = {recruitmentId:44,groupId:1,authorMemberId:10,authorNickname:'주최자',
     title:'협동 게임 모임',description:'참여자 모집',startsAt:'2030-01-01T10:00:00Z',
@@ -48,7 +48,8 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
         }
         if (init.method === 'DELETE') { comments = comments.filter(c => c.commentId !== Number(url.split('/').at(-1))); return new Response(null, { status: 204 }) }
         const after = Number(new URL(url, 'https://test.invalid').searchParams.get('after') || 0)
-        const page = comments.filter(c => c.commentId > after).slice(0, 30)
+        const size = Number(new URL(url,'https://test.invalid').searchParams.get('size') || 30)
+        const page = comments.filter(c => c.commentId > after).slice(0, size)
         return json({ content: page, totalElements: comments.length, hasNext: comments.some(c => c.commentId > (page.at(-1)?.commentId || after)), nextAfter: page.at(-1)?.commentId || after })
       }
       if (url.endsWith('/pin')) {
@@ -98,6 +99,28 @@ describe('게시판 화면과 API', () => {
     await screen.findByText('다음 페이지 글')
     expect(fetch.mock.calls.some(c => c[0].includes('page=1') && c[0].includes('categoryId=1'))).toBe(true)
   })
+  it('게시글 삭제 후 기존 카테고리와 페이지로 돌아간다', async () => {
+    const { router } = setup('/groups/1/posts?categoryId=1&page=1',{role:'OWNER'})
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(true)
+    try {
+      await userEvent.click(await screen.findByRole('link',{name:/다음 페이지 글/}))
+      await userEvent.click(await screen.findByRole('button',{name:'게시글 삭제'}))
+      await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/posts'))
+      expect(router.state.location.search).toBe('?categoryId=1&page=1')
+    } finally { confirm.mockRestore() }
+  })
+
+  it('알림의 오래된 답글과 부모 댓글을 불러와 답글에 초점을 맞춘다', async () => {
+    const { fetch } = setup('/groups/1/posts/3?comment=35',{manyComments:true,targetReply:true})
+    const reply = (await screen.findByText('댓글 35')).closest('article')
+    expect(reply).toHaveClass('comment-reply','comment-target')
+    expect(reply).toHaveFocus()
+    expect(screen.getByText('댓글 32')).toBeVisible()
+    expect(screen.queryByText('댓글 33')).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([url])=>url.includes('/comments?after=34&size=1'))).toBe(true)
+    expect(fetch.mock.calls.some(([url])=>url.includes('/comments?after=31&size=1'))).toBe(true)
+  })
+
   it('작성 성공 시 작성자 ID 없이 저장하고 상세로 이동한다', async () => {
     const { fetch, router } = setup('/groups/1/posts/new')
     await screen.findByRole('heading', { name: '게시글 작성' })
@@ -404,7 +427,7 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
   expect(JSON.parse(sent[1].body).categoryId).toBe(99)
   const poll = JSON.parse(sent[1].body).poll
-  expect(poll).toMatchObject({visibility:'ANONYMOUS', selectionMode:'MULTIPLE', options:dates})
+  expect(poll).toMatchObject({visibility:'ANONYMOUS', selectionMode:'MULTIPLE', optionKind:'date', options:dates})
   expect(Math.abs(Date.parse(poll.closesAt) - Date.now() - 3 * 86_400_000)).toBeLessThan(310_000)
 })
 

@@ -83,6 +83,7 @@ public class PostService {
         groups.requireGroupMember(groupId, principal);
         Post post = requirePost(groupId, postId);
         if (!post.getAuthor().getId().equals(principal.groupMemberId()) && principal.role() != GroupRole.OWNER) throw forbidden();
+        inbox.removeForPost(groupId, postId);
         posts.delete(post);
         posts.flush();
     }

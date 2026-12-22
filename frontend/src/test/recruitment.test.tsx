@@ -212,6 +212,16 @@ it('모임 시작과 응답 마감 선택을 2시간 기준으로 제한한다',
   } finally { now.mockRestore() }
 })
 
+it('모임 시작을 앞당기면 범위를 벗어난 마감 시각을 함께 앞당긴다',async()=>{
+  const now=vi.spyOn(Date,'now').mockReturnValue(Date.parse('2029-12-31T00:00:00Z'))
+  try {
+    setup('/groups/1/recruitments/100/edit')
+    await screen.findByText('마감 예정: 2030-01-01 18:00 (한국시간)')
+    await userEvent.selectOptions(screen.getByLabelText('시'), '17')
+    expect(screen.getByText('마감 예정: 2030-01-01 15:00 (한국시간)')).toBeInTheDocument()
+  } finally { now.mockRestore() }
+})
+
 it('모임 수정 중 다른 파티원의 응답 재조회가 제목 초안을 유지하고 저장 기준 버전을 바꾸지 않는다',async()=>{
   const {fetch,client,changeRemote}=setup('/groups/1/recruitments/100/edit')
   const title=await screen.findByRole('textbox',{name:/모임 제목/})

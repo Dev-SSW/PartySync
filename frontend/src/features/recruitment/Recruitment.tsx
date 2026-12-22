@@ -234,12 +234,12 @@ export function RecruitmentDetail() {
       {canManage && (!instant || !locked) && <section className="recruitment-detail-section" aria-labelledby="recruitment-management">
         <h2 id="recruitment-management">모임 관리</h2>
         <div className={'recruitment-manage-actions' + (!instant && !locked ? ' recruitment-manage-actions--planned' : '')}>
-          {own && !locked && !instant && (actionPending ? <button type="button" className="button" disabled>모임 수정</button> : <Link className="button" to={base + '/recruitments/' + id + '/edit'}
-            state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>)}
           {canManage && !locked && <button type="button" className="button primary" disabled={actionPending}
             onClick={() => { if (window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?')) confirm.mutate() }}>모임 확정</button>}
           {canManage && !locked && <button type="button" className={instant ? 'button' : 'button primary'} disabled={actionPending}
             onClick={() => { if (window.confirm(instant?'즉석 모집을 중단할까요?':'이 모임의 참여 응답을 마감할까요?')) close.mutate() }}>{instant?'모집 중단':'투표 마감'}</button>}
+          {own && !locked && !instant && (actionPending ? <button type="button" className="button" disabled>모임 수정</button> : <Link className="button" to={base + '/recruitments/' + id + '/edit'}
+            state={{fromHome,fromBoard,postListSearch:boardListSearch,recruitmentListSearch:listSearch,partySyncPwaDetailOrigin:pwaDetailOrigin(location)}}>모임 수정</Link>)}
           {canManage && !instant && <button type="button" className="button danger" disabled={actionPending}
             onClick={() => { if (window.confirm('모임과 참여 응답을 모두 삭제할까요?')) remove.mutate() }}>모임 삭제</button>}
         </div>
@@ -366,7 +366,7 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
             if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))finish.mutate(true)
           }}>모임 확정</button>
           <button type="button" className="button danger"
-          disabled={finish.isPending} onClick={()=>{
+          disabled={finish.isPending || response.isPending} onClick={()=>{
             if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate(false)
           }}>투표 마감</button></div>}
         {finish.error&&<Feedback error={finish.error}/>}
@@ -580,7 +580,10 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
             minValue={seoulDateTime(Math.ceil((deadlineMinimum(Date.now()) + twoHours) / fiveMinutes) * fiveMinutes)} summaryLabel="모임 시작"
             onChange={next => {
               setStartsAt(next)
+              const cutoff = seoulDateTime(Date.parse(next + ':00+09:00') - twoHours)
               if (!editing && !customDeadline) setDeadline(proposedDeadline(next))
+              else if (!deadline || deadline > cutoff || Date.parse(deadline + ':00+09:00') < deadlineMinimum(Date.now()))
+                setDeadline(proposedDeadline(next))
               updateId()
             }} />
           <label className="recruitment-compact-field recruitment-capacity-field">모집 정원
@@ -596,7 +599,8 @@ export function RecruitmentForm({ editing = false, embedded = false, initialDate
         <VotingDeadline value={deadline} disabled={submit.isPending} custom={customDeadline}
           onCustomChange={enabled => {
             setCustomDeadline(enabled)
-            if (!enabled) setDeadline(editing && editBaseline ? toLocalDateTime(editBaseline.responseDeadline) : proposedDeadline(startsAt))
+            if (!enabled) setDeadline(editing && editBaseline && startsAt === toLocalDateTime(editBaseline.startsAt)
+              ? toLocalDateTime(editBaseline.responseDeadline) : proposedDeadline(startsAt))
             updateId()
           }}
           latest={Number.isFinite(latestDeadline) ? latestDeadline : undefined}
