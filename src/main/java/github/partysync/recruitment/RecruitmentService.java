@@ -531,7 +531,7 @@ public class RecruitmentService {
 
     private void emitClosed(long id,long groupId,String title,boolean manual) {
         discord.changed(id);
-        var closed=db.queryForMap("SELECT recruitment_type,cancelled,manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
+        var closed=db.queryForMap("SELECT recruitment_type,cancelled,manually_confirmed,COALESCE(final_participating_count,0)>=capacity AS full,EXISTS(SELECT 1 FROM recruitment_success WHERE source_id=r.id) AS success FROM recruitment r WHERE r.id=?",id);
         boolean instant="INSTANT".equals(closed.get("recruitment_type"));
         boolean cancelled=Boolean.TRUE.equals(closed.get("cancelled")),success=Boolean.TRUE.equals(closed.get("success"));
         String label=Boolean.TRUE.equals(closed.get("manually_confirmed"))?"모임 확정":instant?(cancelled?"즉석 모집 취소":success?"즉석 모집 성사":"즉석 모집 마감"):"모임 모집 마감";
@@ -549,7 +549,8 @@ public class RecruitmentService {
             )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """,groupId,label,(instant||Boolean.TRUE.equals(closed.get("manually_confirmed"))?label+": ":"모임 모집이 마감됐어요: ")+title,id,id,groupId,id,id);
-        engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
+        if(!manual || success || Boolean.TRUE.equals(closed.get("full")))
+            engagement.enqueueInbox(groupId,"recruitment-closed:"+id,instant?"INSTANT_CLOSED":"RECRUITMENT_CLOSED");
     }
 
     @Scheduled(fixedDelay=30000, initialDelay=30000)

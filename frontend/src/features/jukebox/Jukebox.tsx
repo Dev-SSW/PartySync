@@ -49,8 +49,14 @@ export function Jukebox() {
     }})
   const rename=useMutation({mutationFn:(name:string)=>jukeboxApi.rename(session!,selectedId!,name),
     onSuccess:()=>updated()})
-  const remove=useMutation({mutationFn:()=>jukeboxApi.remove(session!,selectedId!),
-    onSuccess:()=>{setSelectedId(null);updated()}})
+  const remove=useMutation({mutationFn:(id:number)=>jukeboxApi.remove(session!,id),
+    onSuccess:async (_,id)=>{
+      await client.cancelQueries({queryKey:listKey})
+      client.setQueryData<typeof playlists.data>(listKey,previous=>previous?.filter(item=>item.playlistId!==id))
+      client.removeQueries({queryKey:[...key,'jukebox','playlist',id]})
+      setSelectedId(current=>current===id?null:current)
+      void client.invalidateQueries({queryKey:listKey})
+    }})
   const add=useMutation({mutationFn:(videoId:string)=>
     jukeboxApi.add(session!,selectedId!,{videoId}),
     onSuccess:()=>{setUrl('');setValidation('');setAddOpen(false);updated()}})
@@ -123,7 +129,7 @@ export function Jukebox() {
             if(name?.trim())rename.mutate(name.trim())
           }}><Pencil size={14}/>이름 변경</button>
           <button type="button" className="button small" disabled={remove.isPending} onClick={()=>{
-            if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate()
+            if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate(details.data!.playlist.playlistId)
           }}><Trash2 size={14}/>삭제</button>
         </div>}
         </div></details>
