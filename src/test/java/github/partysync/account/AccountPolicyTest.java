@@ -10,6 +10,9 @@ import static org.mockito.Mockito.*;
 class AccountPolicyTest {
     @Test void identifiersAndPasswordByteLimits() {
         assertThat(AccountInput.loginId("  RAID_Master  ")).isEqualTo("raid_master");
+        AccountInput.validatePassword("123456");
+        AccountInput.validatePassword("123456789012", true);
+        assertThatThrownBy(() -> AccountInput.validatePassword("12345678901", true)).isInstanceOf(ApiException.class);
         AccountInput.validatePassword("가".repeat(24));
         AccountInput.validatePassword("a".repeat(72));
         assertThatThrownBy(() -> AccountInput.validatePassword("가".repeat(25))).isInstanceOf(ApiException.class);

@@ -25,15 +25,17 @@ public class AccountService {
     private final PasswordEncoder passwords;
     private final SessionPolicy policy;
     private final Clock clock;
+    private final github.partysync.support.ServiceDesk desk;
     private final String dummyPasswordHash;
 
     public AccountService(UserAccountRepository users, UserSessionRepository sessions, MemberSessionRepository memberSessions,
                           GroupMemberRepository members, MemberTokenService tokens, PasswordEncoder passwords, SessionPolicy policy, Clock clock,
-                          github.partysync.group.GroupRepository groups, github.partysync.notification.PushSubscriptions pushSubscriptions) {
+                          github.partysync.group.GroupRepository groups, github.partysync.notification.PushSubscriptions pushSubscriptions, github.partysync.support.ServiceDesk desk) {
         this.users = users; this.sessions = sessions; this.memberSessions = memberSessions; this.members = members;
         this.tokens = tokens; this.passwords = passwords; this.policy = policy; this.clock = clock;
         this.groups = groups;
         this.pushSubscriptions = pushSubscriptions;
+        this.desk = desk;
         dummyPasswordHash = passwords.encode("timing-defense-placeholder");
     }
 
@@ -79,7 +81,7 @@ public class AccountService {
         requireActive(principal);
         if (!user.getId().equals(principal.userId())) throw unauthorized();
         AccountInput.validatePassword(request.currentPassword());
-        AccountInput.validatePassword(request.newPassword());
+        AccountInput.validatePassword(request.newPassword(), desk.reservedAdministrator(user.getId()));
         if (!passwords.matches(request.currentPassword(), user.getPasswordHash()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
         if (passwords.matches(request.newPassword(), user.getPasswordHash()))
