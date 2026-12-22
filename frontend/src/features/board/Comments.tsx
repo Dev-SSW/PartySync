@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquare, Send, Trash2 } from 'lucide-react'
 import { boardApi } from '../../api/board'
 import { Feedback, Loading } from '../../components/Feedback'
@@ -9,7 +9,7 @@ import { postDate } from './queries'
 import { TextWithLinks } from './TextWithLinks'
 import { TargetReportDialog } from '../support/TargetReportDialog'
 
-export function Comments({ postId }: { postId: number }) {
+export function Comments({ postId, targetCommentId }: { postId: number; targetCommentId?: number }) {
   const { session, me, key } = useGroupSession(), client = useQueryClient()
   const queryKey = [...key, 'board', 'comments', postId]
   const [content, setContent] = useState(''), [validation, setValidation] = useState('')
@@ -21,6 +21,23 @@ export function Comments({ postId }: { postId: number }) {
   const confirmedRepliesRef = useRef(confirmedReplies)
   useEffect(() => { confirmedRepliesRef.current = confirmedReplies }, [confirmedReplies])
   const query = useInfiniteQuery({ queryKey, initialPageParam: 0, queryFn: ({ pageParam }) => boardApi.comments(session!, postId, pageParam), getNextPageParam: last => last.hasNext ? last.nextAfter : undefined })
+  const targetId = targetCommentId && Number.isSafeInteger(targetCommentId) && targetCommentId > 0 ? targetCommentId : null
+  const targeted = useQuery({
+    queryKey: [...queryKey, 'target', targetId],
+    enabled: targetId !== null,
+    queryFn: async () => {
+      const id = targetId!
+      const lookup = async (commentId: number) => {
+        const page = await boardApi.comments(session!, postId, commentId - 1, 1)
+        return page.content.find(item => item.commentId === commentId)
+      }
+      const comment = await lookup(id)
+      if (!comment) return []
+      if (comment.parentCommentId == null) return [comment]
+      const parent = await lookup(comment.parentCommentId)
+      return parent ? [parent,comment] : []
+    },
+  })
   const refresh = () => client.invalidateQueries({ queryKey })
   const add = useMutation({
     mutationFn: (input: {content:string;parentCommentId?:number}) => boardApi.createComment(session!, postId, input.content, input.parentCommentId),
@@ -84,9 +101,17 @@ export function Comments({ postId }: { postId: number }) {
   }, [pages, query.dataUpdatedAt, postId, session])
 
   const loaded = query.data?.pages.flatMap(page => page.content || []) || []
-  const loadedIds = new Set(loaded.map(item => item.commentId))
-  const items = [...loaded, ...confirmedReplies.filter(item => !loadedIds.has(item.commentId))]
-    .sort((a,b) => a.commentId-b.commentId)
+  const byId = new Map(confirmedReplies.map(item => [item.commentId,item]))
+  for (const item of targeted.data ?? []) byId.set(item.commentId,item)
+  for (const item of loaded) byId.set(item.commentId,item)
+  const items = [...byId.values()].sort((a,b) => a.commentId-b.commentId)
+  const targetRow = useRef<HTMLElement>(null)
+  const canFocusTarget = targetId !== null && byId.has(targetId) && !query.isPending && !query.error
+  useEffect(() => {
+    if (!canFocusTarget) return
+    targetRow.current?.focus({preventScroll:true})
+    targetRow.current?.scrollIntoView?.({block:'center'})
+  }, [targetId,canFocusTarget])
   const replies = new Map<number,PostComment[]>()
   for(const item of items) if(item.parentCommentId!=null) {
     const list=replies.get(item.parentCommentId)??[]
@@ -98,8 +123,10 @@ export function Comments({ postId }: { postId: number }) {
     guard.current=true;add.mutate({content:reply.trim(),parentCommentId:replyTo.commentId})
   }
   function row(item:PostComment, nested=false) {
-    if(item.deleted)return <article className="comment comment-deleted" key={item.commentId}><p className="muted">삭제된 댓글입니다.</p></article>
-    return <article className={'comment '+(nested?'comment-reply':'')} key={item.commentId}>
+    const highlighted = item.commentId === targetId
+    const focusProps = highlighted ? {ref:targetRow,tabIndex:-1} : {}
+    if(item.deleted)return <article className={'comment comment-deleted' + (highlighted ? ' comment-target' : '')} key={item.commentId} {...focusProps}><p className="muted">삭제된 댓글입니다.</p></article>
+    return <article className={'comment '+(nested?'comment-reply':'')+(highlighted?' comment-target':'')} key={item.commentId} {...focusProps}>
       <span className="comment-avatar" aria-hidden="true">{item.authorNickname.slice(0, 1)}</span>
       <div className="comment-main">
       {nested && <span className="comment-reply-label"><span aria-hidden="true">↳</span> 답글</span>}
@@ -113,6 +140,9 @@ export function Comments({ postId }: { postId: number }) {
     </article>
   }
   return <section className="card comments" aria-label="댓글"><h2><MessageSquare size={23} /> 댓글 {query.data?.pages[0]?.totalElements || 0}개</h2>
+    {targetId !== null && targeted.isPending && !canFocusTarget && <p className="muted small-text" role="status">알림의 댓글을 불러오는 중이에요.</p>}
+    {targeted.error && !canFocusTarget && <Feedback error={targeted.error} retry={()=>void targeted.refetch()}/>}
+    {targeted.data?.length===0 && !canFocusTarget && <p className="muted small-text" role="status">알림의 댓글을 찾을 수 없어요.</p>}
     <div className="comment-scroll" tabIndex={0} aria-label="댓글 목록">
       {query.isPending ? <Loading /> : query.error ? <Feedback error={query.error} retry={() => void query.refetch()} /> : items.length ? items.filter(item=>item.parentCommentId==null).map(item=><div className="comment-thread" key={item.commentId}>
         {row(item)}

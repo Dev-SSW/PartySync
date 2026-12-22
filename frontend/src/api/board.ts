@@ -17,7 +17,7 @@ export const boardApi = {
   update: (auth: Credentials, id: number, body: PostInput) => request<PostDetails>(`${base(auth)}/posts/${id}`, { auth, method: 'PUT', body }),
   delete: (auth: Credentials, id: number) => request<void>(`${base(auth)}/posts/${id}`, { auth, method: 'DELETE' }),
   pin: (auth: Credentials, id: number, pinned: boolean) => request<PostDetails>(`${base(auth)}/posts/${id}/pin`, { auth, method: 'PATCH', body: { pinned } }),
-  comments: (auth: Credentials, id: number, after = 0) => request<CommentPage>(`${base(auth)}/posts/${id}/comments?after=${after}&size=30`, { auth }),
+  comments: (auth: Credentials, id: number, after = 0, size = 30) => request<CommentPage>(`${base(auth)}/posts/${id}/comments?after=${after}&size=${size}`, { auth }),
   createComment: (auth: Credentials, id: number, content: string, parentCommentId?: number) => request<PostComment>(`${base(auth)}/posts/${id}/comments`, { auth, method: 'POST', body: { content, ...(parentCommentId ? {parentCommentId} : {}) } }),
   deleteComment: (auth: Credentials, id: number, commentId: number) => request<void>(`${base(auth)}/posts/${id}/comments/${commentId}`, { auth, method: 'DELETE' }),
 }
