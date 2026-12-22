@@ -515,13 +515,19 @@ public class EngagementPushNotifications {
             String displayEvent=event;
             if(job.kind().equals("RECRUITMENT_CLOSED")||job.kind().equals("INSTANT_CLOSED")) {
                 var outcomes=db.queryForList("""
-                    SELECT r.title,r.cancelled,r.manually_confirmed,EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id) AS success
+                    SELECT r.title,r.cancelled,r.manually_confirmed,
+                        r.updated_at<r.response_deadline AND COALESCE(r.final_participating_count,0)<r.capacity AS underfilled_manual,
+                        EXISTS(SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id) AS success
                     FROM recruitment r WHERE r.id=? AND r.group_id=?
                     """,job.targetId(),job.groupId());
                 if(outcomes.isEmpty()) {complete(job);return;}
                 displayEvent="RECRUITMENT_CLOSED";
                 {
                     var outcome=outcomes.getFirst();
+                    if(Boolean.TRUE.equals(outcome.get("underfilled_manual")) &&
+                        !Boolean.TRUE.equals(outcome.get("manually_confirmed")) && !Boolean.TRUE.equals(outcome.get("success"))) {
+                        complete(job);return;
+                    }
                     if(Boolean.TRUE.equals(outcome.get("cancelled"))) displayEvent="RECRUITMENT_CANCELLED";
                     else if(Boolean.TRUE.equals(outcome.get("manually_confirmed"))||Boolean.TRUE.equals(outcome.get("success"))) {
                         displayEvent="RECRUITMENT_CONFIRMED";
