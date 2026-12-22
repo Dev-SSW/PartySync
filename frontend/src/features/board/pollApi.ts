@@ -3,6 +3,7 @@ import { ApiError, request, type Credentials } from '../../api/client'
 export type Visibility = 'PUBLIC' | 'ANONYMOUS'
 export type SelectionMode = 'SINGLE' | 'MULTIPLE'
 export interface PollCreation {
+  optionKind: 'text' | 'date'
   visibility: Visibility
   selectionMode: SelectionMode
   closesAt: string

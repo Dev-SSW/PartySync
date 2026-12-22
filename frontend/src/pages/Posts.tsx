@@ -143,6 +143,7 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
     const poll: PollCreation | undefined = !initial && pollEnabled ? {
       visibility: pollVisibility,
       selectionMode: pollMode,
+      optionKind: pollOptionKind,
       closesAt: new Date(pollDeadline + ':00+09:00').toISOString(),
       options: choices.map(value => value.trim()),
     } : undefined
