@@ -133,6 +133,19 @@ class NotificationIntegrationTest {
         mvc.perform(auth(delete(commentPath()+"/"+id),other)).andExpect(status().isNoContent());
         mvc.perform(auth(get(commentPath()),other)).andExpect(status().isOk());assertThat(count(author)).isEqualTo(1);
     }
+    @Test void deletedPostNotificationsAreRemovedAndHistoricalOrphansAreHidden() throws Exception {
+        comment(other,"New comment");
+        pin(true);
+        mvc.perform(auth(delete(postPath()),owner)).andExpect(status().isNoContent());
+        assertThat(count(author)).isZero();
+        jdbc.update("""
+            INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
+            VALUES (?,?,'COMMENT','Old comment','Deleted post',?,'old-orphan')
+            """, author.memberId,author.groupId,postId);
+        mvc.perform(auth(get(inboxPath),author)).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(auth(get(inboxPath+"/unread-count"),author)).andExpect(jsonPath("$.count").value(0));
+    }
+
     @Test void inactivePostAuthorIsExcluded()throws Exception {
         groups.removeMember(owner.groupId,author.memberId,new github.partysync.groupmember.auth.MemberPrincipal(owner.memberId,owner.groupId,"Owner",github.partysync.groupmember.GroupRole.OWNER));
         comment(other,"Inactive");assertThat(count(author)).isZero();

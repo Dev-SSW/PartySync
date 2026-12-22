@@ -67,6 +67,19 @@ public class InAppNotifications {
             """, date, actor.groupMemberId(), actor.groupId(), actor.groupMemberId());
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeForPost(long groupId, long postId) {
+        jdbc.update("""
+            DELETE FROM in_app_notification WHERE group_id=? AND target_id=?
+              AND type IN ('COMMENT','NOTICE','BOARD_POLL')
+            """, groupId, postId);
+    }
+
+    private static final String VISIBLE_TARGET = """
+        AND (n.target_id IS NULL OR n.type NOT IN ('COMMENT','NOTICE','BOARD_POLL')
+          OR EXISTS(SELECT 1 FROM post p WHERE p.group_id=n.group_id AND p.id=n.target_id))
+        """;
+
     private void active(MemberPrincipal p) {
         if (p == null || !Boolean.TRUE.equals(jdbc.queryForObject("""
             select exists(select 1 from group_member where id=? and group_id=? and active)
@@ -86,8 +99,9 @@ public class InAppNotifications {
         if (page < 0 || size < 1 || size > 50 || (long) page*size > Integer.MAX_VALUE)
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "조회 범위를 확인하세요.");
         var rows = jdbc.query("""
-            select * from in_app_notification where recipient_id=? and group_id=?
+            select n.* from in_app_notification n where recipient_id=? and group_id=?
               and (? = false or read_at is null)
+            """ + VISIBLE_TARGET + """
             order by latest_event_at desc,id desc limit ? offset ?
             """, (r,i) -> new Item(
                 r.getLong("id"), r.getLong("group_id"), r.getString("type"),
@@ -99,9 +113,9 @@ public class InAppNotifications {
                 r.getInt("event_count"), r.getTimestamp("latest_event_at").toInstant()
             ), p.groupMemberId(), p.groupId(), unreadOnly, size, (long)page*size);
         long total = jdbc.queryForObject("""
-            select count(*) from in_app_notification where recipient_id=? and group_id=?
+            select count(*) from in_app_notification n where recipient_id=? and group_id=?
               and (? = false or read_at is null)
-            """, Long.class, p.groupMemberId(), p.groupId(), unreadOnly);
+            """ + VISIBLE_TARGET, Long.class, p.groupMemberId(), p.groupId(), unreadOnly);
         return new Page(rows, page, size, total, ((long)page+1)*size < total);
     }
 
@@ -109,9 +123,9 @@ public class InAppNotifications {
     public long unread(MemberPrincipal p) {
         active(p);
         return jdbc.queryForObject("""
-            select count(*) from in_app_notification
+            select count(*) from in_app_notification n
             where recipient_id=? and group_id=? and read_at is null
-            """, Long.class, p.groupMemberId(), p.groupId());
+            """ + VISIBLE_TARGET, Long.class, p.groupMemberId(), p.groupId());
     }
 
     @Transactional

@@ -391,6 +391,10 @@ async function capture(browser,viewport,scenario){
     if(!hasMeetingIcon||hasRecommendations){visible=false;warnings.add('CALENDAR_MEETING_MARKERS_INVALID');}
   }
   if (scenario.id==='P-00-party-home') {
+    const instant=tab.locator('.party-home-meeting-list li').filter({has:tab.getByRole('button',{name:'모집 중단',exact:true})}).first();
+    if(!await instant.getByRole('button',{name:'모임 확정',exact:true}).isVisible()){
+      visible=false;warnings.add('INSTANT_CONFIRM_ACTION_MISSING');
+    }
     const sections=await tab.locator('.party-home-page h2').allTextContents();
     const names=await tab.locator('.daily-attendance-names li').allTextContents();
     const progress=await tab.locator('.party-home-meeting-list li').evaluateAll(cards=>

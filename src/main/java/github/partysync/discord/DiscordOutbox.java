@@ -17,6 +17,7 @@ public class DiscordOutbox {
             CASE WHEN r.cancelled THEN 'CANCELLED'
                  WHEN r.manually_confirmed THEN 'CONFIRMED'
                  WHEN s.source_id IS NOT NULL THEN 'SUCCESS'
+                 WHEN r.status='CLOSED' AND coalesce(r.final_participating_count,p.total)>=r.capacity THEN 'FULL_CLOSED'
                  WHEN r.status='CLOSED' AND r.updated_at<r.response_deadline THEN 'MANUAL'
                  WHEN r.status='CLOSED' THEN 'DEADLINE'
                  WHEN p.total>=r.capacity THEN 'FULL' ELSE 'OPEN' END AS meeting_status
