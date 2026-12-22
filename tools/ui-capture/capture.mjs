@@ -444,9 +444,9 @@ async function capture(browser,viewport,scenario){
       const boxes=buttons.map(button=>button.getBoundingClientRect());
       const expectedRows=matchMedia('(max-width:760px)').matches?2:1;
       const bounds=actions.getBoundingClientRect();
-      return buttons.map(button=>button.textContent.trim()).join('|')==='모임 수정|모임 확정|투표 마감|모임 삭제'
-        && !buttons[0].classList.contains('primary') && buttons[3].classList.contains('danger')
-        && getComputedStyle(buttons[1]).backgroundImage===getComputedStyle(buttons[2]).backgroundImage
+      return buttons.map(button=>button.textContent.trim()).join('|')==='모임 확정|투표 마감|모임 수정|모임 삭제'
+        && !buttons[2].classList.contains('primary') && buttons[3].classList.contains('danger')
+        && getComputedStyle(buttons[0]).backgroundImage===getComputedStyle(buttons[1]).backgroundImage
         && getComputedStyle(buttons[1]).backgroundImage.includes('linear-gradient')
         && new Set(boxes.map(box=>Math.round(box.top))).size===expectedRows
         && boxes.every(box=>Math.abs(box.width-boxes[0].width)<2 && box.height>=44 && box.right<=bounds.right+1);

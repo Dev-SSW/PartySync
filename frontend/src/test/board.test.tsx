@@ -404,7 +404,7 @@ it('게시글 생성에서 공개 여부와 선택 방식을 독립적으로 지
   const sent = fetch.mock.calls.find(c => c[1].method === 'POST')!
   expect(JSON.parse(sent[1].body).categoryId).toBe(99)
   const poll = JSON.parse(sent[1].body).poll
-  expect(poll).toMatchObject({visibility:'ANONYMOUS', selectionMode:'MULTIPLE', options:dates})
+  expect(poll).toMatchObject({visibility:'ANONYMOUS', selectionMode:'MULTIPLE', optionKind:'date', options:dates})
   expect(Math.abs(Date.parse(poll.closesAt) - Date.now() - 3 * 86_400_000)).toBeLessThan(310_000)
 })
 
