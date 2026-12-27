@@ -1,4 +1,4 @@
-import { validPassword } from '../utils/accountInput'
+import { passwordLengthMessage, validPassword } from '../utils/accountInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { PolicyModalLink } from './ServicePages'
@@ -162,9 +162,15 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
       navigate(`/groups/${resume.data}`)
       return
     }
-    if (!creating && !guestMode && !account.ready && (!/^[a-z0-9][a-z0-9_]{3,31}$/.test(loginId.trim().toLowerCase()) || !validPassword(password))) {
-      setValidation('아이디 형식과 비밀번호를 확인하세요. 비밀번호는 12자 이상, UTF-8 72바이트 이하입니다.')
-      return
+    if (!creating && !guestMode && !account.ready) {
+      if (!/^[a-z0-9][a-z0-9_]{3,31}$/.test(loginId.trim().toLowerCase())) {
+        setValidation('아이디 형식을 확인해 주세요.')
+        return
+      }
+      if (!validPassword(password)) {
+        setValidation(passwordLengthMessage())
+        return
+      }
     }
     setValidation('')
     if (!mutation.isPending) mutation.mutate()
@@ -211,8 +217,9 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                 </label>
                 <div className="party-entry-step party-entry-step-spaced"><span aria-hidden="true">02</span><h2>파티장 정보</h2></div>
                 <label className="party-entry-field"><span className="party-entry-field-title">내 닉네임 <span className="required" aria-hidden="true">*</span></span>
-                  <input required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
+                  <input aria-label="내 닉네임" aria-describedby="party-entry-nickname-limit" required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
                     autoComplete="nickname" placeholder="파티에서 사용할 이름" />
+                  <small id="party-entry-nickname-limit">최대 50자입니다. 일부 이모지는 2자로 계산합니다.</small>
                 </label>
               </>
             ) : (
@@ -241,8 +248,9 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                     onClick={() => { setGuestMode(true); setPassword(''); setValidation(''); mutation.reset() }}>비회원</button>
                 </div>
                 <label className="party-entry-field"><span className="party-entry-field-title">내 닉네임 <span className="required" aria-hidden="true">*</span></span>
-                  <input required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
+                  <input aria-label="내 닉네임" aria-describedby="party-entry-nickname-limit" required maxLength={50} value={nickname} onChange={e => setNickname(e.target.value)}
                     autoComplete="nickname" placeholder="파티원에게 표시할 이름" />
+                  <small id="party-entry-nickname-limit">최대 50자입니다. 일부 이모지는 2자로 계산합니다.</small>
                 </label>
                 {!guestMode && !account.ready && (
                   <>
@@ -254,10 +262,10 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
                       <small>4~32자 · 첫 글자는 영문 또는 숫자</small>
                     </label>
                     <label className="party-entry-field"><span className="party-entry-field-title">비밀번호 <span className="required" aria-hidden="true">*</span></span>
-                      <input aria-label="비밀번호" type="password" required minLength={12} maxLength={72} autoComplete="current-password"
+                      <input aria-label="비밀번호" type="password" required minLength={6} maxLength={72} autoComplete="current-password"
                         value={password} disabled={mutation.isPending} onChange={e => setPassword(e.target.value)}
                         placeholder="비밀번호 입력" />
-                      <small>12자 이상 · UTF-8 72바이트 이하</small>
+                      <small>6자 이상 · UTF-8 72바이트 이하</small>
                     </label>
                   </>
                 )}

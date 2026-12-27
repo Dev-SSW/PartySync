@@ -7,7 +7,19 @@ import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions, STORAGE_KEY, ACCOUNT_MEMBERS_KEY } from '../features/member/storage'
 import { readAccount, storeAccount, ACCOUNT_KEY } from '../features/account/accountStorage'
 import { accountReturnTo, invitationReturnTo } from '../utils/accountNavigation'
-import { ACCOUNT_INVALID } from '../api/client'
+import { ACCOUNT_INVALID, ApiError, errorMessage } from '../api/client'
+import { passwordLengthMessage, validPassword } from '../utils/accountInput'
+
+it('일반 및 관리자 비밀번호 오류 구분과 Unicode 바이트 경계를 유지한다', () => {
+  expect(errorMessage(new ApiError(400, 'INVALID_PASSWORD', passwordLengthMessage(6)))).toBe(passwordLengthMessage(6))
+  expect(errorMessage(new ApiError(400, 'INVALID_PASSWORD', passwordLengthMessage(12)))).toBe(passwordLengthMessage(12))
+  expect(validPassword('a'.repeat(5))).toBe(false)
+  expect(validPassword('a'.repeat(6))).toBe(true)
+  expect(validPassword('한'.repeat(24))).toBe(true)
+  expect(validPassword('한'.repeat(25))).toBe(false)
+  expect(validPassword('😀'.repeat(3))).toBe(true)
+  expect(validPassword('e\u0301'.repeat(3))).toBe(true)
+})
 
 const accountToken = 'u_' + 'A'.repeat(43), memberToken = 'm_' + 'C'.repeat(43), guestToken = 'G'.repeat(43)
 const user = { userId: 1, loginId: 'raidmaster', createdAt: '2026-11-15T10:00:00' }

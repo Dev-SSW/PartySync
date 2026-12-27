@@ -75,7 +75,6 @@ const messages: Record<string, string> = {
   RECOVERY_CODE_INVALID: '복구 코드가 올바르지 않거나 이미 사용되었습니다. 사용하지 않은 코드를 확인해 주세요.',
   PASSWORD_UNCHANGED: '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.',
   LOGIN_ID_CONFLICT: '이미 사용 중인 로그인 ID입니다.',
-  INVALID_PASSWORD: '비밀번호는 12자 이상, UTF-8 72바이트 이하로 입력해 주세요.',
   AUTH_RATE_LIMITED: '로그인 시도가 많습니다. 5분 후 다시 시도해 주세요.',
   PUBLIC_API_RATE_LIMITED: '그룹 생성·참여 요청이 많습니다. 잠시 후 다시 시도해 주세요.',
   CLAIM_UNAVAILABLE: '사용할 수 없는 비회원 참여 정보입니다. 이미 연결한 그룹은 내 계정에서 다시 입장해 주세요.',
@@ -98,6 +97,9 @@ export function errorMessage(error: unknown): string {
     if (error.status === 401)
       return '인증 정보를 확인할 수 없습니다. 계정에 연결한 그룹은 로그인 후 다시 입장해 주세요. 비회원은 보유한 참여 정보를 확인해 주세요.'
     if (error.code === 'ACCOUNT_RESTRICTED') return messages.ACCOUNT_RESTRICTED
+    if (error.code === 'INVALID_PASSWORD')
+      return /^비밀번호는 (6|12)자 이상, UTF-8 72바이트 이하여야 합니다\./.test(error.message)
+        ? error.message : '비밀번호의 길이와 사용 가능한 문자를 확인해 주세요.'
     if (error.status === 403) return '이 그룹 또는 기능에 접근할 권한이 없습니다.'
     return (
       messages[error.code] ||

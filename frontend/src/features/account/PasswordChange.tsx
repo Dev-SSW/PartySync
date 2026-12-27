@@ -1,4 +1,4 @@
-import { validPassword } from '../../utils/accountInput'
+import { passwordLengthMessage, validPassword } from '../../utils/accountInput'
 import { useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -20,7 +20,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
     if (save.isPending) return
     if (next !== confirm) { setValidation('새 비밀번호 확인 값이 일치하지 않습니다.'); return }
     if (!validPassword(next)) {
-      setValidation('새 비밀번호는 6자 이상, UTF-8 72바이트 이하로 입력해 주세요. 제어문자는 사용할 수 없습니다.'); return
+      setValidation(passwordLengthMessage()); return
     }
     if (current === next) { setValidation('기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.'); return }
     setValidation(''); save.mutate()
