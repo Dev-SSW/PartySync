@@ -18,7 +18,7 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
 const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
   memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean } = {}) {
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; entryDelay?: Promise<void>; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   if (options.account !== false) {
     storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
@@ -37,10 +37,13 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     if (path === '/api/account/memberships/claim' && options.claim) return options.claim
     if (path === '/api/auth/logout') return options.logoutFails ? json({}, 503) : new Response(null, { status: 204 })
     if (path === '/api/members/me/session/logout') return new Response(null, { status: 204 })
-    if (path === '/api/account/groups/2/session') return options.entryFails ? json({}, 503) : json({
+    if (path === '/api/account/groups/2/session') {
+      await options.entryDelay
+      return options.entryFails ? json({}, 503) : json({
       group: { groupId: 2, name: groups[1].groupName, description: '', memberCount: 1, createdAt: '' },
       member: { memberId: 20, nickname: '레인', role: 'MEMBER', joinedAt: '' }, memberAccessToken: memberToken(2), expiresAt: expiry,
-    })
+      })
+    }
     if (path === '/api/members/me') {
       const token = (init.headers as Record<string, string>)?.Authorization
       const id = token === 'Bearer ' + memberToken(2) ? 2 : token === 'Bearer ' + guestToken && options.guest ? 3 : 1
@@ -92,6 +95,29 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   } }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('프로필 메뉴를 열고 로그인 화면을 다녀와도 메뉴가 다시 열리지 않는다', async () => {
+    const {router} = setup('/groups/1/help')
+    await userEvent.click(await screen.findByRole('button', {name:'프로필 메뉴'}))
+    await screen.findByRole('dialog', {name:'프로필'})
+    await act(async () => { await router.navigate('/login') })
+    expect(screen.queryByRole('button', {name:'프로필 메뉴'})).not.toBeInTheDocument()
+    await act(async () => { await router.navigate(-1) })
+    expect(await screen.findByRole('button', {name:'프로필 메뉴'})).toHaveAttribute('aria-expanded','false')
+  })
+  it('파티 선택을 닫고 다른 화면으로 이동하면 대기 중이던 입장은 탐색하지 않는다', async () => {
+    let release!: () => void
+    const entryDelay = new Promise<void>(resolve => { release = resolve })
+    const {router,fetch} = setup('/groups/1/help', {entryDelay})
+    await userEvent.click(await screen.findByRole('button',{name:/현재 파티/}))
+    const panel = await screen.findByRole('dialog',{name:'파티 선택'})
+    await userEvent.click(await within(panel).findByRole('button',{name:/스터디 파티/}))
+    await waitFor(()=>expect(fetch.mock.calls.some(([url])=>url.endsWith('/groups/2/session'))).toBe(true))
+    await userEvent.click(within(panel).getByRole('button',{name:'파티 선택 닫기'}))
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'파티 선택'})).not.toBeInTheDocument())
+    await act(async()=>{ await router.navigate('/support');release() })
+    expect(router.state.location.pathname).toBe('/support')
+    expect(readSessions().some(session=>session.groupId===2)).toBe(false)
+  })
   it('파티장은 Discord 설정을 연결하고 테스트 전송할 수 있으며 웹훅은 다시 표시하지 않는다', async () => {
     const {fetch,router}=setup('/groups/1/manage')
     await userEvent.click(await within(await screen.findByRole('navigation',{name:'파티 메뉴'})).findByRole('link',{name:/Discord 연동/}))

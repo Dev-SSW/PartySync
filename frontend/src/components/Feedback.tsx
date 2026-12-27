@@ -13,7 +13,7 @@ export function Feedback({ error, retry }: { error: unknown; retry?: () => void 
       <AlertCircle size={18} />
       <span>{errorMessage(error)}</span>
       {retry && (
-        <button className="button small" onClick={retry}>
+        <button type="button" className="button small" onClick={retry}>
           다시 시도
         </button>
       )}

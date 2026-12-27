@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 
 const locks = new Set<symbol>()
 const listeners = new Set<() => void>()
@@ -13,7 +13,7 @@ export const updateSafety = {
 
 export function useUpdateSafety(blocked: boolean) {
   const [key] = useState(() => Symbol('unsaved-changes'))
-  useEffect(() => {
+  useLayoutEffect(() => {
     updateSafety.set(key, blocked)
     return () => updateSafety.set(key, false)
   }, [key, blocked])

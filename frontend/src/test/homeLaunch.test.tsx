@@ -224,6 +224,15 @@ describe('PWA 기본 파티 실행', () => {
     await screen.findByRole('heading', { name: '파티 일정표' })
     expect(router.state.location.pathname).toBe('/groups/1')
   })
+  it.each([403,404])('기본 파티 목록이 %i를 반환하면 재시도 가능한 오류를 표시한다', async groupsStatus => {
+    writeDefaultParty(1,1)
+    const {router,recover}=setup('/launch',{account:true,groupsStatus})
+    await screen.findByRole('button',{name:'다시 시도'})
+    expect(readDefaultParty(1)).toBe(1)
+    recover()
+    await userEvent.click(screen.getByRole('button',{name:'다시 시도'}))
+    await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1'))
+  })
   it('인증 복원 장애는 설정을 삭제하거나 홈으로 넘기지 않는다', async () => {
     writeDefaultParty(1, 1)
     const { router } = setup('/launch', { refreshStatus: 503 })
