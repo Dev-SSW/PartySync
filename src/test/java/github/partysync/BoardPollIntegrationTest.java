@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,7 +27,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -38,7 +41,7 @@ class BoardPollIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired GroupService groups;
-    @Autowired JdbcTemplate jdbc;
+    @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired BoardPollService polls;
     @Autowired PostService posts;
     @Autowired RecruitmentService recruitments;
@@ -160,6 +163,36 @@ class BoardPollIntegrationTest {
     private void assertForbidden(ThrowingCallable action) {
         assertThatThrownBy(action).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test void aVoteCommittedBetweenReadsCannotChangeOnlyTheVoterList() throws Exception {
+        long poll = create(owner, poll("PUBLIC", "SINGLE", List.of("Yes", "No")));
+        long choice = option(detail(owner, poll), 0);
+        var countsRead = new CountDownLatch(1);
+        var voteCommitted = new CountDownLatch(1);
+        var firstRead = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            Object rows = invocation.callRealMethod();
+            if (firstRead.getAndSet(false)) {
+                countsRead.countDown();
+                assertThat(voteCommitted.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            return rows;
+        }).when(jdbc).queryForList(contains("count(s.option_id) AS votes"), eq(poll));
+
+        try (var reader = Executors.newSingleThreadExecutor()) {
+            var inFlight = reader.submit(() -> detail(owner, poll));
+            try {
+                assertThat(countsRead.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(vote(first, poll, choice)).isEqualTo(200);
+            } finally { voteCommitted.countDown(); }
+            var before = inFlight.get(10, TimeUnit.SECONDS).at("/options/0");
+            assertThat(before.get("voteCount").asInt()).isZero();
+            assertThat(before.get("voters").size()).isZero();
+        }
+        var after = detail(owner, poll).at("/options/0");
+        assertThat(after.get("voteCount").asInt()).isEqualTo(1);
+        assertThat(after.get("voters").size()).isEqualTo(1);
     }
 
     @Test void dateOptionsAreVotableAndClosingTimeMustBeWithinTwoHoursAndSevenDays() throws Exception {

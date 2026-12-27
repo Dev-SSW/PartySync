@@ -154,30 +154,33 @@ public class BoardPollService {
             WHERE s.post_id=? AND s.member_id=? ORDER BY s.option_id
             """,(rs,i)->rs.getLong(1),postId,actor.groupMemberId());
         List<Map<String,Object>> choices=db.queryForList("""
-            SELECT id,label FROM board_poll_option WHERE post_id=? ORDER BY position
+            SELECT o.id,o.label,count(s.option_id) AS votes FROM board_poll_option o
+            LEFT JOIN board_poll_selection s ON s.post_id=o.post_id AND s.option_id=o.id
+            WHERE o.post_id=? GROUP BY o.id ORDER BY o.position
             """,postId);
         Integer ballots=visible ? db.queryForObject("""
             SELECT count(*) FROM board_poll_ballot WHERE post_id=?
             """,Integer.class,postId) : null;
+        Map<Long,List<Voter>> votersByOption = new HashMap<>();
+        if (!anonymous) db.query("""
+            SELECT s.option_id,gm.id,CASE WHEN gm.active THEN gm.nickname ELSE '탈퇴한 사용자' END AS nickname
+            FROM board_poll_selection s JOIN group_member gm ON gm.id=s.member_id
+            WHERE s.post_id=? ORDER BY gm.id
+            """, (org.springframework.jdbc.core.RowCallbackHandler) rows ->
+                votersByOption.computeIfAbsent(rows.getLong(1), ignored -> new ArrayList<>())
+                    .add(new Voter(rows.getLong(2), rows.getString(3))), postId);
         List<Option> options=new ArrayList<>();
         for(var choice:choices) {
             long optionId=((Number)choice.get("id")).longValue();
-            Integer count=visible ? db.queryForObject("""
-                SELECT count(*) FROM board_poll_selection WHERE post_id=? AND option_id=?
-                """,Integer.class,postId,optionId) : null;
-            List<Voter> voters=anonymous || !visible ? List.of() : db.query("""
-                SELECT gm.id, CASE WHEN gm.active THEN gm.nickname ELSE '탈퇴한 사용자' END AS nickname FROM board_poll_selection s
-                JOIN group_member gm ON gm.id=s.member_id
-                WHERE s.post_id=? AND s.option_id=?
-                ORDER BY gm.id
-                """,(rs,i)->new Voter(rs.getLong(1),rs.getString(2)),postId,optionId);
+            int count = ((Number) choice.get("votes")).intValue();
+            List<Voter> voters = votersByOption.getOrDefault(optionId, List.of());
             options.add(new Option(optionId,(String)choice.get("label"),count,voters));
         }
         return new Detail(postId,((Number)row.get("poll_author_id")).longValue(),(String)row.get("visibility"),(String)row.get("selection_mode"),
             time(row.get("closes_at")),closed,visible,ballots,mine,options);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Detail get(long groupId,long postId,MemberPrincipal actor) {
         groups.requireGroupMember(groupId,actor);
         return snapshot(postId,actor,pollRow(groupId,postId,false));
