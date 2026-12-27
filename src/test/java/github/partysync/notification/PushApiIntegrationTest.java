@@ -3,6 +3,7 @@ package github.partysync.notification;
 import java.util.Base64;
 import java.util.Map;
 import java.util.List;
+import java.util.concurrent.*;
 import github.partysync.group.*;
 import github.partysync.support.TestDatabaseInitializer;
 import org.junit.jupiter.api.*;
@@ -836,6 +837,68 @@ class PushApiIntegrationTest {
         due(); notifications.dispatch(); saveWeekly(120);
         assertThat(count("push_delivery")).isZero();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    @Test void concurrentRegistrationLeavesTheEndpointWithOneAccount() throws Exception {
+        var first = claimForPush("pushfirst", owner.memberAccessToken());
+        var second = claimForPush("pushsecond", member.memberAccessToken());
+        var transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var firstInserted = new CountDownLatch(1);
+        var commitFirst = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var firstRegistration = workers.submit(() -> transactions.executeWithoutResult(status -> {
+                pushSubscriptions.subscribe(first.principal(), first.token(), ENDPOINT, KEY, AUTH);
+                firstInserted.countDown();
+                try {
+                    assertThat(commitFirst.await(10, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(error);
+                }
+            }));
+            try {
+                assertThat(firstInserted.await(10, TimeUnit.SECONDS)).isTrue();
+                var secondRegistration = workers.submit(() -> transactions.executeWithoutResult(status -> {
+                    jdbc.execute("SET LOCAL application_name='partysync-push-registration-test'");
+                    pushSubscriptions.subscribe(second.principal(), second.token(), ENDPOINT, KEY, AUTH);
+                }));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                boolean waiting = false;
+                while (!secondRegistration.isDone() && System.nanoTime() < deadline) {
+                    waiting = Boolean.TRUE.equals(jdbc.queryForObject("""
+                        select exists(select 1 from pg_stat_activity
+                            where application_name='partysync-push-registration-test' and wait_event_type='Lock')
+                        """, Boolean.class));
+                    if (waiting) break;
+                    Thread.sleep(20);
+                }
+                assertThat(waiting || secondRegistration.isDone()).isTrue();
+                commitFirst.countDown();
+                secondRegistration.get(10, TimeUnit.SECONDS);
+            } finally {
+                commitFirst.countDown();
+            }
+            firstRegistration.get(10, TimeUnit.SECONDS);
+        }
+        assertThat(jdbc.queryForList("select group_member_id from push_subscription where endpoint_hash=?", Long.class,
+            tokens.hash(ENDPOINT))).containsExactly(second.principal().groupMemberId());
+    }
+
+    private record PushAccess(github.partysync.groupmember.auth.MemberPrincipal principal, String token) {}
+
+    private PushAccess claimForPush(String loginId, String guestToken) throws Exception {
+        var registered = mvc.perform(post("/api/auth/register").header("X-PartySync-Client", "web").contentType("application/json")
+            .content(json.writeValueAsString(Map.of("loginId", loginId, "password", "Safe-password-123!", "ageConfirmed", true, "termsAgreed", true))))
+            .andExpect(status().isCreated()).andReturn();
+        String account = json.readTree(registered.getResponse().getContentAsByteArray()).get("accountAccessToken").asText();
+        var claimed = mvc.perform(post("/api/account/memberships/claim").header(HttpHeaders.AUTHORIZATION, bearer(account)).contentType("application/json")
+            .content(json.writeValueAsString(Map.of("memberAccessToken", guestToken)))).andExpect(status().isOk()).andReturn();
+        var membership = json.readTree(claimed.getResponse().getContentAsByteArray());
+        var member = membership.get("member");
+        var principal = new github.partysync.groupmember.auth.MemberPrincipal(member.get("memberId").asLong(),
+            membership.at("/group/groupId").asLong(), member.get("nickname").asText(),
+            github.partysync.groupmember.GroupRole.valueOf(member.get("role").asText()));
+        return new PushAccess(principal, membership.get("memberAccessToken").asText());
     }
 
     private long createBoardPoll() throws Exception {

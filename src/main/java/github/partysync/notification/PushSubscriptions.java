@@ -154,6 +154,9 @@ public class PushSubscriptions {
             parent = parents.getFirst();
         }
         String hash = tokens.hash(endpoint);
+        // The per-member lock protects the device limit. Endpoint ownership also spans accounts.
+        jdbc.query("select pg_advisory_xact_lock(hashtextextended('push-subscription:' || ?, 0))",
+            result -> null, hash);
         boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from push_subscription where group_member_id=? and endpoint_hash=?)", Boolean.class, member.getId(), hash));
         if (!exists && jdbc.queryForObject("select count(*) from push_subscription where group_member_id=?", Integer.class, member.getId()) >= 10)
             throw new ApiException(HttpStatus.CONFLICT, "PUSH_DEVICE_LIMIT", "알림은 파티당 최대 10개 기기에서 받을 수 있습니다.");
