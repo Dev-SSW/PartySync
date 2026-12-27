@@ -19,7 +19,7 @@ public class EngagementPushNotifications {
         r.recruitment_type='PLANNED' AND NOT r.cancelled AND
         (r.manually_confirmed OR EXISTS (
           SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id AND s.group_id=r.group_id
-        ) OR (r.status='CLOSED' AND r.final_participating_count>=r.capacity))
+        ))
         """;
     private final JdbcTemplate db;
     private final PushGateway gateway;

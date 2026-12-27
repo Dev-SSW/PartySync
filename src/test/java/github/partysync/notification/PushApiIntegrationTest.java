@@ -78,12 +78,17 @@ class PushApiIntegrationTest {
 
     @Test void startNotificationsRequireAConfirmedOrSuccessfulMeetingAtEnqueueAndDispatch() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
-        long underfilled=startFixture(false,1), confirmed=startFixture(true,1), full=startFixture(false,2);
+        long underfilled=startFixture(false,1), merelyClosed=startFixture(false,2),
+            confirmed=startFixture(true,1), successful=startFixture(false,2);
+        jdbc.update("""
+            INSERT INTO recruitment_success(source_id,group_id,recruitment_type,capacity,participating_count,closed_at)
+            VALUES (?,?,'PLANNED',2,2,now())
+            """,successful,owner.group().groupId());
         engagement.enqueueDue();
         assertThat(jdbc.queryForList("SELECT target_id FROM in_app_notification WHERE event_key LIKE 'start:%' ORDER BY target_id",Long.class))
-            .containsExactly(confirmed,full);
+            .containsExactly(confirmed,successful).doesNotContain(underfilled,merelyClosed);
         assertThat(jdbc.queryForList("SELECT target_id FROM engagement_push_delivery WHERE kind='START' ORDER BY target_id",Long.class))
-            .containsExactly(confirmed,full).doesNotContain(underfilled);
+            .containsExactly(confirmed,successful);
         jdbc.update("UPDATE recruitment SET manually_confirmed=false,cancelled=true WHERE id=?",confirmed);
         engagement.dispatch();
         verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
