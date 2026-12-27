@@ -97,10 +97,11 @@ export function AdminMembers(){
     setChosen(null)
     if(previous) document.querySelector<HTMLButtonElement>('[data-admin-member="'+previous+'"]')?.focus()
   }
-  const members=useQuery({queryKey:['moderation','members',search,filter],
+  const adminScope = [account.account?.user.userId, account.credentials?.generation]
+  const members=useQuery({queryKey:['moderation','members',...adminScope,search,filter],
     queryFn:()=>request<Member[]>('/service/admin/members?query='+encodeURIComponent(search)+'&status='+filter,{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true,retry:false})
-  const history=useQuery({queryKey:['moderation','history',chosen?.userId],
+  const history=useQuery({queryKey:['moderation','history',...adminScope,chosen?.userId],
     queryFn:()=>request<Restriction[]>('/service/admin/members/'+chosen?.userId+'/restrictions',{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true&&!!chosen,retry:false})
   const mutation=useMutation({mutationFn:()=>{
@@ -184,7 +185,7 @@ export function AdminAppeals(){
     setSelected(null)
     if(previous) document.querySelector<HTMLButtonElement>('[data-admin-appeal="'+previous+'"]')?.focus()
   }
-  const appeals=useQuery({queryKey:['moderation','appeals'],queryFn:()=>request<Appeal[]>('/service/admin/appeals',{auth:account.credentials}),
+  const appeals=useQuery({queryKey:['moderation','appeals',account.account?.user.userId,account.credentials?.generation],queryFn:()=>request<Appeal[]>('/service/admin/appeals',{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true,retry:false})
   const mutation=useMutation({mutationFn:()=>request<Appeal>('/service/admin/appeals/'+selected!.ticketId+'/decision',
     {auth:account.credentials,method:'POST',body:{action,reason:reason.trim(),days:action==='SHORTEN'?Number(days):null}}),

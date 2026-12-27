@@ -256,8 +256,9 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
    enabled:admin.data?.isAdmin===true&&['dashboard','tickets'].includes(tab),
    retry:false,staleTime:0,refetchOnMount:'always',refetchOnWindowFocus:false,
  })
- const notices=useQuery({queryKey:['service','admin','notices'],queryFn:()=>request<Notice[]>('/service/admin/notices',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='notices',retry:false})
- const audits=useQuery({queryKey:['service','admin','audit'],queryFn:()=>request<Audit[]>('/service/admin/audit',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='audit',retry:false})
+ const adminScope = [account.account?.user.userId, account.credentials?.generation]
+ const notices=useQuery({queryKey:['service','admin','notices',...adminScope],queryFn:()=>request<Notice[]>('/service/admin/notices',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='notices',retry:false})
+ const audits=useQuery({queryKey:['service','admin','audit',...adminScope],queryFn:()=>request<Audit[]>('/service/admin/audit',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='audit',retry:false})
  const client=useQueryClient(),[selected,setSelected]=useState<Ticket|null>(null),[status,setStatus]=useState('REVIEWING'),[answer,setAnswer]=useState('')
  const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState(''),[published,setPublished]=useState(false)
  const [editingNotice,setEditingNotice]=useState<Notice|null>(null)
