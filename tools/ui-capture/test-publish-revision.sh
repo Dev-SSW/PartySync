@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=tools/ui-capture/publish-revision.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/publish-revision.sh"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

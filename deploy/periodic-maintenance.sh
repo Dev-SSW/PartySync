@@ -66,10 +66,10 @@ free_kb() {
 require_disk_kb() {
   local available
   available=$(free_kb "$1")
-  [[ "$available" =~ ^[0-9]+$ ]] && (( available >= $2 )) || {
+  if ! [[ "$available" =~ ^[0-9]+$ ]] || (( available < $2 )); then
     echo "Insufficient disk space for safe maintenance." >&2
     exit 1
-  }
+  fi
 }
 require_disk_kb "$backup_dir" 524288  # >= 512 MiB available for dump
 
@@ -80,10 +80,10 @@ fi
 
 # Restore is expensive on VM.Standard.E2.1.Micro (1 GiB memory); fail closed.
 available_mem_kb=$(awk '$1=="MemAvailable:" {print $2}' /proc/meminfo)
-[[ "$available_mem_kb" =~ ^[0-9]+$ ]] && (( available_mem_kb >= 131072 )) || {
+if ! [[ "$available_mem_kb" =~ ^[0-9]+$ ]] || (( available_mem_kb < 131072 )); then
   echo "Less than 128 MiB available RAM; skip restore validation." >&2
   exit 1
-}
+fi
 
 docker_root=$(docker info --format '{{.DockerRootDir}}')
 [[ -d "$docker_root" ]] || { echo "Docker data directory unavailable." >&2; exit 1; }

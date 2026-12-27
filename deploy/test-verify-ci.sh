@@ -3,7 +3,8 @@ set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export PATH="$work:$PATH"
-export TEST_SHA=$(git rev-parse HEAD)
+TEST_SHA=$(git rev-parse HEAD)
+export TEST_SHA
 verify="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/verify-ci.sh"
 cat > "$work/gh" <<'MOCK'
 #!/usr/bin/env bash

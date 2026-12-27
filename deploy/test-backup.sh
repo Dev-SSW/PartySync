@@ -42,8 +42,10 @@ archives=("$BACKUP_DIR"/partysync-*.dump)
 [[ ${#archives[@]} == 2 ]]
 printf 'BACKUP_RETENTION_DAYS=0\n' > "$PARTYSYNC_ENV_FILE"
 if bash "$backup"; then exit 1; fi
+# Write a literal expression into the settings file.
+# shellcheck disable=SC2016
 printf 'BACKUP_EXPORT_HOOK=$(touch %s)\n' "$work/executed" > "$PARTYSYNC_ENV_FILE"
 if bash "$backup"; then exit 1; fi
 [[ ! -e "$work/executed" ]]
-BACKUP_EXPORT_HOOK= bash "$backup"
+BACKUP_EXPORT_HOOK='' bash "$backup"
 printf 'Backup settings and publication checks passed.\n'

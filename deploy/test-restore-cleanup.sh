@@ -45,8 +45,8 @@ export PATH="$work/bin:$PATH" FAKE_ROOT="$work" PARTYSYNC_ENV_FILE="$work/test.e
 restore="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/restore-check.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 wait_for_create() {
-  local i
-  for i in {1..200}; do
+  local attempt
+  for ((attempt=0; attempt<200; attempt++)); do
     [[ -s "$work/started" ]] && return 0
     sleep 0.02
   done
@@ -115,7 +115,7 @@ mkdir "$work/state/restore-check-active-$scratch"
   ' sh "$scratch"
 ) &
 server=$!
-for i in {1..200}; do
+for ((attempt=0; attempt<200; attempt++)); do
   [[ -e "$work/server-started" ]] && break
   sleep 0.02
 done
