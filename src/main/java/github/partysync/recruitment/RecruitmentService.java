@@ -460,9 +460,9 @@ public class RecruitmentService {
 
     @Transactional
     public void close(long groupId,long id,MemberPrincipal principal) {
-        groups.requireGroupMember(groupId,principal);
+        var role=groups.requireCurrentRole(groupId,principal);
         Map<String,Object> row=one(groupId,id,true);
-        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && principal.role()!=GroupRole.OWNER)
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && role!=GroupRole.OWNER)
             throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 마감할 수 있습니다.");
         if("OPEN".equals(row.get("status"))) {
             Timestamp boundary=db.queryForObject("select clock_timestamp()",Timestamp.class);
@@ -479,9 +479,9 @@ public class RecruitmentService {
 
     @Transactional
     public Detail confirm(long groupId,long id,MemberPrincipal principal) {
-        groups.requireGroupMember(groupId,principal);
+        var role=groups.requireCurrentRole(groupId,principal);
         var row=one(groupId,id,true);
-        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && principal.role()!=GroupRole.OWNER)
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && role!=GroupRole.OWNER)
             throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 모임을 확정할 수 있습니다.");
         if(Boolean.TRUE.equals(row.get("manually_confirmed"))) return detailFrom(row,principal);
         var boundary=db.queryForObject("select clock_timestamp()",Timestamp.class);
@@ -498,9 +498,9 @@ public class RecruitmentService {
 
     @Transactional
     public void delete(long groupId,long id,MemberPrincipal principal) {
-        groups.requireGroupMember(groupId,principal);
+        var role=groups.requireCurrentRole(groupId,principal);
         Map<String,Object> row=one(groupId,id,true);
-        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && principal.role()!=GroupRole.OWNER)
+        if(lng(row.get("author_member_id"))!=principal.groupMemberId() && role!=GroupRole.OWNER)
             throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","모임 작성자나 파티장만 삭제할 수 있습니다.");
         if("INSTANT".equals(row.get("recruitment_type")))throw bad("즉석 모집은 모집 중단으로 종료할 수 있습니다.");
         settlement.captureDue(groupId);

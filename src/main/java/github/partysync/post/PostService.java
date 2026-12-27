@@ -80,9 +80,9 @@ public class PostService {
     /** 작성자 또는 소속 그룹 OWNER가 삭제한다. */
     @Transactional
     public void delete(Long groupId, Long postId, MemberPrincipal principal) {
-        groups.requireGroupMember(groupId, principal);
+        var role = groups.requireCurrentRole(groupId, principal);
         Post post = requirePost(groupId, postId);
-        if (!post.getAuthor().getId().equals(principal.groupMemberId()) && principal.role() != GroupRole.OWNER) throw forbidden();
+        if (!post.getAuthor().getId().equals(principal.groupMemberId()) && role != GroupRole.OWNER) throw forbidden();
         inbox.removeForPost(groupId, postId);
         posts.delete(post);
         posts.flush();

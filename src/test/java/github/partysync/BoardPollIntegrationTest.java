@@ -4,21 +4,28 @@ import github.partysync.group.*;
 import github.partysync.groupmember.GroupRole;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import github.partysync.post.BoardPollService;
+import github.partysync.post.PostService;
+import github.partysync.recruitment.RecruitmentService;
+import github.partysync.common.ApiException;
 import github.partysync.support.TestDatabaseInitializer;
 import org.junit.jupiter.api.*;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.*;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
+import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -33,6 +40,9 @@ class BoardPollIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired BoardPollService polls;
+    @Autowired PostService posts;
+    @Autowired RecruitmentService recruitments;
+    @Autowired TransactionTemplate transactions;
     @Autowired github.partysync.post.BoardPollRetentionCleanup retention;
 
     record Access(long groupId,long memberId,String token) {}
@@ -87,6 +97,69 @@ class BoardPollIntegrationTest {
     int vote(Access actor,long id,Long...choices) throws Exception {
         return mvc.perform(body(auth(put(path(actor,id)+"/my-vote"),actor),
                     Map.of("optionIds",List.of(choices)))).andReturn().getResponse().getStatus();
+    }
+
+    @Test void writesUseTheRoleCommittedDuringAnInFlightRequest() throws Exception {
+        long poll = create(first, poll("PUBLIC", "SINGLE", List.of("Yes", "No")));
+        long post = create(first, null);
+        long authored = create(owner, null);
+        var starts = OffsetDateTime.now(ZoneOffset.UTC).plusDays(3).withNano(0);
+        var form = Map.of("title", "Party meetup", "description", "Test meeting", "capacity", 3,
+            "startsAt", starts.toString(), "responseDeadline", starts.minusHours(2).toString());
+        var created = mvc.perform(body(auth(post(base(first)+"/recruitments"), first)
+            .header("Idempotency-Key", UUID.randomUUID().toString()), form))
+            .andExpect(status().isCreated()).andReturn();
+        long recruitment = node(created.getResponse().getContentAsByteArray()).get("recruitmentId").asLong();
+        var oldOwner = new MemberPrincipal(owner.memberId, owner.groupId, "Host", GroupRole.OWNER);
+        var newOwner = new MemberPrincipal(second.memberId, owner.groupId, "Bob", GroupRole.MEMBER);
+
+        var beforeTransfer = new CountDownLatch(1);
+        var transferCommitted = new CountDownLatch(1);
+        try (var request = Executors.newSingleThreadExecutor()) {
+            var inFlight = request.submit(() -> transactions.executeWithoutResult(status -> {
+                assertThat(jdbc.queryForObject("select role from group_member where id=?", String.class, owner.memberId))
+                    .isEqualTo("OWNER");
+                beforeTransfer.countDown();
+                try {
+                    assertThat(transferCommitted.await(10, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(error);
+                }
+                polls.close(owner.groupId, poll, oldOwner);
+            }));
+            try {
+                assertThat(beforeTransfer.await(10, TimeUnit.SECONDS)).isTrue();
+                groups.transferOwner(owner.groupId, second.memberId, oldOwner);
+            } finally {
+                transferCommitted.countDown();
+            }
+            assertThatThrownBy(() -> inFlight.get(10, TimeUnit.SECONDS)).isInstanceOfSatisfying(ExecutionException.class,
+                error -> assertThat(error.getCause()).isInstanceOfSatisfying(ApiException.class,
+                    cause -> assertThat(cause.getStatus()).isEqualTo(HttpStatus.FORBIDDEN)));
+        }
+
+        assertForbidden(() -> posts.delete(owner.groupId, post, oldOwner));
+        assertForbidden(() -> recruitments.close(owner.groupId, recruitment, oldOwner));
+        assertForbidden(() -> recruitments.confirm(owner.groupId, recruitment, oldOwner));
+        assertForbidden(() -> recruitments.delete(owner.groupId, recruitment, oldOwner));
+        assertThat(detail(first, poll).get("closed").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject("select count(*) from post where id=?", Long.class, post)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select status from recruitment where id=?", String.class, recruitment)).isEqualTo("OPEN");
+
+        posts.delete(owner.groupId, authored, oldOwner);
+        groups.leave(owner.groupId, oldOwner);
+        assertForbidden(() -> posts.delete(owner.groupId, post, oldOwner));
+        polls.close(owner.groupId, poll, newOwner);
+        posts.delete(owner.groupId, post, newOwner);
+        recruitments.confirm(owner.groupId, recruitment, newOwner);
+        recruitments.close(owner.groupId, recruitment, newOwner);
+        recruitments.delete(owner.groupId, recruitment, newOwner);
+    }
+
+    private void assertForbidden(ThrowingCallable action) {
+        assertThatThrownBy(action).isInstanceOfSatisfying(ApiException.class,
+            error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test void dateOptionsAreVotableAndClosingTimeMustBeWithinTwoHoursAndSevenDays() throws Exception {

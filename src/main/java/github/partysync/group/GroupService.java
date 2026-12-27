@@ -193,6 +193,14 @@ public class GroupService {
         return group;
     }
 
+    /** Call in the write transaction so leadership changes serialize with the action. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public GroupRole requireCurrentRole(Long groupId, MemberPrincipal principal) {
+        requireGroupMember(groupId, principal);
+        return members.findActiveRole(groupId, principal.groupMemberId()).orElseThrow(() ->
+            new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "유효한 파티 멤버가 아닙니다."));
+    }
+
     /** 같은 그룹의 OWNER만 강퇴할 수 있으며 게시글 외의 참여 정보를 정리한다. */
     @Transactional
     public void removeMember(Long groupId, Long memberId, MemberPrincipal principal) {

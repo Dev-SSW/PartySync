@@ -219,10 +219,10 @@ public class BoardPollService {
     /** A poll author or party owner can close a poll early without exposing anonymous voters. */
     @Transactional
     public Detail close(long groupId,long postId,MemberPrincipal actor) {
-        groups.requireGroupMember(groupId,actor);
+        var role=groups.requireCurrentRole(groupId,actor);
         var row=pollRow(groupId,postId,true);
         long authorId=((Number)row.get("poll_author_id")).longValue();
-        if (authorId!=actor.groupMemberId() && actor.role()!=github.partysync.groupmember.GroupRole.OWNER)
+        if (authorId!=actor.groupMemberId() && role!=github.partysync.groupmember.GroupRole.OWNER)
             throw new github.partysync.common.ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
                 "FORBIDDEN","투표 작성자 또는 파티장만 종료할 수 있습니다.");
         if (!closed(row)) {
