@@ -4,7 +4,7 @@ import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin, pwaReturnPath
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Plus, Settings2, Pin, MessageSquare, BarChart3 } from 'lucide-react'
 import { boardApi } from '../api/board'
-import { AUTH_INVALID, isTemporaryError } from '../api/client'
+import { ApiError, AUTH_INVALID, isTemporaryError } from '../api/client'
 import { useGroupSession } from '../features/member/Auth'
 import { Feedback, Loading } from '../components/Feedback'
 import { postDate, refreshPosts } from '../features/board/queries'
@@ -90,6 +90,13 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
   const draftKey = postRecoveryKey(session!.groupId, session!.accountUserId,
     initial ? 'edit:' + initial.postId : pollEnabled ? 'new-poll' : 'new-post')
   const [restored] = useState(() => restorePostDraft(draftKey))
+  const [editRevision, setEditRevision] = useState(restored?.editRevision ?? initial?.editRevision)
+  const [needsReview, setNeedsReview] = useState(false)
+  const latest = useQuery({
+    queryKey: [...key, 'board', 'post', initial?.postId, 'edit-conflict'],
+    queryFn: () => boardApi.post(session!, initial!.postId),
+    enabled: false,
+  })
   const [defaultDeadline] = useState(() => seoulDateTime(Math.floor((Date.now() + 3 * 86_400_000) / fiveMinutes) * fiveMinutes))
   const defaultCategory = String(initial?.categoryId ?? categories.find(c=>c.name==='공통')?.categoryId ?? categories[0]?.categoryId ?? '')
   const defaultFormat: ContentFormat = initial?.contentFormat || (initial ? 'PLAIN' : 'MARKDOWN_V1')
@@ -131,13 +138,13 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
       const value = (event as CustomEvent<{ groupId: number; token: string }>).detail
       if (!dirty || !value || value.groupId !== session!.groupId || value.token !== session!.token) return
       keepPostDraftForRecovery(draftKey, {
-        category, title, content, contentFormat, pollVisibility, pollMode,
+        category, title, content, contentFormat, editRevision, pollVisibility, pollMode,
         pollDeadline, pollCustomDeadline, pollOptions, pollOptionKind, pollDateOptions,
       })
     }
     window.addEventListener(AUTH_INVALID, preserveOnTokenExpiry)
     return () => window.removeEventListener(AUTH_INVALID, preserveOnTokenExpiry)
-  }, [draftKey, dirty, session, category, title, content, contentFormat,
+  }, [draftKey, dirty, session, category, title, content, contentFormat, editRevision,
     pollVisibility, pollMode, pollDeadline, pollCustomDeadline, pollOptions, pollOptionKind, pollDateOptions])
   const save = useMutation({ mutationFn: async () => {
     const poll: PollCreation | undefined = !initial && pollEnabled ? {
@@ -148,13 +155,18 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
       options: choices.map(value => value.trim()),
     } : undefined
     const body = { categoryId: Number(category), title: title.trim(), content, contentFormat, ...(poll ? { poll } : {}) }
-    const result = initial ? await boardApi.update(session!, initial.postId, body) : await boardApi.create(session!, body)
+    const result = initial ? await boardApi.update(session!, initial.postId, { ...body, editRevision }) : await boardApi.create(session!, body)
     setSaved(true)
     clearPostRecoveryDraft(draftKey)
     // 저장 완료 상태가 렌더된 다음 이동해 미저장 경고가 다시 나오지 않도록 합니다.
     await refreshPosts(client, key)
     return result.postId
-  }, onSuccess: id => setDestination(id) })
+  }, onSuccess: id => setDestination(id), onError: error => {
+    if (error instanceof ApiError && error.code === 'POST_EDIT_CONFLICT') {
+      setNeedsReview(true)
+      void latest.refetch()
+    }
+  } })
   const base = `/groups/${session!.groupId}`
   const returnPath = pwaReturnPath(location, initial ? base + '/posts/' + initial.postId : base + '/posts')
   const popParent = canPopPwaDetail(location, returnPath)
@@ -324,10 +336,23 @@ function PostForm({ initial, categories, pollForm = false }: { initial?: PostDet
           <p className="board-composer-notice">투표 생성 후에는 선택지와 투표 유형을 변경할 수 없습니다.</p>
         </>}
         {validation && <p role="alert" className="feedback error">{validation}</p>}
-        {save.error && <Feedback error={save.error} />}
+        {needsReview ? <section className="card" aria-label="최신 게시글">
+          <p role="alert">다른 편집에서 게시글을 변경했습니다. 작성 중인 내용은 그대로입니다.</p>
+          {latest.isFetching ? <Loading /> : latest.error ? <Feedback error={latest.error} retry={() => void latest.refetch()} />
+            : latest.data && <>
+              <h2>{latest.data.title}</h2>
+              <p>{categoryLabel(latest.data.categoryName)}</p>
+              <FormattedContent content={latest.data.content} format={latest.data.contentFormat} />
+              <button type="button" className="button" onClick={() => {
+                setEditRevision(latest.data!.editRevision)
+                setNeedsReview(false)
+                save.reset()
+              }}>최신 원문을 확인하고 내 초안 계속 편집</button>
+            </>}
+        </section> : save.error && <Feedback error={save.error} />}
         <div className="post-form-actions">
           <Link className="button" to={returnPath} {...returnOptions}>취소</Link>
-          <button className="button primary" disabled={save.isPending || saved}>
+          <button className="button primary" disabled={save.isPending || saved || needsReview}>
             {save.isPending ? '저장 중…' : pollEnabled ? '투표 등록' : '게시글 저장'}
           </button>
         </div>

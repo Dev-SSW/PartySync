@@ -113,6 +113,38 @@ class BoardApiIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from game_category where group_id=? and name='Concurrent'", Long.class, owner.groupId)).isEqualTo(1);
     }
 
+    @Test void concurrentPostEditsPreserveTheFirstAcceptedRevision() throws Exception {
+        long category = category(owner, "Game"), postId = createPost(author, category, "Before");
+        String path = base(owner) + "/posts/" + postId;
+        mvc.perform(auth(get(path), author)).andExpect(jsonPath("$.editRevision").value(0));
+        mvc.perform(body(auth(patch(path + "/pin"), owner), Map.of("pinned", true)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.editRevision").value(0));
+        var barrier = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return mvc.perform(body(auth(put(path), author), Map.of("categoryId", category, "title", "Edit A", "content", "A", "editRevision", 0))).andReturn();
+            });
+            var second = executor.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return mvc.perform(body(auth(put(path), author), Map.of("categoryId", category, "title", "Edit B", "content", "B", "editRevision", 0))).andReturn();
+            });
+            var responses = List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+            assertThat(responses.stream().map(result -> result.getResponse().getStatus())).containsExactlyInAnyOrder(200, 409);
+            var accepted = responses.stream().filter(result -> result.getResponse().getStatus() == 200).findFirst().orElseThrow();
+            var rejected = responses.stream().filter(result -> result.getResponse().getStatus() == 409).findFirst().orElseThrow();
+            assertThat(json.readTree(rejected.getResponse().getContentAsByteArray()).get("code").asText()).isEqualTo("POST_EDIT_CONFLICT");
+            String title = json.readTree(accepted.getResponse().getContentAsByteArray()).get("title").asText();
+            mvc.perform(auth(get(path), author)).andExpect(jsonPath("$.title").value(title)).andExpect(jsonPath("$.editRevision").value(1));
+        }
+        var next = Map.of("categoryId", category, "title", "Reviewed", "content", "Merged", "editRevision", 1);
+        mvc.perform(body(auth(put(path), owner), next)).andExpect(status().isForbidden());
+        mvc.perform(body(auth(put(path), foreign), next)).andExpect(status().isForbidden());
+        mvc.perform(body(auth(put(path), author), next)).andExpect(status().isOk()).andExpect(jsonPath("$.editRevision").value(2));
+        mvc.perform(auth(delete(path), author)).andExpect(status().isNoContent());
+        mvc.perform(body(auth(put(path), author), next)).andExpect(status().isNotFound());
+    }
+
     @Test void fkStillBlocksDeleteIfPrecheckMissesAConcurrentPost() throws Exception {
         long category = category(owner, "Game"), post = createPost(author, category, "Kept");
         doReturn(false).when(posts).existsByGameCategoryId(category);

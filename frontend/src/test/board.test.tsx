@@ -12,7 +12,7 @@ const category = { categoryId: 1, name: '로스트아크', description: '레이�
 const post = { postId: 3, groupId: 1, categoryId: 1, categoryName: '로스트아크', authorId: 10, authorNickname: '작성자', title: '레이드 공략', content: '공략 본문\nhttps://example.com/guide', createdAt: '2026-11-01T10:00:00', updatedAt: '2026-11-01T10:00:00' }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
 function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; memberId?: number; failSave?: boolean; emptyCategories?: boolean; failLatest?: boolean; failComment?: boolean; failPin?: boolean; manyComments?: boolean; targetReply?: boolean; withMeetings?: boolean } = {}) {
-  let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN' }
+  let stored: PostDetails = { ...post, pinned: false, contentFormat: 'PLAIN', editRevision: 0 }
   let comments: PostComment[] = options.manyComments ? Array.from({ length: 35 }, (_, i) => ({ commentId: i + 1, postId: 3, authorId: i % 2 ? 20 : 10, authorNickname: i % 2 ? '다른 멤버' : '현재 멤버', content: `댓글 ${i + 1}`, ...(options.targetReply && i===34 ? {parentCommentId:32} : {}), createdAt: post.createdAt, updatedAt: post.updatedAt })) : []
   let categories = options.emptyCategories ? [] : [category, { ...category, categoryId: 99, name: '공통' }]
   const meeting = {recruitmentId:44,groupId:1,authorMemberId:10,authorNickname:'주최자',
@@ -58,7 +58,10 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
       }
       if (init.method === 'POST' || init.method === 'PUT') {
         if (options.failSave) return json({}, 500)
-        stored = { ...stored, ...JSON.parse(init.body as string) }
+        const request = JSON.parse(init.body as string)
+        if (init.method === 'PUT' && request.editRevision !== stored.editRevision)
+          return json({ code: 'POST_EDIT_CONFLICT' }, 409)
+        stored = { ...stored, ...request, editRevision: (stored.editRevision ?? 0) + 1 }
         return json(init.method === 'POST' ? { postId: 3 } : stored, init.method === 'POST' ? 201 : 200)
       }
       if (init.method === 'DELETE') return new Response(null, { status: 204 })
@@ -79,7 +82,9 @@ function setup(path = '/groups/1/posts', options: { role?: 'OWNER' | 'MEMBER'; m
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { fetch, router, client, deleteExternally: (id: number) => { comments = comments.filter(item => item.commentId !== id) } }
+  return { fetch, router, client, deleteExternally: (id: number) => { comments = comments.filter(item => item.commentId !== id) },
+    editExternally: () => { stored = { ...stored, title: '다른 편집에서 저장한 제목', editRevision: 1 } },
+  }
 }
 describe('게시판 화면과 API', () => {
   it('게시판에서 일반 모임 중복 목록과 조회 요청을 제거한다',async()=>{
@@ -159,6 +164,23 @@ describe('게시판 화면과 API', () => {
     await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
     await screen.findByRole('heading', { name: '수정된 공략' })
     expect(fetch.mock.calls.some(c => c[1].method === 'PUT')).toBe(true)
+  })
+  it('다른 편집과 충돌하면 내 초안을 유지하고 최신 원문을 확인한 뒤 저장한다', async () => {
+    const { fetch, editExternally } = setup('/groups/1/posts/3/edit')
+    const title = await screen.findByLabelText('제목')
+    await userEvent.clear(title)
+    await userEvent.type(title, '내가 작성한 제목')
+    editExternally()
+    await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+    const comparison = await screen.findByRole('region', { name: '최신 게시글' })
+    await within(comparison).findByRole('heading', { name: '다른 편집에서 저장한 제목' })
+    expect(title).toHaveValue('내가 작성한 제목')
+    expect(screen.getByRole('button', { name: '게시글 저장' })).toBeDisabled()
+    await userEvent.click(within(comparison).getByRole('button', { name: '최신 원문을 확인하고 내 초안 계속 편집' }))
+    await userEvent.click(screen.getByRole('button', { name: '게시글 저장' }))
+    await screen.findByRole('heading', { name: '내가 작성한 제목' })
+    expect(fetch.mock.calls.filter(([, init]) => init.method === 'PUT')
+      .map(([, init]) => JSON.parse(init.body as string).editRevision)).toEqual([0, 1])
   })
   it.each([{ role: 'MEMBER' as const, memberId: 10, edit: true, remove: true }, { role: 'OWNER' as const, memberId: 20, edit: false, remove: true }, { role: 'MEMBER' as const, memberId: 20, edit: false, remove: false }])('상세 권한 $role / $memberId', async options => {
     setup('/groups/1/posts/3', options); await screen.findByRole('heading', { name: '레이드 공략' })
