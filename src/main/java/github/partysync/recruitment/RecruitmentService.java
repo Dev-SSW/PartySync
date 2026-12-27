@@ -28,6 +28,7 @@ import java.util.HexFormat;
 
 @Service
 public class RecruitmentService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RecruitmentService.class);
     private final RecruitmentSettlement settlement;
     private final github.partysync.discord.DiscordOutbox discord;
     private final JdbcTemplate db;
@@ -561,22 +562,29 @@ public class RecruitmentService {
             ORDER BY response_deadline,id LIMIT 100
             """,Long.class);
         for(Long id:ids) {
-            transactions.executeWithoutResult(tx->{
-                var groupIds=db.queryForList("SELECT group_id FROM recruitment WHERE id=?",Long.class,id);
-                if(groupIds.isEmpty())return;
-                long groupId=groupIds.getFirst();
-                if(db.queryForList("SELECT id FROM groups WHERE id=? FOR UPDATE",Long.class,groupId).isEmpty())return;
-                var due=db.queryForList("""
-                    SELECT id,group_id,title FROM recruitment
-                    WHERE id=? AND status='OPEN' AND response_deadline<=clock_timestamp()
-                    FOR UPDATE
-                    """,id);
-                if(due.isEmpty())return;
-                var row=due.getFirst();
-                settlement.captureDue(groupId);
-                db.update("UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=clock_timestamp() WHERE id=?",id);
-                emitClosed(id,lng(row.get("group_id")),(String)row.get("title"),false);
-            });
+            try { closeExpiredRecruitment(id); }
+            catch (RuntimeException error) {
+                log.warn("Could not close expired recruitment {} ({}); the next sweep will retry it", id, error.getClass().getSimpleName());
+            }
         }
+    }
+
+    private void closeExpiredRecruitment(long id) {
+        transactions.executeWithoutResult(tx->{
+            var groupIds=db.queryForList("SELECT group_id FROM recruitment WHERE id=?",Long.class,id);
+            if(groupIds.isEmpty())return;
+            long groupId=groupIds.getFirst();
+            if(db.queryForList("SELECT id FROM groups WHERE id=? FOR UPDATE",Long.class,groupId).isEmpty())return;
+            var due=db.queryForList("""
+                SELECT id,group_id,title FROM recruitment
+                WHERE id=? AND status='OPEN' AND response_deadline<=clock_timestamp()
+                FOR UPDATE
+                """,id);
+            if(due.isEmpty())return;
+            var row=due.getFirst();
+            settlement.captureDue(groupId);
+            db.update("UPDATE recruitment SET status='CLOSED',version=version+1,updated_at=clock_timestamp() WHERE id=?",id);
+            emitClosed(id,lng(row.get("group_id")),(String)row.get("title"),false);
+        });
     }
 }

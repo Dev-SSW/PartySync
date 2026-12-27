@@ -11,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.*;
@@ -19,6 +20,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -32,6 +34,7 @@ class RecruitmentIntegrationTest {
     @Autowired GroupService groups;
     @Autowired JdbcTemplate jdbc;
     @Autowired RecruitmentService service;
+    @MockitoSpyBean RecruitmentSettlement settlement;
     @Autowired github.partysync.notification.EngagementPushNotifications engagement;
     Access owner, first, second, outsider;
     record Access(long groupId,long memberId,String token) {}
@@ -97,6 +100,20 @@ class RecruitmentIntegrationTest {
             .andExpect(status().isNoContent());
         mvc.perform(auth(get(base(owner)+"/home"),owner))
             .andExpect(jsonPath("$.upcoming[0].participatingCount").value(1));
+    }
+
+    @Test void anExpiredRecruitmentThatFailsDoesNotPreventTheNextOneFromClosing() throws Exception {
+        long firstId = create(owner,UUID.randomUUID().toString(),form("Earlier deadline",2));
+        long nextId = create(outsider,UUID.randomUUID().toString(),form("Later deadline",2));
+        jdbc.update("UPDATE recruitment SET response_deadline=now()-interval '2 minutes' WHERE id=?", firstId);
+        jdbc.update("UPDATE recruitment SET response_deadline=now()-interval '1 minute' WHERE id=?", nextId);
+        RecruitmentSettlement target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(settlement);
+        doThrow(new IllegalStateException("synthetic settlement failure")).doCallRealMethod().when(target).captureDue(owner.groupId);
+        service.closeExpired();
+        assertThat(jdbc.queryForObject("select status from recruitment where id=?", String.class, firstId)).isEqualTo("OPEN");
+        assertThat(jdbc.queryForObject("select status from recruitment where id=?", String.class, nextId)).isEqualTo("CLOSED");
+        service.closeExpired();
+        assertThat(jdbc.queryForObject("select status from recruitment where id=?", String.class, firstId)).isEqualTo("CLOSED");
     }
 
     @Test void underfilledManualCloseFreezesResponsesAfterMemberRemoval() throws Exception {
