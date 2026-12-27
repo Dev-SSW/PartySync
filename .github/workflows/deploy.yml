@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: production-deployment
@@ -31,13 +32,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify revision belongs to main
+      - name: Verify main ancestry and exact CI success
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
-        run: |
-          set -euo pipefail
-          [[ "$IMAGE_TAG" =~ ^[a-f0-9]{40}$ ]]
-          git merge-base --is-ancestor "$IMAGE_TAG" HEAD
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: bash deploy/verify-ci.sh "$IMAGE_TAG" "$REPOSITORY"
       - name: Deploy through a pinned SSH host
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
