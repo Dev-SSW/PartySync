@@ -70,6 +70,8 @@ assert_clean
 FAKE_CREATE_DELAY=1 bash "$restore" "$work/sample.dump" > "$work/term.log" 2>&1 &
 worker=$!
 wait_for_create
+if bash "$restore" "$work/sample.dump"; then fail 'concurrent manual restore was accepted'; fi
+if bash "$restore" --cleanup-only; then fail 'manual cleanup entered while restore was active'; fi
 kill -TERM "$worker"
 wait "$worker" && fail 'SIGTERM unexpectedly succeeded' || true
 assert_clean

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+backup="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/backup.sh"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/bin" "$work/backups"
+export PATH="$work/bin:$PATH" BACKUP_DIR="$work/backups" PARTYSYNC_ENV_FILE="$work/test.env"
+unset BACKUP_RETENTION_DAYS BACKUP_EXPORT_HOOK
+cat > "$work/bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+  *pg_dump*) [[ ${FAIL_DUMP:-0} == 0 ]] && printf 'test archive\n' ;;
+  *pg_restore*) [[ ${FAIL_RESTORE_LIST:-0} == 0 ]] && cat >/dev/null ;;
+  *) exit 1 ;;
+esac
+MOCK
+cat > "$work/bin/export-test" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -f "$1" && -f "$2" ]]
+cd -- "$(dirname -- "$1")"
+sha256sum -c "${2##*/}"
+[[ ${FAIL_EXPORT:-0} == 0 ]]
+MOCK
+chmod +x "$work/bin/docker" "$work/bin/export-test"
+touch -t 200001010000 "$BACKUP_DIR/partysync-old.dump" "$BACKUP_DIR/partysync-old.dump.sha256"
+printf 'BACKUP_RETENTION_DAYS=2\nBACKUP_EXPORT_HOOK="%s"\n' "$work/bin/export-test" > "$PARTYSYNC_ENV_FILE"
+bash "$backup"
+[[ ! -e "$BACKUP_DIR/partysync-old.dump" ]]
+shopt -s nullglob
+archives=("$BACKUP_DIR"/partysync-*.dump)
+[[ ${#archives[@]} == 1 ]]
+for setting in FAIL_DUMP FAIL_RESTORE_LIST; do
+  if env "$setting=1" bash "$backup"; then exit 1; fi
+  archives=("$BACKUP_DIR"/partysync-*.dump)
+  pending=("$BACKUP_DIR"/.pending.*)
+  [[ ${#archives[@]} == 1 && ${#pending[@]} == 0 ]]
+done
+if FAIL_EXPORT=1 bash "$backup"; then exit 1; fi
+archives=("$BACKUP_DIR"/partysync-*.dump)
+[[ ${#archives[@]} == 2 ]]
+printf 'BACKUP_RETENTION_DAYS=0\n' > "$PARTYSYNC_ENV_FILE"
+if bash "$backup"; then exit 1; fi
+printf 'BACKUP_EXPORT_HOOK=$(touch %s)\n' "$work/executed" > "$PARTYSYNC_ENV_FILE"
+if bash "$backup"; then exit 1; fi
+[[ ! -e "$work/executed" ]]
+BACKUP_EXPORT_HOOK= bash "$backup"
+printf 'Backup settings and publication checks passed.\n'

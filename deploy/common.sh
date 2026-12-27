@@ -10,6 +10,30 @@ compose=(docker compose --project-directory "$repo_root" --env-file "$env_file" 
 backup_dir=${BACKUP_DIR:-$repo_root/deploy/backups}
 state_dir=${STATE_DIR:-$repo_root/deploy/state}
 
+# Read only the two backup settings. Environment variables override file values.
+load_backup_settings() {
+  local line key value retention= hook=
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
+    if [[ "$line" =~ ^[[:blank:]]*(BACKUP_RETENTION_DAYS|BACKUP_EXPORT_HOOK)[[:blank:]]*=(.*)$ ]]; then
+      key=${BASH_REMATCH[1]}
+      value=${BASH_REMATCH[2]}
+      value=${value#"${value%%[![:blank:]]*}"}
+      value=${value%"${value##*[![:blank:]]}"}
+      case "$value" in
+        \'*\') value=${value:1:${#value}-2} ;;
+        \"*\") value=${value:1:${#value}-2} ;;
+      esac
+      case "$key" in
+        BACKUP_RETENTION_DAYS) retention=$value ;;
+        BACKUP_EXPORT_HOOK) hook=$value ;;
+      esac
+    fi
+  done < "$env_file"
+  BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS-${retention:-14}}
+  BACKUP_EXPORT_HOOK=${BACKUP_EXPORT_HOOK-$hook}
+}
+
 # PostgreSQL credentials remain inside the explicitly authorized DB container.
 app_query() {
   "${compose[@]}" exec -T postgres sh -ec 'export PGPASSWORD="$(cat /run/secrets/DB_PASSWORD)"; exec psql -X -h 127.0.0.1 -U "$APP_DB_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1 -c "$1"' sh "$1"

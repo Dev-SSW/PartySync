@@ -37,8 +37,10 @@ writeFileSync(envFile, isolatedEnvLines.join('\n') + '\n', { mode: 0o600 })
 const args = ['compose', '--project-directory', root, '--env-file', envFile, '-f', join(root, 'compose.prod.yaml')]
 const docker = (...extra) => run('docker', extra)
 const compose = (...extra) => docker(...args, ...extra)
+const toolEnvironment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+  /^(PATH|PATHEXT|HOME|USERPROFILE|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|APPDATA|LOCALAPPDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|DOCKER_CONFIG|LANG|LC_ALL)$/i.test(key)))
 function run(command, commandArgs, env = {}) {
-  const result = spawnSync(command, commandArgs, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...isolatedEnvironment, ...env } })
+  const result = spawnSync(command, commandArgs, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: { ...toolEnvironment, ...isolatedEnvironment, ...env } })
   if (result.status !== 0) {
     const output = `${result.stdout || ''}\n${result.stderr || ''}`.replaceAll(adminPassword, '[REDACTED]').replaceAll(appPassword, '[REDACTED]')
     throw new Error(`${command} failed: ${output.slice(-5000)}`)
@@ -61,10 +63,16 @@ async function waitHealthy() {
   throw new Error('Backend did not recover')
 }
 const query = sql => compose('exec', '-T', 'postgres', 'sh', '-ec', 'export PGPASSWORD="$(cat /run/secrets/DB_PASSWORD)"; exec psql -X -h 127.0.0.1 -U "$APP_DB_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1 -c "$1"', 'sh', sql)
-const backupEnv = { PARTYSYNC_ENV_FILE: envFile, BACKUP_DIR: join(work, 'backups') }
+const backupEnv = { PARTYSYNC_ENV_FILE: envFile, BACKUP_DIR: join(work, 'backups'), STATE_DIR: join(work, 'state') }
+if (process.platform === 'win32') backupEnv.MSYS2_ARG_CONV_EXCL = '/tmp/partysync-restore-lifecycle.lock'
 const bash = process.env.PARTYSYNC_BASH || 'bash'
+const hostLock = createServer()
 let started = false
 try {
+  await new Promise((resolve, reject) => {
+    hostLock.once('error', reject)
+    hostLock.listen(43827, '127.0.0.1', resolve)
+  })
   for (const port of [18080, 18443]) await new Promise((resolve, reject) => { const socket = createServer(); socket.once('error', reject); socket.listen(port, '127.0.0.1', () => socket.close(resolve)) })
   compose('config', '--quiet')
   // 외부 환경 변수로 격리 설정이 바뀌었으면 Docker 리소스를 변경하지 않는다.
@@ -204,6 +212,10 @@ try {
   if (started) writeFileSync(join(work, 'container-failure.log'), compose('logs', '--no-color', '--tail', '60'))
   throw error
 } finally {
-  if (started) compose('down', '--remove-orphans') // 데이터 볼륨은 보존하며 down -v는 사용하지 않는다.
-  console.log(`Isolated Compose project: ${project}; verification artifacts: ${work}`)
+  try {
+    if (started) compose('down', '--remove-orphans') // 데이터 볼륨은 보존하며 down -v는 사용하지 않는다.
+    console.log(`Isolated Compose project: ${project}; verification artifacts: ${work}`)
+  } finally {
+    if (hostLock.listening) hostLock.close()
+  }
 }

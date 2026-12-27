@@ -30,7 +30,7 @@ drop_scratch() {
       exec timeout -s TERM -k 10 110 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
         -c "SELECT pg_advisory_lock(23177, 12209)" \
         -c "DROP DATABASE IF EXISTS \"$1\" WITH (FORCE)"
-    ' sh "$scratch"; then
+    ' sh "$scratch" 8>&-; then
     echo "Restore cleanup failed; disposable DB $scratch is tracked by $marker_dir." >&2
     return 1
   fi
@@ -66,6 +66,13 @@ cleanup_pending() {
     drop_scratch "$scratch" "$marker" || return 1
   done
 }
+mkdir -p -- "$state_dir"
+# Scheduled commands also hold the deployment lock. Direct restore checks
+# share this lock so the pending-marker check and its creation cannot race.
+if [[ "$OSTYPE" == linux* ]]; then
+  exec 8>"$state_dir/restore-check.lock"
+  flock -n 8 || { echo 'Another restore check or cleanup is running.' >&2; exit 1; }
+fi
 if [[ ${1:-} == --cleanup-only ]]; then
   cleanup_pending
   exit 0
@@ -76,7 +83,6 @@ archive=${1:?Usage: bash deploy/restore-check.sh path-to-backup.dump}
 (cd -- "$(dirname -- "$archive")" && sha256sum -c "${archive##*/}.sha256")
 scratch="partysync_restore_$(date -u +%s)_$$_test"
 valid_scratch "$scratch" || exit 1
-mkdir -p -- "$state_dir"
 shopt -s nullglob
 pending=( "$state_dir"/restore-check-active-partysync_restore_*_test )
 [[ ! -e "$legacy_marker" && ${#pending[@]} -eq 0 ]] || {
@@ -116,17 +122,17 @@ if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres
     exec timeout -s TERM -k 10 70 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
       -c "SELECT pg_advisory_lock(23177, 12209)" \
       -c "CREATE DATABASE \"$1\" OWNER \"$APP_DB_USER\""
-  ' sh "$scratch"; then
+  ' sh "$scratch" 8>&-; then
   echo 'Creating the disposable database failed or was cancelled.' >&2
   exit 1
 fi
 if ! timeout --signal=TERM --kill-after=10s 21m "${compose[@]}" exec -T postgres sh -ec \
-  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 1200 pg_restore -h 127.0.0.1 -U "$POSTGRES_USER" --role="$APP_DB_USER" --dbname="$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$scratch" < "$archive"; then
+  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 1200 pg_restore -h 127.0.0.1 -U "$POSTGRES_USER" --role="$APP_DB_USER" --dbname="$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$scratch" < "$archive" 8>&-; then
   echo 'Restore failed or exceeded the 20-minute database timeout.' >&2
   exit 1
 fi
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres sh -ec \
-  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -At -v ON_ERROR_STOP=1 -c "select count(*) from flyway_schema_history where success; select count(*) from groups; select count(*) from group_member;"' sh "$scratch"; then
+  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -At -v ON_ERROR_STOP=1 -c "select count(*) from flyway_schema_history where success; select count(*) from groups; select count(*) from group_member;"' sh "$scratch" 8>&-; then
   echo 'Restored database validation query failed.' >&2
   exit 1
 fi

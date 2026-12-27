@@ -82,5 +82,11 @@ jobs:
           systemd-analyze calendar 'Sun *-*-* 05:30:00 Asia/Seoul'
       - name: Fault-injection restore cleanup with delayed database creation
         run: bash deploy/test-restore-cleanup.sh
+      - name: Check deployment gate and backup publication with isolated mocks
+        run: |
+          bash deploy/test-verify-ci.sh
+          bash deploy/test-backup.sh
+          bash deploy/test-deploy-state.sh
+          bash tools/ui-capture/test-publish-revision.sh
       - name: Isolated production image, routing, persistence and restore checks
         run: node deploy/smoke.mjs

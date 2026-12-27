@@ -79,7 +79,7 @@ bash /opt/partysync/releases/VERIFIED_SHA/deploy/deploy.sh VERIFIED_SHA
 
 ## 재배포와 롤백
 
-CI가 통과하고 게시된 새 main SHA로 같은 수동 워크플로를 실행한다. shared/state/current는 최종 health 및 HTTPS 확인이 성공한 SHA이고, previous는 직전 안정 SHA다. 실패 시 자동 DB 초기화나 자동 다운그레이드를 하지 않는다. `docker compose ps`, `logs --tail 100 backend`로 원인을 확인하되 요청/SQL bind/debug 로그는 켜지 않는다.
+CI가 통과하고 게시된 새 main SHA로 같은 수동 워크플로를 실행한다. 워크플로는 동일 저장소 main push의 지정 CI 성공 결과와 정확한 SHA를 확인한다. `shared/state/deployment.json`에는 시도한 SHA, 결과·단계, 관측된 컨테이너 revision·health, 마지막 성공 SHA와 직전 성공 SHA가 기록된다. `current`와 `previous`는 성공한 배포에서 갱신한다. 실패 시 자동 DB 초기화나 자동 다운그레이드를 하지 않는다. `docker compose ps`, `logs --tail 100 backend`로 원인을 확인하되 요청/SQL bind/debug 로그는 켜지 않는다.
 
 이전 이미지로의 복구도 해당 SHA를 지정한 수동 배포다. **이전 앱과 현재 DB 스키마의 호환성을 먼저 확인해야 한다.** 코드 롤백은 Flyway 마이그레이션 롤백이 아니다. 적용된 V1~V3를 수정/삭제하거나 Flyway clean, repair, ignore 옵션으로 검증을 우회하지 않는다. 이전 버전이 현재 스키마를 지원하지 않으면 호환 수정 릴리스 또는 승인한 데이터 복구 절차를 택한다.
 
@@ -95,7 +95,11 @@ BACKUP_DIR=/opt/partysync/shared/backups \
 bash /opt/partysync/releases/VERIFIED_SHA/deploy/backup.sh
 ```
 
-pg_dump custom format, no-owner/no-acl로 일관된 DB 스냅샷을 만든다. 임시 파일과 archive 목록 검사를 통과한 뒤 원자적으로 이름을 바꾸고 SHA-256 checksum을 기록한다. 백업 디렉터리 0700, 파일 0600이다. 기본 보관은 14일이며 BACKUP_RETENTION_DAYS로 조정한다. 오래된 `partysync-*.dump`와 checksum만 이 디렉터리 안에서 정리한다. 백업에는 계정 해시·일정·게시글 등 민감 데이터가 있으므로 접근을 제한한다.
+pg_dump custom format, no-owner/no-acl로 일관된 DB 스냅샷을 만든다. 비공개 임시 파일에서 아카이브 검사와 SHA-256 계산을 마친 뒤 체크섬을 먼저 공개하고 마지막에 덤프 이름을 공개한다. 예약 검증은 두 파일이 모두 있는 최신 덤프를 선택한 뒤 복원 전에 체크섬을 검증한다. 기존 덤프와 체크섬 쌍도 사용할 수 있다. 백업 디렉터리 0700, 파일 0600이다. 기본 보관은 14일이며 `BACKUP_RETENTION_DAYS`로 조정한다. 오래된 `partysync-*.dump`와 체크섬만 이 디렉터리 안에서 정리한다.
+
+수동 실행과 예약 실행은 공유 `.env.prod`에서 `BACKUP_RETENTION_DAYS`와 `BACKUP_EXPORT_HOOK`를 읽는다. 설정은 `이름=값` 형식 또는 값 전체를 작은따옴표나 큰따옴표로 감싼 한 줄을 지원한다. 변수를 확장하거나 한 줄 끝의 주석을 해석하지 않는다. 동일 설정이 여러 줄이면 마지막 줄을 적용하며 프로세스 환경에서 명시한 값이 우선한다. 보관 일수는 1~9999의 정수다.
+
+PostgreSQL 준비 확인은 앱 전용 역할로 접속할 수 있어야 통과한다. 비어 있는 볼륨의 초기화는 첫 시작에 한 번 실행된다. 초기 역할 생성에 실패하면 오류를 조사한 뒤 해당 환경의 복구 절차를 따른다.
 
 cron 또는 systemd timer로 매일 실행한다. 예를 들어 관리자가 검토한 절대 경로와 고정 SHA를 사용해 새벽 백업 작업을 등록한다. 스케줄을 실제 등록하는 것은 서버 관리자의 작업이다. 성공/실패 알림과 남은 디스크도 함께 점검한다.
 
@@ -143,7 +147,7 @@ Windows에서는 Git Bash 경로를 PARTYSYNC_BASH에 지정할 수 있다. 이�
 
 - 매일 04:30 KST (최대 10분 무작위 지연): 기존 `backup.sh`를 이용해 PostgreSQL 논리 백업을 만들고 SHA-256을 기록한다. 로컬 보관 기본값 14일, 기존 스크립트 정책을 유지한다.
 - 매주 일요일 05:30 KST (최대 5분 무작위 지연): 최신 **48시간 이내** 백업의 체크섬을 검사하고 기존 `restore-check.sh`로 임시 DB에 복원·간단한 테이블 조회 후 삭제한다. **운영 DB에는 복원하지 않는다.**
-- 기존 `shared/state/deploy.lock`을 함께 사용하여 배포·자동 백업·복원 검사 간 동시 실행을 방지한다. `shared/state/current`의 성공한 배포 SHA를 잠금 후 읽어 해당 릴리스의 스크립트만 실행한다.
+- 기존 `shared/state/deploy.lock`을 함께 사용하여 배포·자동 백업·복원 검사 간 동시 실행을 방지한다. 잠금 후 `current`를 읽고 배포 상태가 불완전하면 예약 백업과 복원 검증을 중단한다. 이 상태 검사를 사용하려면 안정화 릴리스가 성공한 뒤 아래 설치 절차로 공유 유지보수 스크립트를 갱신한다.
 - 파일시스템 여유 최소 512MiB, 복원 시 Docker 데이터 위치에 최소 1GiB, MemAvailable 128MiB, 자동 복원 대상 덤프 최대 32MiB. 초과/부족 시 조용히 강행하지 않고 실패 로그를 남긴다. 1GB RAM 장비에서 실시간 부하를 완전히 없애지는 못한다.
 - systemd 작업은 `ubuntu` 계정으로 동작하며 `Nice=15`, `IOSchedulingClass=idle`을 적용한다. Docker 엔진/DB 컨테이너 내부 자원 사용은 별도이므로 작업 후 `docker stats`, 로그, OOM 여부를 확인한다.
 - 정기 백업과 복원 검증은 별도 유료 OCI 리소스를 생성하지 않는다. 그러나 동일 OCI 서버의 로컬 덤프는 서버/볼륨 손실에서 보호하지 못한다. 암호화된 외부 백업은 별도 승인 후 구성한다.
