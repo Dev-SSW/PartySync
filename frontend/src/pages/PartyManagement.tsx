@@ -15,6 +15,7 @@ import { Feedback, Loading } from '../components/Feedback'
 import { ConfirmationDialog } from '../components/ConfirmationDialog'
 import { TargetReportDialog } from '../features/support/TargetReportDialog'
 import { notifyPartyChange } from '../features/party/partyChanges'
+import type { Session } from '../features/member/storage'
 import type { Member } from '../types/api'
 import '../features/party/management.css'
 
@@ -154,8 +155,8 @@ export function PartySettings() {
     } })
   const remove = useMutation({ mutationFn: () => api.deleteGroup(session!, confirmation),
     onSuccess: () => { notifyPartyChange({ groupId: session!.groupId, deleted: true }); navigate('/account/groups?deleted=1', { replace: true }) } })
-  const leave = useMutation({ mutationFn: () => api.leaveGroup(session!),
-    onSuccess: () => { if (defaults.id === session!.groupId) defaults.set(null); notifyPartyChange({ groupId: session!.groupId, left: true }); navigate('/account/groups?left=1', { replace: true }) } })
+  const leave = useMutation({ mutationFn: (departed: Session) => api.leaveGroup(departed),
+    onSuccess: (_data, departed) => { if (defaults.id === departed.groupId) defaults.set(null); notifyPartyChange({ groupId: departed.groupId, left: true, accountUserId: departed.accountUserId ?? null }); navigate('/account/groups?left=1', { replace: true }) } })
   const dirty = !!group.data && (name !== group.data.name || description !== (group.data.description || ''))
   useUnsaved(editing && dirty && !save.isSuccess, '저장하지 않은 파티 설정이 있습니다. 이동할까요?')
   const canSave = dirty && !!name.trim() && name.length <= 100 && description.length <= 2000 && !save.isPending
@@ -195,7 +196,7 @@ export function PartySettings() {
         <p className="muted">해당 파티의 인증과 일정, 투표 참여, 알림 설정이 해제됩니다. 이미 작성한 게시글·댓글·채팅은 익명화된 작성자로 남을 수 있습니다.</p>
         {leave.error && <Feedback error={leave.error}/>}
         <div className="dialog-actions"><button className="button" disabled={leave.isPending} onClick={() => setLeaving(false)}>취소</button>
-          <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate()}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>
+          <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate(session!)}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>
       </>}
     </ConfirmationDialog>}
     {deleting && group.data && <ConfirmationDialog title="파티 삭제" busy={remove.isPending} onClose={() => setDeleting(false)}>

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountApi, type AccountLogin } from '../../api/account'
 import { ACCOUNT_INVALID, ACCOUNT_RESTORED, restoreAccount, type AccountCredentials } from '../../api/client'
-import { readAccount, storeAccount, type AccountSession } from './accountStorage'
+import { accountGeneration, readAccount, storeAccount, type AccountSession } from './accountStorage'
 import { useAuth } from '../member/Auth'
 import { notifyPartyChange } from '../party/partyChanges'
 import { defaultPartyKey } from '../party/defaultPartyStorage'
@@ -26,25 +26,30 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [restoring, setRestoring] = useState(true)
   const [restoreError, setRestoreError] = useState<unknown>(null)
   const client = useQueryClient(), { forgetAccount, sessions } = useAuth()
-  const credentials: AccountCredentials | undefined = account ? { account: true, token: account.token } : undefined
+  const credentials: AccountCredentials | undefined = account ? { account: true, token: account.token, generation: accountGeneration() } : undefined
   const me = useQuery({ queryKey: ['account', account?.revision, 'me'], queryFn: () => accountApi.me(credentials!), enabled: !!account, retry: false, staleTime: 30000 })
   /** 비회원 참여 정보는 남기고 계정 인증과 관련 캐시를 정리한다. */
   function clear() {
     try { storeAccount(null) } catch { /* 저장 차단 중에도 메모리 인증을 제거한다. 서버 세션은 이미 폐기된다. */ }
-    setAccount(null); forgetAccount()
+    setAccount(null); setRestoring(false); forgetAccount()
     void client.cancelQueries({ queryKey: ['member-recovery'] }); client.removeQueries({ queryKey: ['member-recovery'] })
     void client.cancelQueries({ queryKey: ['invite-resume'] }); client.removeQueries({ queryKey: ['invite-resume'] })
     void client.cancelQueries({ queryKey: ['account'] }); client.removeQueries({ queryKey: ['account'] })
   }
   /** 통신 오류는 인증을 지우지 않고 재시도할 수 있게 남긴다. */
   async function restore() {
+    const generation = accountGeneration()
     setRestoring(true); setRestoreError(null)
     try {
       const result = await restoreAccount()
+      if (generation !== accountGeneration()) return
       if (!result) clear()
       else setAccount(readAccount())
-    } catch (error) { setRestoreError(error) }
-    finally { setRestoring(false) }
+    } catch (error) {
+      if (generation === accountGeneration()) setRestoreError(error)
+    } finally {
+      if (generation === accountGeneration()) setRestoring(false)
+    }
   }
   useEffect(() => {
     if (!account || Date.parse(account.expiresAt) <= Date.now()) void restore()
@@ -78,19 +83,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }
   async function changePassword(current: string, next: string) {
     if (!credentials) throw new Error('Account required')
+    const generation = accountGeneration()
     await accountApi.changePassword(credentials, current, next)
-    clear()
+    if (generation === accountGeneration()) clear()
   }
   async function deleteAccount(password: string) {
     if (!credentials || !account) throw new Error('Account required')
+    const generation = accountGeneration()
     await accountApi.deleteAccount(credentials, password)
     // Only after server commit: clear account-linked party sessions across this browser's tabs.
     for (const session of sessions.filter(s => s.accountUserId === account.user.userId))
-      notifyPartyChange({ groupId: session.groupId, left: true })
+      notifyPartyChange({ groupId: session.groupId, left: true, accountUserId: account.user.userId })
     try { localStorage.removeItem(defaultPartyKey(account.user.userId)) } catch { /* server membership is already revoked */ }
-    clear()
+    if (generation === accountGeneration()) clear()
   }
-  async function logout() { if (credentials) await accountApi.logout(credentials); else await accountApi.forget(); clear() }
+  async function logout() {
+    const generation = accountGeneration()
+    if (credentials) await accountApi.logout(credentials)
+    else await accountApi.forget()
+    if (generation === accountGeneration()) clear()
+  }
   const ready = !restoring && !!account && Date.parse(account.expiresAt) > Date.now() && !!me.data && me.data.userId === account.user.userId
   return <Context.Provider value={{ account, ready, restoring, credentials, error: restoreError || me.error, accept, logout, deleteAccount, changePassword, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
 }

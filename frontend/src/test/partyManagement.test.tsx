@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { routes } from '../App'
-import { AuthProvider } from '../features/member/Auth'
+import { AuthProvider, useAuth } from '../features/member/Auth'
 import { readSessions, writeSessions } from '../features/member/storage'
 import { storeAccount } from '../features/account/accountStorage'
 import { readDefaultParty, writeDefaultParty } from '../features/party/defaultPartyStorage'
@@ -58,8 +58,22 @@ function setup(path = 'members', options: { owner?: boolean; account?: boolean; 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30000 }, mutations: { retry: false } } })
   client.setQueryData(['group', 2, 'preserved'], 'other cache')
   const router = createMemoryRouter(routes, { initialEntries: ['/groups/1/' + path] })
-  render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { fetch, client, router }
+  let replaceSession!: () => Promise<void>
+  function SessionReplacement() {
+    const { remember } = useAuth()
+    replaceSession = async () => {
+      const replacement = { memberId: 14, nickname: '새 멤버', role: 'MEMBER', groupId: 1 } as const
+      await remember({
+        group: { groupId: 1, name, description, memberCount: 3, createdAt: '' },
+        member: { ...replacement, joinedAt: '' }, memberAccessToken: 'R'.repeat(43),
+      })
+      const revision = readSessions().find(session => session.groupId === 1)?.revision
+      client.setQueryData(['group', 1, revision, 'me'], replacement)
+    }
+    return null
+  }
+  render(<QueryClientProvider client={client}><AuthProvider><SessionReplacement/><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
+  return { fetch, client, router, replaceSession: () => replaceSession() }
 }
 const main = () => within(screen.getByRole('main'))
 const writes = (fetch: ReturnType<typeof setup>['fetch'], method: string) => fetch.mock.calls.filter(([, init]) => init?.method === method)
@@ -247,6 +261,25 @@ describe('파티 관리 3B', () => {
     expect(readSessions().map(s => s.groupId)).toEqual([2])
     expect(readDefaultParty()).toBeNull()
     expect(client.getQueryData(['group', 2, 'preserved'])).toBe('other cache')
+  })
+  it.each([2, undefined, 1])('탈퇴 이벤트의 계정 범위(%s)가 일치할 때만 세션을 제거한다', async accountUserId => {
+    setup('settings', { account: true })
+    await screen.findByText('파티 정보')
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: PARTY_EVENT_KEY,
+        newValue: JSON.stringify({ groupId: 1, left: true, accountUserId }),
+      }))
+    })
+    expect(readSessions().map(session => session.groupId)).toEqual(accountUserId === 1 ? [2] : [2, 1])
+  })
+  it('동일한 파티에서 세션이 교체되면 이전 세션의 파티 선택창을 닫는다', async () => {
+    const { replaceSession } = setup('settings')
+    const toggle = await screen.findByRole('button', { name: /현재 파티 주말 파티/ })
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await act(async () => { await replaceSession() })
+    expect(await screen.findByRole('button', { name: /현재 파티 주말 파티/ })).toHaveAttribute('aria-expanded', 'false')
   })
   it('삭제 모달 Escape 취소와 포커스 복원을 지원한다', async () => {
     const { fetch } = setup('settings')

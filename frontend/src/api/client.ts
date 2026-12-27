@@ -11,29 +11,42 @@ import type {
   WeeklySchedule,
   WeeklySlot,
 } from '../types/api'
-import { readAccount, storeAccount } from '../features/account/accountStorage'
+import { accountGeneration, readAccount, storeAccount } from '../features/account/accountStorage'
+import { readSessions } from '../features/member/storage'
 import type { AccountLogin } from './account'
 
 export const ACCOUNT_RESTORED = 'partysync:account-restored'
-let refreshFlight: Promise<AccountLogin | null> | undefined
+let refreshFlight: { generation: number; promise: Promise<AccountLogin | null> } | undefined
 /** 동시 갱신 요청을 합치고 HttpOnly 쿠키로 계정을 복원한다. */
 export function restoreAccount(): Promise<AccountLogin | null> {
-  if (refreshFlight) return refreshFlight
+  const generation = accountGeneration()
+  if (refreshFlight?.generation === generation) return refreshFlight.promise
+  const owner = readAccount()?.user.userId
+  const checkGeneration = () => {
+    if (generation !== accountGeneration()) throw authChanged()
+  }
   const run = async () => {
+    checkGeneration()
     const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || '/api'}/auth/refresh`, {
       method: 'POST', headers: { 'X-PartySync-Client': 'web', Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store',
     })
+    checkGeneration()
     if (response.status === 401) return null
     if (!response.ok) throw new ApiError(response.status, 'REFRESH_FAILED', 'Refresh failed')
     const login = await response.json() as AccountLogin
     if (!/^u_[A-Za-z0-9_-]{43}$/.test(login.accountAccessToken) || !Number.isSafeInteger(login.user?.userId) || !Number.isFinite(Date.parse(login.expiresAt))) throw new ApiError(502, 'INVALID_REFRESH', 'Invalid refresh response')
-    storeAccount({ token: login.accountAccessToken, user: login.user, expiresAt: login.expiresAt, revision: crypto.randomUUID() })
+    checkGeneration()
+    if (owner !== undefined && owner !== login.user.userId) return null
+    storeAccount({ token: login.accountAccessToken, user: login.user, expiresAt: login.expiresAt, revision: crypto.randomUUID() }, true)
     window.dispatchEvent(new Event(ACCOUNT_RESTORED))
     return login
   }
   // Web Locks를 지원하면 탭 사이의 쿠키 갱신도 순서대로 처리한다.
-  refreshFlight = (navigator.locks ? navigator.locks.request('partysync-refresh', run) : run()).finally(() => { refreshFlight = undefined })
-  return refreshFlight
+  const promise = (navigator.locks ? navigator.locks.request('partysync-refresh', run) : run()).finally(() => {
+    if (refreshFlight?.promise === promise) refreshFlight = undefined
+  })
+  refreshFlight = { generation, promise }
+  return promise
 }
 
 export class ApiError extends Error {
@@ -47,7 +60,8 @@ export class ApiError extends Error {
 }
 export const AUTH_INVALID = 'partysync:auth-invalid'
 export const ACCOUNT_INVALID = 'partysync:account-invalid'
-export type AccountCredentials = { account: true; token: string }
+export type AccountCredentials = { account: true; token: string; generation?: number }
+const authChanged = () => new ApiError(409, 'ACCOUNT_CHANGED', 'Authentication session changed')
 /** 이미 조회한 화면은 일시적인 통신/서버 오류에도 유지해 편집 초안을 보존합니다. */
 export function isTemporaryError(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof ApiError && error.status >= 500)
@@ -97,33 +111,55 @@ export function errorMessage(error: unknown): string {
 
 export async function request<T>(
   path: string,
-  options: { method?: string; body?: unknown; auth?: Credentials | AccountCredentials; signal?: AbortSignal; refreshed?: boolean; headers?: Record<string,string> } = {},
+  options: { method?: string; body?: unknown; auth?: Credentials | AccountCredentials; signal?: AbortSignal; headers?: Record<string,string> } = {},
 ): Promise<T> {
+  let { auth } = options
+  const accountAuth = auth && 'account' in auth ? auth : undefined
+  const memberAuth = auth && 'groupId' in auth ? auth : undefined
+  const generation = accountAuth?.generation ?? accountGeneration()
+  const account = accountAuth && readAccount()
+  const memberSession = () => memberAuth && readSessions().find(s => s.groupId === memberAuth.groupId)
+  const member = memberSession()
+  const checkSession = () => {
+    if ((accountAuth || member?.accountUserId) && generation !== accountGeneration()) throw authChanged()
+    if (member && memberSession()?.revision !== member.revision) throw authChanged()
+  }
+  checkSession()
+  if (accountAuth && account && accountAuth.generation === undefined && accountAuth.token !== account.token) throw authChanged()
+  if (member && memberAuth?.token !== member.token) throw authChanged()
+
   const headers: Record<string, string> = { Accept: 'application/json', 'X-PartySync-Client': 'web', ...options.headers }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (options.auth) headers.Authorization = `Bearer ${options.auth.token}`
-  const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || '/api'}${path}`, {
+  const send = () => fetch(`${import.meta.env.VITE_API_BASE_URL || '/api'}${path}`, {
     method: options.method || 'GET',
-    headers,
+    headers: auth ? { ...headers, Authorization: `Bearer ${auth.token}` } : headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: options.signal,
     credentials: 'same-origin',
     cache: 'no-store',
     referrerPolicy: 'no-referrer',
   })
-  if (!response.ok) {
-    if (response.status === 401 && options.auth && 'account' in options.auth && !options.refreshed) {
-      // 계정 인증 실패는 갱신 후 한 번만 재시도한다.
-      const current = readAccount()
-      const login = current && current.token !== options.auth.token ? current.token : (await restoreAccount())?.accountAccessToken
-      if (login) return request<T>(path, { ...options, auth: { account: true, token: login }, refreshed: true })
+  let response = await send()
+  checkSession()
+  if (response.status === 401 && accountAuth && account) {
+    const current = readAccount()
+    const token = current && current.token !== accountAuth.token ? current.token : (await restoreAccount())?.accountAccessToken
+    checkSession()
+    if (token && !options.signal?.aborted) {
+      auth = { ...accountAuth, token }
+      response = await send()
+      checkSession()
     }
-    if (response.status === 401 && options.auth)
-      window.dispatchEvent(new CustomEvent('account' in options.auth ? ACCOUNT_INVALID : AUTH_INVALID, { detail: options.auth }))
+  }
+  if (!response.ok) {
+    if (response.status === 401 && auth)
+      window.dispatchEvent(new CustomEvent('account' in auth ? ACCOUNT_INVALID : AUTH_INVALID, { detail: auth }))
     const data = (await response.json().catch(() => ({}))) as { code?: string }
     throw new ApiError(response.status, data.code || 'UNKNOWN', 'API request failed')
   }
-  return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>)
+  const value = response.status === 204 ? undefined : await response.json()
+  checkSession()
+  return value as T
 }
 const range = (from: string, to: string) => `?${new URLSearchParams({ from, to })}`
 export const api = {
