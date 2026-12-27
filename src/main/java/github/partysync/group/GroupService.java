@@ -220,6 +220,7 @@ public class GroupService {
         memberSessions.deleteForMember(memberId);
         weekly.deleteForMember(memberId);
         overrides.deleteForMember(memberId);
+        overrides.deleteRevisionsForMember(memberId);
     }
 
     /** Active owners must hand off leadership before leaving; uses the shared group row lock. */
@@ -265,6 +266,7 @@ public class GroupService {
         memberSessions.deleteForMember(id);
         weekly.deleteForMember(id);
         overrides.deleteForMember(id);
+        overrides.deleteRevisionsForMember(id);
     }
 
     /** Expire a guest only after locking the group and rechecking the inactivity boundary. */

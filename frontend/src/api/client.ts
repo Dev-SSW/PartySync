@@ -69,6 +69,7 @@ export function isTemporaryError(error: unknown): boolean {
 export type Credentials = { groupId: number; token: string }
 const messages: Record<string, string> = {
   ACCOUNT_RESTRICTED: '서비스 이용이 제한되었습니다. 제재 안내 및 이의제기를 확인해 주세요.',
+  AVAILABILITY_EDIT_CONFLICT: '다른 편집에서 일정을 변경했습니다. 최신 일정을 확인해 주세요.',
   CURRENT_PASSWORD_INVALID: '현재 비밀번호를 확인해 주세요.',
   RECOVERY_CODE_INVALID: '복구 코드가 올바르지 않거나 이미 사용되었습니다. 사용하지 않은 코드를 확인해 주세요.',
   PASSWORD_UNCHANGED: '기존 비밀번호와 다른 새 비밀번호를 입력해 주세요.',
@@ -182,22 +183,22 @@ export const api = {
     request<{ groupId: number; inviteCode: string }>(`/groups/${auth.groupId}/invite`, { auth }),
   weekly: (auth: Credentials) =>
     request<WeeklySchedule>('/members/me/weekly-availability', { auth }),
-  saveWeekly: (auth: Credentials, slots: WeeklySlot[]) =>
+  saveWeekly: (auth: Credentials, slots: WeeklySlot[], revision?: number) =>
     request<WeeklySchedule>('/members/me/weekly-availability', {
       method: 'PUT',
       auth,
-      body: { slots },
+      body: { slots, revision },
     }),
-  overrides: (auth: Credentials, from: string, to: string) =>
-    request<OverrideSchedule[]>(`/members/me/availability-overrides${range(from, to)}`, { auth }),
-  saveOverride: (auth: Credentials, date: string, slots: Slot[]) =>
+  overrides: (auth: Credentials, from: string, to: string, includeMissing = false) =>
+    request<OverrideSchedule[]>(`/members/me/availability-overrides${range(from, to)}${includeMissing ? '&includeMissing=true' : ''}`, { auth }),
+  saveOverride: (auth: Credentials, date: string, slots: Slot[], revision?: number) =>
     request<OverrideSchedule>(`/members/me/availability-overrides/${date}`, {
       method: 'PUT',
       auth,
-      body: { slots },
+      body: { slots, revision },
     }),
-  deleteOverride: (auth: Credentials, date: string) =>
-    request<void>(`/members/me/availability-overrides/${date}`, { method: 'DELETE', auth }),
+  deleteOverride: (auth: Credentials, date: string, revision?: number) =>
+    request<void>(`/members/me/availability-overrides/${date}${revision === undefined ? '' : `?revision=${revision}`}`, { method: 'DELETE', auth }),
   addAvailableHours: (auth: Credentials, date: string, hours: number[]) =>
     request<AvailableHoursResult>(`/members/me/availability-overrides/${date}/available-hours`, {
       method: 'PATCH', auth, body: { hours },

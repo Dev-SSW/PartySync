@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isTemporaryError } from '../../api/client'
+import { api, ApiError, isTemporaryError } from '../../api/client'
 import { useGroupSession } from '../member/Auth'
 import { Modal } from '../../components/Modal'
 import { Feedback, Loading } from '../../components/Feedback'
@@ -21,7 +21,7 @@ export function OverrideEditor({
   const { session, key } = useGroupSession()
   const query = useQuery({
     queryKey: [...key, 'overrides', date],
-    queryFn: () => api.overrides(session!, date, date),
+    queryFn: () => api.overrides(session!, date, date, true),
   })
   if (query.isPending || !query.data || (query.error && !isTemporaryError(query.error)))
     return (
@@ -40,14 +40,14 @@ export function OverrideEditor({
       override={query.data[0]}
       onClose={onClose}
       refreshError={query.error}
-      retry={() => void query.refetch()}
+      retry={async () => (await query.refetch({ throwOnError: true })).data?.[0]}
     />
   )
 }
 function OverrideForm({
   date,
   current,
-  override,
+  override: snapshot,
   onClose,
   refreshError,
   retry,
@@ -57,10 +57,13 @@ function OverrideForm({
   override?: OverrideSchedule
   onClose: () => void
   refreshError: unknown
-  retry: () => void
+  retry: () => Promise<OverrideSchedule | undefined>
 }) {
   const { session, key } = useGroupSession()
   const client = useQueryClient()
+  const override = snapshot?.present === false ? undefined : snapshot
+  const [revision, setRevision] = useState(snapshot?.revision)
+  const latest = useMutation({ mutationFn: retry, onSuccess: data => setRevision(data?.revision) })
   const [cells, setCells] = useState(() => slotsToCells(override ? override.slots : current.slots))
   const [initial] = useState(() => JSON.stringify(cells))
   const [done, setDone] = useState(false)
@@ -68,8 +71,8 @@ function OverrideForm({
   useUnsaved(dirty)
   const mutation = useMutation({
     mutationFn: async (action: 'save' | 'delete'): Promise<void> => {
-      if (action === 'delete') await api.deleteOverride(session!, date)
-      else await api.saveOverride(session!, date, cellsToSlots(cells))
+      if (action === 'delete') await api.deleteOverride(session!, date, revision)
+      else await api.saveOverride(session!, date, cellsToSlots(cells), revision)
     },
     onSuccess: async () => {
       setDone(true)
@@ -77,13 +80,14 @@ function OverrideForm({
       onClose()
     },
   })
+  const conflict = mutation.error instanceof ApiError && mutation.error.code === 'AVAILABILITY_EDIT_CONFLICT'
   const close = () => {
     if (!mutation.isPending && (!dirty || window.confirm('수정한 내용을 버리고 닫을까요?')))
       onClose()
   }
   return (
     <Modal title={`${date} · 내 일정`} onClose={close}>
-      {!!refreshError && <Feedback error={refreshError} retry={retry} />}
+      {!!refreshError && <Feedback error={refreshError} retry={() => { void retry().catch(() => {}) }} />}
       <div className={`feedback ${override ? 'violet-note' : ''}`}>
         <span>{override ? '날짜별 예외 적용 중' : '기본 반복 일정 적용 중'}</span>
         <span className="small-text">
@@ -111,17 +115,21 @@ function OverrideForm({
         </button>
         <button
           className="button small"
-          disabled={mutation.isPending || !override}
+          disabled={mutation.isPending || latest.isPending || conflict || !override}
           onClick={() => mutation.mutate('delete')}
         >
           예외 삭제 · 반복 일정 복원
         </button>
       </div>
       {mutation.error && <Feedback error={mutation.error} />}
+      {conflict && <button type="button" className="button" disabled={latest.isPending} onClick={() => latest.mutate(undefined, {
+        onSuccess: () => mutation.reset(),
+      })}>최신 일정 확인 후 계속 편집</button>}
+      {latest.error && <Feedback error={latest.error} />}
       <div className="editor-bottom">
         <button
           className="button"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || latest.isPending || conflict}
           onClick={() => {
             if (!dirty || window.confirm('수정한 내용을 버리고 닫을까요?')) onClose()
           }}

@@ -17,10 +17,10 @@ public final class AvailabilityResponses {
     public record WeeklySlot(DayOfWeek dayOfWeek, int startMinute, int endMinute) { }
 
     /** 내 반복 설정의 조회·저장 응답이다. */
-    public record WeeklySchedule(List<WeeklySlot> slots) { }
+    public record WeeklySchedule(List<WeeklySlot> slots, long revision) { }
 
     /** 날짜별 예외 응답이다. 빈 slots도 하루 전체 불가능을 나타내는 예외다. */
-    public record OverrideSchedule(LocalDate date, List<Slot> slots) { }
+    public record OverrideSchedule(LocalDate date, List<Slot> slots, long revision, boolean present) { }
 
     /** no-op이면 예외 부모를 생성하지 않고 현재 적용 근거와 최종 시간을 반환한다. */
     public record AvailableHoursResult(LocalDate date, Source source, List<Slot> slots, boolean changed) { }

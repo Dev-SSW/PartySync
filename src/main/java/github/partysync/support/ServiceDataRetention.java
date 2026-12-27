@@ -27,13 +27,21 @@ public class ServiceDataRetention {
             """);
 
         List<Long> overrides=db.query("""
-            SELECT id FROM availability_override
-            WHERE target_date < (now() AT TIME ZONE 'Asia/Seoul')::date - INTERVAL '6 months'
-            ORDER BY target_date,id LIMIT 200 FOR UPDATE SKIP LOCKED
+            SELECT o.id FROM availability_override o JOIN group_member m ON m.id=o.group_member_id
+            WHERE o.target_date < (now() AT TIME ZONE 'Asia/Seoul')::date - INTERVAL '6 months'
+            ORDER BY o.target_date,o.id LIMIT 200 FOR UPDATE OF m SKIP LOCKED
             """,(r,i)->r.getLong(1));
         for(Long id:overrides) {
             db.update("DELETE FROM availability_override_slot WHERE availability_override_id=?",id);
-            db.update("DELETE FROM availability_override WHERE id=? AND target_date < (now() AT TIME ZONE 'Asia/Seoul')::date - INTERVAL '6 months'",id);
+            db.update("""
+                WITH expired AS (
+                  DELETE FROM availability_override WHERE id=? AND target_date < (now() AT TIME ZONE 'Asia/Seoul')::date - INTERVAL '6 months'
+                  RETURNING group_member_id,target_date
+                )
+                INSERT INTO availability_revision(group_member_id,target_date,revision)
+                SELECT group_member_id,target_date,1 FROM expired
+                ON CONFLICT (group_member_id,target_date) DO UPDATE SET revision=availability_revision.revision+1
+                """,id);
         }
 
         // Ended recruitment polls only. Active and ordinary board content is unaffected.
