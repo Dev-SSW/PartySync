@@ -108,9 +108,13 @@ public class DiscordDispatcher {
             // never permanently disable unrelated future jobs. Honor normal limits.
             long cooldown=Math.max(1,Math.min(delay,86400));
             db.update("""
-                UPDATE discord_connection SET blocked_until=greatest(blocked_until,now()+(? * interval '1 second'))
-                WHERE (group_id=? AND generation=?) OR ?
-                """,cooldown,group,generation,result.global());
+                UPDATE discord_connection c SET blocked_until=greatest(c.blocked_until,now()+(? * interval '1 second'))
+                WHERE ((c.group_id=? AND c.generation=?) OR (c.group_id<>? AND ?))
+                    AND EXISTS (
+                        SELECT 1 FROM discord_delivery d
+                        WHERE d.group_id=? AND d.source_id=? AND d.generation=? AND d.lease_token=?
+                    )
+                """,cooldown,group,generation,group,result.global(),group,source,generation,lease);
             if(message!=null && delay<=86400) finishPatchRetry(group,source,generation,lease,version,attempts,cooldown);
             else finish(group,source,generation,lease,attempts<MAX_ATTEMPTS&&delay<=86400?"PENDING":"FAILED",cooldown);
         }else if(message==null&&(result.status()==0||result.status()>=500||(result.status()>=200&&result.status()<300))){
