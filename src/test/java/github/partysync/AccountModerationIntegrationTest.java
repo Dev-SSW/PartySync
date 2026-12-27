@@ -15,10 +15,12 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -34,6 +36,7 @@ class AccountModerationIntegrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired ObjectMapper json;
     @Autowired ServiceDataRetention retention;
+    @Autowired TransactionTemplate transactions;
     private static final String PASSWORD="Moderation-secure-2026!";
     private String adminToken;
 
@@ -59,6 +62,39 @@ class AccountModerationIntegrationTest {
     private JsonNode register(String login) throws Exception {
         return read(post("/api/auth/register"),null,Map.of(
             "loginId",login,"password",PASSWORD,"ageConfirmed",true,"termsAgreed",true),201);
+    }
+    @Test void simultaneousAccountAndPartyRequestsShareOneSupportLimit() throws Exception {
+        var user = register("support_limit");
+        long id = user.at("/user/userId").asLong();
+        String token = user.get("accountAccessToken").asText();
+        var group = read(post("/api/groups"), token, Map.of("name", "Support test", "ownerNickname", "Owner"), 201);
+        String memberToken = group.get("memberAccessToken").asText();
+        var form = Map.of("kind", "INQUIRY", "category", "OTHER", "title", "Support limit", "content", "Limit test");
+        for (int i = 0; i < 4; i++) read(post("/api/service/tickets"), token, form, 201);
+
+        var barrier = new CyclicBarrier(2);
+        try (var requests = Executors.newFixedThreadPool(2)) {
+            var accountRequest = requests.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return ticketStatus(token, form); });
+            var memberRequest = requests.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return ticketStatus(memberToken, form); });
+            assertThat(java.util.List.of(accountRequest.get(15, TimeUnit.SECONDS), memberRequest.get(15, TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(201, 429);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from service_ticket where requester_user_id=?", Long.class, id)).isEqualTo(5);
+        read(post("/api/service/tickets"), adminToken, form, 201);
+        jdbc.update("update service_ticket set created_at=now()-interval '1 hour' where requester_user_id=? and id=(select min(id) from service_ticket where requester_user_id=?)", id, id);
+        transactions.executeWithoutResult(status -> {
+            try { assertThat(ticketStatus(token, form)).isEqualTo(201); }
+            catch (Exception error) { throw new AssertionError(error); }
+            status.setRollbackOnly();
+        });
+        read(post("/api/service/tickets"), token, form, 201);
+        read(post("/api/service/tickets"), token, form, 429);
+    }
+
+    private int ticketStatus(String token, Object form) throws Exception {
+        return mvc.perform(post("/api/service/tickets").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .header("X-PartySync-Client", "web").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(form)))
+            .andReturn().getResponse().getStatus();
     }
     @Test void restrictionBlocksAccountAndLinkedPartyTokensButAllowsAppealAndRelease() throws Exception {
         JsonNode registered=register("reporter_"+UUID.randomUUID().toString().replace("-","").substring(0,10));

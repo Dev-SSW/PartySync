@@ -112,8 +112,10 @@ public class ServiceDesk {
             Long linkedUser=db.queryForObject("select user_id from group_member where id=?",Long.class,m);
             if (linkedUser!=null) u=linkedUser;
         }
+        String rateKey = u != null ? "support-ticket:account:" + u : "support-ticket:member:" + m;
+        db.query("select pg_advisory_xact_lock(hashtextextended(?,0))", result -> null, rateKey);
         Integer count=db.queryForObject(
-          "select count(*) from service_ticket where created_at > now() - interval '1 hour' and " +
+          "select count(*) from service_ticket where created_at > statement_timestamp() - interval '1 hour' and " +
           (u!=null?"requester_user_id=?":"requester_member_id=?"),
           Integer.class,u!=null?u:m);
         if(count!=null && count>=5) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,"SUPPORT_RATE_LIMITED","시간당 접수 가능 건수를 초과했습니다.");
