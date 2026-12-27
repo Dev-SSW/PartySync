@@ -86,7 +86,10 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   if (options.browser) window.history.replaceState({idx:0,usr:null,key:'default'},'',path)
   const router = options.browser ? createPartyBrowserRouter() : createMemoryRouter(routes, { initialEntries: [path] })
   const view = render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { router, fetch, view }
+  return { router, fetch, view, refreshDiscord: async (changes: Partial<typeof discord>) => {
+    discord = { ...discord, ...changes }
+    await client.invalidateQueries({ predicate: query => query.queryKey.at(-1) === 'discord' })
+  } }
 }
 describe('공통 프레임과 내비게이션', () => {
   it('파티장은 Discord 설정을 연결하고 테스트 전송할 수 있으며 웹훅은 다시 표시하지 않는다', async () => {
@@ -114,6 +117,24 @@ describe('공통 프레임과 내비게이션', () => {
     await act(async()=>{await router.navigate('/groups/1/discord')})
     await screen.findByText('파티장만 Discord 연동을 관리할 수 있습니다.')
     expect(fetch.mock.calls.some(([url])=>url.endsWith('/discord'))).toBe(false)
+  })
+  it('Discord 설정 재조회가 URL 초안을 지우지 않고 편집한 토글만 반영한다', async () => {
+    const { fetch, refreshDiscord } = setup('/groups/1/discord')
+    const field = await screen.findByLabelText('Webhook URL')
+    await userEvent.type(field, 'https://discord.com/api/webhooks/123456789012345678/fake_fixture_token_0123456789')
+    await userEvent.click(screen.getByRole('switch', { name: '즉석 모임 모집' }))
+    await act(async () => { await refreshDiscord({ connected: true, plannedEnabled: false }) })
+    const rebase = await screen.findByRole('button', { name: '최신 설정으로 계속 편집' })
+    expect(field).toHaveValue('https://discord.com/api/webhooks/123456789012345678/fake_fixture_token_0123456789')
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
+    await userEvent.click(rebase)
+    expect(screen.getByRole('switch', { name: '일반 모임 투표' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: '즉석 모임 모집' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await screen.findByText('연동 설정을 저장했습니다.')
+    const save = fetch.mock.calls.find(([url, init]) => url.endsWith('/discord') && init?.method === 'PUT')
+    expect(JSON.parse(save?.[1]?.body as string)).toMatchObject({ plannedEnabled: false, instantEnabled: false })
+    expect(field).toHaveValue('')
   })
   it('파티 홈의 참석 상태와 즉석 모집은 동일한 React 키를 사용하지 않는다', async () => {
     const error = vi.spyOn(console, 'error')
