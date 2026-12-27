@@ -28,6 +28,9 @@ public class PartyChatService {
     public record Send(String content,UUID clientMessageId) {}
     public record Read(Long messageId) {}
     public record Unread(long count) {}
+    public record StateRequest(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=200)
+        List<@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long> messageIds) {}
+    public record MessageState(long messageId,String authorNickname) {}
 
     private ApiException invalid(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST,"INVALID_CHAT_REQUEST",message);
@@ -76,6 +79,22 @@ public class PartyChatService {
         if(!delta) Collections.reverse(rows);
         Long next=rows.isEmpty()?null:delta?rows.getLast().messageId():rows.getFirst().messageId();
         return new Page(rows,more,next);
+    }
+
+    @Transactional(readOnly=true)
+    public List<MessageState> messageState(long groupId,MemberPrincipal actor,StateRequest request) {
+        require(groupId,actor);
+        List<Long> ids=request.messageIds().stream().distinct().toList();
+        List<Object> arguments=new ArrayList<>();
+        arguments.add(groupId);
+        arguments.addAll(ids);
+        return db.query("""
+            SELECT msg.id,CASE WHEN author.active THEN author.nickname ELSE '탈퇴한 사용자' END AS author_nickname
+            FROM party_chat_message msg JOIN group_member author ON author.id=msg.sender_member_id AND author.group_id=msg.group_id
+            WHERE msg.group_id=? AND msg.message_type='USER' AND msg.created_at >= now() - interval '6 months'
+              AND msg.id IN (%s)
+            """.formatted(String.join(",",Collections.nCopies(ids.size(),"?"))),
+            (row,index)->new MessageState(row.getLong(1),row.getString(2)),arguments.toArray());
     }
 
     /**

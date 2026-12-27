@@ -28,6 +28,11 @@ function setup({ mobile = false, messages = [] as ChatMessage[] } = {}) {
     if (path.pathname === '/api/groups/1/chat/unread-count') {
       return make({ count: stored.filter(m => m.messageId > read && m.authorMemberId !== 10).length })
     }
+    if (path.pathname === '/api/groups/1/chat/messages/state') {
+      const { messageIds } = JSON.parse(init.body as string) as { messageIds: number[] }
+      return make(stored.filter(m => messageIds.includes(m.messageId))
+        .map(({ messageId, authorNickname }) => ({ messageId, authorNickname })))
+    }
     if (path.pathname === '/api/groups/1/chat/messages') {
       if (init.method === 'POST') {
         const data = JSON.parse(init.body as string) as { content: string; clientMessageId: string }
@@ -84,11 +89,24 @@ it('읽지 않은 수를 표시하고 패널에서 대화 조회·전송·읽음
   expect(await within(dialog).findByText('7시에 시작해요')).toBeInTheDocument()
   expect(getMessages()).toHaveLength(2)
   const send = fetch.mock.calls.find(([url,init]) =>
-    url.includes('/chat/messages') && init?.method==='POST')!
+    url.endsWith('/chat/messages') && init?.method==='POST')!
   expect(JSON.parse(send[1]?.body as string).content).toBe('7시에 시작해요')
   expect(JSON.parse(send[1]?.body as string).clientMessageId).toMatch(/^[0-9a-f-]{36}$/)
   await userEvent.click(within(dialog).getByRole('button', { name: '파티 공용 대화방 닫기' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+it('열린 대화에서 만료된 메시지를 숨기고 기존 작성자 이름을 동기화한다', async () => {
+  const { client, fetch, getMessages } = setup({ messages: [message(1, 20, '만료되는 대화'), message(2)] })
+  await userEvent.click(await screen.findByRole('button', { name: /파티 대화방/ }))
+  const dialog = await screen.findByRole('dialog', { name: '파티 공용 대화방' })
+  expect(await within(dialog).findByText('만료되는 대화')).toBeInTheDocument()
+  await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith('/chat/messages/state'))).toBe(true))
+  getMessages().splice(0, 2, { ...message(2), authorNickname: '탈퇴한 사용자' })
+  await act(async () => { await client.invalidateQueries({ predicate: q => q.queryKey.at(-1) === 'state' }) })
+  expect(await within(dialog).findByText('탈퇴한 사용자')).toBeInTheDocument()
+  expect(within(dialog).queryByText('만료되는 대화')).not.toBeInTheDocument()
+  expect(within(dialog).getByText('채팅 2')).toBeInTheDocument()
 })
 
 it('최신 50개를 먼저 표시한 뒤 이전 메시지를 커서로 조회한다', async () => {
