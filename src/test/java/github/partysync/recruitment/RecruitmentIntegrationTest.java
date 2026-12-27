@@ -366,6 +366,7 @@ class RecruitmentIntegrationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM in_app_notification WHERE recipient_id=? AND event_key=?
             """,Integer.class,owner.memberId,"unanswered:"+id+":2")).isEqualTo(1);
+        mvc.perform(auth(post(uri(owner,id)+"/confirm"),owner)).andExpect(status().isOk());
         jdbc.update("""
             UPDATE recruitment SET starts_at=now()+interval '50 minutes',
               response_deadline=now()-interval '20 minutes' WHERE id=?
