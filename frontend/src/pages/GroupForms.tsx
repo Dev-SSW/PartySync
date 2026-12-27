@@ -119,7 +119,7 @@ export function GroupForm({ mode }: { mode: 'create' | 'join' }) {
             description: description.trim(),
             ownerNickname: nickname.trim(),
           },account.credentials!)
-        : api.join({ inviteCode: normalizeInvite(code), nickname: nickname.trim(),ageConfirmed,termsAgreed }))
+        : api.join({ inviteCode: normalizeInvite(code), nickname: nickname.trim(),ageConfirmed,termsAgreed },account.credentials))
       // 발급 응답은 인증 모듈에 전달하고 Mutation 캐시에 토큰 원문을 남기지 않습니다.
       await finish(data, creating ? data.inviteCode : normalizeInvite(code),creating ? account.account!.user.userId : undefined)
     },

@@ -162,6 +162,18 @@ describe('계정 등록과 로그인', () => {
     await userEvent.click(screen.getByRole('button', { name: '회원' }))
     expect(screen.getByLabelText('로그인 ID')).toBeInTheDocument()
   })
+  it('로그인한 브라우저에서 비회원 참여를 선택해도 서버에 현재 계정 자격을 전달한다', async () => {
+    seedAccount()
+    const { fetch } = setup('/join/invitation')
+    await userEvent.click(await screen.findByRole('button', { name: '비회원' }))
+    await userEvent.type(screen.getByLabelText(/내 닉네임/), '게스트 참여자')
+    await acceptNecessaryPolicy()
+    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
+    await screen.findByRole('heading', { name: '원래 파티' })
+    const joined = fetch.mock.calls.find(([url]) => url === '/api/groups/join')
+    expect(joined?.[1].headers.Authorization).toBe(`Bearer ${accountToken}`)
+    expect(readSessions()[0]).toMatchObject({ token: guestToken })
+  })
   it('기존 계정 로그인 링크는 초대 주소를 유지한다', async () => {
     const { router } = setup('/join/invitation', { resume: true })
     await userEvent.click(await screen.findByRole('link', { name: '기존 파티로 로그인' }))

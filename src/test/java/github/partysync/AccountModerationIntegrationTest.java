@@ -2,6 +2,8 @@ package github.partysync;
 
 import github.partysync.support.TestDatabaseInitializer;
 import github.partysync.support.ServiceDataRetention;
+import github.partysync.support.AccountModeration;
+import github.partysync.account.AccountPrincipal;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -37,6 +41,7 @@ class AccountModerationIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired ServiceDataRetention retention;
     @Autowired TransactionTemplate transactions;
+    @MockitoSpyBean AccountModeration moderation;
     private static final String PASSWORD="Moderation-secure-2026!";
     private String adminToken;
 
@@ -142,6 +147,46 @@ class AccountModerationIntegrationTest {
             .header("X-PartySync-Client", "web").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(form)))
             .andReturn().getResponse().getStatus();
     }
+    @Test void alreadyAdmittedRequestCanFinishWhileLaterRequestsAreBlocked() throws Exception {
+        var registered=register("race_account");
+        long userId=registered.get("user").get("userId").asLong();
+        String token=registered.get("accountAccessToken").asText();
+        var approved=new CountDownLatch(1);
+        var finish=new CountDownLatch(1);
+        var first=new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(call->{
+            boolean blocked=(boolean)call.callRealMethod();
+            if(!blocked && first.compareAndSet(true,false)) {
+                approved.countDown();
+                if(!finish.await(10,TimeUnit.SECONDS)) throw new IllegalStateException("Admission fixture timed out");
+            }
+            return blocked;
+        }).when(moderation).blocked(argThat(principal->principal instanceof AccountPrincipal a && a.userId()==userId));
+        try(var worker=Executors.newSingleThreadExecutor()) {
+            var admitted=worker.submit(()->read(get("/api/account/groups"),token,null,200));
+            try {
+                assertThat(approved.await(10,TimeUnit.SECONDS)).isTrue();
+                read(post("/api/service/admin/members/"+userId+"/restrictions"),adminToken,
+                    Map.of("reason","ABUSE","details","Request admission race fixture.","days",1),201);
+                read(get("/api/account/groups"),token,null,403);
+            } finally {finish.countDown();}
+            assertThat(admitted.get(10,TimeUnit.SECONDS).isArray()).isTrue();
+        }
+    }
+
+    @Test void guestJoinBlocksAnIdentifiedRestrictedAccountButAllowsASeparateAnonymousGuest() throws Exception {
+        var registered=register("restricted_guest");
+        long userId=registered.get("user").get("userId").asLong();
+        String token=registered.get("accountAccessToken").asText();
+        var party=read(post("/api/groups"),adminToken,Map.of("name","Guest fixture","ownerNickname","Host"),201);
+        read(post("/api/service/admin/members/"+userId+"/restrictions"),adminToken,
+            Map.of("reason","ABUSE","details","Identified guest join fixture.","days",1),201);
+        var join=Map.of("inviteCode",party.get("inviteCode").asText(),"nickname","Guest",
+            "ageConfirmed",true,"termsAgreed",true);
+        read(post("/api/groups/join"),token,join,403);
+        read(post("/api/groups/join"),null,join,201);
+    }
+
     @Test void restrictionBlocksAccountAndLinkedPartyTokensButAllowsAppealAndRelease() throws Exception {
         JsonNode registered=register("reporter_"+UUID.randomUUID().toString().replace("-","").substring(0,10));
         String accountToken=registered.get("accountAccessToken").asText();
