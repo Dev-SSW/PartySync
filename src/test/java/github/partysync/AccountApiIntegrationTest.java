@@ -7,6 +7,8 @@ import github.partysync.account.*;
 import github.partysync.group.*;
 import github.partysync.support.TestDatabaseInitializer;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.*;
@@ -15,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.*;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -22,7 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties = {"app.auth.rate-limit.ip-attempts=10000", "app.auth.rate-limit.login-attempts=10"})
+@SpringBootTest(properties = {"app.auth.rate-limit.ip-attempts=10000", "app.auth.rate-limit.login-attempts=10",
+    "spring.datasource.hikari.maximum-pool-size=5"})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = TestDatabaseInitializer.class)
@@ -33,6 +37,7 @@ class AccountApiIntegrationTest {
     @Autowired GroupService groups;
     @Autowired PasswordEncoder passwords;
     @Autowired AccountDeletionService accountDeletion;
+    @Autowired TransactionTemplate transactions;
     @MockitoSpyBean MemberSessionRepository memberSessions;
     @MockitoSpyBean github.partysync.support.ServiceDesk desk;
     private final List<Long> userIds = new ArrayList<>(), groupIds = new ArrayList<>();
@@ -188,6 +193,16 @@ class AccountApiIntegrationTest {
         }
         assertThat(jdbc.queryForObject("select count(*) from member_session where group_member_id=?", Long.class, guest.member().memberId())).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from group_member where group_id=?", Long.class, guest.group().groupId())).isEqualTo(1);
+    }
+
+    @Test void membershipAuthenticationRejectsASessionLinkedToAnotherAccount() throws Exception {
+        Login owner = register(), unrelated = register();
+        var party = guest();
+        String token = claim(owner, party.memberAccessToken()).get("memberAccessToken").asText();
+        long otherSession = jdbc.queryForObject("select id from user_session where user_id=?", Long.class, unrelated.userId);
+        jdbc.update("update member_session set user_session_id=? where group_member_id=?", otherSession, party.member().memberId());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test void failedSessionIssuance_rollsBackClaimAndKeepsGuestTokenValid() throws Exception {
@@ -367,6 +382,97 @@ class AccountApiIntegrationTest {
             .as("delete response: %s",response.getResponse().getContentAsString()).isEqualTo(204);
         mvc.perform(get("/api/account/me").header(HttpHeaders.AUTHORIZATION,bearer(user.token))).andExpect(status().isUnauthorized());
         assertThat(jdbc.queryForObject("select count(*) from user_account where id=?",Integer.class,user.userId)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void withdrawalAndEntrySerializeAcrossPartiesAndRefresh(boolean withdrawalFirst) throws Exception {
+        Login account = register();
+        var first = guest();
+        var second = guest();
+        var firstMember = groups.join(new GroupRequests.Join(first.inviteCode(), "Leaving member"));
+        var secondMember = groups.join(new GroupRequests.Join(second.inviteCode(), "Leaving member"));
+        claim(account, firstMember.memberAccessToken());
+        claim(account, secondMember.memberAccessToken());
+        var login = send("/auth/login", null, Map.of("loginId", account.id, "password", PASSWORD))
+            .andExpect(status().isOk()).andReturn();
+        var cookie = cookieFrom(login);
+        String secondToken = node(login).get("accountAccessToken").asText();
+        long partyId = first.group().groupId();
+
+        Callable<Integer> withdraw = () -> mvc.perform(delete("/api/account")
+            .header("X-PartySync-Client", "web").header(HttpHeaders.AUTHORIZATION, bearer(account.token))
+            .contentType("application/json").content(json.writeValueAsString(Map.of("password", PASSWORD))))
+            .andReturn().getResponse().getStatus();
+        Callable<Integer> enter = () -> send("/account/groups/" + partyId + "/session", secondToken, null)
+            .andReturn().getResponse().getStatus();
+        Callable<Integer> refresh = () -> mvc.perform(post("/api/auth/refresh").cookie(cookie)
+            .header("X-PartySync-Client", "web")).andReturn().getResponse().getStatus();
+
+        var partyLocked = new CountDownLatch(1);
+        var releaseParty = new CountDownLatch(1);
+        try (var requests = Executors.newFixedThreadPool(4)) {
+            var groupGuard = requests.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.queryForObject("select id from groups where id=? for update", Long.class, partyId);
+                partyLocked.countDown();
+                try {
+                    assertThat(releaseParty.await(20, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(error);
+                }
+            }));
+            Future<Integer> earlier;
+            Future<Integer> later;
+            Future<Integer> refreshing;
+            try {
+                assertThat(partyLocked.await(10, TimeUnit.SECONDS)).isTrue();
+                earlier = requests.submit(() -> databaseRequest("withdraw-order-first", withdrawalFirst ? withdraw : enter));
+                awaitDatabaseLock("withdraw-order-first", earlier);
+                later = requests.submit(() -> databaseRequest("withdraw-order-second", withdrawalFirst ? enter : withdraw));
+                awaitDatabaseLock("withdraw-order-second", later);
+                refreshing = requests.submit(() -> databaseRequest("withdraw-order-refresh", refresh));
+                awaitDatabaseLock("withdraw-order-refresh", refreshing);
+            } finally {
+                releaseParty.countDown();
+            }
+            groupGuard.get(10, TimeUnit.SECONDS);
+            assertThat(earlier.get(10, TimeUnit.SECONDS)).isEqualTo(withdrawalFirst ? 204 : 200);
+            assertThat(later.get(10, TimeUnit.SECONDS)).isEqualTo(withdrawalFirst ? 401 : 204);
+            // A refresh that wins a released session lock may finish before the withdrawal.
+            // Whichever starts first, no usable session may survive after both commit.
+            assertThat(refreshing.get(10, TimeUnit.SECONDS)).isIn(200, 401);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?", Long.class, account.userId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from user_session where user_id=?", Long.class, account.userId)).isZero();
+        for (var member : List.of(firstMember, secondMember)) {
+            assertThat(jdbc.queryForObject("select active from group_member where id=?", Boolean.class, member.member().memberId())).isFalse();
+            assertThat(jdbc.queryForObject("select count(*) from member_session where group_member_id=?", Long.class, member.member().memberId())).isZero();
+        }
+        assertThat(refresh.call()).isEqualTo(401);
+    }
+
+    private int databaseRequest(String name, Callable<Integer> run) {
+        return transactions.execute(status -> {
+            jdbc.queryForObject("select set_config('application_name', ?, true)", String.class, name);
+            try {
+                int response = run.call();
+                if (response >= 400) status.setRollbackOnly();
+                return response;
+            }
+            catch (Exception error) { throw new AssertionError(error); }
+        });
+    }
+
+    private void awaitDatabaseLock(String name, Future<Integer> request) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline && !request.isDone()) {
+            if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select 1 from pg_stat_activity where application_name=? and wait_event_type='Lock')
+                """, Boolean.class, name))) return;
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Request did not wait for the expected PostgreSQL lock: " + name);
     }
 
     @Test void recoveryCodesAreOneTimeHashedAndReissueInvalidatesOldCodes() throws Exception {

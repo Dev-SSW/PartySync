@@ -36,10 +36,12 @@ public class AccountDeletionService {
         if (principal == null) throw AccountService.unauthorized();
         UserAccount user = users.findForAuthentication(principal.loginId())
             .orElseThrow(AccountService::unauthorized);
-        if (!user.getId().equals(principal.userId()) ||
-            sessions.findById(principal.userSessionId())
-              .filter(s -> s.getUser().getId().equals(user.getId()) && s.active(Instant.now()))
-              .isEmpty()) throw AccountService.unauthorized();
+        if (!user.getId().equals(principal.userId())) throw AccountService.unauthorized();
+        // Match session-then-party writers, and block new sign-ins with the account lock above.
+        var lockedSessions = sessions.findAllLockedForAccount(user.getId());
+        Instant now = Instant.now();
+        if (lockedSessions.stream().noneMatch(s -> s.getId().equals(principal.userSessionId()) && s.active(now)))
+            throw AccountService.unauthorized();
         if (!passwords.matches(password, user.getPasswordHash()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
 
