@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.*;
 
 import java.util.*;
+import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -119,6 +120,33 @@ class JukeboxIntegrationTest {
        new GroupRequests.Delete("Music"));
    assertThat(db.queryForObject("select count(*) from jukebox_playlist where group_id=?",Integer.class,owner.group)).isZero();
    assertThat(db.queryForObject("select count(*) from jukebox_track where group_id=?",Integer.class,owner.group)).isZero();
+ }
+
+ @Test void metadataLookupDoesNotBlockPlaylistDeletionAndRechecksBeforeSaving() throws Exception {
+   long id=create(owner,"대기 중 삭제");
+   var lookupStarted=new CountDownLatch(1);
+   var releaseLookup=new CountDownLatch(1);
+   when(metadata.lookup("aaaaaaaaaaa")).thenAnswer(invocation->{
+     lookupStarted.countDown();
+     assertThat(releaseLookup.await(10,TimeUnit.SECONDS)).isTrue();
+     return new YoutubeMetadataLookup.Metadata("테스트 곡","테스트 채널");
+   });
+   var threads=Executors.newFixedThreadPool(2);
+   try {
+     var addition=threads.submit(()->mvc.perform(body(auth(post(path(guest)+"/"+id+"/tracks"),guest),
+       Map.of("videoId","aaaaaaaaaaa"))).andReturn().getResponse().getStatus());
+     assertThat(lookupStarted.await(10,TimeUnit.SECONDS)).isTrue();
+     var deletion=threads.submit(()->mvc.perform(auth(delete(path(owner)+"/"+id),owner))
+       .andReturn().getResponse().getStatus());
+     assertThat(deletion.get(5,TimeUnit.SECONDS)).isEqualTo(204);
+     releaseLookup.countDown();
+     assertThat(addition.get(10,TimeUnit.SECONDS)).isEqualTo(404);
+     assertThat(db.queryForObject("select count(*) from jukebox_track where playlist_id=?",
+       Integer.class,id)).isZero();
+   } finally {
+     releaseLookup.countDown();
+     threads.shutdownNow();
+   }
  }
 
  @Test void urlOnlyAdditionUsesVideoTitleOrFallbackAndAllowsLaterEdit() throws Exception {

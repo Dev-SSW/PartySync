@@ -29,9 +29,9 @@ export function Jukebox() {
   },[playlists.data,selectedId])
   const details=useQuery({queryKey:[...key,'jukebox','playlist',selectedId],queryFn:()=>jukeboxApi.get(session!,selectedId!),
     enabled:selectedId!==null})
-  function updated() {
+  function updated(playlistId:number) {
     void client.invalidateQueries({queryKey:listKey})
-    if(selectedId!==null)void client.invalidateQueries({queryKey:[...key,'jukebox','playlist',selectedId]})
+    void client.invalidateQueries({queryKey:[...key,'jukebox','playlist',playlistId]})
   }
   const create=useMutation({mutationFn:()=>jukeboxApi.create(session!,createName),
     onSuccess:async data=>{
@@ -47,8 +47,9 @@ export function Jukebox() {
       setSelectedId(data.playlistId)
       void client.invalidateQueries({queryKey:listKey})
     }})
-  const rename=useMutation({mutationFn:(name:string)=>jukeboxApi.rename(session!,selectedId!,name),
-    onSuccess:()=>updated()})
+  const rename=useMutation({mutationFn:({playlistId,name}:{playlistId:number;name:string})=>
+      jukeboxApi.rename(session!,playlistId,name),
+    onSuccess:(_,value)=>updated(value.playlistId)})
   const remove=useMutation({mutationFn:(id:number)=>jukeboxApi.remove(session!,id),
     onSuccess:async (_,id)=>{
       await client.cancelQueries({queryKey:listKey})
@@ -57,19 +58,19 @@ export function Jukebox() {
       setSelectedId(current=>current===id?null:current)
       void client.invalidateQueries({queryKey:listKey})
     }})
-  const add=useMutation({mutationFn:(videoId:string)=>
-    jukeboxApi.add(session!,selectedId!,{videoId}),
-    onSuccess:()=>{setUrl('');setValidation('');setAddOpen(false);updated()}})
+  const add=useMutation({mutationFn:({playlistId,videoId}:{playlistId:number;videoId:string})=>
+    jukeboxApi.add(session!,playlistId,{videoId}),
+    onSuccess:(_,value)=>{setUrl('');setValidation('');setAddOpen(false);updated(value.playlistId)}})
   const edit=useMutation({
-    mutationFn:(value:{trackId:number;title:string;artist:string})=>
-      jukeboxApi.editTrack(session!,selectedId!,value.trackId,{title:value.title,artist:value.artist}),
-    onSuccess:()=>{setEditing(null);updated()}
+    mutationFn:(value:{playlistId:number;trackId:number;title:string;artist:string})=>
+      jukeboxApi.editTrack(session!,value.playlistId,value.trackId,{title:value.title,artist:value.artist}),
+    onSuccess:(_,value)=>{setEditing(null);updated(value.playlistId)}
   })
   const reorder=useMutation({
-    mutationFn:(value:{orderedTrackIds:number[];expectedOrderVersion:number})=>
-      jukeboxApi.reorder(session!,selectedId!,value.orderedTrackIds,value.expectedOrderVersion),
+    mutationFn:(value:{playlistId:number;orderedTrackIds:number[];expectedOrderVersion:number})=>
+      jukeboxApi.reorder(session!,value.playlistId,value.orderedTrackIds,value.expectedOrderVersion),
     onMutate:async value=>{
-      const detailKey=[...key,'jukebox','playlist',selectedId]
+      const detailKey=[...key,'jukebox','playlist',value.playlistId]
       await client.cancelQueries({queryKey:detailKey})
       const previous=client.getQueryData<PlaylistDetails>(detailKey)
       if(previous && previous.tracks.length===value.orderedTrackIds.length) {
@@ -86,24 +87,26 @@ export function Jukebox() {
     },
     onSuccess:data=>{
       client.setQueryData([...key,'jukebox','playlist',data.playlist.playlistId],data)
-      updated()
+      updated(data.playlist.playlistId)
     },
     onError:(_error,_value,context)=>{
       if(context?.previous)client.setQueryData(context.detailKey,context.previous)
       if(context)void client.invalidateQueries({queryKey:context.detailKey})
     }
   })
-  const removeTrack=useMutation({mutationFn:(id:number)=>jukeboxApi.removeTrack(session!,selectedId!,id),
-    onSuccess:()=>updated()})
+  const removeTrack=useMutation({mutationFn:({playlistId,trackId}:{playlistId:number;trackId:number})=>
+      jukeboxApi.removeTrack(session!,playlistId,trackId),
+    onSuccess:(_,value)=>updated(value.playlistId)})
   function submitTrack(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (selectedId===null) return
     const id=youtubeId(url)
     if(!id) {
       setValidation('올바른 YouTube 링크를 입력해 주세요.')
       return
     }
     setValidation('')
-    add.mutate(id)
+    add.mutate({playlistId:selectedId,videoId:id})
   }
   return <div className="jukebox-workspace">
     <header className="jukebox-intro"><div><h2><Music2 size={21}/>파티 주크박스</h2>
@@ -126,7 +129,7 @@ export function Jukebox() {
         {details.data && !details.data.playlist.isDefault && <div className="jukebox-toolbar-management">
           <button type="button" className="button small" disabled={rename.isPending} onClick={()=>{
             const name=window.prompt('변경할 플레이리스트 이름',details.data!.playlist.name)
-            if(name?.trim())rename.mutate(name.trim())
+            if(name?.trim())rename.mutate({playlistId:details.data!.playlist.playlistId,name:name.trim()})
           }}><Pencil size={14}/>이름 변경</button>
           <button type="button" className="button small" disabled={remove.isPending} onClick={()=>{
             if(window.confirm('이 플레이리스트와 수록된 곡을 모두 삭제할까요?'))remove.mutate(details.data!.playlist.playlistId)
@@ -144,10 +147,11 @@ export function Jukebox() {
           onAdd={()=>setAddOpen(true)}
           onEdit={track=>{setEditing(track);setEditTitle(track.title);setEditArtist(track.artist)}}
           onReorder={orderedTrackIds=>reorder.mutate({
-            orderedTrackIds,expectedOrderVersion:details.data!.playlist.orderVersion
+            playlistId:details.data!.playlist.playlistId,orderedTrackIds,expectedOrderVersion:details.data!.playlist.orderVersion
           })}
           reordering={reorder.isPending}
-          onRemove={trackId=>{if(window.confirm('플레이리스트에서 이 곡을 제거할까요?'))removeTrack.mutate(trackId)}}
+          onRemove={trackId=>{if(window.confirm('플레이리스트에서 이 곡을 제거할까요?'))
+            removeTrack.mutate({playlistId:details.data!.playlist.playlistId,trackId})}}
           removing={removeTrack.isPending}/>}
         {removeTrack.error && <Feedback error={removeTrack.error}/>}
         {reorder.error && <Feedback error={reorder.error}/>}
@@ -190,7 +194,7 @@ export function Jukebox() {
         event.preventDefault()
         const title=editTitle.trim()
         if(!title || title.length>200 || editArtist.length>120)return
-        edit.mutate({trackId:editing.trackId,title,artist:editArtist.trim()})
+        edit.mutate({playlistId:editing.playlistId,trackId:editing.trackId,title,artist:editArtist.trim()})
       }}>
         <p className="muted small-text">영상 링크는 유지하면서 곡 제목과 아티스트를 수정합니다.</p>
         <label>곡 제목<input aria-label="수정할 곡 제목" autoFocus required maxLength={200}

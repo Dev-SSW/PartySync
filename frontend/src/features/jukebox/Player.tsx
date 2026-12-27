@@ -134,7 +134,7 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, onEdit, onR
       target.style.height = '100%'
       mount.current.replaceChildren(target)
       const initialVideoId = desiredVideoId.current ?? song.videoId
-      player.current = new YT.Player(target, {
+      const created = new YT.Player(target, {
         height: '100%', width: '100%', videoId: initialVideoId,
         host: 'https://www.youtube-nocookie.com',
         playerVars: { playsinline: 1, rel: 0, origin: window.location.origin, enablejsapi: 1 },
@@ -151,9 +151,23 @@ export function JukeboxPlayer({ tracks, playlistId, onAdd, onRemove, onEdit, onR
           onStateChange: event => {
             if (consentRef.current && requestToken.current === token && event.data === YT.PlayerState.ENDED) next.current(true)
           },
-          onError: () => { if (requestToken.current === token) setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.') },
+          onError: () => {
+            if (requestToken.current !== token) return
+            if (!readyRef.current) {
+              requestToken.current++
+              const failed = player.current
+              player.current = null
+              try { failed?.destroy() } catch { /* Remove the failed iframe even if destroy throws. */ }
+              mount.current?.replaceChildren()
+              setLoading(false)
+              setPlayingId(null)
+            }
+            setError('영상을 재생할 수 없습니다. 다른 곡을 선택해 주세요.')
+          },
         },
       })
+      if (requestToken.current === token) player.current = created
+      else { try { created.destroy() } catch { /* Already removed from the wrapper. */ } }
     }).catch(() => {
       if (requestToken.current === token) {
         setLoading(false)
