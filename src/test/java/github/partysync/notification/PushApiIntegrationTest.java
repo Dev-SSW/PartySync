@@ -14,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ContextConfiguration(initializers=TestDatabaseInitializer.class)
 class PushApiIntegrationTest {
     @Autowired MockMvc mvc;
-    @Autowired JdbcTemplate jdbc;
+    @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @Autowired GroupService groups;
     @MockitoBean PushGateway gateway;
@@ -432,6 +433,47 @@ class PushApiIntegrationTest {
         verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"대표 해제", "대표 구독 삭제", "모두 해제"})
+    void weeklyDeliveryRechecksAllPartiesWithoutWaitingForAnotherScan(String change) throws Exception {
+        var second = groups.create(new GroupRequests.Create("Other weekly party",null,"Second"));
+        long account = jdbc.queryForObject("""
+            INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+            VALUES('weekly_fallback','test-hash',now(),now()) RETURNING id
+            """, Long.class);
+        long firstMember = owner.member().memberId(), secondMember = second.member().memberId();
+        jdbc.update("UPDATE group_member SET user_id=?,access_token_hash=NULL WHERE id IN (?,?)", account, firstMember, secondMember);
+        for (long id : List.of(firstMember, secondMember)) jdbc.update("""
+            INSERT INTO push_subscription(group_member_id,endpoint_hash,endpoint,p256dh,auth) VALUES(?,?,?,?,?)
+            """, id,tokens.hash(ENDPOINT),ENDPOINT,KEY,AUTH);
+        var week = java.time.LocalDate.of(2026,12,7);
+        engagement.enqueueWeeklyForWeek(week);
+        assertThat(jdbc.queryForObject("SELECT member_id FROM engagement_push_delivery WHERE kind='WEEKLY'", Long.class)).isEqualTo(firstMember);
+        if (change.equals("대표 구독 삭제")) {
+            pushSubscriptions.unsubscribe(new github.partysync.groupmember.auth.MemberPrincipal(firstMember,owner.group().groupId(),"Owner",
+                github.partysync.groupmember.GroupRole.OWNER),ENDPOINT);
+        } else {
+            pushSubscriptions.setEventPreference(new github.partysync.groupmember.auth.MemberPrincipal(firstMember,owner.group().groupId(),"Owner",
+                github.partysync.groupmember.GroupRole.OWNER), "WEEKLY_CHECK", false);
+            if (change.equals("모두 해제")) pushSubscriptions.setEventPreference(new github.partysync.groupmember.auth.MemberPrincipal(secondMember,second.group().groupId(),"Second",
+                github.partysync.groupmember.GroupRole.OWNER), "WEEKLY_CHECK", false);
+        }
+
+        engagement.dispatch();
+        if (change.equals("모두 해제")) {
+            verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
+            assertThat(count("weekly_push_receipt")).isZero();
+        } else {
+            var payload = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(gateway).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+            assertThat(json.readTree(payload.getValue()).get("url").asText()).isEqualTo("/groups/"+second.group().groupId());
+            assertThat(count("weekly_push_receipt")).isEqualTo(1);
+        }
+        engagement.enqueueWeeklyForWeek(week);
+        engagement.dispatch();
+        assertThat(count("weekly_push_receipt")).isEqualTo(change.equals("모두 해제") ? 0 : 1);
+    }
+
 
     @Test void commentsUseThirtySecondWindowWhileNoticesAndClosuresAreImmediate() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
@@ -722,6 +764,56 @@ class PushApiIntegrationTest {
         when(gateway.send(anyString(),anyString(),anyString(),anyString())).thenReturn(410);
         notifications.dispatch();
         assertThat(count("push_subscription")).isZero(); assertThat(count("push_delivery")).isZero();
+    }
+
+    @Test void recoveryAfterProviderAcceptanceUsesTheSameDisplayTag() throws Exception {
+        subscribe(member.memberAccessToken(), ENDPOINT);
+        saveWeekly(60);
+        due();
+        doThrow(new IllegalStateException("synthetic completion failure")).doCallRealMethod().when(jdbc)
+            .update(contains("delete from push_delivery where id=? and due_at=? and event_version=?"),
+                anyLong(), any(java.sql.Timestamp.class), anyLong());
+        notifications.dispatch();
+        assertThat(count("push_delivery")).isEqualTo(1);
+        due();
+        notifications.dispatch();
+        assertThat(count("push_delivery")).isZero();
+        var payload = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway,times(2)).send(eq(ENDPOINT),eq(KEY),eq(AUTH),payload.capture());
+        assertThat(json.readTree(payload.getAllValues().get(0)).get("tag"))
+            .isEqualTo(json.readTree(payload.getAllValues().get(1)).get("tag"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void refreshingAnInFlightSubscriptionMakesTheOldGoneResponseHarmless(boolean schedule) throws Exception {
+        subscribe(member.memberAccessToken(), ENDPOINT);
+        long subscription = jdbc.queryForObject("select id from push_subscription", Long.class);
+        if (schedule) {
+            saveWeekly(60);
+            due();
+        } else {
+            createBoardPoll();
+            jdbc.update("update engagement_push_delivery set due_at=now()-interval '1 second'");
+        }
+        when(gateway.send(eq(ENDPOINT), eq(KEY), eq(AUTH), anyString())).thenAnswer(request -> {
+            subscribe(member.memberAccessToken(), ENDPOINT);
+            return 410;
+        });
+        if (schedule) notifications.dispatch();
+        else engagement.dispatch();
+        assertThat(jdbc.queryForObject("select revision from push_subscription where id=?", Long.class, subscription)).isEqualTo(1L);
+        when(gateway.send(eq(ENDPOINT), eq(KEY), eq(AUTH), anyString())).thenReturn(201);
+        if (schedule) {
+            due();
+            notifications.dispatch();
+            assertThat(count("push_delivery")).isZero();
+        } else {
+            jdbc.update("update engagement_push_delivery set due_at=now()-interval '1 second'");
+            engagement.dispatch();
+            assertThat(jdbc.queryForObject("select count(*) from engagement_push_delivery where delivered_at is not null", Long.class)).isEqualTo(1L);
+        }
+        verify(gateway, times(2)).send(eq(ENDPOINT), eq(KEY), eq(AUTH), anyString());
     }
 
     @Test void newChangeDuringDeliveryIsNotLost() throws Exception {

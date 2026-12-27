@@ -149,6 +149,32 @@ class DiscordIntegrationTest {
         dispatcher.dispatch();assertThat(state(next)).isEqualTo("IDLE");
         assertThat(state(id)).isEqualTo("FAILED");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void aNewVersionReactivatesOnlyAnExhaustedTransientPatch(boolean delete) throws Exception {
+        connect(URL,true,true);
+        long id = create();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(503,null,0,false));
+        dispatcher.dispatch();
+        vote(id,member,"PARTICIPATING");
+        for (int attempt = 0; attempt < 5; attempt++) { due(); dispatcher.dispatch(); }
+        assertThat(state(id)).isEqualTo("FAILED");
+        due();dispatcher.dispatch();
+        verify(transport,times(5)).send(eq(URL),eq(MESSAGE),anyMap());
+
+        if (delete) mvc.perform(auth(delete(root+"/recruitments/"+id),owner)).andExpect(status().isNoContent());
+        else vote(id,member,"DECLINED");
+        assertThat(state(id)).isEqualTo("PENDING");
+        assertThat(db.queryForObject("select attempts from discord_delivery where source_id=?", Integer.class, id)).isZero();
+        when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        dispatcher.dispatch();
+        assertThat(state(id)).isEqualTo("IDLE");
+        assertThat(db.queryForObject("select desired_version=sent_version from discord_delivery where source_id=?", Boolean.class, id)).isTrue();
+        verify(transport,times(1)).send(eq(URL),isNull(),anyMap());
+        verify(transport,times(6)).send(eq(URL),eq(MESSAGE),anyMap());
+    }
     @Test void deletionOrRestartDoesNotDuplicateAndTestIsOwnerOnly()throws Exception{
         connect(URL,true,true);long id=create();
         db.update("UPDATE discord_delivery SET state='LEASED',lease_until=now()-interval '1 second' WHERE source_id=?",id);

@@ -20,9 +20,10 @@ public class EngagementPushNotifications {
     private final PushDeliveryRules rules;
     private final ObjectMapper json;
     private final PushDispatchWakeup wakeup;
+    private final PushSubscriptions subscriptions;
 
-    public EngagementPushNotifications(JdbcTemplate db,PushGateway gateway,PushDeliveryRules rules,ObjectMapper json,PushDispatchWakeup wakeup) {
-        this.db=db;this.gateway=gateway;this.rules=rules;this.json=json;this.wakeup=wakeup;
+    public EngagementPushNotifications(JdbcTemplate db,PushGateway gateway,PushDeliveryRules rules,ObjectMapper json,PushDispatchWakeup wakeup, PushSubscriptions subscriptions) {
+        this.db=db;this.gateway=gateway;this.rules=rules;this.json=json;this.wakeup=wakeup;this.subscriptions=subscriptions;
     }
 
     @Transactional
@@ -353,15 +354,15 @@ public class EngagementPushNotifications {
     }
 
     private void deliver(Delivery job) {
+        if (job.kind().equals("WEEKLY")) { deliverWeekly(job); return; }
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,m.id AS member_id,m.user_id,s.endpoint_hash,g.name
+            SELECT s.endpoint,s.p256dh,s.auth,s.revision,m.id AS member_id,m.user_id,s.endpoint_hash,g.name
             FROM engagement_push_delivery d JOIN push_subscription s ON s.id=d.subscription_id
             JOIN group_member m ON m.id=s.group_member_id AND m.id=d.member_id AND m.active
             JOIN groups g ON g.id=m.group_id
             LEFT JOIN user_session u ON u.id=s.user_session_id
             LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category=
               CASE d.kind
-                WHEN 'WEEKLY' THEN 'SCHEDULE'
                 WHEN 'COMMENT' THEN 'COMMENT'
                 WHEN 'NOTICE' THEN 'NOTICE'
                 WHEN 'POLL_CLOSED' THEN 'BOARD_POLL'
@@ -374,7 +375,6 @@ public class EngagementPushNotifications {
         var member=rows.getFirst();
         String event=switch(job.kind()) {
             case "START" -> "RECRUITMENT_START";
-            case "WEEKLY" -> "WEEKLY_CHECK";
             case "UNANSWERED_1","UNANSWERED_2" -> "RECRUITMENT_UNANSWERED";
             case "COMMENT" -> "COMMENT_NEW";
             case "NOTICE" -> "NOTICE_NEW";
@@ -389,12 +389,6 @@ public class EngagementPushNotifications {
                 AND r.status='CLOSED' AND (CASE WHEN r.cancelled OR r.manually_confirmed THEN r.updated_at ELSE r.response_deadline END)>now()-interval '15 minutes')
             """,Boolean.class,job.targetId(),job.groupId()))) {complete(job);return;}
         if(!rules.mayDeliver(job.memberId()) || !rules.enabled(job.memberId(),event)) {complete(job);return;}
-        if(job.kind().equals("WEEKLY") &&
-            Boolean.TRUE.equals(db.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)
-                """,Boolean.class,job.dedupKey()))) {
-            complete(job);return;
-        }
         if(job.kind().startsWith("UNANSWERED_") && !job.key().equals("unanswered:"+job.targetId()+":24h")) {
             complete(job);return;
         }
@@ -460,19 +454,6 @@ public class EngagementPushNotifications {
                 ? "/groups/"+job.groupId()+"/recruitments/"+inbox.getFirst().get("target_id")
                 : currentCount>1?"/groups/"+job.groupId()+"/posts"
                 : "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");
-        } else if(job.kind().equals("WEEKLY")) {
-            var groups=remainingWeeklyGroups(job,member);
-            if(groups.isEmpty()) {complete(job);return;}
-            title=groups.size()==1
-                ? PushTitles.party(groups.getFirst().get("name"),"이번 주 일정 확인")
-                : "PartySync · 이번 주 일정 확인";
-            body=groups.size()==1 ? groups.getFirst().get("name")+"의 이번 주 가능한 시간을 확인해 주세요."
-                : groups.size()+"개 파티의 이번 주 가능한 시간을 확인해 주세요.";
-            url=groups.size()==1?"/groups/"+groups.getFirst().get("id"):"/";
-            if(groups.size()==1) {
-                displayGroup=groups.getFirst().get("id");
-                displayParty=groups.getFirst().get("name");
-            }
         } else {
             var recruit=db.queryForList("""
                 SELECT r.title,r.starts_at,r.response_deadline,r.status,
@@ -542,7 +523,7 @@ public class EngagementPushNotifications {
             int status=gateway.send((String)member.get("endpoint"),(String)member.get("p256dh"),
                 (String)member.get("auth"),payload);
             if(status==404||status==410) {
-                db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
+                if (!subscriptions.removeIfCurrent(job.subscriptionId(), ((Number)member.get("revision")).longValue())) retry(job);
             } else if(status>=200&&status<300) {
                 // Completion is scoped to the claimed delivery and lease.
                 // Adjacent comment windows remain pending until their own due time.
@@ -557,28 +538,66 @@ public class EngagementPushNotifications {
         }
     }
 
-    private List<Map<String,Object>> remainingWeeklyGroups(Delivery job,Map<String,Object> subscriber) {
+    private void deliverWeekly(Delivery job) {
+        if (Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM weekly_push_receipt WHERE receipt_key=?)",Boolean.class,job.dedupKey()))) {
+            complete(job); return;
+        }
+        var candidates = weeklyRecipients(job);
+        if (candidates.isEmpty()) { complete(job); return; }
+        var representative = candidates.getFirst();
+        var quiet = rules.quietUntil(((Number)representative.get("member_id")).longValue(), Instant.now());
+        if (quiet != null) {
+            db.update("UPDATE engagement_push_delivery SET due_at=? WHERE id=? AND due_at=?", Timestamp.from(quiet), job.id(), job.lease());
+            return;
+        }
+        long parties = candidates.stream().map(row -> row.get("group_id")).distinct().count();
+        String name = (String)representative.get("name");
+        var group = representative.get("group_id");
+        String title = parties == 1 ? PushTitles.party(name,"이번 주 일정 확인") : "PartySync · 이번 주 일정 확인";
+        String body = parties == 1 ? name + "의 이번 주 가능한 시간을 확인해 주세요." : parties + "개 파티의 이번 주 가능한 시간을 확인해 주세요.";
+        String url = parties == 1 ? "/groups/" + group : "/";
+        try {
+            String payload = json.writeValueAsString(PushPayload.of(title,body,url,
+                "engagement:weekly:" + job.id(), "WEEKLY_CHECK",
+                parties == 1 ? group : null, parties == 1 ? name : null,
+                representative.get("user_id"), ((Number)representative.get("member_id")).longValue()));
+            int status = gateway.send((String)representative.get("endpoint"), (String)representative.get("p256dh"),
+                (String)representative.get("auth"), payload);
+            if (status >= 200 && status < 300) delivered(job);
+            else if (status == 404 || status == 410) {
+                subscriptions.removeIfCurrent(((Number)representative.get("subscription_id")).longValue(),
+                    ((Number)representative.get("revision")).longValue());
+                retry(job);
+            } else if (status == 429 || status >= 500) retry(job);
+            else complete(job);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt(); retry(job);
+        } catch (Exception error) {
+            log.warn("Weekly Web Push failed for delivery {}", job.id()); retry(job);
+        }
+    }
+
+    private List<Map<String,Object>> weeklyRecipients(Delivery job) {
+        if (job.dedupKey()==null || !job.key().startsWith("weekly:")) return List.of();
         String week=job.key().substring("weekly:".length());
-        Long account=(Long)subscriber.get("user_id");
         return db.queryForList("""
-            SELECT DISTINCT m.group_id AS id,g.name
+            SELECT m.id AS member_id,m.group_id,m.user_id,g.name,s.id AS subscription_id,s.endpoint,s.p256dh,s.auth,s.revision
             FROM push_subscription s JOIN group_member m ON m.id=s.group_member_id AND m.active
             JOIN groups g ON g.id=m.group_id
             LEFT JOIN user_session u ON u.id=s.user_session_id
             LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='SCHEDULE'
             LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='WEEKLY_CHECK'
-            WHERE s.endpoint_hash=?
-              AND ((?::bigint IS NOT NULL AND m.user_id=?::bigint)
-                   OR (?::bigint IS NULL AND m.id=?))
+            WHERE s.endpoint_hash=split_part(?,':',6)
+              AND (? || ':' || CASE WHEN m.user_id IS NOT NULL THEN 'account:' || m.user_id ELSE 'guest:' || m.id END
+                || ':endpoint:' || s.endpoint_hash)=?
               AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
               AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
                   AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
                       WHERE restriction.user_id=m.user_id AND restriction.lifted_at IS NULL
                         AND (restriction.ends_at IS NULL OR restriction.ends_at>now()))
               AND """+weeklyWhere()+"""
-            ORDER BY m.group_id
-            """,subscriber.get("endpoint_hash"),account,account,account,job.memberId(),
-            LocalDate.parse(week),LocalDate.parse(week));
+            ORDER BY m.id,s.id
+            """,job.dedupKey(),job.key(),job.dedupKey(),LocalDate.parse(week),LocalDate.parse(week));
     }
 
     public void cleanupSent() {
