@@ -9,7 +9,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 # partially written marker can make an unknown database untraceable.
 marker_prefix="$state_dir/restore-check-active-"
 legacy_marker="$state_dir/restore-check-active"
-valid_scratch() { [[ "$1" =~ ^partysync_restore_[0-9]+_[0-9]+_test$ ]]; }
+valid_scratch() { [[ "$1" =~ ^partysync_restore_[0-9]+_[0-9]+_(bounded_)?test$ ]]; }
 
 drop_scratch() {
   local scratch=$1 marker_dir=$2
@@ -21,6 +21,23 @@ drop_scratch() {
     timeout -s TERM -k 10 125 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
       test "$1" != "$POSTGRES_DB"
       touch "/tmp/partysync-restore-cancel-$1"
+      # Only bounded creators reject their own expired request while holding this lock.
+      cutoff=$(($(date +%s) - 600))
+      watermark=/tmp/partysync-restore-expired-through
+      if [ -f "$watermark" ]; then
+        IFS= read -r prior < "$watermark"
+        case "$prior" in ""|*[!0-9]*) exit 1 ;; esac
+        if [ "$prior" -gt "$cutoff" ]; then cutoff=$prior; fi
+      fi
+      printf "%s\n" "$cutoff" > "$watermark.next"
+      mv -- "$watermark.next" "$watermark"
+      for tombstone in /tmp/partysync-restore-cancel-partysync_restore_*_bounded_test; do
+        [ -f "$tombstone" ] || continue
+        stamp=${tombstone#/tmp/partysync-restore-cancel-partysync_restore_}
+        stamp=${stamp%%_*}
+        case "$stamp" in ""|*[!0-9]*) continue ;; esac
+        if [ "$stamp" -le "$cutoff" ]; then rm -f -- "$tombstone"; fi
+      done
       # The PostgreSQL session lock is held by the backend executing DROP, not
       # only by this docker/psql client. If CREATE outlives a disconnected
       # client, DROP waits until the server-side CREATE really finishes.
@@ -81,7 +98,7 @@ fi
 archive=${1:?Usage: bash deploy/restore-check.sh path-to-backup.dump}
 [[ -f "$archive" && -f "$archive.sha256" ]] || { echo 'Backup/checksum is missing.' >&2; exit 1; }
 (cd -- "$(dirname -- "$archive")" && sha256sum -c "${archive##*/}.sha256")
-scratch="partysync_restore_$(date -u +%s)_$$_test"
+scratch="partysync_restore_$(date -u +%s)_$$_bounded_test"
 valid_scratch "$scratch" || exit 1
 shopt -s nullglob
 pending=( "$state_dir"/restore-check-active-partysync_restore_*_test )
@@ -108,6 +125,19 @@ trap 'exit 143' TERM
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres \
   timeout -s TERM -k 10 75 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
     test "$1" != "$POSTGRES_DB"
+    started=${1#partysync_restore_}
+    started=${started%%_*}
+    cutoff=$(($(date +%s) - 600))
+    watermark=/tmp/partysync-restore-expired-through
+    if [ -f "$watermark" ]; then
+      IFS= read -r prior < "$watermark"
+      case "$prior" in ""|*[!0-9]*) exit 1 ;; esac
+      if [ "$prior" -gt "$cutoff" ]; then cutoff=$prior; fi
+    fi
+    test "$started" -gt "$cutoff" || {
+      echo "Restore creation request expired." >&2
+      exit 125
+    }
     test ! -e "/tmp/partysync-restore-cancel-$1" || {
       echo "Restore creation was cancelled." >&2
       exit 125

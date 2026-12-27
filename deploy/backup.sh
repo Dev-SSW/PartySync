@@ -13,10 +13,19 @@ if [[ -n "$BACKUP_EXPORT_HOOK" ]]; then
 fi
 mkdir -p -- "$backup_dir"
 chmod 700 -- "$backup_dir"
+if [[ "$OSTYPE" == linux* ]]; then
+  exec 8>"$backup_dir/.backup.lock"
+  flock -n 8 || { echo 'Another backup is running.' >&2; exit 1; }
+fi
+export LC_ALL=C
+shopt -s nullglob
+prior=("$backup_dir"/partysync-*.dump)
+last_good="$backup_dir/.last-good"
 temporary=$(mktemp "$backup_dir/.pending.XXXXXX")
 checksum="$temporary.sha256"
+marker_temp="$temporary.last-good"
 archive=
-trap 'rm -f -- "$temporary" "$checksum"; if [[ -n "$archive" && ! -f "$archive" ]]; then rm -f -- "$archive.sha256"; fi' EXIT
+trap 'rm -f -- "$temporary" "$checksum" "$marker_temp"; if [[ -n "$archive" && ! -f "$archive" ]]; then rm -f -- "$archive.sha256"; fi' EXIT
 "${compose[@]}" exec -T postgres sh -ec 'export PGPASSWORD="$(cat /run/secrets/DB_PASSWORD)"; exec pg_dump -h 127.0.0.1 -U "$APP_DB_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' > "$temporary"
 test -s "$temporary"
 "${compose[@]}" exec -T postgres pg_restore --list < "$temporary" > /dev/null
@@ -27,9 +36,47 @@ printf '%s  %s\n' "${digest%% *}" "${archive##*/}" > "$checksum"
 mv -- "$checksum" "$archive.sha256"
 mv -- "$temporary" "$archive"
 # Optional executable supplied by the operator, e.g. encrypted off-server upload.
+export_result=0
 if [[ -n ${BACKUP_EXPORT_HOOK:-} ]]; then
-  "$BACKUP_EXPORT_HOOK" "$archive" "$archive.sha256"
+  "$BACKUP_EXPORT_HOOK" "$archive" "$archive.sha256" 8>&- || export_result=$?
 fi
-# Only dated backup artifacts in this private backup directory are eligible for retention.
-find "$backup_dir" -maxdepth 1 -type f \( -name 'partysync-*.dump' -o -name 'partysync-*.dump.sha256' \) -mtime "+$days" -delete
+# Retention is safe only after publishing a complete local backup. During an
+# export failure keep the previous usable local pair as well as the new pair.
+(cd -- "$backup_dir" && sha256sum --status -c "${archive##*/}.sha256")
+keep=(-name "${archive##*/}" -o -name "${archive##*/}.sha256")
+if ((export_result != 0)); then
+  previous=
+  if [[ -f "$last_good" ]]; then
+    IFS= read -r name < "$last_good" || name=
+    if [[ "$name" =~ ^partysync-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+\.dump$ &&
+          -f "$backup_dir/$name" && -f "$backup_dir/$name.sha256" ]] &&
+       (cd -- "$backup_dir" && sha256sum --status -c "$name.sha256"); then
+      previous="$backup_dir/$name"
+    fi
+  fi
+  if [[ -z "$previous" ]]; then
+    for ((i=${#prior[@]}-1; i>=0; i--)); do
+      candidate=${prior[i]}
+      if [[ "${candidate##*/}" =~ ^partysync-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]+\.dump$ &&
+            -f "$candidate.sha256" && ( -z "$previous" || "$candidate" -nt "$previous" ) ]] &&
+         (cd -- "$backup_dir" && sha256sum --status -c "${candidate##*/}.sha256"); then
+        previous=$candidate
+      fi
+    done
+  fi
+  if [[ -n "$previous" ]]; then
+    keep+=(-o -name "${previous##*/}" -o -name "${previous##*/}.sha256")
+    printf '%s\n' "${previous##*/}" > "$marker_temp"
+    mv -- "$marker_temp" "$last_good"
+  fi
+else
+  printf '%s\n' "${archive##*/}" > "$marker_temp"
+  mv -- "$marker_temp" "$last_good"
+fi
+find "$backup_dir" -maxdepth 1 -type f \( -name 'partysync-*.dump' -o -name 'partysync-*.dump.sha256' \) \
+  ! \( "${keep[@]}" \) -mtime "+$days" -delete
+if ((export_result != 0)); then
+  echo 'Backup export failed. Verified local backup kept and retention applied.' >&2
+  exit "$export_result"
+fi
 printf 'Backup created: %s\n' "$archive"

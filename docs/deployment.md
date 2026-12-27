@@ -62,17 +62,17 @@ Compose의 파일 기반 secret은 서비스별로 허용한 파일만 `/run/sec
 3. 서버 IP에 DNS를 연결하고 TCP 80/443을 Caddy에 허용한다. SSH는 관리자가 승인한 접근 범위로 제한한다. 5432/8080은 외부 방화벽에도 열지 않는다. 기존 로컬 DB 데이터는 옮기지 않는다.
 4. shared/.env.prod와 두 secret 파일, 서버의 GHCR 읽기 권한을 준비한다. COMPOSE_PROJECT_NAME은 초기부터 고정한다. 예시의 replace 값은 실제 승인한 값으로 바꾼다.
 5. GitHub production Environment와 수동 배포 gate를 설정한 뒤, 게시된 40자 main SHA를 선택해 배포를 승인한다. 워크플로는 해당 SHA의 `compose.prod.yaml`, `deploy/`만 releases/SHA로 보내고 shared의 비밀값·백업·상태를 유지한다.
-6. 배포 스크립트는 이미지 revision label을 확인하고 DB를 no-recreate로 시작한다. 기존 public 테이블이 있으면 pg_dump 백업에 성공해야 앱을 갱신한다. Flyway가 실패하거나 health가 통과하지 않으면 실패 처리한다.
+6. 배포 워크플로는 성공한 이미지 게시 실행의 아티팩트와 해당 main push CI 실행을 확인한다. 배포 스크립트는 OCI digest로 두 이미지를 내려받고 revision·source 레이블을 확인한 뒤 DB를 no-recreate로 시작한다. 기존 public 테이블이 있으면 pg_dump 백업에 성공해야 앱을 갱신한다. Flyway가 실패하거나 health가 통과하지 않으면 실패 처리한다.
 7. 외부 브라우저에서 인증서 체인·HTTPS 접속과 HTTP→HTTPS 전환을 확인한다. `/healthz`, SPA 새로고침, API JSON 응답도 확인한다. 실제 DNS/80/443/ACME 확인 전에는 HTTPS 완료가 아니다.
 8. HTTPS가 정상임을 확인한 뒤 HSTS_ENABLED=true로 변경하고 Caddy 컨테이너만 재생성한다. 초기 정책은 max-age=31536000이며 includeSubDomains/preload는 사용하지 않는다. HSTS 활성화 후 TLS 장애의 영향은 장기 지속될 수 있다.
 
-승인한 서버에서 수동으로 같은 절차를 실행할 수도 있다.
+승인한 서버에서 수동으로 실행하기 전에 GitHub에서 `python3 deploy/resolve-release.py Dev-SSW/PartySync VERIFIED_SHA`로 CI와 연결된 두 digest 참조를 확인한다. 게시 아티팩트가 없거나 만료됐으면 수동 배포를 중단한다.
 
 ```bash
 export PARTYSYNC_ENV_FILE=/opt/partysync/shared/.env.prod
 export BACKUP_DIR=/opt/partysync/shared/backups
 export STATE_DIR=/opt/partysync/shared/state
-bash /opt/partysync/releases/VERIFIED_SHA/deploy/deploy.sh VERIFIED_SHA
+bash /opt/partysync/releases/VERIFIED_SHA/deploy/deploy.sh VERIFIED_SHA "$VERIFIED_BACKEND_IMAGE" "$VERIFIED_WEB_IMAGE"
 ```
 
 배포 동시 실행은 flock으로 막는다. PostgreSQL 컨테이너는 앱 재배포 시 강제로 재생성하지 않는다. PostgreSQL 메이저/이미지 업그레이드는 백업·호환성 확인을 거친 별도 작업이다. 정적 파일은 Caddy 이미지 안에 있으며 Vite/Node 개발 서버를 운영에서 띄우지 않는다.
@@ -103,7 +103,16 @@ PostgreSQL 준비 확인은 앱 전용 역할로 접속할 수 있어야 통과�
 
 cron 또는 systemd timer로 매일 실행한다. 예를 들어 관리자가 검토한 절대 경로와 고정 SHA를 사용해 새벽 백업 작업을 등록한다. 스케줄을 실제 등록하는 것은 서버 관리자의 작업이다. 성공/실패 알림과 남은 디스크도 함께 점검한다.
 
-같은 서버의 파일만으로 장애에 대비할 수 없다. `BACKUP_EXPORT_HOOK`에 관리자가 만든 실행 파일의 절대 경로를 지정하면 archive와 checksum 경로를 인자로 호출한다. 이 파일에서 age 등으로 암호화해 승인한 외부 저장소로 복제하고 복구를 주기적으로 확인한다. hook 실패는 백업/배포 실패로 처리한다. 백업 스크립트는 cloud 계정이나 저장소를 생성하지 않으며 임의 문자열을 eval하지 않는다.
+같은 서버의 파일만으로 장애에 대비할 수 없다. `BACKUP_EXPORT_HOOK`에 관리자가 만든 실행 파일의 절대 경로를 지정하면 archive와 checksum 경로를 인자로 호출한다. 이 파일에서 age 등으로 암호화해 승인한 외부 저장소로 복제하고 복구를 주기적으로 확인한다. hook 실패는 백업/배포 실패로 처리한다. 로컬 새 백업의 체크섬을 확인한 경우 보존 정리를 수행하며, 새 쌍과 마지막 정상 백업 쌍을 남긴다. 기존 백업에 기록이 없으면 체크섬이 유효한 마지막 로컬 쌍을 보호한다. 백업 스크립트는 임의 문자열을 실행하지 않는다.
+
+### 재해 복구 후 개인정보 재노출 방지
+
+다음 절차는 운영 백업의 데이터를 서비스에 다시 연결해야 하는 사고에 적용한다. 예약 스크래치 복원 검증은 서비스에 연결하지 않는다.
+
+1. 복구 환경의 외부 트래픽, 푸시, Discord 및 예약 발송을 막고 승인된 운영 담당자만 접근한다. 백업 시각과 운영 중단 시각을 기록한다.
+2. 이미 승인된 문의·삭제 처리 기록에서 그 기간에 완료된 삭제와 익명화 조치를 확인한다. 사건 번호, 처리 시각, 승인된 대상 식별자와 조치만 필요한 범위에서 대조한다. 복원된 DB의 티켓만으로는 백업 이후 조치의 누락 여부를 판단할 수 없다.
+3. 격리 DB에 승인된 삭제·익명화 절차를 재적용한다. 삭제 계정에는 로그인과 세션 복원이 불가능해야 한다. 대상 게시글·댓글·채팅과 해당 조치에 포함된 검색·알림 경로에서 삭제된 내용과 식별자가 다시 조회되지 않는지 확인한다. 보존이 승인된 익명 콘텐츠는 같은 기준으로 확인한다.
+4. 담당자는 개인정보 원문을 복제하지 않고 사건 번호별 확인 결과와 검증 시각을 기록한다. 기록의 완전성이나 재적용 결과를 확인할 수 없으면 서비스 연결을 보류하고 승인된 복구 방식을 결정한다. 새로운 삭제 이력 저장소와 보존 기간은 별도 승인이 필요하다.
 
 ### 복구 검증
 
@@ -177,7 +186,7 @@ systemctl list-timers --all --no-pager partysync-db-backup.timer partysync-db-re
 sudo journalctl -u partysync-db-backup.service -u partysync-db-restore-check.service --since today --no-pager
 ```
 
-실제 복원 검증은 운영 중인 PostgreSQL 컨테이너에 **임시 테스트 데이터베이스**를 생성하므로 한가한 시간에 최초 수동 테스트를 실시한다. 최신 백업 체크섬과 `pg_restore --exit-on-error`가 모두 통과해야 한다. 실패 또는 작업 시간 초과로 임시 DB가 남았는지는 담당자가 점검해야 하며 운영 DB에 자동 복원·삭제를 실행하지 않는다. `partysync_restore_*_test` 이름의 잔여 검증 DB를 임의로 삭제하지 말고 작업 로그와 실제 사용 중 여부를 먼저 확인한다. 설치된 systemd 유닛은 서버 로컬에 존재하므로 새 버전의 타이머 정책이 바뀌면 재설치한다.
+실제 복원 검증은 운영 중인 PostgreSQL 컨테이너에 **임시 테스트 데이터베이스**를 생성하므로 한가한 시간에 최초 수동 테스트를 실시한다. 최신 백업 체크섬과 `pg_restore --exit-on-error`가 모두 통과해야 한다. 실패 또는 작업 시간 초과로 임시 DB가 남았는지는 담당자가 점검해야 하며 운영 DB에 자동 복원·삭제를 실행하지 않는다. `partysync_restore_*_test` 이름의 잔여 검증 DB를 임의로 삭제하지 말고 작업 로그와 실제 사용 중 여부를 먼저 확인한다. 새 복원 요청에는 생성 시작 한도 10분을 적용한다. 컨테이너 잠금 아래에서 이 한도가 지난 새 형식의 취소 표식만 정리한다. 기존 형식 표식은 이전 요청을 보호하기 위해 컨테이너의 임시 파일 수명을 따른다. 설치된 systemd 유닛은 서버 로컬에 존재하므로 새 버전의 타이머 정책이 바뀌면 재설치한다.
 
 **운영 종료/보류**
 

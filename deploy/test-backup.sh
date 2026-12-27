@@ -37,9 +37,19 @@ for setting in FAIL_DUMP FAIL_RESTORE_LIST; do
   pending=("$BACKUP_DIR"/.pending.*)
   [[ ${#archives[@]} == 1 && ${#pending[@]} == 0 ]]
 done
+previous=${archives[0]}
+touch -t 200001010000 "$previous" "$previous.sha256"
+printf 'expired\n' > "$BACKUP_DIR/partysync-expired.dump"
+touch -t 200001010000 "$BACKUP_DIR/partysync-expired.dump"
 if FAIL_EXPORT=1 bash "$backup"; then exit 1; fi
 archives=("$BACKUP_DIR"/partysync-*.dump)
 [[ ${#archives[@]} == 2 ]]
+[[ -s "$previous" && -s "$previous.sha256" && ! -e "$BACKUP_DIR/partysync-expired.dump" ]]
+# Repeated failures continue applying retention and reporting the export error.
+if FAIL_EXPORT=1 bash "$backup"; then exit 1; fi
+[[ -s "$previous" && -s "$previous.sha256" ]]
+bash "$backup"
+[[ ! -e "$previous" && ! -e "$previous.sha256" ]]
 printf 'BACKUP_RETENTION_DAYS=0\n' > "$PARTYSYNC_ENV_FILE"
 if bash "$backup"; then exit 1; fi
 # Write a literal expression into the settings file.
