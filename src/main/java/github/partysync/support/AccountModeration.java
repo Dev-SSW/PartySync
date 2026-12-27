@@ -253,6 +253,21 @@ public class AccountModeration {
             WHERE t.category='APPEAL' ORDER BY t.id DESC LIMIT 100
             """,this::appealRow);
     }
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public ServiceDesk.AdminPage<Appeal> appealPage(Object principal,int page,int size,boolean pendingOnly){
+        admin(principal);
+        ServiceDesk.validatePage(page,size);
+        String from="""
+            FROM service_ticket t JOIN service_account_restriction r ON r.id=t.restriction_id
+            JOIN user_account u ON u.id=r.user_id
+            WHERE t.category='APPEAL' AND (NOT ? OR t.status IN ('RECEIVED','REVIEWING'))
+            """;
+        long total=db.queryForObject("SELECT count(*) " + from,Long.class,pendingOnly);
+        var rows=db.query("""
+            SELECT t.id,t.restriction_id,t.content,t.status,t.response,t.created_at,r.user_id,u.login_id
+            """ + from + " ORDER BY t.id DESC LIMIT ? OFFSET ?",this::appealRow,pendingOnly,size,(long)page*size);
+        return ServiceDesk.AdminPage.of(rows,page,size,total);
+    }
     @Transactional
     public Appeal decide(Object principal,long ticketId,@Valid Decision input){
         AccountPrincipal actor=admin(principal);

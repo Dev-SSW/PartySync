@@ -16,6 +16,8 @@ vi.mock('../features/account/AccountAuth', () => ({
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status })
+const page = (content: unknown[], index = 0, total = content.length) =>
+  ({ content, page: index, size: 50, totalElements: total, hasNext: (index+1)*50<total })
 
 afterEach(() => { identity.userId = 1 })
 
@@ -26,7 +28,7 @@ it('관리자 계정 전환 뒤 이전 계정의 공지 조회 캐시를 표시�
   const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith('/service/admin/me')) return json({ isAdmin: true })
     const token = (init.headers as Record<string, string>).Authorization
-    if (token === 'Bearer u_' + 'A'.repeat(43)) return json([{ ...notice, title: '이전 계정 조회 결과' }])
+    if (token === 'Bearer u_' + 'A'.repeat(43)) return json(page([{ ...notice, title: '이전 계정 조회 결과' }]))
     return delayed
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -39,7 +41,7 @@ it('관리자 계정 전환 뒤 이전 계정의 공지 조회 캐시를 표시�
   await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/service/admin/me'))).toHaveLength(2))
   await screen.findByRole('heading', { name: '서비스 공지 작성' })
   expect(screen.queryByText('이전 계정 조회 결과')).not.toBeInTheDocument()
-  respond(json([{ ...notice, title: '현재 계정 조회 결과' }]))
+  respond(json(page([{ ...notice, title: '현재 계정 조회 결과' }])))
   await screen.findByText('현재 계정 조회 결과')
 })
 
@@ -51,6 +53,7 @@ it('서비스 공지는 작성·수정·공개 변경·삭제가 가능하고 �
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method || 'GET'
     if (url.endsWith('/service/admin/me')) return json({ isAdmin: true })
+    if (url.includes('/service/admin/notices/page?')) return json(page(notices))
     if (url.endsWith('/service/admin/notices')) {
       if (method === 'GET') return json(notices)
       if (method === 'POST') {

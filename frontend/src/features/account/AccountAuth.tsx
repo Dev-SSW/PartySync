@@ -6,11 +6,13 @@ import { accountGeneration, readAccount, storeAccount, type AccountSession } fro
 import { useAuth } from '../member/Auth'
 import { notifyPartyChange } from '../party/partyChanges'
 import { defaultPartyKey } from '../party/defaultPartyStorage'
+import { useUpdateSafety } from '../pwa/updateSafety'
 
 interface AccountState {
   account: AccountSession | null
   ready: boolean
   restoring: boolean
+  validating: boolean
   error: unknown
   credentials: AccountCredentials | undefined
   accept: (response: AccountLogin) => void
@@ -28,6 +30,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient(), { forgetAccount, sessions } = useAuth()
   const credentials: AccountCredentials | undefined = account ? { account: true, token: account.token, generation: accountGeneration() } : undefined
   const me = useQuery({ queryKey: ['account', account?.revision, 'me'], queryFn: () => accountApi.me(credentials!), enabled: !!account, retry: false, staleTime: 30000 })
+  useUpdateSafety(restoring || (!!account && me.isPending))
   /** 비회원 참여 정보는 남기고 계정 인증과 관련 캐시를 정리한다. */
   function clear() {
     try { storeAccount(null) } catch { /* 저장 차단 중에도 메모리 인증을 제거한다. 서버 세션은 이미 폐기된다. */ }
@@ -104,7 +107,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (generation === accountGeneration()) clear()
   }
   const ready = !restoring && !!account && Date.parse(account.expiresAt) > Date.now() && !!me.data && me.data.userId === account.user.userId
-  return <Context.Provider value={{ account, ready, restoring, credentials, error: restoreError || me.error, accept, logout, deleteAccount, changePassword, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
+  return <Context.Provider value={{ account, ready, restoring, validating: !!account && me.isPending, credentials, error: restoreError || me.error, accept, logout, deleteAccount, changePassword, retry: () => { if (restoreError) void restore(); else void me.refetch() } }}>{children}</Context.Provider>
 }
 export function useAccount() {
   const context = useContext(Context)

@@ -10,7 +10,7 @@ import { supportGroupQuery } from '../features/support/supportContext'
 import { SupportEmail } from '../components/SupportEmail'
 import { Modal } from '../components/Modal'
 import { TargetReportDialog, type ReportTargetType } from '../features/support/TargetReportDialog'
-import { request, type AccountCredentials, type Credentials } from '../api/client'
+import { ApiError, request, type AccountCredentials, type Credentials } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
 import { useAuth } from '../features/member/Auth'
 import { useMobile } from '../hooks/useMobile'
@@ -21,7 +21,15 @@ import './adminMobileV1.css'
 type Ticket = { id:number; kind:'INQUIRY'|'REPORT'|'PRIVACY'; category:string; title:string; content:string; status:string; groupId:number|null; targetType:string|null; targetId:number|null; response:string|null; createdAt:string; updatedAt:string }
 type Notice = { id:number; title:string; content:string; published:boolean; createdAt:string }
 type Audit = {id:number;action:string;ticketId:number|null;detail:string;createdAt:string}
-type TicketPage = {content:Ticket[];page:number;size:number;totalElements:number;hasNext:boolean}
+export type AdminPage<T> = {content:T[];page:number;size:number;totalElements:number;hasNext:boolean}
+type TicketPage = AdminPage<Ticket>
+export function AdminPageNavigation({data,onMove,pending}:{data:AdminPage<unknown>;onMove:(page:number)=>void;pending:boolean}) {
+ return <div className="pagination">
+   <button className="button small" type="button" disabled={data.page===0||pending} onClick={()=>onMove(data.page-1)}>이전</button>
+   <span>{data.page+1}페이지 · 전체 {data.totalElements}건</span>
+   <button className="button small" type="button" disabled={!data.hasNext||pending} onClick={()=>onMove(data.page+1)}>다음</button>
+ </div>
+}
 type RoleAuth=AccountCredentials|Credentials
 const statuses:Record<string,string>={RECEIVED:'접수',REVIEWING:'검토 중',RESOLVED:'처리 완료',REJECTED:'반려'}
 const categories=[['ACCOUNT','계정'],['PARTY','파티'],['CONTENT','콘텐츠'],['ABUSE','신고'],['PRIVACY','개인정보'],['OTHER','기타']]
@@ -175,10 +183,17 @@ export function SupportReportForm(){
 }
 export function SupportDetail(){
  const {id}=useParams(),auth=useSupportCredentials()
+ const account=useAccount()
+ const valid=/^[1-9]\d*$/.test(id||'') && Number.isSafeInteger(Number(id))
  const groupQuery=supportGroupQuery(useLocation().search)
  const parent=usePwaParentLink('/support'+groupQuery)
- const q=useQuery({queryKey:['support','detail',id,auth?.token],queryFn:()=>request<Ticket>('/service/tickets/'+id,{auth}),enabled:!!auth && /^\d+$/.test(id||''),retry:false})
- return <section className="page service-desk-page"><SupportNav/><Link className="back-link" {...parent}><ArrowLeft size={16}/>문의·신고 목록으로</Link><h1>문의·신고 상세</h1>{q.isPending?<Loading/>:q.error?<Feedback error={q.error} retry={()=>void q.refetch()}/>:q.data&&<article className="card desk-detail-view"><div className="desk-detail-head"><h2>{q.data.title}</h2><span className="desk-status">{statuses[q.data.status]||q.data.status}</span></div><p className="muted">{date(q.data.createdAt)}</p><p className="desk-content">{q.data.content}</p><h3>운영자 답변</h3><p className="desk-content">{q.data.response||'아직 답변이 등록되지 않았습니다.'}</p></article>}</section>
+ const q=useQuery({queryKey:['support','detail',id,auth?.token],queryFn:()=>request<Ticket>('/service/tickets/'+id,{auth}),enabled:!!auth && valid,retry:false})
+ const missing=q.error instanceof ApiError && q.error.status===404
+ return <section className="page service-desk-page"><SupportNav/><Link className="back-link" {...parent}><ArrowLeft size={16}/>문의·신고 목록으로</Link><h1>문의·신고 상세</h1>
+  {!valid?<p role="alert">문의·신고 번호를 확인해 주세요.</p>:
+   !auth?(account.restoring||account.validating?<Loading/>:<div className="card"><p>로그인 또는 참여 중인 파티의 인증정보가 있어야 상세 내역을 확인할 수 있습니다.</p><Link className="button" to="/login">로그인</Link></div>):
+   q.isPending?<Loading/>:missing?<p role="alert">문의·신고 내역을 찾을 수 없습니다.</p>:
+   q.error?<Feedback error={q.error} retry={()=>void q.refetch()}/>:q.data&&<article className="card desk-detail-view"><div className="desk-detail-head"><h2>{q.data.title}</h2><span className="desk-status">{statuses[q.data.status]||q.data.status}</span></div><p className="muted">{date(q.data.createdAt)}</p><p className="desk-content">{q.data.content}</p><h3>운영자 답변</h3><p className="desk-content">{q.data.response||'아직 답변이 등록되지 않았습니다.'}</p></article>}</section>
 }
 export function ReportPage(){
  const {groupId}=useParams(),[params]=useSearchParams(),nav=useNavigate()
@@ -244,9 +259,16 @@ function useAdminStatus(){
  const account=useAccount()
  return useQuery({queryKey:['service','admin',account.account?.user.userId],queryFn:()=>request<{isAdmin:boolean}>('/service/admin/me',{auth:account.credentials}),enabled:account.ready,retry:false,staleTime:60000})
 }
-export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notices'|'audit'}){
+type AdminTab='dashboard'|'tickets'|'notices'|'audit'
+export function AdminEntry({tab='dashboard'}:{tab?:AdminTab}){
+ const account=useAccount()
+ return <AdminScreen key={`${account.account?.user.userId}:${account.credentials?.generation}`} tab={tab}/>
+}
+
+function AdminScreen({tab}:{tab:AdminTab}){
  const account=useAccount(),admin=useAdminStatus()
  const [ticketsPage,setTicketsPage]=useState(0)
+ const [noticePage,setNoticePage]=useState(0)
  const ticketSize=tab==='dashboard'?20:50
  const tickets=useQuery({
    queryKey:['service','admin','tickets',account.account?.user.userId,account.account?.revision,ticketsPage,ticketSize],
@@ -257,7 +279,7 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
    retry:false,staleTime:0,refetchOnMount:'always',refetchOnWindowFocus:false,
  })
  const adminScope = [account.account?.user.userId, account.credentials?.generation]
- const notices=useQuery({queryKey:['service','admin','notices',...adminScope],queryFn:()=>request<Notice[]>('/service/admin/notices',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='notices',retry:false})
+ const notices=useQuery({queryKey:['service','admin','notices',...adminScope,noticePage],queryFn:()=>request<AdminPage<Notice>>('/service/admin/notices/page?page='+noticePage,{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='notices',retry:false})
  const audits=useQuery({queryKey:['service','admin','audit',...adminScope],queryFn:()=>request<Audit[]>('/service/admin/audit',{auth:account.credentials}),enabled:admin.data?.isAdmin===true&&tab==='audit',retry:false})
  const client=useQueryClient(),[selected,setSelected]=useState<Ticket|null>(null),[status,setStatus]=useState('REVIEWING'),[answer,setAnswer]=useState('')
  const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState(''),[published,setPublished]=useState(false)
@@ -272,6 +294,10 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
    onSuccess:()=>{void client.invalidateQueries({queryKey:['service','admin','notices']});void client.invalidateQueries({queryKey:['service','notices']});resetNotice()}})
  const removeNotice=useMutation({mutationFn:(id:number)=>request<void>('/service/admin/notices/'+id,{auth:account.credentials,method:'DELETE'}),
    onSuccess:()=>{void client.invalidateQueries({queryKey:['service','admin','notices']});void client.invalidateQueries({queryKey:['service','notices']});if(editingNotice?.id===deleteCandidate?.id)resetNotice();setDeleteCandidate(null)}})
+ if(notices.data?.page===noticePage){
+   const last=Math.max(0,Math.ceil(notices.data.totalElements/notices.data.size)-1)
+   if(noticePage>last)setNoticePage(last)
+ }
  if(!account.ready)return <section className="page service-desk-page"><h1>관리자 설정</h1><p>계정 로그인 후 접근할 수 있습니다.</p></section>
  if(admin.isPending)return <Loading/>
  if(admin.error||!admin.data?.isAdmin)return <section className="page service-desk-page"><h1>접근 권한 없음</h1><p>등록된 서비스 관리자 계정만 접근할 수 있습니다.</p><Link to="/" className="button">홈으로</Link></section>
@@ -309,13 +335,14 @@ export function AdminEntry({tab='dashboard'}:{tab?:'dashboard'|'tickets'|'notice
   <section className="card desk-admin-notice-list" aria-label="등록된 서비스 공지">
     <div className="section-head"><h2>등록된 서비스 공지</h2><span className="muted small-text">최신 등록 순</span></div>
     {notices.isPending?<Loading/>:notices.error?<Feedback error={notices.error} retry={()=>void notices.refetch()}/>:
-      !notices.data?.length?<p className="muted">등록된 공지가 없습니다.</p>:
-      <ul>{notices.data.map(n=><li key={n.id}>
+      !notices.data?.content.length?<p className="muted">등록된 공지가 없습니다.</p>:
+      <ul>{notices.data.content.map(n=><li key={n.id}>
         <div className="desk-notice-item-info"><span className={'desk-notice-chip'+(n.published?' published':'')}>{n.published?'공개':'비공개'}</span>
           <strong>{n.title}</strong><small>{date(n.createdAt)}</small></div>
         <div className="desk-notice-item-actions"><button type="button" className="button small" onClick={()=>editNotice(n)}>수정</button>
           <button type="button" className="button small desk-notice-delete" onClick={()=>setDeleteCandidate(n)}>삭제</button></div>
       </li>)}</ul>}
+    {notices.data&&<AdminPageNavigation data={notices.data} onMove={setNoticePage} pending={notices.isFetching}/>}
   </section>
   {deleteCandidate&&<Modal title="서비스 공지 삭제" onClose={()=>!removeNotice.isPending&&setDeleteCandidate(null)}>
     <p className="desk-notice-delete-message"><strong>{deleteCandidate.title}</strong> 공지를 삭제하시겠습니까? 삭제한 공지는 복구할 수 없습니다.</p>

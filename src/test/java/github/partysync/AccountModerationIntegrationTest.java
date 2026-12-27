@@ -63,6 +63,52 @@ class AccountModerationIntegrationTest {
         return read(post("/api/auth/register"),null,Map.of(
             "loginId",login,"password",PASSWORD,"ageConfirmed",true,"termsAgreed",true),201);
     }
+    @Test void adminPagesReachOldAppealsAndNoticesAndRejectOtherAccounts() throws Exception {
+        jdbc.update("""
+            WITH users AS (
+              INSERT INTO user_account(login_id,password_hash,created_at,updated_at)
+              SELECT 'pagination_fixture_' || i,'fixture',now(),now() FROM generate_series(1,101) i RETURNING id
+            ), restrictions AS (
+              INSERT INTO service_account_restriction(user_id,reason,details)
+              SELECT id,'ABUSE','Pagination fixture restriction' FROM users RETURNING id,user_id
+            )
+            INSERT INTO service_ticket(requester_user_id,kind,category,title,content,restriction_id,status,created_at)
+            SELECT user_id,'INQUIRY','APPEAL','Appeal','Pagination fixture',id,
+              CASE WHEN id=(select min(id) from restrictions) THEN 'RECEIVED' ELSE 'RESOLVED' END,now()
+            FROM restrictions ORDER BY id
+            """);
+        jdbc.update("""
+            INSERT INTO service_notice(title,content,published,created_at)
+            SELECT 'Notice ' || i,'Pagination fixture',i=1,now() FROM generate_series(1,51) i
+            """);
+        var first = read(get("/api/service/admin/appeals/page").param("size","100"),adminToken,null,200);
+        var last = read(get("/api/service/admin/appeals/page").param("page","1").param("size","100"),adminToken,null,200);
+        assertThat(first.get("content").size()).isEqualTo(100);
+        assertThat(last.get("content").size()).isEqualTo(1);
+        long oldAppeal = last.at("/content/0/ticketId").asLong();
+        assertThat(first.at("/content/99/ticketId").asLong()).isGreaterThan(oldAppeal);
+        assertThat(read(get("/api/service/admin/appeals/page").param("pendingOnly","true"),adminToken,null,200).at("/content/0/ticketId").asLong()).isEqualTo(oldAppeal);
+        read(post("/api/service/admin/appeals/"+oldAppeal+"/decision"), adminToken,
+            Map.of("action","MAINTAIN","reason","Pagination fixture reviewed and recorded."),200);
+        assertThat(read(get("/api/service/admin/appeals/page").param("pendingOnly","true"),adminToken,null,200).get("totalElements").asInt()).isZero();
+        var olderNotice = read(get("/api/service/admin/notices/page").param("page","1"),adminToken,null,200);
+        long noticeId = olderNotice.at("/content/0/id").asLong();
+        assertThat(olderNotice.at("/content/0/title").asText()).isEqualTo("Notice 1");
+        read(patch("/api/service/admin/notices/"+noticeId),adminToken,Map.of("title","Updated","content","Updated text","published",true),200);
+        assertThat(read(get("/api/service/notices"),null,null,200).get(0).get("title").asText()).isEqualTo("Updated");
+        mvc.perform(delete("/api/service/admin/notices/"+noticeId).header(HttpHeaders.AUTHORIZATION,"Bearer "+adminToken))
+            .andExpect(status().isNoContent());
+        assertThat(read(get("/api/service/admin/notices/page").param("page","1"),adminToken,null,200).get("content").size()).isZero();
+        String ordinary = register("pagination_reader").get("accountAccessToken").asText();
+        read(get("/api/service/admin/notices/page"),ordinary,null,403);
+        read(get("/api/service/admin/appeals/page"),ordinary,null,403);
+    }
+
+    @Test void replyingToAMissingTicketUsesTheUsualNotFoundResponse() throws Exception {
+        for(String status:java.util.List.of("RESOLVED","REJECTED","REVIEWING")) {
+            read(patch("/api/service/admin/tickets/90000001"),adminToken,Map.of("status",status,"response","Test response"),404);
+        }
+    }
     @Test void simultaneousAccountAndPartyRequestsShareOneSupportLimit() throws Exception {
         var user = register("support_limit");
         long id = user.at("/user/userId").asLong();

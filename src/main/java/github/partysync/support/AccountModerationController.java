@@ -47,6 +47,12 @@ public class AccountModerationController {
     public List<AccountModeration.Appeal> appeals(@AuthenticationPrincipal Object principal){
         return moderation.appeals(principal);
     }
+    @GetMapping("/admin/appeals/page")
+    public ServiceDesk.AdminPage<AccountModeration.Appeal> appealPage(@AuthenticationPrincipal Object principal,
+        @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size,
+        @RequestParam(defaultValue="false") boolean pendingOnly){
+        return moderation.appealPage(principal,page,size,pendingOnly);
+    }
     @PostMapping("/admin/appeals/{ticketId}/decision")
     public AccountModeration.Appeal decide(@AuthenticationPrincipal Object principal,
                  @PathVariable long ticketId,@Valid @RequestBody AccountModeration.Decision request){

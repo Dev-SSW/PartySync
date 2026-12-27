@@ -1,10 +1,10 @@
 
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { AdminNav } from '../pages/ServiceDesk'
-import { AdminAppeals, AdminMembers } from '../pages/AdminModeration'
+import { AccountRestrictionGate, AdminAppeals, AdminMembers } from '../pages/AdminModeration'
 
 vi.mock('../features/account/AccountAuth',()=>({
   useAccount:()=>({
@@ -26,7 +26,7 @@ function setup(path:string){
     if(url.endsWith('/service/admin/me'))return json({isAdmin:true})
     if(url.includes('/service/admin/members?'))return json([member])
     if(url.endsWith('/service/admin/members/7/restrictions'))return json([])
-    if(url.endsWith('/service/admin/appeals'))return json([appeal])
+    if(url.includes('/service/admin/appeals/page?'))return json({content:[appeal],page:0,size:50,totalElements:1,hasNext:false})
     if(url.endsWith('/service/admin/appeals/139/decision')&&init?.method==='POST')return json({...appeal,status:'RESOLVED',response:'처리되었습니다.'})
     return json({},404)
   })
@@ -92,4 +92,42 @@ describe('관리자 모바일 1차 UI',()=>{
     await userEvent.click(within(detail).getByRole('button',{name:'닫기'}))
     expect(screen.queryByRole('dialog',{name:'이의제기 상세'})).not.toBeInTheDocument()
   })
+  it('기간을 바꾸면 이전 제재 확인이 무효화되고 새로 확인한 결정만 제출한다',async()=>{
+    mobile()
+    const {fetchMock}=setup('/admin/appeals')
+    await userEvent.click(await screen.findByRole('button',{name:/#139 game_member02/}))
+    const detail=within(screen.getByRole('dialog',{name:'이의제기 상세'}))
+    await userEvent.selectOptions(detail.getByRole('combobox',{name:'결정'}),'SHORTEN')
+    await userEvent.type(detail.getByRole('textbox',{name:'검토 결과 및 안내'}),'검토 후 제재 기간을 조정합니다.')
+    await userEvent.click(detail.getByRole('button',{name:'처리 확인'}))
+    await userEvent.selectOptions(detail.getByRole('combobox',{name:'변경 기간'}),'1')
+    expect(detail.queryByRole('button',{name:'결과 확정'})).not.toBeInTheDocument()
+    await userEvent.click(detail.getByRole('button',{name:'처리 확인'}))
+    expect(fetchMock.mock.calls.some(([url])=>url.endsWith('/decision'))).toBe(false)
+    await userEvent.click(detail.getByRole('button',{name:'결과 확정'}))
+    const submission=fetchMock.mock.calls.find(([url])=>url.endsWith('/decision'))
+    expect(JSON.parse(String(submission?.[1]?.body))).toMatchObject({action:'SHORTEN',days:1})
+  })
+})
+
+it('제한 종료 시 서버를 다시 확인하고 조회 장애가 있는 동안 제한 화면을 유지한다', async () => {
+  const expiry = new Date(Date.now()+1800).toISOString()
+  let fail = false, remaining = true
+  const fetch = vi.fn(async () => fail ? json({},503) : json({restricted:remaining,
+    restriction: remaining ? {id:1,userId:1,reason:'ABUSE',details:'검증용 제한',createdAt:expiry,endsAt:expiry} : undefined,
+  }))
+  vi.stubGlobal('fetch',fetch)
+  const client = new QueryClient({ defaultOptions:{queries:{retry:false}} })
+  render(<QueryClientProvider client={client}><MemoryRouter>
+    <AccountRestrictionGate><p>정상 화면</p></AccountRestrictionGate>
+  </MemoryRouter></QueryClientProvider>)
+  await screen.findByText('서비스 이용이 제한되었습니다.')
+  fail = true
+  await act(async()=>{await client.invalidateQueries({queryKey:['account','restriction']})})
+  await screen.findByRole('button',{name:'다시 시도'})
+  expect(screen.queryByText('정상 화면')).not.toBeInTheDocument()
+  fail = false
+  remaining = false
+  await screen.findByText('정상 화면',undefined,{timeout:5000})
+  expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(3)
 })
