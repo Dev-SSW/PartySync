@@ -16,6 +16,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -73,6 +75,32 @@ class RecruitmentIntegrationTest {
     @AfterEach void cleanup() {
         jdbc.execute("truncate groups restart identity cascade");
         jdbc.execute("truncate user_account restart identity cascade");
+    }
+
+    @Test void originalCreationCanBeRetriedAfterItsDeadline() throws Exception {
+        var start=OffsetDateTime.now(ZoneOffset.UTC).plusHours(1).withNano(0);
+        var deadline=start.minusHours(2);
+        var key=UUID.randomUUID();
+        var input=Map.<String,Object>of("title","Existing","description","Party meetup","startsAt",start,
+            "responseDeadline",deadline,"capacity",2);
+        var fingerprint=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+            String.join("\u0000","Existing","Party meetup",start.toInstant().toString(),
+                deadline.toInstant().toString(),"2").getBytes(StandardCharsets.UTF_8)));
+        long id=jdbc.queryForObject("""
+            INSERT INTO recruitment(group_id,author_member_id,title,description,starts_at,response_deadline,
+                                    capacity,idempotency_key,payload_hash)
+            VALUES (?,?,?,?,?,?,?,?,?) RETURNING id
+            """,Long.class,owner.groupId,owner.memberId,"Existing","Party meetup",start,deadline,2,key,fingerprint);
+        assertThat(create(owner,key.toString(),input)).isEqualTo(id);
+        var changed=new HashMap<>(input);
+        changed.put("capacity",3);
+        mvc.perform(body(auth(post(base(owner)),owner).header("Idempotency-Key",key.toString()),changed))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        for (Access actor : List.of(first,outsider)) {
+            mvc.perform(body(auth(post(base(actor)),actor).header("Idempotency-Key",key.toString()),input))
+                .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject("select count(*) from recruitment",Long.class)).isEqualTo(1);
     }
 
     @Test void deadlineSuccessIsImmutableAndManualClosureAppearsUpcomingWithoutChangingMonthlyTotal() throws Exception {

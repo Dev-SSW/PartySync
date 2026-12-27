@@ -65,7 +65,7 @@ public class RecruitmentService {
                          Response myResponse, List<Participant> participants, long version,
                          Instant createdAt, Instant updatedAt, String closeReason, Map<Response, Integer> responseCounts,
                          Map<Response, List<Participant>> responseMembers, String recruitmentType) {}
-    public record HomeMeetings(List<Detail> ongoing,List<Detail> upcoming,List<Detail> instant,long monthlySuccess) {}
+    public record HomeMeetings(List<Detail> ongoing,List<Detail> upcoming,List<Detail> instant,long monthlySuccess,Instant serverTime) {}
     public record CalendarDay(LocalDate date,long count,List<Detail> meetings) {}
     public record Page(List<Detail> content, int page, int size, long totalElements, boolean hasNext) {}
     private record Fields(String title, String description, Instant start, Instant deadline, int capacity) {}
@@ -76,8 +76,7 @@ public class RecruitmentService {
         String body = description == null ? "" : description.strip();
         if (name.isEmpty() || name.length() > 200 || body.length() > 2000 ||
             start == null || deadline == null || capacity == null ||
-            capacity < 1 || capacity > 100 || !deadline.toInstant().isAfter(Instant.now()) ||
-            !start.toInstant().isAfter(Instant.now()) ||
+            capacity < 1 || capacity > 100 ||
             deadline.toInstant().isAfter(start.toInstant())) {
             throw bad("제목, 인원, 모임 시작과 응답 마감 시각을 확인하세요.");
         }
@@ -89,6 +88,12 @@ public class RecruitmentService {
             || fields.deadline().isAfter(now.plus(7, ChronoUnit.DAYS))
             || fields.deadline().isAfter(fields.start().minus(2, ChronoUnit.HOURS))) {
             throw bad("응답 마감은 지금부터 2시간 이상 7일 이내이며 모임 시작 2시간 전까지여야 합니다.");
+        }
+    }
+
+    private void validateFuture(Fields fields, Instant now) {
+        if (!fields.deadline().isAfter(now) || !fields.start().isAfter(now)) {
+            throw bad("제목, 인원, 모임 시작과 응답 마감 시각을 확인하세요.");
         }
     }
 
@@ -252,7 +257,7 @@ public class RecruitmentService {
             ORDER BY r.response_deadline,r.id LIMIT 50
             """,groupId);
         return new HomeMeetings(detailsFrom(ongoing,principal),detailsFrom(upcoming,principal),
-            detailsFrom(instant,principal),settlement.monthly(groupId));
+            detailsFrom(instant,principal),settlement.monthly(groupId),Instant.now());
     }
 
     @Transactional(readOnly=true)
@@ -301,7 +306,9 @@ public class RecruitmentService {
                 throw conflict("IDEMPOTENCY_CONFLICT","다른 내용에 동일한 요청 ID를 사용할 수 없습니다.");
             return get(groupId,lng(previous.getFirst().get("id")),principal);
         }
-        validatePlannedDeadline(f,Instant.now());
+        Instant now=Instant.now();
+        validateFuture(f,now);
+        validatePlannedDeadline(f,now);
         var inserted=db.query("""
             INSERT INTO recruitment(group_id,author_member_id,title,description,starts_at,response_deadline,
                                     capacity,idempotency_key,payload_hash)
@@ -425,6 +432,7 @@ public class RecruitmentService {
             throw conflict("VERSION_CONFLICT","최신 모임 정보를 다시 확인해 주세요.");
         Fields f=valid(request.title(),request.description(),request.startsAt(),
                        request.capacity(),request.responseDeadline());
+        validateFuture(f,Instant.now());
         int count=db.queryForObject("""
             select count(*) from recruitment_response rr
             join group_member gm on gm.id=rr.member_id AND gm.group_id=rr.group_id AND gm.active

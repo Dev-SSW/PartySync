@@ -18,7 +18,7 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
 const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
   memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; entryDelay?: Promise<void>; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean } = {}) {
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; entryDelay?: Promise<void>; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean; starting?: string } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   if (options.account !== false) {
     storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
@@ -26,6 +26,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   } else writeSessions([{ groupId: 1, name: groups[0].groupName, token: guestToken, revision: 'guest-one' }])
   if (options.guest) writeSessions([...readSessions(), { groupId: 3, name: '프로젝트 협업 파티', token: guestToken, revision: 'guest-three' }])
   let attendance='UNDECIDED', attendanceSource='NONE'
+  let homeReads=0
   let discord={available:true,connected:false,plannedEnabled:true,instantEnabled:true,testStatus:'NONE'}
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'https://test.invalid').pathname
@@ -71,7 +72,9 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     const meetings = Array.from({length:3},(_,i)=>({recruitmentId:i+1,groupId:1,authorMemberId:10,authorNickname:'레온',
       title:'테스트 모임 '+(i+1),description:'',startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
       capacity:3,participatingCount:1,availableSeats:2,status:'OPEN',myResponse:null,participants:[],version:0}))
-    if (path.endsWith('/recruitments/home')) return json({ongoing:options.meetings?meetings:[],upcoming:[],instant:[],monthlySuccess:3})
+    if (path.endsWith('/recruitments/home')) return json({ongoing:options.meetings?meetings:[],
+      upcoming:options.starting&&homeReads++===0?[{...meetings[0],startsAt:options.starting,status:'CLOSED'}]:[],
+      serverTime:new Date().toISOString(),instant:[],monthlySuccess:3})
     if (path.endsWith('/recruitments/calendar')) return json([])
     if (options.meetings && path.endsWith('/recruitments/1')) return json(meetings[0])
     if (path.endsWith('/recruitments')) return json({ content: options.meetings ? meetings : [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
@@ -181,6 +184,19 @@ describe('공통 프레임과 내비게이션', () => {
     expect(within(modal).getByRole('button',{name:'모집 시작'})).toBeDisabled()
     await userEvent.click(within(modal).getByRole('button',{name:'닫기'}))
     expect(screen.queryByRole('dialog',{name:'즉석 모임 모집'})).not.toBeInTheDocument()
+  })
+  it('다가오는 모임의 시작 시각에 홈 목록을 다시 조회한다', async () => {
+    const timers=vi.spyOn(window,'setTimeout')
+    try {
+      const {fetch}=setup('/groups/1',{starting:new Date(Date.now()+120_000).toISOString()})
+      const upcoming=await screen.findByRole('region',{name:'다가오는 모임'})
+      expect(await within(upcoming).findByRole('link',{name:/테스트 모임 1/})).toBeInTheDocument()
+      const scheduled=timers.mock.calls.find(([,delay])=>delay!==undefined&&delay>110_000&&delay<=120_001)
+      expect(scheduled).toBeDefined()
+      await act(async()=>{(scheduled![0] as () => void)()})
+      expect(await within(upcoming).findByText('다가오는 모임이 없습니다.')).toBeInTheDocument()
+      expect(fetch.mock.calls.filter(([url])=>url.endsWith('/recruitments/home'))).toHaveLength(2)
+    } finally {timers.mockRestore()}
   })
   it('파티 기본 홈은 최대 두 모임과 단일 전체 보기를 표시하고 상세에서 홈으로 복귀한다', async () => {
     const { router, fetch } = setup('/groups/1',{meetings:true})
