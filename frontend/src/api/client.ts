@@ -12,6 +12,7 @@ import type {
   WeeklySlot,
 } from '../types/api'
 import { accountGeneration, readAccount, storeAccount } from '../features/account/accountStorage'
+import { withRefreshLock } from '../features/account/refreshLock'
 import { readSessions } from '../features/member/storage'
 import type { AccountLogin } from './account'
 
@@ -41,8 +42,7 @@ export function restoreAccount(): Promise<AccountLogin | null> {
     window.dispatchEvent(new Event(ACCOUNT_RESTORED))
     return login
   }
-  // Web Locks를 지원하면 탭 사이의 쿠키 갱신도 순서대로 처리한다.
-  const promise = (navigator.locks ? navigator.locks.request('partysync-refresh', run) : run()).finally(() => {
+  const promise = withRefreshLock(run).finally(() => {
     if (refreshFlight?.promise === promise) refreshFlight = undefined
   })
   refreshFlight = { generation, promise }
