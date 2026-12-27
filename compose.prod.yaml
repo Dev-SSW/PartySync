@@ -34,7 +34,7 @@ services:
     logging: *logging
 
   backend:
-    image: ${BACKEND_IMAGE:?Set backend image repository}:${IMAGE_TAG:?Set a commit SHA or explicit local tag}
+    image: ${BACKEND_RELEASE_IMAGE:-${BACKEND_IMAGE:?Set backend image repository}:${IMAGE_TAG:?Set a commit SHA or explicit local tag}}
     build:
       context: .
       dockerfile: Dockerfile
@@ -81,7 +81,7 @@ services:
     logging: *logging
 
   reverse-proxy:
-    image: ${FRONTEND_IMAGE:?Set frontend image repository}:${IMAGE_TAG:?Set image tag}
+    image: ${FRONTEND_RELEASE_IMAGE:-${FRONTEND_IMAGE:?Set frontend image repository}:${IMAGE_TAG:?Set image tag}}
     build:
       context: .
       dockerfile: frontend/Dockerfile

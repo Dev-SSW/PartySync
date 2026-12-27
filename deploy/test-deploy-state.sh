@@ -10,13 +10,17 @@ cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$*" in
-  *' config --format json') echo '{"services":{"backend":{"image":"backend"},"reverse-proxy":{"image":"web","environment":{"SITE_ADDRESS":"example.test"}}}}' ;;
+  *' config --format json')
+    backend=$BACKEND_RELEASE_IMAGE
+    if [[ ${SCENARIO:-} == wrong-digest ]]; then backend=backend:mutable; fi
+    printf '{"services":{"backend":{"image":"%s"},"reverse-proxy":{"image":"%s","environment":{"SITE_ADDRESS":"example.test"}}}}\n' "$backend" "$FRONTEND_RELEASE_IMAGE" ;;
   *' config --quiet'|*' pull backend reverse-proxy'|*' logs '*|*' ps') ;;
   'image inspect '*)
     if [[ ${SCENARIO:-} == wrong-image ]]; then
       echo 'mismatched revision'
     else
-      echo "$IMAGE_TAG https://github.com/Dev-SSW/PartySync"
+      image=${@: -1}
+      echo "${image##*@} $IMAGE_TAG https://github.com/Dev-SSW/PartySync"
     fi ;;
   *' up '*postgres) ;;
   *' exec -T postgres '*) echo 0 ;;
@@ -26,6 +30,13 @@ case "$*" in
     printf '%s\n' "$IMAGE_TAG" > "$TEST_ROOT/reverse-proxy" ;;
   *' ps -aq '*) echo "${@: -1}" ;;
   *' ps -q backend') echo backend ;;
+  *' ps -q reverse-proxy') echo reverse-proxy ;;
+  'inspect --format {{.Image}} '*)
+    if [[ ${SCENARIO:-} != wrong-running ]]; then
+      image=$BACKEND_RELEASE_IMAGE
+      if [[ ${*: -1} == reverse-proxy ]]; then image=$FRONTEND_RELEASE_IMAGE; fi
+      echo "${image##*@}"
+    fi ;;
   'inspect '*)
     service=${@: -1}
     printf '%s running healthy\n' "$(cat "$TEST_ROOT/$service")" ;;
@@ -40,6 +51,12 @@ chmod +x "$work/bin/docker" "$work/bin/curl"
 a=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 b=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 c=cccccccccccccccccccccccccccccccccccccccc
+run_deploy() {
+  local backend web
+  printf -v backend '%064d' 1
+  printf -v web '%064d' 2
+  bash "$script" "$1" "ghcr.io/dev-ssw/partysync-backend@sha256:$backend" "ghcr.io/dev-ssw/partysync-web@sha256:$web"
+}
 assert_state() {
   python3 - "$STATE_DIR/deployment.json" "$@" <<'PY'
 import json
@@ -53,17 +70,22 @@ assert state["backend"] == f"{backend} running healthy", state
 assert state["reverse_proxy"] == f"{proxy} running healthy", state
 PY
 }
-bash "$script" "$a"
+if bash "$script" "$a"; then exit 1; fi
+run_deploy "$a"
 assert_state success publish-state "$a" '' "$a" "$a"
-if SCENARIO=wrong-image bash "$script" "$b"; then exit 1; fi
+if SCENARIO=wrong-digest run_deploy "$b"; then exit 1; fi
 assert_state failed images "$a" '' "$a" "$a"
-if SCENARIO=partial bash "$script" "$b"; then exit 1; fi
+if SCENARIO=wrong-image run_deploy "$b"; then exit 1; fi
+assert_state failed images "$a" '' "$a" "$a"
+if SCENARIO=partial run_deploy "$b"; then exit 1; fi
 assert_state failed internal-health "$a" '' "$b" "$a"
-if SCENARIO=external bash "$script" "$b"; then exit 1; fi
+if SCENARIO=external run_deploy "$b"; then exit 1; fi
 assert_state failed external-health "$a" '' "$b" "$b"
-bash "$script" "$b"
+if SCENARIO=wrong-running run_deploy "$b"; then exit 1; fi
+assert_state failed observed-health "$a" '' "$b" "$b"
+run_deploy "$b"
 assert_state success publish-state "$b" "$a" "$b" "$b"
-if SCENARIO=external bash "$script" "$c"; then exit 1; fi
+if SCENARIO=external run_deploy "$c"; then exit 1; fi
 assert_state failed external-health "$b" "$a" "$c" "$c"
 [[ $(cat "$STATE_DIR/current") == "$b" && $(cat "$STATE_DIR/previous") == "$a" ]]
 printf 'Deployment state checks passed.\n'

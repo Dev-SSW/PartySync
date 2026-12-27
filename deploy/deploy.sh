@@ -4,6 +4,12 @@ set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 tag=${1:?Usage: bash deploy/deploy.sh verified-main-commit-sha}
 [[ "$tag" =~ ^[a-f0-9]{40}$ ]] || { echo 'Use a full verified commit SHA.' >&2; exit 1; }
+backend_image=${2:-}
+web_image=${3:-}
+[[ "$backend_image" =~ ^ghcr\.io/dev-ssw/partysync-backend@sha256:[a-f0-9]{64}$ &&
+   "$web_image" =~ ^ghcr\.io/dev-ssw/partysync-web@sha256:[a-f0-9]{64}$ ]] ||
+  { echo 'Verified backend and web digest references are required.' >&2; exit 1; }
+export BACKEND_RELEASE_IMAGE="$backend_image" FRONTEND_RELEASE_IMAGE="$web_image"
 export IMAGE_TAG=$tag
 mkdir -p -- "$state_dir"
 exec 9>"$state_dir/deploy.lock"
@@ -33,6 +39,12 @@ observe() {
   [[ -n "$id" ]] || return
   docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id" 2>/dev/null
 }
+running_image_id() {
+  local id
+  id=$("${compose[@]}" ps -q "$1") || return 1
+  [[ -n "$id" ]] || return 1
+  docker inspect --format '{{.Image}}' "$id"
+}
 finish() {
   local result=$?
   if ((result != 0)); then
@@ -51,13 +63,20 @@ write_state running
 site=$("${compose[@]}" config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["reverse-proxy"]["environment"]["SITE_ADDRESS"])')
 [[ "$site" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+[a-zA-Z0-9]$ && "$site" == *.* && "$site" != *replace* && "$site" != *.invalid ]] || { echo 'A real bare hostname with approved DNS is required.' >&2; exit 1; }
 phase=images
-"${compose[@]}" pull backend reverse-proxy
 images=$("${compose[@]}" config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; print(s["backend"]["image"]); print(s["reverse-proxy"]["image"])')
-while IFS= read -r image; do
-  labels=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.source"}}' "$image")
-  [[ "${labels,,}" == "$tag https://github.com/dev-ssw/partysync" ]] ||
-    { echo 'Image revision or source label mismatch.' >&2; exit 1; }
-done <<< "$images"
+[[ "$images" == "$backend_image"$'\n'"$web_image" ]] || { echo 'Compose digest references mismatch.' >&2; exit 1; }
+"${compose[@]}" pull backend reverse-proxy
+verified_image_id() {
+  local details image_id revision source
+  details=$(docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.source"}}' "$1") || return 1
+  read -r image_id revision source <<< "$details"
+  [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ && "$revision" == "$tag" &&
+     "${source,,}" == 'https://github.com/dev-ssw/partysync' ]] ||
+    { echo 'Image revision or source label mismatch.' >&2; return 1; }
+  printf '%s\n' "$image_id"
+}
+backend_image_id=$(verified_image_id "$backend_image")
+web_image_id=$(verified_image_id "$web_image")
 # Never recreate a running DB as part of an application release. DB upgrades are separate.
 phase=database
 "${compose[@]}" up -d --no-recreate --wait --wait-timeout 120 postgres
@@ -86,6 +105,9 @@ backend_state=$(observe backend)
 proxy_state=$(observe reverse-proxy)
 [[ "$backend_state" == "$tag running healthy" && "$proxy_state" == "$tag running healthy" ]] ||
   { echo 'Running revisions or health do not match the deployment target.' >&2; exit 1; }
+[[ "$(running_image_id backend)" == "$backend_image_id" &&
+   "$(running_image_id reverse-proxy)" == "$web_image_id" ]] ||
+  { echo 'Running images do not match the verified digest references.' >&2; exit 1; }
 phase=publish-state
 if [[ "$current" != "$tag" && -n "$current" ]]; then
   temporary=$(mktemp "$state_dir/.previous.XXXXXX")
