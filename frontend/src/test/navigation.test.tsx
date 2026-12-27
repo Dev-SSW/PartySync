@@ -256,7 +256,7 @@ describe('공통 프레임과 내비게이션', () => {
       expect(router.state.location.pathname).toBe('/groups/1/posts')
     })
 
-  it('알림 이동 메시지를 기존 탭에서 처리하고 Router로 이동한다', async () => {
+  it.each([undefined, 'account:1', 'account:2', 'guest:10'])('알림 메시지의 수신 범위(%s)를 확인하고 Router로 이동한다', async scope => {
     const original = Object.getOwnPropertyDescriptor(navigator,'serviceWorker')
     const handlers=new Set<(event: MessageEvent)=>void>()
     const serviceWorker={
@@ -265,18 +265,19 @@ describe('공통 프레임과 내비게이션', () => {
     }
     Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:serviceWorker})
     try {
-      const {router}=setup('/groups/1/help')
+      const {router}=setup('/groups/1/help', { account: scope !== 'guest:10' })
       await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
       expect(handlers.size).toBeGreaterThan(0)
       const ack=vi.fn()
       await act(async()=>{
         handlers.forEach(handler=>handler({
-          data:{type:'partysync:notification-navigation',path:'/groups/1/posts'},
+          data:{type:'partysync:notification-navigation',path:'/groups/1/posts',scope},
           ports:[{postMessage:ack}]
         } as unknown as MessageEvent))
       })
-      await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/posts'))
-      expect(ack).toHaveBeenCalledWith('handled')
+      const matches = scope !== 'account:2'
+      await waitFor(()=>expect(router.state.location.pathname).toBe(matches ? '/groups/1/posts' : '/groups/1/help'))
+      expect(ack).toHaveBeenCalledWith(matches ? 'handled' : 'different-scope')
     } finally {
       if(original)Object.defineProperty(navigator,'serviceWorker',original)
       else Reflect.deleteProperty(navigator, 'serviceWorker')

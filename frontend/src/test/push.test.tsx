@@ -322,7 +322,7 @@ it('명시적으로 끄면 이후에 자동 복구하지 않도록 선택을 구
   expect(localStorage.getItem(notificationChoiceKey(10))).toBe('disabled')
 })
 
-type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string } }; waitUntil: (value: Promise<unknown>) => void }
+type WorkerEvent = { data?: { json: () => unknown }; notification?: { close: () => void; data: { url: string; scope?: string } }; waitUntil: (value: Promise<unknown>) => void }
 function worker(windows: Array<{url:string;focus:()=>Promise<unknown>;navigate?: (url:string)=>Promise<unknown>;postMessage?: (payload:unknown, ports:unknown[])=>void}> = [], withChannel = false) {
   const listeners: Record<string, (event: WorkerEvent) => void> = {}
   const showNotification = vi.fn<(_title:string,_options:Record<string,unknown>) => Promise<void>>().mockResolvedValue(undefined)
@@ -453,6 +453,31 @@ it('기존 창의 목적지와 알림 URL이 같으면 다시 이동시키거나
   expect(focus).toHaveBeenCalledOnce()
   expect(navigate).not.toHaveBeenCalled()
   expect(openWindow).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('다른 계정의 URL 일치 탭을 선택하지 않는다 (대상 탭 있음: %s)', async hasMatchingTab => {
+  const respond = (message: string) => vi.fn((_payload: unknown, ports: unknown[]) => {
+    (ports[0] as { postMessage: (value: string) => void }).postMessage(message)
+  })
+  const wrong = { url: 'https://party.example/groups/42', focus: vi.fn(), navigate: vi.fn(), postMessage: respond('different-scope') }
+  const right = { url: 'https://party.example/', focus: vi.fn(), navigate: vi.fn(),
+    postMessage: vi.fn((payload: unknown, ports: unknown[]) => {
+      const message = (payload as { type: string }).type === 'partysync:notification-scope' ? 'matching-scope' : 'handled'
+      respond(message)(payload, ports)
+    }),
+  }
+  const { listeners, openWindow } = worker(hasMatchingTab ? [wrong, right] : [wrong], true)
+  let pending: Promise<unknown> = Promise.resolve()
+  listeners.notificationclick({ notification: { close: vi.fn(), data: { url: '/groups/42', scope: 'account:2' } }, waitUntil: promise => { pending = promise } })
+  await pending
+  expect(wrong.focus).not.toHaveBeenCalled()
+  expect(wrong.navigate).not.toHaveBeenCalled()
+  expect(right.navigate).not.toHaveBeenCalled()
+  if (hasMatchingTab) {
+    expect(right.focus).toHaveBeenCalledOnce()
+    expect(right.postMessage.mock.calls[1][0]).toMatchObject({ type: 'partysync:notification-navigation', scope: 'account:2', path: '/groups/42' })
+    expect(openWindow).not.toHaveBeenCalled()
+  } else expect(openWindow).toHaveBeenCalledWith('https://party.example/notifications')
 })
 
 it('설정 모음의 재사용 제어는 해당 파티 인증으로만 구독하고 진입 시 권한을 묻지 않는다', async () => {
