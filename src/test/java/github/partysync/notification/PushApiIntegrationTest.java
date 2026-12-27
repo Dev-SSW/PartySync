@@ -34,7 +34,7 @@ class PushApiIntegrationTest {
     @Autowired GroupService groups;
     @MockitoBean PushGateway gateway;
     @Autowired SchedulePushNotifications notifications;
-    @Autowired PushDeliveryRules deliveryRules;
+    @MockitoSpyBean PushDeliveryRules deliveryRules;
     @Autowired EngagementPushNotifications engagement;
     @Autowired github.partysync.recruitment.RecruitmentPushNotifications recruitmentPush;
     @Autowired PushSubscriptions pushSubscriptions;
@@ -60,6 +60,48 @@ class PushApiIntegrationTest {
         jdbc.execute("truncate weekly_push_receipt");
         jdbc.execute("truncate groups restart identity cascade");
         jdbc.execute("truncate user_account restart identity cascade");
+    }
+
+    private long startFixture(boolean confirmed, int finalCount) {
+        long group=owner.group().groupId();
+        long id=jdbc.queryForObject("""
+            INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
+                capacity,idempotency_key,payload_hash,status,manually_confirmed,final_participating_count)
+            VALUES (?,?,'Start fixture',now()+interval '40 minutes',now()-interval '1 hour',
+                2,?,?,'CLOSED',?,?) RETURNING id
+            """,Long.class,group,owner.member().memberId(),java.util.UUID.randomUUID(),"a".repeat(64),
+            confirmed,finalCount);
+        jdbc.update("INSERT INTO recruitment_response(recruitment_id,group_id,member_id,response) VALUES (?,?,?,'PARTICIPATING')",
+            id,group,member.member().memberId());
+        return id;
+    }
+
+    @Test void startNotificationsRequireAConfirmedOrSuccessfulMeetingAtEnqueueAndDispatch() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long underfilled=startFixture(false,1), confirmed=startFixture(true,1), full=startFixture(false,2);
+        engagement.enqueueDue();
+        assertThat(jdbc.queryForList("SELECT target_id FROM in_app_notification WHERE event_key LIKE 'start:%' ORDER BY target_id",Long.class))
+            .containsExactly(confirmed,full);
+        assertThat(jdbc.queryForList("SELECT target_id FROM engagement_push_delivery WHERE kind='START' ORDER BY target_id",Long.class))
+            .containsExactly(confirmed,full).doesNotContain(underfilled);
+        jdbc.update("UPDATE recruitment SET manually_confirmed=false,cancelled=true WHERE id=?",confirmed);
+        engagement.dispatch();
+        verify(gateway,times(1)).send(anyString(),anyString(),anyString(),anyString());
+    }
+
+    @Test void aStartReminderCannotSurviveQuietHoursPastItsValidityWindow() throws Exception {
+        subscribe(member.memberAccessToken(),ENDPOINT);
+        long id=startFixture(true,1);
+        engagement.enqueueDue();
+        doReturn(java.time.Instant.now().plusSeconds(3600)).when(deliveryRules)
+            .quietUntil(eq(member.member().memberId()),any(java.time.Instant.class));
+        engagement.dispatch();
+        assertThat(jdbc.queryForObject("SELECT sent_at IS NOT NULL AND delivered_at IS NULL FROM engagement_push_delivery WHERE target_id=?",
+            Boolean.class,id)).isTrue();
+        doReturn(null).when(deliveryRules).quietUntil(eq(member.member().memberId()),any(java.time.Instant.class));
+        engagement.enqueueDue();
+        engagement.dispatch();
+        verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
     }
 
     @Test void createdBoardPollEnqueuesExactlyOnePromptPushForOtherSubscribedMembers() throws Exception {
@@ -199,9 +241,9 @@ class PushApiIntegrationTest {
         engagement.enqueueInbox(groupId,event,"COMMENT");
         long startId=jdbc.queryForObject("""
             INSERT INTO recruitment(group_id,author_member_id,title,starts_at,response_deadline,
-                capacity,idempotency_key,payload_hash)
+                capacity,idempotency_key,payload_hash,status,manually_confirmed)
             VALUES (?,?,'Starting while restricted',now()+interval '40 minutes',
-                now()+interval '20 minutes',5,?,?) RETURNING id
+                now()-interval '20 minutes',5,?,?,'CLOSED',true) RETURNING id
             """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"b".repeat(64));
         jdbc.update("""
             INSERT INTO recruitment_response(recruitment_id,group_id,member_id,response)

@@ -15,6 +15,12 @@ import tools.jackson.databind.ObjectMapper;
 public class EngagementPushNotifications {
     private static final Logger log=LoggerFactory.getLogger(EngagementPushNotifications.class);
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
+    private static final String START_ELIGIBLE = """
+        r.recruitment_type='PLANNED' AND NOT r.cancelled AND
+        (r.manually_confirmed OR EXISTS (
+          SELECT 1 FROM recruitment_success s WHERE s.source_id=r.id AND s.group_id=r.group_id
+        ) OR (r.status='CLOSED' AND r.final_participating_count>=r.capacity))
+        """;
     private final JdbcTemplate db;
     private final PushGateway gateway;
     private final PushDeliveryRules rules;
@@ -36,7 +42,8 @@ public class EngagementPushNotifications {
             FROM recruitment r JOIN recruitment_response rr ON rr.recruitment_id=r.id
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             WHERE m.active AND rr.response='PARTICIPATING'
-              AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour' AND (""" + START_ELIGIBLE + """
+              )
             ON CONFLICT(recipient_id,event_key) DO NOTHING
             """);
         db.update("""
@@ -47,7 +54,8 @@ public class EngagementPushNotifications {
             JOIN group_member m ON m.id=rr.member_id AND m.group_id=r.group_id
             JOIN service_account_restriction restriction ON restriction.user_id=m.user_id
             WHERE m.active AND rr.response='PARTICIPATING'
-              AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+              AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour' AND (""" + START_ELIGIBLE + """
+              )
               AND restriction.lifted_at IS NULL
               AND (restriction.ends_at IS NULL OR restriction.ends_at>now())
             ON CONFLICT(user_id,event_key) DO NOTHING
@@ -63,7 +71,8 @@ public class EngagementPushNotifications {
                 LEFT JOIN notification_push_preference p ON p.member_id=m.id AND p.category='RECRUITMENT'
                 LEFT JOIN notification_event_preference ep ON ep.member_id=m.id AND ep.event_key='RECRUITMENT_START'
                 WHERE m.active AND rr.response='PARTICIPATING'
-                  AND r.recruitment_type='PLANNED' AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour'
+                  AND r.starts_at>now() AND r.starts_at<=now()+interval '1 hour' AND (""" + START_ELIGIBLE + """
+                  )
                   AND (s.user_session_id IS NULL OR u.revoked_at IS NULL)
                   AND coalesce(p.enabled,true) AND coalesce(ep.enabled,true)
                   AND NOT EXISTS(SELECT 1 FROM service_account_restriction restriction
@@ -393,6 +402,7 @@ public class EngagementPushNotifications {
             complete(job);return;
         }
         String title,body,url;
+        Instant validUntil=null;
         Object displayGroup=job.groupId(), displayParty=member.get("name");
         if(job.kind().equals("POLL_CREATED")) {
             // A deleted poll must not trigger a stale notification; never reveal
@@ -456,7 +466,8 @@ public class EngagementPushNotifications {
                 : "/groups/"+job.groupId()+"/posts/"+inbox.getFirst().get("target_id");
         } else {
             var recruit=db.queryForList("""
-                SELECT r.title,r.starts_at,r.response_deadline,r.status,
+                SELECT r.title,r.starts_at,r.response_deadline,r.status, (""" + START_ELIGIBLE + """
+                  ) AS start_eligible,
                   extract(epoch from r.starts_at)::bigint AS starts_epoch
                 FROM recruitment r WHERE r.id=? AND r.group_id=?
                 """,job.targetId(),job.groupId());
@@ -472,9 +483,11 @@ public class EngagementPushNotifications {
                 """,Boolean.class,job.targetId(),job.memberId()));
             Instant start=((Timestamp)r.get("starts_at")).toInstant();
             Instant deadline=((Timestamp)r.get("response_deadline")).toInstant();
+            validUntil=starting?start:deadline.minus(Duration.ofHours(23));
             Instant now=Instant.now();
             boolean validStart= start.isAfter(now)
                 && !start.isAfter(now.plus(Duration.ofHours(1)))
+                && Boolean.TRUE.equals(r.get("start_eligible"))
                 && job.key().equals("start:"+job.targetId()+":"+r.get("starts_epoch"));
             if(!qualifies || (starting ? !validStart
                 : !"OPEN".equals(r.get("status")) || deadline.isAfter(now.plus(Duration.ofHours(24)))
@@ -488,6 +501,7 @@ public class EngagementPushNotifications {
         }
         var quiet=rules.quietUntil(job.memberId(),Instant.now());
         if(quiet!=null) {
+            if(validUntil!=null && !quiet.isBefore(validUntil)) {complete(job);return;}
             db.update("UPDATE engagement_push_delivery SET due_at=? WHERE id=? AND due_at=?",
                 Timestamp.from(quiet),job.id(),job.lease());
             return;
