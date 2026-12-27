@@ -9,7 +9,7 @@ import { addDays, cellsToSlots, seoulToday, setHour, slotsToCells, weekdayIndex 
 import { monthDates, monthStart, moveMonth } from '../utils/month'
 import { DAYS, type Slot, type WeeklySlot } from '../types/api'
 
-function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; shuffled?: boolean; otherSlots?: Slot[]; deferred?: Promise<void>; refreshFail?: boolean; recruitmentResponse?: Promise<Response> } = {}) {
+function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; shuffled?: boolean; otherSlots?: Slot[]; deferred?: Promise<void>; refreshFail?: boolean; recruitmentResponse?: Promise<Response>; initialCommonFailure?: boolean } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   const month = monthStart(seoulToday()), dates = monthDates(month)
   const date = dates.find(date => date.slice(0, 7) === month.slice(0, 7) && weekdayIndex(date) === 0)!
@@ -21,6 +21,7 @@ function setup(options: { mobile?: boolean; override?: Slot[]; fail?: boolean; s
   const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
   let fail = !!options.fail, afterSave = false, refreshFail = !!options.refreshFail
   const failures = new Set<string>()
+  if (options.initialCommonFailure) failures.add('common')
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const parsed = new URL(url, 'https://test.invalid'), path = parsed.pathname
     if (path === '/api/auth/refresh') return json({}, 401)
@@ -79,6 +80,16 @@ async function select(date: string) {
   await userEvent.click(dayButton(date))
 }
 describe('월간 캘린더 조회와 시간 선택', () => {
+  it('가능 인원 조회 실패를 0명으로 표시하지 않고 재시도 후 정상 집계를 표시한다', async () => {
+    const { date, recover } = setup({ initialCommonFailure: true })
+    const unavailable = await screen.findByRole('button', { name: new RegExp('^' + date + ' 가능 인원 조회 불가') })
+    expect(unavailable).toBeDisabled()
+    expect(unavailable).not.toHaveTextContent('0/0')
+    recover()
+    await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+    expect(await screen.findByRole('button', { name: new RegExp('^' + date + ' 최대 2/2명') })).toBeEnabled()
+    expect(screen.getAllByRole('button', { name: /최대 0\/2명/ }).length).toBeGreaterThan(0)
+  })
   it('최초에는 상세 패널의 상단·버튼을 유지하고 날짜별 목록은 선택 후 표시한다', async () => {
     const { date } = setup()
     await waitFor(() => expect(dayButton(date)).toBeEnabled())

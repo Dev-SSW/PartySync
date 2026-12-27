@@ -193,7 +193,7 @@ export function PartySettings() {
           <Link className="button primary" to={'/groups/' + session!.groupId + (members.data?.length === 1 ? '/settings' : '/members')} onClick={() => setLeaving(false)}>{members.data?.length === 1 ? '파티 삭제하기' : '멤버 관리로 이동'}</Link></div>
       </> : <>
         <p>정말 이 파티에서 탈퇴할까요?</p>
-        <p className="muted">해당 파티의 인증과 일정, 투표 참여, 알림 설정이 해제됩니다. 이미 작성한 게시글·댓글·채팅은 익명화된 작성자로 남을 수 있습니다.</p>
+        <p className="muted">해당 파티의 인증과 일정, 모임 응답, 알림 설정이 해제됩니다. 게시판 투표 참여는 익명화되어 집계에 남습니다. 이미 작성한 게시글·댓글·채팅은 익명화된 작성자로 남을 수 있습니다.</p>
         {leave.error && <Feedback error={leave.error}/>}
         <div className="dialog-actions"><button className="button" disabled={leave.isPending} onClick={() => setLeaving(false)}>취소</button>
           <button className="button danger" disabled={leave.isPending} onClick={() => leave.mutate(session!)}>{leave.isPending ? '처리 중…' : '파티 나가기'}</button></div>

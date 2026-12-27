@@ -140,6 +140,7 @@ describe('파티 관리 3B', () => {
     const {router,client,fetch}=setup('settings',{owner:false,account:true})
     await userEvent.click(await screen.findByRole('button',{name:'파티 나가기'}))
     const modal=screen.getByRole('dialog',{name:'파티 나가기'})
+    expect(within(modal).getByText(/게시판 투표 참여는 익명화되어 집계에 남습니다/)).toBeInTheDocument()
     await userEvent.click(within(modal).getByRole('button',{name:'파티 나가기'}))
     await waitFor(()=>expect(router.state.location.pathname).toBe('/account/groups'))
     expect(await screen.findByRole('heading',{name:'파티에서 나갔습니다'})).toBeInTheDocument()
