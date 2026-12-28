@@ -29,6 +29,8 @@ import org.springframework.http.server.ServerHttpResponse;
  * 그룹 소속과 OWNER 권한은 Service에서도 검증
  */
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication(type =
+    org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET)
 public class SecurityConfig {
     /**
      * CORS를 인증보다 먼저 검사

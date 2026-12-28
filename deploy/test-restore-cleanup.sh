@@ -5,8 +5,11 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p -- "$work/bin" "$work/state" "$work/db" "$work/cancel"
 touch "$work/test.env"
-printf 'fake archive\n' > "$work/sample.dump"
-(cd "$work" && sha256sum sample.dump > sample.dump.sha256)
+archive=partysync-20261227T000000Z-fixture.dump
+printf 'fake archive\n' > "$work/$archive"
+printf '1\t11111111-1111-4111-8111-111111111111\t1970-01-01T00:00:00Z\t0\t0\t0\n' > "$work/$archive.erasures"
+(cd "$work" && sha256sum "$archive" "$archive.erasures" > "$archive.sha256" &&
+  sha256sum "$archive.erasures" > "$archive.erasures.sha256")
 cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -16,6 +19,7 @@ for arg in "$@"; do
   if [[ "$arg" == *' pg_restore -h '* ]]; then action=restore; fi
   if [[ "$arg" == *'CREATE DATABASE '* ]]; then action=create; printf '%s' "$arg" > "$FAKE_ROOT/container-create"; fi
   if [[ "$arg" == *'DROP DATABASE '* ]]; then action=drop; printf '%s' "$arg" > "$FAKE_ROOT/container-drop"; fi
+  if [[ "$arg" == erasure-recovery ]]; then action=replay; fi
 done
 db=${@: -1}
 case "$action" in
@@ -37,6 +41,7 @@ case "$action" in
     ' sh "$db"
     ;;
   restore|query) exit 0 ;;
+  replay) [[ ${FAKE_REPLAY_FAIL:-0} == 0 ]] ;;
   *) echo "Unexpected docker mock call: $*" >&2; exit 1 ;;
 esac
 MOCK
@@ -62,15 +67,17 @@ assert_clean() {
 }
 
 # Normal creation, archive restore and cleanup.
-bash "$restore" "$work/sample.dump"
+bash "$restore" "$work/$archive"
+assert_clean
+if FAKE_REPLAY_FAIL=1 bash "$restore" "$work/$archive"; then fail 'failed erasure replay allowed restore'; fi
 assert_clean
 : > "$work/started"
 
 # SIGTERM during a delayed createdb: cleanup must wait for the creator.
-FAKE_CREATE_DELAY=1 bash "$restore" "$work/sample.dump" > "$work/term.log" 2>&1 &
+FAKE_CREATE_DELAY=1 bash "$restore" "$work/$archive" > "$work/term.log" 2>&1 &
 worker=$!
 wait_for_create
-if bash "$restore" "$work/sample.dump"; then fail 'concurrent manual restore was accepted'; fi
+if bash "$restore" "$work/$archive"; then fail 'concurrent manual restore was accepted'; fi
 if bash "$restore" --cleanup-only; then fail 'manual cleanup entered while restore was active'; fi
 kill -TERM "$worker"
 wait "$worker" && fail 'SIGTERM unexpectedly succeeded' || true
@@ -79,7 +86,7 @@ assert_clean
 
 # SIGKILL the host while the detached container-side creator is still running.
 # This simulates ExecStopPost entering --cleanup-only after the parent died.
-FAKE_CREATE_DELAY=1 bash "$restore" "$work/sample.dump" > "$work/kill.log" 2>&1 &
+FAKE_CREATE_DELAY=1 bash "$restore" "$work/$archive" > "$work/kill.log" 2>&1 &
 worker=$!
 wait_for_create
 kill -KILL "$worker"

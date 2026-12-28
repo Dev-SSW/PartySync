@@ -78,10 +78,10 @@ if [[ "$mode" == backup ]]; then
   exit 0
 fi
 
-# Restore is expensive on VM.Standard.E2.1.Micro (1 GiB memory); fail closed.
+# The offline erasure replay container can use up to 512 MiB.
 available_mem_kb=$(awk '$1=="MemAvailable:" {print $2}' /proc/meminfo)
-if ! [[ "$available_mem_kb" =~ ^[0-9]+$ ]] || (( available_mem_kb < 131072 )); then
-  echo "Less than 128 MiB available RAM; skip restore validation." >&2
+if ! [[ "$available_mem_kb" =~ ^[0-9]+$ ]] || (( available_mem_kb < 524288 )); then
+  echo "Less than 512 MiB available RAM; skip isolated restore and erasure replay." >&2
   exit 1
 fi
 

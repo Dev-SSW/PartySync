@@ -3,8 +3,10 @@ set -euo pipefail
 backup="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/backup.sh"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-mkdir "$work/bin" "$work/backups"
+mkdir "$work/bin" "$work/backups" "$work/journal"
 export PATH="$work/bin:$PATH" BACKUP_DIR="$work/backups" PARTYSYNC_ENV_FILE="$work/test.env"
+export ERASURE_JOURNAL_DIR="$work/journal"
+printf '1\t11111111-1111-4111-8111-111111111111\t1970-01-01T00:00:00Z\t0\t0\t0\n' > "$ERASURE_JOURNAL_DIR/journal.tsv"
 unset BACKUP_RETENTION_DAYS BACKUP_EXPORT_HOOK
 cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
@@ -31,6 +33,7 @@ bash "$backup"
 shopt -s nullglob
 archives=("$BACKUP_DIR"/partysync-*.dump)
 [[ ${#archives[@]} == 1 ]]
+[[ -s "${archives[0]}.erasures" && -s "${archives[0]}.erasures.sha256" ]]
 for setting in FAIL_DUMP FAIL_RESTORE_LIST; do
   if env "$setting=1" bash "$backup"; then exit 1; fi
   archives=("$BACKUP_DIR"/partysync-*.dump)

@@ -62,6 +62,9 @@ logging:
     org.springframework.security: WARN
 
 app:
+  erasure:
+    required: true
+    directory: /run/partysync-erasure
   public-rate-limit:
     enabled: true
     create-attempts: ${GROUP_CREATE_ATTEMPTS:10}

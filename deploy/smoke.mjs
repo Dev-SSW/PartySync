@@ -1,7 +1,7 @@
 // 로컬·CI 전용 배포 검사로, 개발용 .env와 기존 DB는 사용하지 않는다.
 import { spawnSync } from 'node:child_process'
-import { randomBytes, createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
+import { randomBytes, createHash, randomUUID } from 'node:crypto'
+import { chmodSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
@@ -17,6 +17,10 @@ const work = join(root, 'build', project)
 mkdirSync(work, { recursive: true, mode: 0o700 })
 const adminPassword = randomBytes(32).toString('hex'), appPassword = randomBytes(32).toString('hex')
 const adminFile = join(work, 'admin.txt'), appFile = join(work, 'app.txt'), envFile = join(work, '.env')
+const erasureDirectory = join(work, 'erasures')
+mkdirSync(erasureDirectory, { mode: 0o777 })
+chmodSync(erasureDirectory, 0o777) // Disposable fixture for the non-root container UID.
+writeFileSync(join(erasureDirectory, 'journal.tsv'), `1\t${randomUUID()}\t1970-01-01T00:00:00Z\t0\t0\t0\n`)
 // 운영용 텍스트 시크릿 파일과 같은 줄바꿈 형식으로 테스트 값을 저장한다.
 writeFileSync(adminFile, adminPassword + '\n', { mode: 0o444 }); writeFileSync(appFile, appPassword + '\n', { mode: 0o444 })
 const tag = 'phase7-local'
@@ -25,6 +29,7 @@ const isolatedEnvLines = [
   `COMPOSE_PROJECT_NAME=${project}`, 'SITE_ADDRESS=http://localhost', 'ACME_EMAIL=qa@example.invalid',
   'POSTGRES_DB=partysync_smoke', 'APP_DB_USER=partysync_app',
   `POSTGRES_ADMIN_PASSWORD_FILE=${adminFile.replaceAll('\\', '/')}`, `APP_DB_PASSWORD_FILE=${appFile.replaceAll('\\', '/')}`,
+  `ERASURE_JOURNAL_DIR=${erasureDirectory.replaceAll('\\', '/')}`,
   'BACKEND_IMAGE=partysync-backend', 'FRONTEND_IMAGE=partysync-web', `IMAGE_TAG=${tag}`,
   'PUBLIC_BIND_IP=127.0.0.1', 'HTTP_PORT=18080', 'HTTPS_PORT=18443', 'HSTS_ENABLED=false',
   'PROXY_SUBNET=172.30.78.0/28', 'PROXY_IP=172.30.78.2', 'BACKEND_PROXY_IP=172.30.78.3', 'TRUSTED_PROXY_REGEX=172[.]30[.]78[.]2',
@@ -181,11 +186,17 @@ try {
   assert.ok(limited)
   pass('group creation rate limit cannot be bypassed with spoofed forwarding headers through Caddy')
 
+  const eraseLogin = `erase_${Date.now()}`
+  const eraseAccount = await ok('/api/auth/register', { method:'POST', body:{
+    loginId:eraseLogin,password,ageConfirmed:true,termsAgreed:true
+  } },201)
   run(bash, ['deploy/backup.sh'], backupEnv)
   const archive = join(backupEnv.BACKUP_DIR, readdirSync(backupEnv.BACKUP_DIR).find(file => file.endsWith('.dump')))
+  await ok('/api/account', { method:'DELETE', token:eraseAccount.accountAccessToken, body:{password} },204)
+  assert.equal((await request('/api/account/me',{token:eraseAccount.accountAccessToken})).status,401)
   const dump = readFileSync(archive); assert.equal(dump.subarray(0, 5).toString(), 'PGDMP')
-  run(bash, ['deploy/restore-check.sh', archive], backupEnv)
-  pass('real pg_dump custom archive, SHA-256 checksum, isolated database restore check and cleanup')
+  run(bash, ['deploy/restore-check.sh', archive.replaceAll('\\', '/')], backupEnv)
+  pass('real pg_dump, SHA-256, isolated restore with post-backup account erasure replay and cleanup')
 
   const previousDbContainer = compose('ps', '-q', 'postgres')
   compose('stop', 'postgres')

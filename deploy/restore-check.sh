@@ -96,8 +96,19 @@ if [[ ${1:-} == --cleanup-only ]]; then
 fi
 
 archive=${1:?Usage: bash deploy/restore-check.sh path-to-backup.dump}
-[[ -f "$archive" && -f "$archive.sha256" ]] || { echo 'Backup/checksum is missing.' >&2; exit 1; }
+if [[ "$OSTYPE" == msys* ]]; then archive=${archive//\\//}; fi
+[[ -f "$archive" && -f "$archive.sha256" && -f "$archive.erasures" && -f "$archive.erasures.sha256" ]] ||
+  { echo 'Backup or erasure evidence is missing.' >&2; exit 1; }
 (cd -- "$(dirname -- "$archive")" && sha256sum -c "${archive##*/}.sha256")
+(cd -- "$(dirname -- "$archive")" && sha256sum -c "${archive##*/}.erasures.sha256")
+[[ "${archive##*/}" =~ ^partysync-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-[a-zA-Z0-9]+\.dump$ ]] ||
+  { echo 'Backup start time could not be determined.' >&2; exit 1; }
+backup_start="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}T${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}Z"
+IFS=$'\t' read -r format stream oldest retired retired_committed count < "$archive.erasures"
+[[ "$format" == 1 && "$stream" =~ ^[0-9a-f-]{36}$ && "$oldest" == *Z &&
+   "$retired" =~ ^[0-9]{1,15}$ && "$retired_committed" =~ ^[0-9]{1,15}$ && "$count" =~ ^[0-9]{1,15}$ ]] ||
+  { echo 'Invalid backup erasure checkpoint.' >&2; exit 1; }
+sequence=$((10#$retired + 10#$count))
 scratch="partysync_restore_$(date -u +%s)_$$_bounded_test"
 valid_scratch "$scratch" || exit 1
 shopt -s nullglob
@@ -164,6 +175,12 @@ fi
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres sh -ec \
   'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -At -v ON_ERROR_STOP=1 -c "select count(*) from flyway_schema_history where success; select count(*) from groups; select count(*) from group_member;"' sh "$scratch" 8>&-; then
   echo 'Restored database validation query failed.' >&2
+  exit 1
+fi
+if ! timeout --signal=TERM --kill-after=10s 10m "${compose[@]}" run --rm --no-deps --pull never \
+  -e "POSTGRES_DB=$scratch" erasure-recovery --app.erasure.mode=replay "--app.erasure.boundary=$backup_start" \
+  "--app.erasure.backup-stream=$stream" "--app.erasure.backup-sequence=$sequence" 8>&-; then
+  echo 'Account erasure replay or verification failed. Do not resume service from this restore.' >&2
   exit 1
 fi
 echo 'Restore succeeded in an isolated disposable test database; production data was not overwritten.'

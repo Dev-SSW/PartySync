@@ -15,10 +15,10 @@ state_dir=${STATE_DIR:-$repo_root/deploy/state}
 
 # Read only the two backup settings. Environment variables override file values.
 load_backup_settings() {
-  local line key value retention='' hook=''
+  local line key value retention='' hook='' erasures=''
   while IFS= read -r line || [[ -n "$line" ]]; do
     line=${line%$'\r'}
-    if [[ "$line" =~ ^[[:blank:]]*(BACKUP_RETENTION_DAYS|BACKUP_EXPORT_HOOK)[[:blank:]]*=(.*)$ ]]; then
+    if [[ "$line" =~ ^[[:blank:]]*(BACKUP_RETENTION_DAYS|BACKUP_EXPORT_HOOK|ERASURE_JOURNAL_DIR)[[:blank:]]*=(.*)$ ]]; then
       key=${BASH_REMATCH[1]}
       value=${BASH_REMATCH[2]}
       value=${value#"${value%%[![:blank:]]*}"}
@@ -30,11 +30,13 @@ load_backup_settings() {
       case "$key" in
         BACKUP_RETENTION_DAYS) retention=$value ;;
         BACKUP_EXPORT_HOOK) hook=$value ;;
+        ERASURE_JOURNAL_DIR) erasures=$value ;;
       esac
     fi
   done < "$env_file"
   BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS-${retention:-14}}
   BACKUP_EXPORT_HOOK=${BACKUP_EXPORT_HOOK-$hook}
+  ERASURE_JOURNAL_DIR=${ERASURE_JOURNAL_DIR-$erasures}
 }
 
 # PostgreSQL credentials remain inside the explicitly authorized DB container.
