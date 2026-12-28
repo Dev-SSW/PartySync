@@ -46,7 +46,7 @@ const json = (value,status=200) => ({status,contentType:'application/json',body:
 const span = (from,to) => {const result=[];const start=Date.parse(from+'T00:00:00Z');const end=Date.parse(to+'T00:00:00Z');if(!Number.isFinite(start)||!Number.isFinite(end))return result;for(let t=start;t<=end&&result.length<100;t+=86400000)result.push(new Date(t).toISOString().slice(0,10));return result;};
 const availability = date=>({date,members:members.map((m,i)=>({memberId:m.memberId,nickname:m.nickname,source:'WEEKLY',slots:i===2?[]:[{startMinute:1080,endMinute:1320}]}))});
 const common = date=>({date,totalMembers:3,timeSlots:[{startMinute:1080,endMinute:1320,availableCount:2,availableMemberIds:[1,2],allAvailable:false}]});
-export function mockApi(url,method,mode='owner',empty=false){
+export function mockApi(url,method,mode='owner',empty=false,body=null){
  const p=url.pathname.replace(/^\/api/,'');const q=url.searchParams;
  const self=mode==='member'?{memberId:2,groupId:1,nickname:'테스트 멤버',role:'MEMBER'}:{memberId:1,groupId:1,nickname:'테스트 파티장',role:'OWNER'};
  // 서비스 정보·문의·관리자 화면은 운영 계정이나 운영 DB가 아닌 고정 테스트 데이터로만 렌더링한다.
@@ -55,8 +55,8 @@ export function mockApi(url,method,mode='owner',empty=false){
   if(p==='/service/tickets')return json([serviceTicket,privacyTicket,reportTicket]);
   if(p==='/service/tickets/1')return json(serviceTicket);
   if(p==='/service/admin/me')return json({isAdmin:mode==='admin'});
-  if(p==='/service/admin/tickets/page'){
-   const items=[serviceTicket,privacyTicket,reportTicket];
+  if(['/service/admin/tickets/page','/service/admin/notices/page','/service/admin/appeals/page'].includes(p)){
+   const items=p.endsWith('/tickets/page')?[serviceTicket,privacyTicket,reportTicket]:p.endsWith('/notices/page')?[serviceNotice]:[moderationAppeal];
    const page=Math.max(0,Number(q.get('page')||0));
    const size=Math.min(100,Math.max(1,Number(q.get('size')||20)));
    const start=page*size;
@@ -126,6 +126,7 @@ export function mockApi(url,method,mode='owner',empty=false){
  if(p==='/groups/1/jukebox/playlists')return json(empty?[]:[playlist]);
  if(p==='/groups/1/jukebox/playlists/1')return json({playlist,tracks:[track]});
  if(p==='/groups/1/chat/messages')return json({content:empty?[]:[{messageId:1,groupId:1,authorMemberId:2,authorNickname:'테스트 멤버',content:'오늘도 좋은 하루!',createdAt:'2026-12-01T10:00:00+09:00'}],hasMore:false,nextCursor:null});
+ if(p==='/groups/1/chat/messages/state'&&method==='POST')return json(!empty&&body?.messageIds?.includes(1)?[{messageId:1,authorNickname:'테스트 멤버'}]:[]);
  if(p==='/groups/1/chat/unread-count')return json({count:empty?0:1});
  // 채팅 패널 열림 시 자동 전송되는 읽음 ACK는 캡처 전용 상태로만 처리.
  if(p==='/groups/1/chat/read'&&method==='PUT')return json({});
