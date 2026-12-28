@@ -5,7 +5,7 @@ set -euo pipefail
 # shellcheck source=deploy/common.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 load_backup_settings
-[[ -n "$ERASURE_JOURNAL_DIR" && -r "$ERASURE_JOURNAL_DIR/journal.tsv" ]] ||
+[[ "$ERASURE_JOURNAL_DIR" == /* ]] ||
   { echo 'Independent erasure history is not available.' >&2; exit 1; }
 days=$BACKUP_RETENTION_DAYS
 [[ "$days" =~ ^[1-9][0-9]{0,3}$ ]] || { echo 'Invalid retention days.' >&2; exit 1; }
@@ -31,7 +31,12 @@ history_checksum="$temporary.erasures.sha256"
 archive=
 trap 'rm -f -- "$temporary" "$checksum" "$marker_temp" "$history" "$history_checksum"; if [[ -n "$archive" && ! -f "$archive" ]]; then rm -f -- "$archive.sha256" "$archive.erasures" "$archive.erasures.sha256"; fi' EXIT
 started=$(date -u +%Y%m%dT%H%M%SZ)
-head -n 1 -- "$ERASURE_JOURNAL_DIR/journal.tsv" > "$history"
+# Use the already-pulled release image, not the running backend.
+# Override the journal mount read-only.
+export ERASURE_JOURNAL_DIR
+"${compose[@]}" run --rm --no-deps -T --user 10001:10001 \
+  --volume "$ERASURE_JOURNAL_DIR:/run/partysync-erasure:ro" \
+  --entrypoint head backend -n 1 /run/partysync-erasure/journal.tsv > "$history"
 test -s "$history"
 "${compose[@]}" exec -T postgres sh -ec 'export PGPASSWORD="$(cat /run/secrets/DB_PASSWORD)"; exec pg_dump -h 127.0.0.1 -U "$APP_DB_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' > "$temporary"
 test -s "$temporary"
