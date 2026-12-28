@@ -36,7 +36,7 @@ started=$(date -u +%Y%m%dT%H%M%SZ)
 export ERASURE_JOURNAL_DIR
 "${compose[@]}" run --rm --no-deps -T --user 10001:10001 \
   --volume "$ERASURE_JOURNAL_DIR:/run/partysync-erasure:ro" \
-  --entrypoint head backend -n 1 /run/partysync-erasure/journal.tsv > "$history"
+  --entrypoint head erasure-checkpoint -n 1 /run/partysync-erasure/journal.tsv > "$history"
 test -s "$history"
 "${compose[@]}" exec -T postgres sh -ec 'export PGPASSWORD="$(cat /run/secrets/DB_PASSWORD)"; exec pg_dump -h 127.0.0.1 -U "$APP_DB_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' > "$temporary"
 test -s "$temporary"
