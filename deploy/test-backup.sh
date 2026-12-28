@@ -12,7 +12,7 @@ cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$*" in
-  *"run --rm --no-deps -T --user 10001:10001"*"--entrypoint head backend -n 1 /run/partysync-erasure/journal.tsv"*)
+  *"run --rm --no-deps -T --user 10001:10001"*"--entrypoint head erasure-checkpoint -n 1 /run/partysync-erasure/journal.tsv"*)
     [[ "$*" == *"$ERASURE_JOURNAL_DIR:/run/partysync-erasure:ro"* && ${FAIL_HISTORY:-0} == 0 ]] && head -n 1 "$ERASURE_JOURNAL_DIR/journal.tsv" ;;
   *pg_dump*) [[ ${FAIL_DUMP:-0} == 0 ]] && printf 'test archive\n' ;;
   *pg_restore*) [[ ${FAIL_RESTORE_LIST:-0} == 0 ]] && cat >/dev/null ;;
