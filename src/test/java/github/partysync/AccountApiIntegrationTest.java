@@ -44,6 +44,59 @@ class AccountApiIntegrationTest {
     private static final String PASSWORD = "Safe-password-123!";
     private record Login(Long userId, String id, String token) { @Override public String toString() { return "Login[REDACTED]"; } }
 
+    @Test void sessionRetentionHonorsBoundaryAndDependenciesAndSkipsLockedRefresh() throws Exception {
+        var account=register();
+        var now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var cutoff=now.minus(java.time.Duration.ofDays(30));
+        var retention=new AccountSessionRetention(jdbc,java.time.Clock.fixed(now,java.time.ZoneOffset.UTC));
+        java.util.function.BiFunction<Instant,Instant,Long> session=(expiry,revoked)->jdbc.queryForObject("""
+            INSERT INTO user_session(user_id,token_hash,created_at,expires_at,revoked_at)
+            VALUES (?,replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''),
+                now()-interval '40 days',?,?) RETURNING id
+            """,Long.class,account.userId,java.sql.Timestamp.from(expiry),revoked==null?null:java.sql.Timestamp.from(revoked));
+        long boundary=session.apply(cutoff,null), recent=session.apply(cutoff.plusSeconds(1),null);
+        long revoked=session.apply(now.plusSeconds(120),cutoff), valid=session.apply(now.plusSeconds(120),null);
+        long remembered=session.apply(cutoff.minusSeconds(1),null), locked=session.apply(cutoff.minusSeconds(1),null);
+        long pushParent=session.apply(cutoff.minusSeconds(1),null);
+        long member=guest().member().memberId();
+        jdbc.update("""
+            INSERT INTO push_subscription(group_member_id,user_session_id,endpoint,endpoint_hash,p256dh,auth)
+            VALUES(?,?,'https://fcm.googleapis.com/fcm/send/retention-fixture',repeat('f',64),'p','a')
+            """,member,pushParent);
+        long expiredMember=jdbc.queryForObject("""
+            INSERT INTO member_session(group_member_id,user_session_id,token_hash,created_at,expires_at)
+            VALUES (?,?,repeat('e',64),now()-interval '40 days',?) RETURNING id
+            """,Long.class,member,pushParent,java.sql.Timestamp.from(cutoff));
+        jdbc.update("INSERT INTO account_refresh_token(token_hash,user_session_id,expires_at,persistent) VALUES (?,?,?,true)",
+            "a".repeat(64),remembered,java.sql.Timestamp.from(now.plusSeconds(3600)));
+        var hasLock=new CountDownLatch(1);
+        var canCommit=new CountDownLatch(1);
+        try(var worker=Executors.newSingleThreadExecutor()) {
+            var renewal=worker.submit(()->transactions.executeWithoutResult(status->{
+                jdbc.queryForObject("SELECT id FROM user_session WHERE id=? FOR UPDATE",Long.class,locked);
+                hasLock.countDown();
+                try {
+                    if(!canCommit.await(15,TimeUnit.SECONDS)) throw new IllegalStateException("Retention fixture timed out");
+                } catch(InterruptedException failure) {
+                    Thread.currentThread().interrupt();throw new IllegalStateException(failure);
+                }
+                jdbc.update("UPDATE user_session SET expires_at=? WHERE id=?",java.sql.Timestamp.from(now.plusSeconds(3600)),locked);
+            }));
+            try {
+                assertThat(hasLock.await(10,TimeUnit.SECONDS)).isTrue();
+                transactions.executeWithoutResult(status->retention.purge());
+            } finally {canCommit.countDown();}
+            renewal.get(15,TimeUnit.SECONDS);
+        }
+        transactions.executeWithoutResult(status->retention.purge());
+        assertThat(jdbc.queryForList("SELECT id FROM user_session WHERE user_id=?",Long.class,account.userId))
+            .contains(recent,valid,remembered,locked,pushParent).doesNotContain(boundary,revoked);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member_session WHERE id=?",Integer.class,expiredMember)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM push_subscription WHERE user_session_id=?",Integer.class,pushParent)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_refresh_token WHERE user_session_id=?",Integer.class,remembered))
+            .isEqualTo(1);
+    }
+
     @AfterEach void cleanup() {
         for (Long id : userIds) {
             jdbc.update("delete from member_session where user_session_id in (select id from user_session where user_id=?)", id);
