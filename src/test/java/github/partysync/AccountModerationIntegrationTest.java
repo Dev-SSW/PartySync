@@ -4,6 +4,11 @@ import github.partysync.support.TestDatabaseInitializer;
 import github.partysync.support.ServiceDataRetention;
 import github.partysync.support.AccountModeration;
 import github.partysync.account.AccountPrincipal;
+import github.partysync.account.AccountErasureRecovery;
+import github.partysync.account.AccountDeletionService;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +20,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -24,12 +31,12 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"PARTYSYNC_ADMIN_USER_IDS=900001",
+@SpringBootTest(properties={"PARTYSYNC_ADMIN_USER_IDS=900001,900002",
     "app.auth.rate-limit.ip-attempts=10000","app.auth.rate-limit.login-attempts=1000"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc(print=MockMvcPrint.NONE)
@@ -41,11 +48,28 @@ class AccountModerationIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired ServiceDataRetention retention;
     @Autowired TransactionTemplate transactions;
+    @Autowired AccountErasureRecovery erasures;
+    @Autowired AccountDeletionService deletion;
     @MockitoSpyBean AccountModeration moderation;
     private static final String PASSWORD="Moderation-secure-2026!";
     private String adminToken;
+    private static final UUID STREAM=UUID.randomUUID();
+    private static final Path JOURNAL=fixtureJournal();
+
+    private static Path fixtureJournal() {
+        try {
+            var path=Files.createTempDirectory("partysync-test-erasures");
+            Files.writeString(path.resolve("journal.tsv"), emptyJournal());
+            return path;
+        } catch(java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+    }
+    private static String emptyJournal() { return "1\t"+STREAM+"\t1970-01-01T00:00:00Z\t0\t0\t0\n"; }
+    @DynamicPropertySource static void erasurePath(DynamicPropertyRegistry properties) {
+        properties.add("app.erasure.directory", JOURNAL::toString);
+    }
 
     @BeforeEach void setup() throws Exception {
+        erasures.verifyStartup(true);
         jdbc.update("""
             INSERT INTO user_account(id,login_id,password_hash,created_at,updated_at)
             VALUES(900001,'moderation_admin',?,localtimestamp,localtimestamp)
@@ -53,8 +77,10 @@ class AccountModerationIntegrationTest {
         adminToken=read(post("/api/auth/login"),null,Map.of("loginId","moderation_admin","password",PASSWORD),200)
             .get("accountAccessToken").asText();
     }
-    @AfterEach void cleanup(){
+    @AfterEach void cleanup() throws Exception {
         jdbc.execute("TRUNCATE TABLE groups,user_account RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE TABLE account_erasure_receipt,account_erasure_guard");
+        Files.writeString(JOURNAL.resolve("journal.tsv"),emptyJournal());
     }
     private JsonNode read(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder builder,
                           String token,Object body,int expected) throws Exception {
@@ -67,6 +93,98 @@ class AccountModerationIntegrationTest {
     private JsonNode register(String login) throws Exception {
         return read(post("/api/auth/register"),null,Map.of(
             "loginId",login,"password",PASSWORD,"ageConfirmed",true,"termsAgreed",true),201);
+    }
+    private Map<String,Object> withdrawal(String login) {
+        return Map.of("loginId",login,"reason","Identity verified for the withdrawal fixture.",
+            "identityVerified",true,"confirmed",true);
+    }
+
+    @Test void administratorWithdrawalChecksAuthorityIdentityOwnershipAndDuplicateRequests() throws Exception {
+        var target=register("withdraw_member");
+        long id=target.at("/user/userId").asLong();
+        String token=target.get("accountAccessToken").asText();
+        var path="/api/service/admin/members/"+id+"/withdrawal";
+        read(post(path),token,withdrawal("withdraw_member"),403);
+        read(post("/api/service/admin/members/900001/withdrawal"),adminToken,withdrawal("moderation_admin"),403);
+        read(post("/api/service/admin/members/900002/withdrawal"),adminToken,withdrawal("other_admin"),403);
+        var incomplete=new java.util.HashMap<>(withdrawal("withdraw_member"));
+        incomplete.put("identityVerified",false);
+        read(post(path),adminToken,incomplete,400);
+        read(post(path),adminToken,withdrawal("another_login"),400);
+
+        var owns=register("withdraw_owner");
+        read(post("/api/groups"),owns.get("accountAccessToken").asText(),Map.of("name","Owner fixture","ownerNickname","Host"),201);
+        var blocked=read(post("/api/service/admin/members/"+owns.at("/user/userId").asLong()+"/withdrawal"),
+            adminToken,withdrawal("withdraw_owner"),409);
+        assertThat(blocked.get("code").asText()).isEqualTo("OWNER_TRANSFER_REQUIRED");
+
+        var party=read(post("/api/groups"),adminToken,Map.of("name","Withdrawal fixture","ownerNickname","Host"),201);
+        var membership=read(post("/api/account/groups/join"),token,
+            Map.of("inviteCode",party.get("inviteCode").asText(),"nickname","Member"),201);
+        String memberToken=membership.get("memberAccessToken").asText();
+        long session=jdbc.queryForObject("SELECT id FROM user_session WHERE user_id=?",Long.class,id);
+        read(post("/api/account/recovery-codes"),token,Map.of("password",PASSWORD),200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_refresh_token WHERE user_session_id=?",Integer.class,session)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_recovery_code WHERE user_id=?",Integer.class,id)).isPositive();
+        jdbc.update("""
+            INSERT INTO push_subscription(group_member_id,user_session_id,endpoint,endpoint_hash,p256dh,auth)
+            VALUES(?,?,'https://fcm.googleapis.com/fcm/send/withdrawal-fixture',repeat('d',64),'p','a')
+            """,membership.at("/member/memberId").asLong(),session);
+        var journal=JOURNAL.resolve("journal.tsv");
+        var saved=Files.readString(journal);
+        try {
+            Files.delete(journal);
+            read(post(path),adminToken,withdrawal("withdraw_member"),500);
+            read(get("/api/members/me"),memberToken,null,200);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM service_audit_log WHERE action='ACCOUNT_DELETE'",Integer.class)).isZero();
+        } finally {Files.writeString(journal,saved);}
+        read(post(path),adminToken,withdrawal("withdraw_member"),204);
+        read(post(path),adminToken,withdrawal("withdraw_member"),404);
+        read(get("/api/members/me"),memberToken,null,401);
+        read(get("/api/account/me"),token,null,401);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_refresh_token WHERE user_session_id=?",Integer.class,session)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_recovery_code WHERE user_id=?",Integer.class,id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM push_subscription WHERE user_session_id=?",Integer.class,session)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM service_audit_log WHERE action='ACCOUNT_DELETE'",Integer.class)).isEqualTo(1);
+        assertThat(Files.readString(JOURNAL.resolve("journal.tsv"))).contains("\tADMIN\t","\tCOMMITTED").doesNotContain("withdraw_member");
+    }
+
+    @Test void recoveryReplaysSelfWithdrawalAndPreservesARecreatedLogin() throws Exception {
+        Instant backupStart=Instant.now().minusSeconds(1);
+        var original=register("recreated_login");
+        long oldId=original.at("/user/userId").asLong();
+        var identity=jdbc.queryForObject("SELECT erasure_identity FROM user_account WHERE id=?",UUID.class,oldId);
+        var request=delete("/api/account").header("Origin","http://localhost");
+        read(request,original.get("accountAccessToken").asText(),Map.of("password",PASSWORD),204);
+        assertThat(Files.readString(JOURNAL.resolve("journal.tsv"))).contains("\tSELF\t","\tCOMMITTED");
+        jdbc.update("DELETE FROM account_erasure_receipt");
+        jdbc.update("UPDATE account_erasure_guard SET applied_through=0");
+        jdbc.update("""
+            INSERT INTO user_account(id,login_id,password_hash,created_at,updated_at,erasure_identity)
+            VALUES (?,'recreated_login','fixture',now(),now(),?)
+            """,oldId,identity);
+        assertThatThrownBy(()->erasures.verifyStartup(true)).isInstanceOf(IllegalStateException.class);
+        erasures.replay(backupStart,STREAM,0,deletion);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_account WHERE id=?",Integer.class,oldId)).isZero();
+        var replacement=register("recreated_login");
+        long newId=replacement.at("/user/userId").asLong();
+        erasures.replay(backupStart,STREAM,0,deletion);
+        assertThat(jdbc.queryForObject("SELECT erasure_identity FROM user_account WHERE id=?",UUID.class,newId)).isNotEqualTo(identity);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_erasure_receipt",Integer.class)).isEqualTo(1);
+        erasures.verifyStartup(true);
+
+        var journal=JOURNAL.resolve("journal.tsv");
+        var valid=Files.readString(journal);
+        try {
+            Files.writeString(journal,valid.replace("\tCOMMITTED","\tPENDING"));
+            assertThatThrownBy(()->erasures.replay(backupStart,STREAM,0,deletion)).isInstanceOf(IllegalStateException.class);
+            Files.delete(journal);
+            assertThatThrownBy(()->erasures.verifyStartup(true)).isInstanceOf(IllegalStateException.class);
+        } finally {Files.writeString(journal,valid);}
+        erasures.prune(Instant.now());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account_erasure_receipt",Integer.class)).isZero();
+        assertThatThrownBy(()->erasures.replay(backupStart,STREAM,0,deletion)).isInstanceOf(IllegalStateException.class);
+        erasures.verifyStartup(true);
     }
     @Test void adminPagesReachOldAppealsAndNoticesAndRejectOtherAccounts() throws Exception {
         jdbc.update("""

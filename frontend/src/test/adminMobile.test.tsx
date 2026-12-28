@@ -21,11 +21,12 @@ const appeal={ticketId:139,restrictionId:29,userId:7,loginId:'game_member02',con
 function mobile(value=true){
   vi.stubGlobal('matchMedia',()=>({matches:value,addEventListener:vi.fn(),removeEventListener:vi.fn()}))
 }
-function setup(path:string){
+function setup(path:string,withdrawal?:()=>Promise<Response>){
   const fetchMock=vi.fn(async(url:string,init?:RequestInit)=>{
     if(url.endsWith('/service/admin/me'))return json({isAdmin:true})
     if(url.includes('/service/admin/members?'))return json([member])
     if(url.endsWith('/service/admin/members/7/restrictions'))return json([])
+    if(url.endsWith('/service/admin/members/7/withdrawal')&&withdrawal)return withdrawal()
     if(url.includes('/service/admin/appeals/page?'))return json({content:[appeal],page:0,size:50,totalElements:1,hasNext:false})
     if(url.endsWith('/service/admin/appeals/139/decision')&&init?.method==='POST')return json({...appeal,status:'RESOLVED',response:'처리되었습니다.'})
     return json({},404)
@@ -41,6 +42,27 @@ function setup(path:string){
 }
 
 describe('관리자 모바일 1차 UI',()=>{
+  it('회원 탈퇴는 본인 확인과 일치하는 아이디 및 최종 확인 후 한 번만 보낸다',async()=>{
+    mobile()
+    let finish!: (response:Response)=>void
+    const pending=new Promise<Response>(resolve=>{finish=resolve})
+    const {fetchMock}=setup('/admin/members',()=>pending)
+    await userEvent.click(await screen.findByRole('button',{name:/game_member02/}))
+    await userEvent.click(screen.getByRole('button',{name:'회원 탈퇴 처리'}))
+    const dialog=within(screen.getByRole('dialog',{name:'회원 탈퇴 처리'}))
+    const next=dialog.getByRole('button',{name:'다음: 탈퇴 확인'})
+    expect(next).toBeDisabled()
+    await userEvent.type(dialog.getByLabelText('탈퇴 사유'),'본인 확인 후 접수된 회원 탈퇴 요청')
+    await userEvent.type(dialog.getByLabelText('대상 아이디 재입력'),'game_member02')
+    expect(next).toBeDisabled()
+    await userEvent.click(dialog.getByRole('checkbox',{name:/본인 확인/}))
+    await userEvent.click(next)
+    expect(fetchMock.mock.calls.some(([url])=>url.endsWith('/withdrawal'))).toBe(false)
+    await userEvent.dblClick(dialog.getByRole('button',{name:'최종 탈퇴 확인'}))
+    expect(fetchMock.mock.calls.filter(([url])=>url.endsWith('/withdrawal'))).toHaveLength(1)
+    await act(async()=>finish(new Response(null,{status:204})))
+    expect(await screen.findByText('회원 탈퇴 처리가 완료되었습니다.')).toBeInTheDocument()
+  })
   it('모바일에서는 현재 메뉴 선택 버튼만 표시하고 펼친 메뉴에서 다른 화면으로 이동한다',async()=>{
     mobile()
     render(<MemoryRouter initialEntries={['/admin/appeals']}><AdminNav/></MemoryRouter>)

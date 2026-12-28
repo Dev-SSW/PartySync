@@ -28,7 +28,7 @@ public class AccountModeration {
     }
 
     public record Member(long userId,String loginId,String createdAt,String lastLoginAt,boolean restricted,Long restrictionId,
-                         String reason,String endsAt,long groups) {}
+                         String reason,String endsAt,long groups,boolean administrator) {}
     public record Restriction(long id,long userId,String loginId,String reason,String details,
                               String createdAt,String endsAt,String liftedAt,String liftedReason) {}
     public record RestrictionInput(@NotNull @Pattern(regexp="ABUSE|SPAM|PRIVACY|SECURITY|OTHER") String reason,
@@ -57,7 +57,7 @@ public class AccountModeration {
     private Member member(ResultSet r,int i) throws SQLException {
         return new Member(r.getLong("id"),r.getString("login_id"),time(r.getTimestamp("created_at")),
             time(r.getTimestamp("last_login_at")),r.getBoolean("restricted"),r.getObject("restriction_id",Long.class),r.getString("reason"),
-            time(r.getTimestamp("ends_at")),r.getLong("party_count"));
+            time(r.getTimestamp("ends_at")),r.getLong("party_count"),desk.reservedAdministrator(r.getLong("id")));
     }
     @Transactional(readOnly=true)
     public boolean blocked(Object principal) {

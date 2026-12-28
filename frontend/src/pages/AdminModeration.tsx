@@ -5,12 +5,13 @@ import { ShieldAlert, X } from 'lucide-react'
 import { request } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
 import { Feedback, Loading } from '../components/Feedback'
+import { Modal } from '../components/Modal'
 import { AdminNav, AdminPageNavigation, type AdminPage } from './ServiceDesk'
 import { useMobile } from '../hooks/useMobile'
 import './serviceDesk.css'
 import './adminModeration.css'
 
-type Member = {userId:number;loginId:string;createdAt:string;lastLoginAt:string|null;restricted:boolean;restrictionId:number|null;reason:string|null;endsAt:string|null;groups:number}
+type Member = {userId:number;loginId:string;createdAt:string;lastLoginAt:string|null;restricted:boolean;restrictionId:number|null;reason:string|null;endsAt:string|null;groups:number;administrator:boolean}
 type Restriction = {id:number;userId:number;loginId:string;reason:string;details:string;createdAt:string;endsAt:string|null;liftedAt:string|null;liftedReason:string|null}
 type Appeal = {ticketId:number;restrictionId:number;userId:number;loginId:string;content:string;status:string;response:string|null;createdAt:string}
 type FormAction = 'restrict'|'lift'
@@ -88,11 +89,17 @@ function AdminDetailPanel({title,open,onClose,children}:{title:string;open:boole
  </div>
 }
 export function AdminMembers(){
+  const account=useAccount()
+  return <AdminMemberList key={`${account.account?.user.userId}:${account.credentials?.generation}`}/>
+}
+
+function AdminMemberList(){
   const {account,q:admin}=useAllowedAdmin(),client=useQueryClient()
   const [typed,setTyped]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('ALL')
   const [chosen,setChosen]=useState<Member|null>(null),[action,setAction]=useState<FormAction|null>(null)
   const [reason,setReason]=useState('ABUSE'),[days,setDays]=useState('7'),[detail,setDetail]=useState('')
   const [confirm,setConfirm]=useState(false)
+  const [withdrawal,setWithdrawal]=useState<Member|null>(null),[withdrawn,setWithdrawn]=useState(false)
   const closeMember=()=>{
     const previous=chosen?.userId
     setChosen(null)
@@ -120,6 +127,7 @@ export function AdminMembers(){
     <div className="desk-management-grid">
       <div className="card">
         <h2>회원 관리</h2><p className="muted">로그인 ID 또는 회원 번호로 검색할 수 있습니다.</p>
+        {withdrawn&&<p role="status">회원 탈퇴 처리가 완료되었습니다.</p>}
         <form className="desk-search" onSubmit={(e:FormEvent)=>{e.preventDefault();setSearch(typed.trim())}}>
           <input aria-label="회원 검색" value={typed} maxLength={32} onChange={e=>setTyped(e.target.value)} placeholder="로그인 ID 또는 회원 번호 검색"/>
           <button className="button primary">검색</button>
@@ -145,6 +153,10 @@ export function AdminMembers(){
             {!chosen.restricted?<button className="button danger" type="button"
               disabled={chosen.userId===account.account?.user.userId} onClick={()=>open('restrict')}>이용 제한 설정</button>:
               <button className="button" type="button" onClick={()=>open('lift')}>제재 해제</button>}
+            {!chosen.administrator&&chosen.userId!==account.account?.user.userId&&
+              <button className="button danger" type="button" onClick={()=>{
+                setWithdrawn(false);setWithdrawal(chosen)
+              }}>회원 탈퇴 처리</button>}
           </div>
           <h3>제재 이력</h3>
           {history.isPending?<Loading/>:history.error?<Feedback error={history.error}/>:
@@ -157,6 +169,12 @@ export function AdminMembers(){
         </>}
       </AdminDetailPanel>
     </div>
+    {withdrawal&&<AdminWithdrawalDialog member={withdrawal} onClose={()=>setWithdrawal(null)}
+      onSuccess={()=>{
+        setWithdrawal(null);setChosen(null);setWithdrawn(true)
+        void client.invalidateQueries({queryKey:['moderation']})
+        void client.invalidateQueries({queryKey:['service','admin']})
+      }}/>}
     {action&&chosen&&<div className="desk-modal-backdrop" role="presentation">
       <section className="desk-moderation-modal card" role="dialog" aria-modal="true" aria-labelledby="moderation-modal-title">
         <h2 id="moderation-modal-title">{action==='restrict'?'이용 제한 설정':'제재 해제'}</h2>
@@ -176,6 +194,41 @@ export function AdminMembers(){
       </section>
     </div>}
   </AdminShell>
+}
+
+function AdminWithdrawalDialog({member,onClose,onSuccess}:{member:Member;onClose:()=>void;onSuccess:()=>void}){
+  const account=useAccount()
+  const [reason,setReason]=useState(''),[loginId,setLoginId]=useState('')
+  const [identityVerified,setIdentityVerified]=useState(false),[confirm,setConfirm]=useState(false)
+  const submitted=useRef(false)
+  const mutation=useMutation({
+    mutationFn:()=>request<void>(`/service/admin/members/${member.userId}/withdrawal`,{
+      auth:account.credentials,method:'POST',body:{reason:reason.trim(),loginId,identityVerified,confirmed:true},
+    }),onSuccess,onSettled:()=>{submitted.current=false},
+  })
+  const valid=identityVerified&&loginId===member.loginId&&reason.trim().length>=10
+  return <Modal title="회원 탈퇴 처리" className="desk-moderation-modal"
+    onClose={()=>{if(!submitted.current)onClose()}}>
+    <p>대상 회원 <strong>{member.loginId}</strong> (#{member.userId})</p>
+    {confirm?<p className="desk-confirm">선택한 회원의 계정과 인증 정보를 삭제합니다. 이 작업은 되돌릴 수 없으며 감사 기록에 남습니다.</p>:
+      <div className="desk-form">
+        <label>탈퇴 사유<textarea value={reason} maxLength={500} rows={4} onChange={e=>setReason(e.target.value)}
+          placeholder="조치 근거를 10자 이상 입력하세요."/></label>
+        <label><input type="checkbox" checked={identityVerified} onChange={e=>setIdentityVerified(e.target.checked)}/> 본인 확인을 완료했습니다.</label>
+        <label>대상 아이디 재입력<input value={loginId} maxLength={32} autoComplete="off" onChange={e=>setLoginId(e.target.value)}/></label>
+      </div>}
+    {mutation.error&&<Feedback error={mutation.error}/>}
+    <div className="desk-actions">
+      <button type="button" className="button" disabled={mutation.isPending} onClick={onClose}>취소</button>
+      {confirm?<>
+        <button type="button" className="button" disabled={mutation.isPending} onClick={()=>{mutation.reset();setConfirm(false)}}>이전</button>
+        <button type="button" className="button danger" disabled={!valid||mutation.isPending} onClick={()=>{
+          if(!valid||submitted.current)return
+          submitted.current=true;mutation.mutate()
+        }}>{mutation.isPending?'처리 중…':'최종 탈퇴 확인'}</button>
+      </>:<button type="button" className="button danger" disabled={!valid} onClick={()=>setConfirm(true)}>다음: 탈퇴 확인</button>}
+    </div>
+  </Modal>
 }
 export function AdminAppeals(){
   const account=useAccount()
