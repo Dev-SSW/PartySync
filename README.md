@@ -3,8 +3,8 @@
 > GitHub main 소스의 React/CSS 화면을 Mock API 테스트 데이터로 렌더링합니다.
 > 승인된 UI 디자인을 의미하지 않습니다. manifest.json의 누락 상태를 검수해야 합니다.
 
-- 기준 커밋: a1aa12651b4b03add2d35c4847e6b76e114070fe
-- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/51091974246
+- 기준 커밋: 8dc7b2a9eaf32e9637ecf8ef091b3a90b0d2c9de
+- 실행 기록: https://github.com/Dev-SSW/PartySync/actions/runs/52211387152
 - 전체 기록: [manifest.json](manifest.json)
 
 | 화면 ID | PC | 모바일 전체 | 모바일 실제 화면 | 상태 |
@@ -34,6 +34,8 @@
 | AD-09-member-restrict | [PNG](desktop/AD-09-member-restrict.png) | [PNG](mobile/AD-09-member-restrict.png) | [PNG](mobile-viewport/AD-09-member-restrict.png) | desktop:ok, mobile:ok |
 | AD-10-appeal-detail | [PNG](desktop/AD-10-appeal-detail.png) | [PNG](mobile/AD-10-appeal-detail.png) | [PNG](mobile-viewport/AD-10-appeal-detail.png) | desktop:ok, mobile:ok |
 | AD-11-restrict-confirm | [PNG](desktop/AD-11-restrict-confirm.png) | [PNG](mobile/AD-11-restrict-confirm.png) | [PNG](mobile-viewport/AD-11-restrict-confirm.png) | desktop:ok, mobile:ok |
+| AD-12-member-withdrawal | [PNG](desktop/AD-12-member-withdrawal.png) | [PNG](mobile/AD-12-member-withdrawal.png) | [PNG](mobile-viewport/AD-12-member-withdrawal.png) | desktop:ok, mobile:ok |
+| AD-13-withdrawal-confirm | [PNG](desktop/AD-13-withdrawal-confirm.png) | [PNG](mobile/AD-13-withdrawal-confirm.png) | [PNG](mobile-viewport/AD-13-withdrawal-confirm.png) | desktop:ok, mobile:ok |
 | B-01-board | [PNG](desktop/B-01-board.png) | [PNG](mobile/B-01-board.png) | [PNG](mobile-viewport/B-01-board.png) | desktop:ok, mobile:ok |
 | B-01-board-empty | [PNG](desktop/B-01-board-empty.png) | [PNG](mobile/B-01-board-empty.png) | [PNG](mobile-viewport/B-01-board-empty.png) | desktop:ok, mobile:ok |
 | B-02-new-post | [PNG](desktop/B-02-new-post.png) | [PNG](mobile/B-02-new-post.png) | [PNG](mobile-viewport/B-02-new-post.png) | desktop:ok, mobile:ok |
