@@ -12,6 +12,8 @@ cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$*" in
+  *"run --rm --no-deps -T --user 10001:10001"*"--entrypoint head backend -n 1 /run/partysync-erasure/journal.tsv"*)
+    [[ "$*" == *"$ERASURE_JOURNAL_DIR:/run/partysync-erasure:ro"* && ${FAIL_HISTORY:-0} == 0 ]] && head -n 1 "$ERASURE_JOURNAL_DIR/journal.tsv" ;;
   *pg_dump*) [[ ${FAIL_DUMP:-0} == 0 ]] && printf 'test archive\n' ;;
   *pg_restore*) [[ ${FAIL_RESTORE_LIST:-0} == 0 ]] && cat >/dev/null ;;
   *) exit 1 ;;
@@ -34,7 +36,7 @@ shopt -s nullglob
 archives=("$BACKUP_DIR"/partysync-*.dump)
 [[ ${#archives[@]} == 1 ]]
 [[ -s "${archives[0]}.erasures" && -s "${archives[0]}.erasures.sha256" ]]
-for setting in FAIL_DUMP FAIL_RESTORE_LIST; do
+for setting in FAIL_HISTORY FAIL_DUMP FAIL_RESTORE_LIST; do
   if env "$setting=1" bash "$backup"; then exit 1; fi
   archives=("$BACKUP_DIR"/partysync-*.dump)
   pending=("$BACKUP_DIR"/.pending.*)
