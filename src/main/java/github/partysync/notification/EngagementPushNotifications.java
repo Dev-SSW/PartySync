@@ -34,6 +34,11 @@ public class EngagementPushNotifications {
 
     @Transactional
     public void enqueueDue() {
+        enqueueDue(Clock.systemUTC());
+    }
+
+    @Transactional
+    public void enqueueDue(Clock weeklyClock) {
         // Idempotent inbox rows are independent of Web Push consent.
         db.update("""
             INSERT INTO in_app_notification(recipient_id,group_id,type,title,body,target_id,event_key)
@@ -107,7 +112,7 @@ public class EngagementPushNotifications {
                 """,suffix,Integer.valueOf(age),attempt);
         }
         enqueueUnansweredPush();
-        enqueueWeekly();
+        enqueueWeekly(weeklyClock);
         wakeup.afterCommit(java.time.Duration.ZERO);
     }
 
@@ -263,8 +268,8 @@ public class EngagementPushNotifications {
 
     private record WeeklyCandidate(long memberId,long groupId,Long userId,String endpointHash,long subscriptionId) { }
 
-    private void enqueueWeekly() {
-        ZonedDateTime now=ZonedDateTime.now(SEOUL);
+    private void enqueueWeekly(Clock clock) {
+        ZonedDateTime now=clock.instant().atZone(SEOUL);
         // Catch a short scheduler restart after 09:00, without sending all day.
         if(now.getDayOfWeek()!=DayOfWeek.MONDAY || now.getHour()!=9) return;
         enqueueWeeklyForWeek(now.toLocalDate());

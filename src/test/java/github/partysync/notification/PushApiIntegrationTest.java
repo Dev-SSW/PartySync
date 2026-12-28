@@ -1,5 +1,8 @@
 package github.partysync.notification;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Map;
 import java.util.List;
@@ -7,6 +10,8 @@ import java.util.concurrent.*;
 import github.partysync.group.*;
 import github.partysync.support.TestDatabaseInitializer;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.*;
@@ -28,6 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @ContextConfiguration(initializers=TestDatabaseInitializer.class)
 class PushApiIntegrationTest {
+    private static final Clock BEFORE_WEEKLY_WINDOW =
+        Clock.fixed(Instant.parse("2026-12-13T23:59:59Z"), ZoneOffset.UTC);
     @Autowired MockMvc mvc;
     @MockitoSpyBean JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
@@ -84,7 +91,7 @@ class PushApiIntegrationTest {
             INSERT INTO recruitment_success(source_id,group_id,recruitment_type,capacity,participating_count,closed_at)
             VALUES (?,?,'PLANNED',2,2,now())
             """,successful,owner.group().groupId());
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         assertThat(jdbc.queryForList("SELECT target_id FROM in_app_notification WHERE event_key LIKE 'start:%' ORDER BY target_id",Long.class))
             .containsExactly(confirmed,successful).doesNotContain(underfilled,merelyClosed);
         assertThat(jdbc.queryForList("SELECT target_id FROM engagement_push_delivery WHERE kind='START' ORDER BY target_id",Long.class))
@@ -97,14 +104,14 @@ class PushApiIntegrationTest {
     @Test void aStartReminderCannotSurviveQuietHoursPastItsValidityWindow() throws Exception {
         subscribe(member.memberAccessToken(),ENDPOINT);
         long id=startFixture(true,1);
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         doReturn(java.time.Instant.now().plusSeconds(3600)).when(deliveryRules)
             .quietUntil(eq(member.member().memberId()),any(java.time.Instant.class));
         engagement.dispatch();
         assertThat(jdbc.queryForObject("SELECT sent_at IS NOT NULL AND delivered_at IS NULL FROM engagement_push_delivery WHERE target_id=?",
             Boolean.class,id)).isTrue();
         doReturn(null).when(deliveryRules).quietUntil(eq(member.member().memberId()),any(java.time.Instant.class));
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         engagement.dispatch();
         verify(gateway,never()).send(anyString(),anyString(),anyString(),anyString());
     }
@@ -261,7 +268,7 @@ class PushApiIntegrationTest {
                 now()+interval '23 hours 59 minutes',5,?,?,now()-interval '25 hours') RETURNING id
             """,Long.class,groupId,owner.member().memberId(),java.util.UUID.randomUUID(),"c".repeat(64));
         var week=java.time.LocalDate.of(2026,12,14);
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         engagement.enqueueWeeklyForWeek(week);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM suppressed_push_event WHERE user_id=?
@@ -282,7 +289,7 @@ class PushApiIntegrationTest {
         jdbc.update("UPDATE service_account_restriction SET lifted_at=now() WHERE user_id=?",userId);
         assertThat(deliveryRules.mayDeliver(memberId)).isTrue();
         // The scheduler must not replay reminders that became due during suspension.
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         engagement.enqueueWeeklyForWeek(week);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery WHERE member_id=? AND sent_at IS NULL
@@ -294,6 +301,34 @@ class PushApiIntegrationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM engagement_push_delivery WHERE member_id=? AND event_key=?
             """,Long.class,memberId,"board-poll-created:"+newPostId)).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2026-12-13T23:59:59Z, false", // Monday 08:59:59 Seoul
+        "2026-12-14T00:00:00Z, true",
+        "2026-12-14T00:59:59Z, true",
+        "2026-12-14T01:00:00Z, false",
+        "2026-12-15T00:00:00Z, false"
+    })
+    void weeklyReminderUsesTheMondayNineOClockWindow(String instant, boolean due) throws Exception {
+        subscribe(member.memberAccessToken(), ENDPOINT);
+        var clock = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
+        var events = due ? List.of("weekly:2026-12-14") : List.<String>of();
+        var inboxEvents = due ? List.of("weekly:2026-12-14:" + owner.group().groupId()) : List.<String>of();
+
+        engagement.enqueueDue(clock);
+        engagement.enqueueDue(clock);
+
+        assertThat(jdbc.queryForList("""
+            SELECT event_key FROM in_app_notification WHERE recipient_id=? AND event_key LIKE 'weekly:%'
+            """, String.class, member.member().memberId())).containsExactlyElementsOf(inboxEvents);
+        assertThat(jdbc.queryForList("""
+            SELECT event_key FROM engagement_push_delivery WHERE member_id=? AND kind='WEEKLY'
+            """, String.class, member.member().memberId())).containsExactlyElementsOf(events);
+        engagement.dispatch();
+        verify(gateway, times(events.size())).send(eq(ENDPOINT), eq(KEY), eq(AUTH),
+            contains("\"WEEKLY_CHECK\""));
     }
 
     @Test void expiredRestrictionNeverReplaysOldWeeklyReminderButAllowsNextWeek() throws Exception {
