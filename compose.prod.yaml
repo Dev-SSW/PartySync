@@ -85,6 +85,21 @@ services:
     cpus: 1.0
     logging: *logging
 
+  erasure-checkpoint:
+    profiles: [recovery]
+    image: *backend-image
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 32m
+    volumes:
+      - type: bind
+        source: ${ERASURE_JOURNAL_DIR:?Set the independent erasure history directory}
+        target: /run/partysync-erasure
+        read_only: true
+        bind: {create_host_path: false}
+
   erasure-recovery:
     profiles: [recovery]
     image: *backend-image
