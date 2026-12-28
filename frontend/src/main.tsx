@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App, { createPartyBrowserRouter } from './App'
@@ -10,7 +10,10 @@ import './features/board/board.css'
 import { registerServiceWorker } from './features/pwa/push'
 import { appUpdates } from './features/pwa/appUpdates'
 
-appUpdates.start()
+function UpdateMonitor() {
+  useEffect(() => appUpdates.start(), [])
+  return null
+}
 
 if ('serviceWorker' in navigator && window.isSecureContext !== false) {
   void registerServiceWorker().catch(() => { /* 알림 설정 화면에서 등록을 다시 시도할 수 있다. */ })
@@ -25,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <AuthProvider>
+        <UpdateMonitor />
         <App router={router} />
       </AuthProvider>
     </QueryClientProvider>

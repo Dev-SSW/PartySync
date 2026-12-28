@@ -18,7 +18,7 @@ const user = { userId: 1, loginId: 'raidmaster', createdAt: '' }
 const groups = [1, 2].map(id => ({ groupId: id, groupName: id === 1 ? '주말 레이드 파티' : '스터디 파티',
   memberId: id * 10, nickname: id === 1 ? '레온' : '레인', role: id === 1 ? 'OWNER' : 'MEMBER', joinedAt: '' }))
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
-function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean } = {}) {
+function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: boolean; guest?: boolean; owner?: boolean; entryFails?: boolean; entryDelay?: Promise<void>; logoutFails?: boolean; claim?: Promise<Response>; browser?: boolean; meetings?: boolean; starting?: string } = {}) {
   if (options.mobile) vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   if (options.account !== false) {
     storeAccount({ user, token: accountToken, expiresAt: expiry, revision: 'account' })
@@ -26,6 +26,7 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   } else writeSessions([{ groupId: 1, name: groups[0].groupName, token: guestToken, revision: 'guest-one' }])
   if (options.guest) writeSessions([...readSessions(), { groupId: 3, name: '프로젝트 협업 파티', token: guestToken, revision: 'guest-three' }])
   let attendance='UNDECIDED', attendanceSource='NONE'
+  let homeReads=0
   let discord={available:true,connected:false,plannedEnabled:true,instantEnabled:true,testStatus:'NONE'}
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = new URL(url, 'https://test.invalid').pathname
@@ -37,10 +38,13 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     if (path === '/api/account/memberships/claim' && options.claim) return options.claim
     if (path === '/api/auth/logout') return options.logoutFails ? json({}, 503) : new Response(null, { status: 204 })
     if (path === '/api/members/me/session/logout') return new Response(null, { status: 204 })
-    if (path === '/api/account/groups/2/session') return options.entryFails ? json({}, 503) : json({
+    if (path === '/api/account/groups/2/session') {
+      await options.entryDelay
+      return options.entryFails ? json({}, 503) : json({
       group: { groupId: 2, name: groups[1].groupName, description: '', memberCount: 1, createdAt: '' },
       member: { memberId: 20, nickname: '레인', role: 'MEMBER', joinedAt: '' }, memberAccessToken: memberToken(2), expiresAt: expiry,
-    })
+      })
+    }
     if (path === '/api/members/me') {
       const token = (init.headers as Record<string, string>)?.Authorization
       const id = token === 'Bearer ' + memberToken(2) ? 2 : token === 'Bearer ' + guestToken && options.guest ? 3 : 1
@@ -68,7 +72,9 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
     const meetings = Array.from({length:3},(_,i)=>({recruitmentId:i+1,groupId:1,authorMemberId:10,authorNickname:'레온',
       title:'테스트 모임 '+(i+1),description:'',startsAt:'2030-01-01T10:00:00Z',responseDeadline:'2030-01-01T09:00:00Z',
       capacity:3,participatingCount:1,availableSeats:2,status:'OPEN',myResponse:null,participants:[],version:0}))
-    if (path.endsWith('/recruitments/home')) return json({ongoing:options.meetings?meetings:[],upcoming:[],instant:[],monthlySuccess:3})
+    if (path.endsWith('/recruitments/home')) return json({ongoing:options.meetings?meetings:[],
+      upcoming:options.starting&&homeReads++===0?[{...meetings[0],startsAt:options.starting,status:'CLOSED'}]:[],
+      serverTime:new Date().toISOString(),instant:[],monthlySuccess:3})
     if (path.endsWith('/recruitments/calendar')) return json([])
     if (options.meetings && path.endsWith('/recruitments/1')) return json(meetings[0])
     if (path.endsWith('/recruitments')) return json({ content: options.meetings ? meetings : [], page: 0, size: 12, totalElements: 0, totalPages: 0, hasNext: false })
@@ -86,9 +92,35 @@ function setup(path = '/groups/1/help', options: { mobile?: boolean; account?: b
   if (options.browser) window.history.replaceState({idx:0,usr:null,key:'default'},'',path)
   const router = options.browser ? createPartyBrowserRouter() : createMemoryRouter(routes, { initialEntries: [path] })
   const view = render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
-  return { router, fetch, view }
+  return { router, fetch, view, refreshDiscord: async (changes: Partial<typeof discord>) => {
+    discord = { ...discord, ...changes }
+    await client.invalidateQueries({ predicate: query => query.queryKey.at(-1) === 'discord' })
+  } }
 }
 describe('공통 프레임과 내비게이션', () => {
+  it('프로필 메뉴를 열고 로그인 화면을 다녀와도 메뉴가 다시 열리지 않는다', async () => {
+    const {router} = setup('/groups/1/help')
+    await userEvent.click(await screen.findByRole('button', {name:'프로필 메뉴'}))
+    await screen.findByRole('dialog', {name:'프로필'})
+    await act(async () => { await router.navigate('/login') })
+    expect(screen.queryByRole('button', {name:'프로필 메뉴'})).not.toBeInTheDocument()
+    await act(async () => { await router.navigate(-1) })
+    expect(await screen.findByRole('button', {name:'프로필 메뉴'})).toHaveAttribute('aria-expanded','false')
+  })
+  it('파티 선택을 닫고 다른 화면으로 이동하면 대기 중이던 입장은 탐색하지 않는다', async () => {
+    let release!: () => void
+    const entryDelay = new Promise<void>(resolve => { release = resolve })
+    const {router,fetch} = setup('/groups/1/help', {entryDelay})
+    await userEvent.click(await screen.findByRole('button',{name:/현재 파티/}))
+    const panel = await screen.findByRole('dialog',{name:'파티 선택'})
+    await userEvent.click(await within(panel).findByRole('button',{name:/스터디 파티/}))
+    await waitFor(()=>expect(fetch.mock.calls.some(([url])=>url.endsWith('/groups/2/session'))).toBe(true))
+    await userEvent.click(within(panel).getByRole('button',{name:'파티 선택 닫기'}))
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'파티 선택'})).not.toBeInTheDocument())
+    await act(async()=>{ await router.navigate('/support');release() })
+    expect(router.state.location.pathname).toBe('/support')
+    expect(readSessions().some(session=>session.groupId===2)).toBe(false)
+  })
   it('파티장은 Discord 설정을 연결하고 테스트 전송할 수 있으며 웹훅은 다시 표시하지 않는다', async () => {
     const {fetch,router}=setup('/groups/1/manage')
     await userEvent.click(await within(await screen.findByRole('navigation',{name:'파티 메뉴'})).findByRole('link',{name:/Discord 연동/}))
@@ -115,6 +147,24 @@ describe('공통 프레임과 내비게이션', () => {
     await screen.findByText('파티장만 Discord 연동을 관리할 수 있습니다.')
     expect(fetch.mock.calls.some(([url])=>url.endsWith('/discord'))).toBe(false)
   })
+  it('Discord 설정 재조회가 URL 초안을 지우지 않고 편집한 토글만 반영한다', async () => {
+    const { fetch, refreshDiscord } = setup('/groups/1/discord')
+    const field = await screen.findByLabelText('Webhook URL')
+    await userEvent.type(field, 'https://discord.com/api/webhooks/123456789012345678/fake_fixture_token_0123456789')
+    await userEvent.click(screen.getByRole('switch', { name: '즉석 모임 모집' }))
+    await act(async () => { await refreshDiscord({ connected: true, plannedEnabled: false }) })
+    const rebase = await screen.findByRole('button', { name: '최신 설정으로 계속 편집' })
+    expect(field).toHaveValue('https://discord.com/api/webhooks/123456789012345678/fake_fixture_token_0123456789')
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled()
+    await userEvent.click(rebase)
+    expect(screen.getByRole('switch', { name: '일반 모임 투표' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: '즉석 모임 모집' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await screen.findByText('연동 설정을 저장했습니다.')
+    const save = fetch.mock.calls.find(([url, init]) => url.endsWith('/discord') && init?.method === 'PUT')
+    expect(JSON.parse(save?.[1]?.body as string)).toMatchObject({ plannedEnabled: false, instantEnabled: false })
+    expect(field).toHaveValue('')
+  })
   it('파티 홈의 참석 상태와 즉석 모집은 동일한 React 키를 사용하지 않는다', async () => {
     const error = vi.spyOn(console, 'error')
     try {
@@ -134,6 +184,19 @@ describe('공통 프레임과 내비게이션', () => {
     expect(within(modal).getByRole('button',{name:'모집 시작'})).toBeDisabled()
     await userEvent.click(within(modal).getByRole('button',{name:'닫기'}))
     expect(screen.queryByRole('dialog',{name:'즉석 모임 모집'})).not.toBeInTheDocument()
+  })
+  it('다가오는 모임의 시작 시각에 홈 목록을 다시 조회한다', async () => {
+    const timers=vi.spyOn(window,'setTimeout')
+    try {
+      const {fetch}=setup('/groups/1',{starting:new Date(Date.now()+120_000).toISOString()})
+      const upcoming=await screen.findByRole('region',{name:'다가오는 모임'})
+      expect(await within(upcoming).findByRole('link',{name:/테스트 모임 1/})).toBeInTheDocument()
+      const scheduled=timers.mock.calls.find(([,delay])=>delay!==undefined&&delay>110_000&&delay<=120_001)
+      expect(scheduled).toBeDefined()
+      await act(async()=>{(scheduled![0] as () => void)()})
+      expect(await within(upcoming).findByText('다가오는 모임이 없습니다.')).toBeInTheDocument()
+      expect(fetch.mock.calls.filter(([url])=>url.endsWith('/recruitments/home'))).toHaveLength(2)
+    } finally {timers.mockRestore()}
   })
   it('파티 기본 홈은 최대 두 모임과 단일 전체 보기를 표시하고 상세에서 홈으로 복귀한다', async () => {
     const { router, fetch } = setup('/groups/1',{meetings:true})
@@ -256,7 +319,7 @@ describe('공통 프레임과 내비게이션', () => {
       expect(router.state.location.pathname).toBe('/groups/1/posts')
     })
 
-  it('알림 이동 메시지를 기존 탭에서 처리하고 Router로 이동한다', async () => {
+  it.each([undefined, 'account:1', 'account:2', 'guest:10'])('알림 메시지의 수신 범위(%s)를 확인하고 Router로 이동한다', async scope => {
     const original = Object.getOwnPropertyDescriptor(navigator,'serviceWorker')
     const handlers=new Set<(event: MessageEvent)=>void>()
     const serviceWorker={
@@ -265,18 +328,19 @@ describe('공통 프레임과 내비게이션', () => {
     }
     Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:serviceWorker})
     try {
-      const {router}=setup('/groups/1/help')
+      const {router}=setup('/groups/1/help', { account: scope !== 'guest:10' })
       await screen.findByRole('navigation',{name:'모바일 파티 메뉴'})
       expect(handlers.size).toBeGreaterThan(0)
       const ack=vi.fn()
       await act(async()=>{
         handlers.forEach(handler=>handler({
-          data:{type:'partysync:notification-navigation',path:'/groups/1/posts'},
+          data:{type:'partysync:notification-navigation',path:'/groups/1/posts',scope},
           ports:[{postMessage:ack}]
         } as unknown as MessageEvent))
       })
-      await waitFor(()=>expect(router.state.location.pathname).toBe('/groups/1/posts'))
-      expect(ack).toHaveBeenCalledWith('handled')
+      const matches = scope !== 'account:2'
+      await waitFor(()=>expect(router.state.location.pathname).toBe(matches ? '/groups/1/posts' : '/groups/1/help'))
+      expect(ack).toHaveBeenCalledWith(matches ? 'handled' : 'different-scope')
     } finally {
       if(original)Object.defineProperty(navigator,'serviceWorker',original)
       else Reflect.deleteProperty(navigator, 'serviceWorker')

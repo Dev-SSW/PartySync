@@ -28,7 +28,7 @@ public class AccountModeration {
     }
 
     public record Member(long userId,String loginId,String createdAt,String lastLoginAt,boolean restricted,Long restrictionId,
-                         String reason,String endsAt,long groups) {}
+                         String reason,String endsAt,long groups,boolean administrator) {}
     public record Restriction(long id,long userId,String loginId,String reason,String details,
                               String createdAt,String endsAt,String liftedAt,String liftedReason) {}
     public record RestrictionInput(@NotNull @Pattern(regexp="ABUSE|SPAM|PRIVACY|SECURITY|OTHER") String reason,
@@ -57,7 +57,7 @@ public class AccountModeration {
     private Member member(ResultSet r,int i) throws SQLException {
         return new Member(r.getLong("id"),r.getString("login_id"),time(r.getTimestamp("created_at")),
             time(r.getTimestamp("last_login_at")),r.getBoolean("restricted"),r.getObject("restriction_id",Long.class),r.getString("reason"),
-            time(r.getTimestamp("ends_at")),r.getLong("party_count"));
+            time(r.getTimestamp("ends_at")),r.getLong("party_count"),desk.reservedAdministrator(r.getLong("id")));
     }
     @Transactional(readOnly=true)
     public boolean blocked(Object principal) {
@@ -252,6 +252,21 @@ public class AccountModeration {
             JOIN user_account u ON u.id=r.user_id
             WHERE t.category='APPEAL' ORDER BY t.id DESC LIMIT 100
             """,this::appealRow);
+    }
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public ServiceDesk.AdminPage<Appeal> appealPage(Object principal,int page,int size,boolean pendingOnly){
+        admin(principal);
+        ServiceDesk.validatePage(page,size);
+        String from="""
+            FROM service_ticket t JOIN service_account_restriction r ON r.id=t.restriction_id
+            JOIN user_account u ON u.id=r.user_id
+            WHERE t.category='APPEAL' AND (NOT ? OR t.status IN ('RECEIVED','REVIEWING'))
+            """;
+        long total=db.queryForObject("SELECT count(*) " + from,Long.class,pendingOnly);
+        var rows=db.query("""
+            SELECT t.id,t.restriction_id,t.content,t.status,t.response,t.created_at,r.user_id,u.login_id
+            """ + from + " ORDER BY t.id DESC LIMIT ? OFFSET ?",this::appealRow,pendingOnly,size,(long)page*size);
+        return ServiceDesk.AdminPage.of(rows,page,size,total);
     }
     @Transactional
     public Appeal decide(Object principal,long ticketId,@Valid Decision input){

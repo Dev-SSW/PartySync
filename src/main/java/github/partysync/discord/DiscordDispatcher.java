@@ -43,9 +43,10 @@ public class DiscordDispatcher {
         db.update("""
             UPDATE discord_delivery SET state=CASE WHEN message_id IS NULL THEN 'AMBIGUOUS'
                 WHEN attempts>=? THEN 'FAILED' ELSE 'PENDING' END,
+                retryable_failure=message_id IS NOT NULL AND attempts>=?,
                 due_at=now(),lease_token=NULL,lease_until=NULL,updated_at=now()
             WHERE state='LEASED' AND lease_until<now()
-            """,MAX_ATTEMPTS);
+            """,MAX_ATTEMPTS,MAX_ATTEMPTS);
         for(int i=0;i<10;i++){
             UUID lease=UUID.randomUUID();
             var jobs=db.queryForList("""
@@ -93,7 +94,7 @@ public class DiscordDispatcher {
         }catch(RuntimeException ignored){finish(group,source,generation,lease,"FAILED",0);return;}
         if(result.status()>=200&&result.status()<300&&result.messageId()!=null){
             db.update("""
-                UPDATE discord_delivery SET message_id=?,sent_version=?,attempts=0,
+                UPDATE discord_delivery SET message_id=?,sent_version=?,attempts=0,retryable_failure=false,
                     state=CASE WHEN desired_version>? THEN 'PENDING' ELSE 'IDLE' END,
                     lease_token=NULL,lease_until=NULL,due_at=now(),updated_at=now()
                 WHERE group_id=? AND source_id=? AND generation=? AND lease_token=?
@@ -107,22 +108,39 @@ public class DiscordDispatcher {
             // never permanently disable unrelated future jobs. Honor normal limits.
             long cooldown=Math.max(1,Math.min(delay,86400));
             db.update("""
-                UPDATE discord_connection SET blocked_until=greatest(blocked_until,now()+(? * interval '1 second'))
-                WHERE (group_id=? AND generation=?) OR ?
-                """,cooldown,group,generation,result.global());
-            finish(group,source,generation,lease,attempts<MAX_ATTEMPTS&&delay<=86400?"PENDING":"FAILED",cooldown);
+                UPDATE discord_connection c SET blocked_until=greatest(c.blocked_until,now()+(? * interval '1 second'))
+                WHERE ((c.group_id=? AND c.generation=?) OR (c.group_id<>? AND ?))
+                    AND EXISTS (
+                        SELECT 1 FROM discord_delivery d
+                        WHERE d.group_id=? AND d.source_id=? AND d.generation=? AND d.lease_token=?
+                    )
+                """,cooldown,group,generation,group,result.global(),group,source,generation,lease);
+            if(message!=null && delay<=86400) finishPatchRetry(group,source,generation,lease,version,attempts,cooldown);
+            else finish(group,source,generation,lease,attempts<MAX_ATTEMPTS&&delay<=86400?"PENDING":"FAILED",cooldown);
         }else if(message==null&&(result.status()==0||result.status()>=500||(result.status()>=200&&result.status()<300))){
             finish(group,source,generation,lease,"AMBIGUOUS",0);
-        }else if(message!=null&&(result.status()==0||result.status()>=500)&&attempts<MAX_ATTEMPTS){
-            finish(group,source,generation,lease,"PENDING",Math.min(120,5L<<(attempts-1)));
+        }else if(message!=null&&(result.status()==0||result.status()>=500)){
+            finishPatchRetry(group,source,generation,lease,version,attempts,Math.min(120,5L<<(attempts-1)));
         }else{
             // 404, 401, 403 and all other terminal responses never recreate the message.
             finish(group,source,generation,lease,"FAILED",0);
         }
     }
+
+    private void finishPatchRetry(long group,long source,UUID generation,UUID lease,long version,int attempts,long delay) {
+        boolean exhausted = attempts >= MAX_ATTEMPTS;
+        db.update("""
+            UPDATE discord_delivery SET state=CASE WHEN desired_version>? OR NOT ? THEN 'PENDING' ELSE 'FAILED' END,
+              attempts=CASE WHEN desired_version>? THEN 0 ELSE attempts END,
+              retryable_failure=desired_version=? AND ?,due_at=now()+(? * interval '1 second'),
+              lease_token=NULL,lease_until=NULL,updated_at=now()
+            WHERE group_id=? AND source_id=? AND generation=? AND lease_token=?
+            """,version,exhausted,version,version,exhausted,delay,group,source,generation,lease);
+    }
+
     private void finish(long group,long source,UUID generation,UUID lease,String state,long delay){
         db.update("""
-            UPDATE discord_delivery SET state=?,due_at=now()+(? * interval '1 second'),
+            UPDATE discord_delivery SET state=?,retryable_failure=false,due_at=now()+(? * interval '1 second'),
                 lease_token=NULL,lease_until=NULL,updated_at=now()
             WHERE group_id=? AND source_id=? AND generation=? AND lease_token=?
             """,state,delay,group,source,generation,lease);

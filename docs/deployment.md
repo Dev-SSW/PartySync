@@ -62,24 +62,24 @@ Compose의 파일 기반 secret은 서비스별로 허용한 파일만 `/run/sec
 3. 서버 IP에 DNS를 연결하고 TCP 80/443을 Caddy에 허용한다. SSH는 관리자가 승인한 접근 범위로 제한한다. 5432/8080은 외부 방화벽에도 열지 않는다. 기존 로컬 DB 데이터는 옮기지 않는다.
 4. shared/.env.prod와 두 secret 파일, 서버의 GHCR 읽기 권한을 준비한다. COMPOSE_PROJECT_NAME은 초기부터 고정한다. 예시의 replace 값은 실제 승인한 값으로 바꾼다.
 5. GitHub production Environment와 수동 배포 gate를 설정한 뒤, 게시된 40자 main SHA를 선택해 배포를 승인한다. 워크플로는 해당 SHA의 `compose.prod.yaml`, `deploy/`만 releases/SHA로 보내고 shared의 비밀값·백업·상태를 유지한다.
-6. 배포 스크립트는 이미지 revision label을 확인하고 DB를 no-recreate로 시작한다. 기존 public 테이블이 있으면 pg_dump 백업에 성공해야 앱을 갱신한다. Flyway가 실패하거나 health가 통과하지 않으면 실패 처리한다.
+6. 배포 워크플로는 성공한 이미지 게시 실행의 아티팩트와 해당 main push CI 실행을 확인한다. 배포 스크립트는 OCI digest로 두 이미지를 내려받고 revision·source 레이블을 확인한 뒤 DB를 no-recreate로 시작한다. 기존 public 테이블이 있으면 pg_dump 백업에 성공해야 앱을 갱신한다. Flyway가 실패하거나 health가 통과하지 않으면 실패 처리한다.
 7. 외부 브라우저에서 인증서 체인·HTTPS 접속과 HTTP→HTTPS 전환을 확인한다. `/healthz`, SPA 새로고침, API JSON 응답도 확인한다. 실제 DNS/80/443/ACME 확인 전에는 HTTPS 완료가 아니다.
 8. HTTPS가 정상임을 확인한 뒤 HSTS_ENABLED=true로 변경하고 Caddy 컨테이너만 재생성한다. 초기 정책은 max-age=31536000이며 includeSubDomains/preload는 사용하지 않는다. HSTS 활성화 후 TLS 장애의 영향은 장기 지속될 수 있다.
 
-승인한 서버에서 수동으로 같은 절차를 실행할 수도 있다.
+승인한 서버에서 수동으로 실행하기 전에 GitHub에서 `python3 deploy/resolve-release.py Dev-SSW/PartySync VERIFIED_SHA`로 CI와 연결된 두 digest 참조를 확인한다. 게시 아티팩트가 없거나 만료됐으면 수동 배포를 중단한다.
 
 ```bash
 export PARTYSYNC_ENV_FILE=/opt/partysync/shared/.env.prod
 export BACKUP_DIR=/opt/partysync/shared/backups
 export STATE_DIR=/opt/partysync/shared/state
-bash /opt/partysync/releases/VERIFIED_SHA/deploy/deploy.sh VERIFIED_SHA
+bash /opt/partysync/releases/VERIFIED_SHA/deploy/deploy.sh VERIFIED_SHA "$VERIFIED_BACKEND_IMAGE" "$VERIFIED_WEB_IMAGE"
 ```
 
 배포 동시 실행은 flock으로 막는다. PostgreSQL 컨테이너는 앱 재배포 시 강제로 재생성하지 않는다. PostgreSQL 메이저/이미지 업그레이드는 백업·호환성 확인을 거친 별도 작업이다. 정적 파일은 Caddy 이미지 안에 있으며 Vite/Node 개발 서버를 운영에서 띄우지 않는다.
 
 ## 재배포와 롤백
 
-CI가 통과하고 게시된 새 main SHA로 같은 수동 워크플로를 실행한다. shared/state/current는 최종 health 및 HTTPS 확인이 성공한 SHA이고, previous는 직전 안정 SHA다. 실패 시 자동 DB 초기화나 자동 다운그레이드를 하지 않는다. `docker compose ps`, `logs --tail 100 backend`로 원인을 확인하되 요청/SQL bind/debug 로그는 켜지 않는다.
+CI가 통과하고 게시된 새 main SHA로 같은 수동 워크플로를 실행한다. 워크플로는 동일 저장소 main push의 지정 CI 성공 결과와 정확한 SHA를 확인한다. `shared/state/deployment.json`에는 시도한 SHA, 결과·단계, 관측된 컨테이너 revision·health, 마지막 성공 SHA와 직전 성공 SHA가 기록된다. `current`와 `previous`는 성공한 배포에서 갱신한다. 실패 시 자동 DB 초기화나 자동 다운그레이드를 하지 않는다. `docker compose ps`, `logs --tail 100 backend`로 원인을 확인하되 요청/SQL bind/debug 로그는 켜지 않는다.
 
 이전 이미지로의 복구도 해당 SHA를 지정한 수동 배포다. **이전 앱과 현재 DB 스키마의 호환성을 먼저 확인해야 한다.** 코드 롤백은 Flyway 마이그레이션 롤백이 아니다. 적용된 V1~V3를 수정/삭제하거나 Flyway clean, repair, ignore 옵션으로 검증을 우회하지 않는다. 이전 버전이 현재 스키마를 지원하지 않으면 호환 수정 릴리스 또는 승인한 데이터 복구 절차를 택한다.
 
@@ -95,11 +95,46 @@ BACKUP_DIR=/opt/partysync/shared/backups \
 bash /opt/partysync/releases/VERIFIED_SHA/deploy/backup.sh
 ```
 
-pg_dump custom format, no-owner/no-acl로 일관된 DB 스냅샷을 만든다. 임시 파일과 archive 목록 검사를 통과한 뒤 원자적으로 이름을 바꾸고 SHA-256 checksum을 기록한다. 백업 디렉터리 0700, 파일 0600이다. 기본 보관은 14일이며 BACKUP_RETENTION_DAYS로 조정한다. 오래된 `partysync-*.dump`와 checksum만 이 디렉터리 안에서 정리한다. 백업에는 계정 해시·일정·게시글 등 민감 데이터가 있으므로 접근을 제한한다.
+pg_dump custom format, no-owner/no-acl로 일관된 DB 스냅샷을 만든다. 비공개 임시 파일에서 아카이브 검사와 SHA-256 계산을 마친 뒤 체크섬을 먼저 공개하고 마지막에 덤프 이름을 공개한다. 예약 검증은 두 파일이 모두 있는 최신 덤프를 선택한 뒤 복원 전에 체크섬을 검증한다. 기존 덤프와 체크섬 쌍도 사용할 수 있다. 백업 디렉터리 0700, 파일 0600이다. 기본 보관은 14일이며 `BACKUP_RETENTION_DAYS`로 조정한다. 오래된 `partysync-*.dump`와 체크섬만 이 디렉터리 안에서 정리한다.
+
+수동 실행과 예약 실행은 공유 `.env.prod`에서 `BACKUP_RETENTION_DAYS`와 `BACKUP_EXPORT_HOOK`를 읽는다. 설정은 `이름=값` 형식 또는 값 전체를 작은따옴표나 큰따옴표로 감싼 한 줄을 지원한다. 변수를 확장하거나 한 줄 끝의 주석을 해석하지 않는다. 동일 설정이 여러 줄이면 마지막 줄을 적용하며 프로세스 환경에서 명시한 값이 우선한다. 보관 일수는 1~9999의 정수다.
+
+PostgreSQL 준비 확인은 앱 전용 역할로 접속할 수 있어야 통과한다. 비어 있는 볼륨의 초기화는 첫 시작에 한 번 실행된다. 초기 역할 생성에 실패하면 오류를 조사한 뒤 해당 환경의 복구 절차를 따른다.
 
 cron 또는 systemd timer로 매일 실행한다. 예를 들어 관리자가 검토한 절대 경로와 고정 SHA를 사용해 새벽 백업 작업을 등록한다. 스케줄을 실제 등록하는 것은 서버 관리자의 작업이다. 성공/실패 알림과 남은 디스크도 함께 점검한다.
 
-같은 서버의 파일만으로 장애에 대비할 수 없다. `BACKUP_EXPORT_HOOK`에 관리자가 만든 실행 파일의 절대 경로를 지정하면 archive와 checksum 경로를 인자로 호출한다. 이 파일에서 age 등으로 암호화해 승인한 외부 저장소로 복제하고 복구를 주기적으로 확인한다. hook 실패는 백업/배포 실패로 처리한다. 백업 스크립트는 cloud 계정이나 저장소를 생성하지 않으며 임의 문자열을 eval하지 않는다.
+같은 서버의 파일만으로 장애에 대비할 수 없다. `BACKUP_EXPORT_HOOK`에 관리자가 만든 실행 파일의 절대 경로를 지정하면 archive와 checksum 경로를 인자로 호출한다. 이 파일에서 age 등으로 암호화해 승인한 외부 저장소로 복제하고 복구를 주기적으로 확인한다. hook 실패는 백업/배포 실패로 처리한다. 로컬 새 백업의 체크섬을 확인한 경우 보존 정리를 수행하며, 새 쌍과 마지막 정상 백업 쌍을 남긴다. 기존 백업에 기록이 없으면 체크섬이 유효한 마지막 로컬 쌍을 보호한다. 백업 스크립트는 임의 문자열을 실행하지 않는다.
+
+### 독립 삭제 이력 설정과 재해 복구
+
+운영 배포 전에 `ERASURE_JOURNAL_DIR`을 복원 대상 DB와 장애 범위가 분리된 기존 외부 저장소의 지연 없이 일관된 파일시스템 경로로 지정한다. 컨테이너 UID 10001에 전용 디렉터리 읽기·쓰기 권한을 부여한다. 볼륨은 파일 잠금, 원자적 rename, 파일 및 디렉터리 fsync를 지원해야 한다. 기존 외부 저장소가 이 조건을 제공하는지 운영자가 확인한다. 운영 서버와 같은 디스크의 경로만으로는 서버 손실에 대비할 수 없다.
+
+처음 전용 저장소를 설정할 때만, 해당 디렉터리 소유자로 아래 명령을 실행한다. 기존 파일·기록이 누락됐다면 초기화 대신 복구를 중단하고 최신 권위본을 확인한다.
+
+```bash
+python3 -c 'import os,sys,uuid; os.umask(0o077); f=open(sys.argv[1]+"/journal.tsv","x",encoding="utf-8"); f.write("1\t%s\t1970-01-01T00:00:00Z\t0\t0\t0\n"%uuid.uuid4()); f.flush(); os.fsync(f.fileno()); f.close(); d=os.open(sys.argv[1],os.O_RDONLY); os.fsync(d); os.close(d)' "$ERASURE_JOURNAL_DIR"
+```
+
+삭제 이력에는 불변 계정 UUID, 처리 유형 및 시각, 순번과 확정 상태만 남긴다. DB 커밋 전에 대기 상태를 보존하고 같은 트랜잭션에 확인용 행을 기록한다. 커밋 후 외부 상태 확정에 실패하면 대기 상태가 남고 재개 검사가 실패한다. 백업은 스냅샷 이전의 이력 체크포인트를 `.dump.erasures`에 넣는다. 기존 `BACKUP_EXPORT_HOOK`은 **체크포인트와 체크섬**, **덤프와 체크섬**의 두 쌍을 각각 받는다. 기존 훅이 확장자를 제한한다면 두 쌍을 암호화해 함께 가져올 수 있는지 운영자가 먼저 확인한다. 체크포인트는 최신 삭제 이력의 대체물이 아니다.
+
+1. 복구 중에는 서비스 트래픽과 발송을 중단한다. 최신 권위 이력의 저장소와 연속성이 확인된 V53 이후 백업을 사용한다. 첫 배포 후 이력 연결이 완료된 상태에서 새 백업을 만든다. V53 이전 백업은 불변 식별자 및 체크포인트가 없으므로 자동 복구 대상으로 승인할 수 없다.
+2. `bash deploy/restore-check.sh <덤프>`로 덤프와 체크포인트 체크섬, 백업 시점, 이력 식별자 및 순번을 확인한다. 복원은 기존 스크래치 DB만 사용하며 별도 오프라인 프로세스가 같은 탈퇴 경로로 이력을 재적용한다. 파티장 권한 등 현재 데이터와 충돌하거나 이력 확인·재적용에 실패하면 서비스 재개를 보류한다.
+3. 운영 재해 복구 시 승인된 검증 DB를 서비스에 연결하기 전에 정상 시작 검사가 통과해야 한다. 백업 이후 삭제 계정의 로그인·복원 불가, 승인된 익명화 상태 및 동일 ID로 재가입한 계정 유지를 확인한다. 보존한 연락처나 콘텐츠 원문을 별도 기록하지 않는다.
+4. 대기 기록은 DB가 확정 커밋한 영수증으로만 복구할 수 있다. 원본 운영 DB의 권위가 확인된 복구 세션에서 아래 명령을 사용할 수 있다. 증거가 없는 대기 기록은 실패를 유지한다.
+
+```bash
+docker compose --env-file deploy/.env.prod -f compose.prod.yaml run --rm --no-deps --pull never \
+  erasure-recovery --app.erasure.mode=reconcile-committed
+```
+
+외부·로컬 저장소를 모두 포함해 실제 복원 가능한 가장 오래된 백업의 **시작 시각**을 확인한 뒤 이력 정리 기준을 전진시킨다. 외부 보관 목록이 확인되지 않으면 기준을 전진시키지 않는다. 예를 들어 승인된 시작 시각을 `OLDEST_RECOVERABLE_BACKUP_AT`에 ISO-8601 UTC로 넣고, 권위 DB에서 다음을 실행한다. 기준보다 오래된 백업의 자동 재적용은 차단된다.
+
+```bash
+docker compose --env-file deploy/.env.prod -f compose.prod.yaml run --rm --no-deps --pull never \
+  erasure-recovery --app.erasure.mode=prune "--app.erasure.boundary=$OLDEST_RECOVERABLE_BACKUP_AT"
+```
+
+계정 접근·파티 세션은 Asia/Seoul 03:35에 최대 200개씩 정리한다. 만료 또는 폐기 후 30일 경계에 도달한 세션 중 갱신 잠금이 걸린 세션이나 유효한 자동 로그인·푸시 구독 등이 참조하는 부모를 유지한다. 로그인 유지 기간과 만료된 복원 토큰의 기존 정리 유예 기간은 그대로 적용한다.
 
 ### 복구 검증
 
@@ -143,8 +178,8 @@ Windows에서는 Git Bash 경로를 PARTYSYNC_BASH에 지정할 수 있다. 이�
 
 - 매일 04:30 KST (최대 10분 무작위 지연): 기존 `backup.sh`를 이용해 PostgreSQL 논리 백업을 만들고 SHA-256을 기록한다. 로컬 보관 기본값 14일, 기존 스크립트 정책을 유지한다.
 - 매주 일요일 05:30 KST (최대 5분 무작위 지연): 최신 **48시간 이내** 백업의 체크섬을 검사하고 기존 `restore-check.sh`로 임시 DB에 복원·간단한 테이블 조회 후 삭제한다. **운영 DB에는 복원하지 않는다.**
-- 기존 `shared/state/deploy.lock`을 함께 사용하여 배포·자동 백업·복원 검사 간 동시 실행을 방지한다. `shared/state/current`의 성공한 배포 SHA를 잠금 후 읽어 해당 릴리스의 스크립트만 실행한다.
-- 파일시스템 여유 최소 512MiB, 복원 시 Docker 데이터 위치에 최소 1GiB, MemAvailable 128MiB, 자동 복원 대상 덤프 최대 32MiB. 초과/부족 시 조용히 강행하지 않고 실패 로그를 남긴다. 1GB RAM 장비에서 실시간 부하를 완전히 없애지는 못한다.
+- 기존 `shared/state/deploy.lock`을 함께 사용하여 배포·자동 백업·복원 검사 간 동시 실행을 방지한다. 잠금 후 `current`를 읽고 배포 상태가 불완전하면 예약 백업과 복원 검증을 중단한다. 이 상태 검사를 사용하려면 안정화 릴리스가 성공한 뒤 아래 설치 절차로 공유 유지보수 스크립트를 갱신한다.
+- 파일시스템 여유 최소 512MiB, 복원 시 Docker 데이터 위치에 최소 1GiB, 오프라인 삭제 재적용을 위한 MemAvailable 512MiB, 자동 복원 대상 덤프 최대 32MiB. 초과·부족 시 실패 로그를 남기고 건너뛴다. 1GB RAM 장비는 승인된 운영 시간에 복원 가능 여부를 확인한다.
 - systemd 작업은 `ubuntu` 계정으로 동작하며 `Nice=15`, `IOSchedulingClass=idle`을 적용한다. Docker 엔진/DB 컨테이너 내부 자원 사용은 별도이므로 작업 후 `docker stats`, 로그, OOM 여부를 확인한다.
 - 정기 백업과 복원 검증은 별도 유료 OCI 리소스를 생성하지 않는다. 그러나 동일 OCI 서버의 로컬 덤프는 서버/볼륨 손실에서 보호하지 못한다. 암호화된 외부 백업은 별도 승인 후 구성한다.
 
@@ -173,7 +208,7 @@ systemctl list-timers --all --no-pager partysync-db-backup.timer partysync-db-re
 sudo journalctl -u partysync-db-backup.service -u partysync-db-restore-check.service --since today --no-pager
 ```
 
-실제 복원 검증은 운영 중인 PostgreSQL 컨테이너에 **임시 테스트 데이터베이스**를 생성하므로 한가한 시간에 최초 수동 테스트를 실시한다. 최신 백업 체크섬과 `pg_restore --exit-on-error`가 모두 통과해야 한다. 실패 또는 작업 시간 초과로 임시 DB가 남았는지는 담당자가 점검해야 하며 운영 DB에 자동 복원·삭제를 실행하지 않는다. `partysync_restore_*_test` 이름의 잔여 검증 DB를 임의로 삭제하지 말고 작업 로그와 실제 사용 중 여부를 먼저 확인한다. 설치된 systemd 유닛은 서버 로컬에 존재하므로 새 버전의 타이머 정책이 바뀌면 재설치한다.
+실제 복원 검증은 운영 중인 PostgreSQL 컨테이너에 **임시 테스트 데이터베이스**를 생성하므로 한가한 시간에 최초 수동 테스트를 실시한다. 최신 백업 체크섬과 `pg_restore --exit-on-error`가 모두 통과해야 한다. 실패 또는 작업 시간 초과로 임시 DB가 남았는지는 담당자가 점검해야 하며 운영 DB에 자동 복원·삭제를 실행하지 않는다. `partysync_restore_*_test` 이름의 잔여 검증 DB를 임의로 삭제하지 말고 작업 로그와 실제 사용 중 여부를 먼저 확인한다. 새 복원 요청에는 생성 시작 한도 10분을 적용한다. 컨테이너 잠금 아래에서 이 한도가 지난 새 형식의 취소 표식만 정리한다. 기존 형식 표식은 이전 요청을 보호하기 위해 컨테이너의 임시 파일 수명을 따른다. 설치된 systemd 유닛은 서버 로컬에 존재하므로 새 버전의 타이머 정책이 바뀌면 재설치한다.
 
 **운영 종료/보류**
 

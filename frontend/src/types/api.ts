@@ -44,10 +44,13 @@ export interface WeeklySlot extends Slot {
 }
 export interface WeeklySchedule {
   slots: WeeklySlot[]
+  revision?: number
 }
 export interface OverrideSchedule {
   date: string
   slots: Slot[]
+  revision?: number
+  present?: boolean
 }
 export interface AvailableHoursResult extends OverrideSchedule {
   source: 'WEEKLY' | 'OVERRIDE'

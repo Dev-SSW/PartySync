@@ -1,6 +1,7 @@
 package github.partysync.account;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.*;
@@ -18,4 +19,8 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from UserSession s where s.id=:id")
     Optional<UserSession> findLocked(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from UserSession s where s.user.id=:userId order by s.id")
+    List<UserSession> findAllLockedForAccount(Long userId);
 }

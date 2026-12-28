@@ -48,6 +48,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     @Query("select m from GroupMember m where m.id = :memberId")
     Optional<GroupMember> findForAvailabilityUpdate(@Param("memberId") Long memberId);
 
+    @Query("select m.role from GroupMember m where m.id=:memberId and m.group.id=:groupId and m.active=true")
+    Optional<GroupRole> findActiveRole(Long groupId, Long memberId);
+
     @Query("select m from GroupMember m where m.group.id=:groupId and m.active=true")
     List<GroupMember> findAllByGroupId(Long groupId);
 

@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useParams } from 'react-router-dom'
-import { api, AUTH_INVALID, isTemporaryError } from '../../api/client'
+import { api, ApiError, AUTH_INVALID, isTemporaryError } from '../../api/client'
 import type { Membership } from '../../types/api'
-import { inviteHash, readSessions, STORAGE_KEY, writeSessions, type Session } from './storage'
+import { inviteHash, readSessions, STORAGE_KEY, updatePartySessions, writeSessions, type Session } from './storage'
 import { Feedback, Loading } from '../../components/Feedback'
 import { AccountProvider } from '../account/AccountAuth'
 import { useAccount } from '../account/AccountAuth'
 import { accountApi } from '../../api/account'
+import { accountGeneration, readAccount } from '../account/accountStorage'
 import { PARTY_CHANGED, PARTY_EVENT_KEY, clearDeletedDefaultParty, type PartyChange } from '../party/partyChanges'
 
 interface AuthState {
@@ -60,10 +61,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const changed = (event: Event) => {
       const value = (event as CustomEvent<PartyChange>).detail
       if (!value || !Number.isSafeInteger(value.groupId) || value.groupId < 1) return
-      const next = (value.deleted || value.left) ? readSessions().filter(s => s.groupId !== value.groupId)
-        : readSessions().map(s => s.groupId === value.groupId && typeof value.name === 'string' ? { ...s, name: value.name } : s)
-      try { writeSessions(next) } catch { /* preserve in-memory state */ }
-      setSessions(next)
+      const before = readSessions()
+      const visible = before.find(s => s.groupId === value.groupId)
+      const update = (session: Session) => {
+        if (session.groupId !== value.groupId) return session
+        if (value.deleted) return null
+        if (value.left) return value.accountUserId === (session.accountUserId ?? null) ? null : session
+        return typeof value.name === 'string' && value.name !== session.name ? { ...session, name: value.name } : session
+      }
+      if (value.left && !value.deleted && (!visible || update(visible))) return
+      try {
+        updatePartySessions(update)
+        setSessions(readSessions())
+      } catch {
+        setSessions(before.flatMap(session => update(session) ?? []))
+      }
       if (value.deleted || value.left) {
         try { if (value.deleted) clearDeletedDefaultParty(value.groupId) } catch { /* launch revalidates inaccessible defaults */ }
         void client.cancelQueries({ queryKey: ['group', value.groupId] })
@@ -102,7 +114,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [client])
   async function remember(data: Membership, code?: string, accountUserId?: number) {
+    const generation = accountGeneration()
     const hash = code ? await inviteHash(code) : readSessions().find(s => s.groupId === data.group.groupId)?.inviteHash
+    if (accountUserId !== undefined && (generation !== accountGeneration() || readAccount()?.user.userId !== accountUserId))
+      throw new ApiError(409, 'ACCOUNT_CHANGED', 'Authentication session changed')
     const session: Session = {
       groupId: data.group.groupId,
       token: data.memberAccessToken,
@@ -147,8 +162,10 @@ export function RequireMember() {
   const recovery = useQuery({
     queryKey: ['member-recovery', groupId, account.account?.revision],
     enabled: !session && account.ready, retry: false,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
+      const generation = accountGeneration()
       const membership = await accountApi.enter(account.credentials!, Number(groupId))
+      if (signal.aborted || generation !== accountGeneration()) return false
       await remember(membership, undefined, account.account!.user.userId)
       return true
     },

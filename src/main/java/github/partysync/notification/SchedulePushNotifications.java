@@ -22,8 +22,9 @@ public class SchedulePushNotifications {
     private final ObjectMapper json;
     private final PushDeliveryRules rules;
     private final PushDispatchWakeup wakeup;
-    public SchedulePushNotifications(JdbcTemplate jdbc, PushGateway gateway, ObjectMapper json,PushDeliveryRules rules, PushDispatchWakeup wakeup) {
-        this.jdbc=jdbc; this.gateway=gateway; this.json=json; this.rules=rules; this.wakeup=wakeup;
+    private final PushSubscriptions subscriptions;
+    public SchedulePushNotifications(JdbcTemplate jdbc, PushGateway gateway, ObjectMapper json,PushDeliveryRules rules, PushDispatchWakeup wakeup, PushSubscriptions subscriptions) {
+        this.jdbc=jdbc; this.gateway=gateway; this.json=json; this.rules=rules; this.wakeup=wakeup; this.subscriptions=subscriptions;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -79,7 +80,7 @@ public class SchedulePushNotifications {
     private void deliver(Delivery delivery) {
         // The first change opens a bounded 30-second batching window.
         var rows=jdbc.queryForList("""
-            select s.endpoint,s.p256dh,s.auth,a.nickname,a.group_id,g.name,m.id AS recipient_id,m.user_id
+            select s.endpoint,s.p256dh,s.auth,s.revision,a.nickname,a.group_id,g.name,m.id AS recipient_id,m.user_id
             from push_subscription s join group_member m on m.id=s.group_member_id
             join group_member a on a.id=? and a.group_id=m.group_id
             left join notification_push_preference pref on pref.member_id=m.id and pref.category='SCHEDULE'
@@ -105,7 +106,7 @@ public class SchedulePushNotifications {
                     "SCHEDULE_CHANGED",row.get("group_id"),row.get("name"),row.get("user_id"),recipient));
             int status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),(String)row.get("auth"),payload);
             if (status==404 || status==410) {
-                jdbc.update("delete from push_subscription where id=?",delivery.subscriptionId());
+                if (!subscriptions.removeIfCurrent(delivery.subscriptionId(), ((Number)row.get("revision")).longValue())) retry(delivery);
             } else if (status>=200 && status<300) {
                 complete(delivery);
             }

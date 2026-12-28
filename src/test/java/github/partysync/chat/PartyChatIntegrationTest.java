@@ -84,6 +84,21 @@ class PartyChatIntegrationTest {
         assertThat(db.queryForObject("select count(*) from party_chat_message",Integer.class)).isEqualTo(1);
     }
 
+    @Test void messageStateExcludesExpiredMessagesAndRefreshesDepartedAuthorNames() throws Exception {
+        long expired=send(owner,"Expired",UUID.randomUUID());
+        long retained=send(first,"Retained",UUID.randomUUID());
+        long outside=send(foreign,"Outside",UUID.randomUUID());
+        db.update("update party_chat_message set created_at=now()-interval '7 months' where id=?",expired);
+        groups.leave(first.groupId,firstPrincipal);
+        var request=Map.of("messageIds",List.of(expired,retained,outside));
+        mvc.perform(body(auth(post(path(owner)+"/messages/state"),owner),request))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].messageId").value(retained))
+            .andExpect(jsonPath("$[0].authorNickname").value("탈퇴한 사용자"));
+        mvc.perform(body(auth(post(path(owner)+"/messages/state"),foreign),request))
+            .andExpect(status().isForbidden());
+    }
+
     @Test void latestFiftyAndBidirectionalCursorReturnSortedNonoverlappingPages() throws Exception {
         for(int i=0;i<54;i++)
             chats.send(first.groupId,firstPrincipal,

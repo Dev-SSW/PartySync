@@ -12,9 +12,14 @@ import { Feedback } from '../components/Feedback'
 
 export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: number }) {
   const account = useAccount(), { sessions } = useAuth(), navigate = useNavigate()
-  const [open, setOpen] = useState(false), trigger = useRef<HTMLButtonElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const adminMenu = useServiceAdminMenu()
   const location = useLocation()
+  const menuScope = `${location.key}:${account.account?.user.userId}:${account.credentials?.generation}`
+  const [openedFor, setOpenedFor] = useState<string | null>(null)
+  const open = openedFor === menuScope
+  if (openedFor !== null && !open) setOpenedFor(null)
+  const setOpen = (value: boolean) => setOpenedFor(value ? menuScope : null)
   const authScreen = /^\/(login|register|join|recover)(\/|$)/.test(location.pathname) || location.pathname === '/groups/new'
     || location.pathname === '/account/recovery/welcome' || location.pathname === '/account/recovery/issued'
   const name = nickname || (account.ready ? account.account!.user.loginId : '비회원')
@@ -35,7 +40,7 @@ export function AppHeader({ nickname, groupId }: { nickname?: string; groupId?: 
         {!account.ready && !groupId && !sessions.length && <Link className="button small" to="/login">로그인</Link>}
         <HeaderInstall />
         <NotificationBell groupId={groupId} />
-        <button type="button" ref={trigger} className="profile-trigger" aria-label="프로필 메뉴" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <button type="button" ref={trigger} className="profile-trigger" aria-label="프로필 메뉴" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className="profile-avatar" aria-hidden="true">{name.slice(0, 1)}</span><span className="profile-name">{name}</span><ChevronDown size={16} />
         </button>
       </nav>

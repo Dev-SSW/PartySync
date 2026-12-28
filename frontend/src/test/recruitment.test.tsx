@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
-import { RecruitmentList, RecruitmentDetail, RecruitmentForm } from '../features/recruitment/Recruitment'
+import { RecruitmentList, RecruitmentDetail, RecruitmentForm, RecruitmentCreateModal } from '../features/recruitment/Recruitment'
 
 const session={groupId:1,token:'A'.repeat(43),revision:'test',name:'Test Party'}
 vi.mock('../features/member/Auth',()=>({
@@ -18,12 +18,13 @@ const base={recruitmentId:100,groupId:1,authorMemberId:10,authorNickname:'Owner'
   capacity:2,participatingCount:0,availableSeats:2,status:'OPEN',myResponse:null,
   participants:[],version:0,createdAt:'2026-12-06T09:00:00Z',updatedAt:'2026-12-06T09:00:00Z'}
 function setup(path='/groups/1', full=false, scenario: {
-  initialGetFails?: boolean; backgroundGetFails?: boolean; conflictOnEdit?: boolean; conflictOnVote?: boolean; instantDeadline?: string
+  initialGetFails?: boolean; backgroundGetFails?: boolean; conflictOnEdit?: boolean; conflictOnVote?: boolean; instantDeadline?: string; pendingVote?: Promise<void>
 } = {}) {
   let item={...base,closeReason:null as null | string,myResponse:null as null | string,status:full?'FULL':'OPEN',
     ...(scenario.instantDeadline?{recruitmentType:'INSTANT',authorMemberId:11,responseDeadline:scenario.instantDeadline}:{})}
   let lastKey=''
   let detailGets=0
+  const second={...base,recruitmentId:101,title:'두 번째 모임'}
   const fetch=vi.fn(async (url:string,options:RequestInit={})=>{
     const u=new URL(url,'https://example.test'),p=u.pathname
     const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status})
@@ -42,6 +43,7 @@ function setup(path='/groups/1', full=false, scenario: {
       return reply(item,201)
     }
     if(p==='/api/groups/1/recruitments/100/my-response' && options?.method==='PUT') {
+      await scenario.pendingVote
       if(scenario.conflictOnVote){item={...item,status:'CLOSED'};return reply({code:'RECRUITMENT_CLOSED'},409)}
       const selected=(JSON.parse(options.body as string) as {response:string}).response
       item={...item,myResponse:selected,participatingCount:selected==='PARTICIPATING'?1:0,
@@ -65,6 +67,9 @@ function setup(path='/groups/1', full=false, scenario: {
         return reply({code:'TEMPORARY_UNAVAILABLE'},503)
       return reply(item)
     }
+    if(p==='/api/groups/1/recruitments/101') return reply(second)
+    if(p==='/api/groups/1/recruitments/calendar')
+      return reply([{date:'2030-01-01',count:2,meetings:[item,second]}])
     throw new Error('Unexpected '+url)
   })
   vi.stubGlobal('fetch',fetch)
@@ -73,6 +78,7 @@ function setup(path='/groups/1', full=false, scenario: {
   const router=createMemoryRouter([
     {path:'/groups/:groupId',element:<><UnsavedNavigationGuard/><RecruitmentList/></>},
     {path:'/groups/:groupId/recruitments/new',element:<><UnsavedNavigationGuard/><RecruitmentForm/></>},
+    {path:'/groups/:groupId/calendar',element:<><UnsavedNavigationGuard/><RecruitmentCreateModal selectedDate="2030-01-01" listOnly onClose={()=>{}}/></>},
     {path:'/groups/:groupId/recruitments/:id',element:<><UnsavedNavigationGuard/><RecruitmentDetail/></>},
     {path:'/groups/:groupId/recruitments/:id/edit',element:<><UnsavedNavigationGuard/><RecruitmentForm editing/></>}
   ],{initialEntries:[path]})
@@ -80,6 +86,22 @@ function setup(path='/groups/1', full=false, scenario: {
   return {fetch,getLastKey:()=>lastKey,client,detailGets:()=>detailGets,
     changeRemote:(updates:Partial<typeof item>)=>{item={...item,...updates}}}
 }
+
+it('모임 응답 대기 중 다른 모임을 선택해도 선택한 모임의 캐시를 바꾸지 않는다', async () => {
+  let release!: () => void
+  const pendingVote=new Promise<void>(resolve=>{release=resolve})
+  const {client,fetch}=setup('/groups/1/calendar',false,{pendingVote})
+  await userEvent.click(await screen.findByRole('button',{name:/토요일 저녁 게임/}))
+  await userEvent.click(await screen.findByRole('button',{name:'참여'}))
+  await waitFor(()=>expect(fetch.mock.calls.some(([url])=>url.endsWith('/100/my-response'))).toBe(true))
+  await userEvent.click(screen.getByRole('button',{name:/두 번째 모임/}))
+  await screen.findByRole('heading',{name:'두 번째 모임'})
+  await act(async()=>{release()})
+  const key=['group',1,'test','recruitments','detail']
+  await waitFor(()=>expect(client.getQueryData([...key,100])).toMatchObject({myResponse:'PARTICIPATING'}))
+  expect(client.getQueryData([...key,101])).toMatchObject({recruitmentId:101,myResponse:null})
+  expect(screen.queryByText('응답이 저장되었습니다.')).not.toBeInTheDocument()
+})
 
 it('모임 목록에서 상세를 열고 가능 시간 설정 없이 참여할 수 있다',async()=>{
   const {fetch}=setup()

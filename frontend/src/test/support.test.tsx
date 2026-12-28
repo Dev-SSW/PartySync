@@ -47,6 +47,14 @@ function setup(path:string, loggedIn=false){
 }
 
 describe('고객지원 파티 인증 문맥',()=>{
+ it.each([
+  ['/support/44?groupId=99','로그인 또는 참여 중인 파티의 인증정보가 있어야 상세 내역을 확인할 수 있습니다.'],
+  ['/support/invalid','문의·신고 번호를 확인해 주세요.'],
+  ['/support/99?groupId=2','문의·신고 내역을 찾을 수 없습니다.'],
+ ])('권한 또는 조회 조건이 맞지 않는 상세 주소 %s에서 안내가 표시된다',async(path,message)=>{
+  setup(path)
+  await screen.findByText(message)
+ })
  it('복수 비회원 파티의 문의 목록·상세·메뉴 이동에서 선택된 파티를 유지한다',async()=>{
   const {fetchMock,router}=setup('/support?groupId=2')
   const ticket=await screen.findByRole('link',{name:/파티 B 신고/})

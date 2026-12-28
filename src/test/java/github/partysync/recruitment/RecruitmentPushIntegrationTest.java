@@ -13,6 +13,8 @@ import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -24,6 +26,8 @@ import static org.mockito.ArgumentMatchers.*;
 @ActiveProfiles("test")
 @ContextConfiguration(initializers=TestDatabaseInitializer.class)
 class RecruitmentPushIntegrationTest {
+    private static final Clock BEFORE_WEEKLY_WINDOW =
+        Clock.fixed(Instant.parse("2026-12-13T23:59:59Z"), ZoneOffset.UTC);
     private static final String ENDPOINT="https://fcm.googleapis.com/fcm/send/recipient-recruit";
     private static final String AUTH=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[16]);
     private static final String KEY;
@@ -159,15 +163,15 @@ class RecruitmentPushIntegrationTest {
         long id=create(UUID.randomUUID().toString(),3);
         db.update("UPDATE recruitment SET response_deadline=now()+interval '25 hours' WHERE id=?",id);
         subscribe(memberPrincipal,participant.memberAccessToken(),ENDPOINT);
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE target_id=?",Long.class,id)).isZero();
 
         db.update("UPDATE recruitment SET response_deadline=now()+interval '23 hours 59 minutes', created_at=now()-interval '1 day' WHERE id=?",id);
-        engagement.enqueueDue();
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         assertThat(db.queryForObject("SELECT count(*) FROM engagement_push_delivery WHERE event_key=?",Long.class,"unanswered:"+id+":24h")).isEqualTo(1);
         engagement.dispatch();
-        engagement.enqueueDue();
+        engagement.enqueueDue(BEFORE_WEEKLY_WINDOW);
         engagement.dispatch();
         verify(gateway,times(1)).send(eq(ENDPOINT),anyString(),anyString(),anyString());
     }

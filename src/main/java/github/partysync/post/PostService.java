@@ -67,12 +67,13 @@ public class PostService {
         if(request.poll()!=null) throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_POLL",
             "작성된 투표의 선택지는 변경할 수 없습니다.");
         if (!post.getAuthor().getId().equals(principal.groupMemberId())) throw forbidden();
+        if (request.editRevision() != null && request.editRevision() != post.getEditRevision())
+            throw new ApiException(HttpStatus.CONFLICT, "POST_EDIT_CONFLICT", "다른 편집에서 게시글을 변경했습니다.");
         // 권한을 먼저 검사한 뒤 대상 카테고리를 확인한다.
         BoardFormatting.validate(request);
         // Preserve the exact stored body on a no-body-change edit, including legacy whitespace.
         String content = request.content().equals(github.partysync.common.TextInput.normalize(post.getContent())) ? post.getContent() : request.content();
-        post.update(requireCategory(groupId, request.categoryId()), request.title(), content);
-        post.setContentFormat(request.contentFormat());
+        post.update(requireCategory(groupId, request.categoryId()), request.title(), content, request.contentFormat());
         posts.flush();
         return PostResponses.Details.from(post);
     }
@@ -80,9 +81,9 @@ public class PostService {
     /** 작성자 또는 소속 그룹 OWNER가 삭제한다. */
     @Transactional
     public void delete(Long groupId, Long postId, MemberPrincipal principal) {
-        groups.requireGroupMember(groupId, principal);
+        var role = groups.requireCurrentRole(groupId, principal);
         Post post = requirePost(groupId, postId);
-        if (!post.getAuthor().getId().equals(principal.groupMemberId()) && principal.role() != GroupRole.OWNER) throw forbidden();
+        if (!post.getAuthor().getId().equals(principal.groupMemberId()) && role != GroupRole.OWNER) throw forbidden();
         inbox.removeForPost(groupId, postId);
         posts.delete(post);
         posts.flush();

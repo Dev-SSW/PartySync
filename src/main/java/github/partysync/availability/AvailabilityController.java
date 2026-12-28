@@ -6,6 +6,7 @@ import java.util.List;
 import github.partysync.groupmember.auth.MemberPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,8 +64,9 @@ public class AvailabilityController {
     /** 특정 날짜의 예외 일정을 삭제한다. */
     @DeleteMapping("/members/me/availability-overrides/{date}")
     public ResponseEntity<Void> deleteOverride(@AuthenticationPrincipal MemberPrincipal principal,
-            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        availability.deleteOverride(principal, date);
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @PositiveOrZero Long revision) {
+        availability.deleteOverride(principal, date, revision);
         return ResponseEntity.noContent().build();
     }
 
@@ -72,8 +74,9 @@ public class AvailabilityController {
     @GetMapping("/members/me/availability-overrides")
     public List<OverrideSchedule> overrides(@AuthenticationPrincipal MemberPrincipal principal,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return availability.getOverrides(principal, from, to);
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "false") boolean includeMissing) {
+        return availability.getOverrides(principal, from, to, includeMissing);
     }
 
     /** 그룹 멤버별 날짜의 최종 가능 시간을 조회한다. */

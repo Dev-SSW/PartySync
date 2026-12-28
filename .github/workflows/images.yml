@@ -26,7 +26,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
@@ -81,5 +81,18 @@ jobs:
           WEB_REF: ${{ steps.release.outputs.web }}
           BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
           WEB_DIGEST: ${{ steps.web.outputs.digest }}
+          REVISION: ${{ github.event.workflow_run.head_sha }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
+          set -euo pipefail
+          [[ "$BACKEND_DIGEST" =~ ^sha256:[a-f0-9]{64}$ && "$WEB_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          jq -n --arg revision "$REVISION" --arg ci "$CI_RUN_ID" \
+            --arg backend "${BACKEND_REF%:*}@$BACKEND_DIGEST" --arg web "${WEB_REF%:*}@$WEB_DIGEST" \
+            '{revision:$revision,ci_run:$ci,backend:$backend,web:$web}' > "$RUNNER_TEMP/release.json"
           printf 'Backend: %s@%s\n\nWeb: %s@%s\n' "$BACKEND_REF" "$BACKEND_DIGEST" "$WEB_REF" "$WEB_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: partysync-release-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/release.json
+          if-no-files-found: error
+          retention-days: 90

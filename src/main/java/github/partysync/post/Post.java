@@ -56,6 +56,9 @@ public class Post extends TimestampedEntity {
     @Column(nullable = false)
     private boolean pinned;
 
+    @Column(nullable = false)
+    private long editRevision;
+
     @Column(nullable = false, length = 16)
     private String contentFormat = "PLAIN";
 
@@ -71,9 +74,13 @@ public class Post extends TimestampedEntity {
     }
 
     /** 작성자·그룹·생성 시각을 유지하며 본문과 분류를 수정한다. */
-    public void update(GameCategory category, String title, String content) {
+    public void update(GameCategory category, String title, String content, String format) {
+        if (gameCategory.getId().equals(category.getId()) && this.title.equals(title)
+            && java.util.Objects.equals(this.content, content) && contentFormat.equals(format)) return;
         this.gameCategory = java.util.Objects.requireNonNull(category);
         this.title = title;
         this.content = content;
+        this.contentFormat = format;
+        editRevision++;
     }
 }

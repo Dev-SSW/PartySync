@@ -145,6 +145,35 @@ it('플레이어 초기화 중 곡을 변경해도 마지막 선택만 재생한
   } finally { vi.unstubAllGlobals() }
 })
 
+it('준비 전 오류와 destroy 예외 후 다른 곡을 재생하고 늦은 이벤트를 무시한다', async () => {
+  const callbacks: { onReady: () => void; onError: () => void }[] = []
+  const play = vi.fn()
+  class MockPlayer {
+    private videoId: string
+    constructor(_node: HTMLElement, options: { videoId: string; events: typeof callbacks[number] }) {
+      this.videoId = options.videoId
+      callbacks.push(options.events)
+    }
+    playVideo() { play(this.videoId) }
+    destroy() { throw new Error('iframe removed') }
+  }
+  vi.stubGlobal('YT', { Player: MockPlayer, PlayerState: { ENDED: 0 } })
+  try {
+    render(<JukeboxPlayer playlistId={1} tracks={tracks}/>)
+    await agreeAndPlay('첫 번째 곡 재생')
+    await waitFor(() => expect(callbacks).toHaveLength(1))
+    await act(async () => { callbacks[0].onError(); callbacks[0].onReady() })
+    expect(screen.getByText(/영상을 재생할 수 없습니다/)).toBeInTheDocument()
+    expect(screen.queryByText('플레이어 불러오는 중…')).not.toBeInTheDocument()
+    expect(play).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '두 번째 곡 재생' }))
+    await waitFor(() => expect(callbacks).toHaveLength(2))
+    await act(async () => { callbacks[1].onReady(); callbacks[0].onError() })
+    expect(play).toHaveBeenCalledWith(tracks[1].videoId)
+    expect(screen.queryByText(/영상을 재생할 수 없습니다/)).not.toBeInTheDocument()
+  } finally { vi.unstubAllGlobals() }
+})
+
 it('동의 설정 취소는 상태를 유지하고 저장한 철회는 플레이어를 종료한다', async () => {
   let pauseCalls = 0, destroys = 0
   class MockPlayer {

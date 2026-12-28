@@ -32,14 +32,14 @@ jobs:
       TEST_DB_USERNAME: partysync_ci
       TEST_DB_PASSWORD: ci-only-ephemeral-password
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       - name: Build and test against isolated PostgreSQL
         run: bash ./gradlew build --no-daemon
 
@@ -50,10 +50,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: npm
@@ -68,10 +68,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
       - name: Check scheduled backup shell syntax and calendar expressions
@@ -82,5 +82,12 @@ jobs:
           systemd-analyze calendar 'Sun *-*-* 05:30:00 Asia/Seoul'
       - name: Fault-injection restore cleanup with delayed database creation
         run: bash deploy/test-restore-cleanup.sh
+      - name: Check deployment gate and backup publication with isolated mocks
+        run: |
+          bash deploy/test-verify-ci.sh
+          python3 deploy/test-resolve-release.py
+          bash deploy/test-backup.sh
+          bash deploy/test-deploy-state.sh
+          bash tools/ui-capture/test-publish-revision.sh
       - name: Isolated production image, routing, persistence and restore checks
         run: node deploy/smoke.mjs

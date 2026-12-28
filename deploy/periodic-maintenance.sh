@@ -29,6 +29,22 @@ flock -w "$([[ "$mode" == verify-cleanup ]] && echo 30 || echo 300)" 9 || {
 }
 read -r sha < "$state_file"
 [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid deployed SHA." >&2; exit 1; }
+if [[ "$mode" != verify-cleanup && -f "$state_dir/deployment.json" ]]; then
+  python3 - "$state_dir/deployment.json" "$sha" <<'PY' || {
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    state = json.load(stream)
+sha = sys.argv[2]
+expected = f"{sha} running healthy"
+sys.exit(0 if state.get("result") == "success" and state.get("current") == sha
+         and state.get("backend") == expected and state.get("reverse_proxy") == expected else 1)
+PY
+    echo "Deployment state does not confirm a healthy running release." >&2
+    exit 1
+  }
+fi
 release="$root/releases/$sha"
 [[ -f "$release/deploy/backup.sh" && -f "$release/deploy/restore-check.sh" ]] || {
   echo "Required maintenance scripts are missing from the deployed release." >&2
@@ -50,10 +66,10 @@ free_kb() {
 require_disk_kb() {
   local available
   available=$(free_kb "$1")
-  [[ "$available" =~ ^[0-9]+$ ]] && (( available >= $2 )) || {
+  if ! [[ "$available" =~ ^[0-9]+$ ]] || (( available < $2 )); then
     echo "Insufficient disk space for safe maintenance." >&2
     exit 1
-  }
+  fi
 }
 require_disk_kb "$backup_dir" 524288  # >= 512 MiB available for dump
 
@@ -62,12 +78,12 @@ if [[ "$mode" == backup ]]; then
   exit 0
 fi
 
-# Restore is expensive on VM.Standard.E2.1.Micro (1 GiB memory); fail closed.
+# The offline erasure replay container can use up to 512 MiB.
 available_mem_kb=$(awk '$1=="MemAvailable:" {print $2}' /proc/meminfo)
-[[ "$available_mem_kb" =~ ^[0-9]+$ ]] && (( available_mem_kb >= 131072 )) || {
-  echo "Less than 128 MiB available RAM; skip restore validation." >&2
+if ! [[ "$available_mem_kb" =~ ^[0-9]+$ ]] || (( available_mem_kb < 524288 )); then
+  echo "Less than 512 MiB available RAM; skip isolated restore and erasure replay." >&2
   exit 1
-}
+fi
 
 docker_root=$(docker info --format '{{.DockerRootDir}}')
 [[ -d "$docker_root" ]] || { echo "Docker data directory unavailable." >&2; exit 1; }
@@ -75,9 +91,15 @@ require_disk_kb "$docker_root" 1048576 # >= 1 GiB in the DB volume filesystem
 
 shopt -s nullglob
 archives=( "$backup_dir"/partysync-*.dump )
-(( ${#archives[@]} > 0 )) || { echo "No backups available to verify." >&2; exit 1; }
-archive=${archives[${#archives[@]}-1]}
-[[ -f "$archive.sha256" ]] || { echo "Checksum missing from latest backup." >&2; exit 1; }
+archive=
+for ((index=${#archives[@]}-1; index>=0; index--)); do
+  candidate=${archives[index]}
+  if [[ -f "$candidate.sha256" ]]; then
+    archive=$candidate
+    break
+  fi
+done
+[[ -n "$archive" ]] || { echo "No complete backups available to verify." >&2; exit 1; }
 age=$(( $(date +%s) - $(stat -c %Y -- "$archive") ))
 (( age >= 0 && age <= 172800 )) || {
   echo "Latest backup is older than 48 hours; declining stale restore check." >&2

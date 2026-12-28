@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: npm
@@ -47,7 +47,7 @@ jobs:
           node tools/ui-capture/capture.mjs
       - name: 캡처 결과 업로드 (실패 포함)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: partysync-ui-capture-${{ github.sha }}
           path: ui-capture-output/
@@ -64,14 +64,17 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    concurrency:
+      group: ui-capture-publish-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: repo
           persist-credentials: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: partysync-ui-capture-${{ github.sha }}
           path: screenshots
@@ -83,6 +86,11 @@ jobs:
         run: |
           set -euo pipefail
           cd repo
+          source tools/ui-capture/publish-revision.sh
+          if ! latest_main; then
+            echo "Capture is not the current main revision. Skipping publication."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git fetch origin ui-screenshots; then
@@ -127,5 +135,13 @@ jobs:
             echo "No screenshot changes"
           else
             git commit -m "docs: main UI 캡처 갱신"
-            git push origin HEAD:refs/heads/ui-screenshots
+            if ! latest_main; then
+              echo "Main advanced during publication. Skipping stale capture."
+              exit 0
+            fi
+            if ! git push origin HEAD:refs/heads/ui-screenshots; then
+              latest_main || exit 0
+              echo "Screenshot branch changed during publication; rerun the current capture." >&2
+              exit 1
+            fi
           fi

@@ -126,6 +126,8 @@ function ChatConversation({ visible, onDraftChange, onPollLinkClick }: {
   const { session, me, key } = useGroupSession()
   const client = useQueryClient()
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const displayedMessages = useRef(messages)
+  displayedMessages.current = messages
   const [hasOlder, setHasOlder] = useState(false)
   const [draft, setDraft] = useState('')
   useUnsaved(!!draft.trim(), '작성 중인 채팅 메시지가 저장되지 않았습니다. 이동할까요?')
@@ -204,6 +206,34 @@ function ChatConversation({ visible, onDraftChange, onPollLinkClick }: {
   }, [delta.data])
   useEffect(() => {
     if (!visible) void client.cancelQueries({ queryKey: [...key, 'chat', 'delta'] })
+  }, [visible, client, key])
+  const messageState = useQuery({
+    queryKey: [...key, 'chat', 'state'],
+    gcTime: 0, retry: false, enabled: visible && initialReady && messages.length > 0,
+    refetchInterval: visible ? 60_000 : false, refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => {
+      const ids = displayedMessages.current.map(message => message.messageId)
+      const authors: Record<number, string> = {}
+      for (let offset = 0; offset < ids.length; offset += 200) {
+        const batch = await chatApi.state(session!, ids.slice(offset, offset + 200), signal)
+        for (const state of batch) authors[state.messageId] = state.authorNickname
+      }
+      return { ids, authors }
+    },
+  })
+  useEffect(() => {
+    const checked = messageState.data
+    if (!checked) return
+    const ids = new Set(checked.ids)
+    setMessages(previous => previous.flatMap(message => {
+      if (!ids.has(message.messageId)) return [message]
+      const authorNickname = checked.authors[message.messageId]
+      if (authorNickname === undefined) return []
+      return [authorNickname === message.authorNickname ? message : { ...message, authorNickname }]
+    }))
+  }, [messageState.data])
+  useEffect(() => {
+    if (!visible) void client.cancelQueries({ queryKey: [...key, 'chat', 'state'] })
   }, [visible, client, key])
   // An acknowledged cursor advances only after the server confirms the PUT.
   // On failure, leave the target pending and retry after the next successful

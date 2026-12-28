@@ -9,7 +9,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 # partially written marker can make an unknown database untraceable.
 marker_prefix="$state_dir/restore-check-active-"
 legacy_marker="$state_dir/restore-check-active"
-valid_scratch() { [[ "$1" =~ ^partysync_restore_[0-9]+_[0-9]+_test$ ]]; }
+valid_scratch() { [[ "$1" =~ ^partysync_restore_[0-9]+_[0-9]+_(bounded_)?test$ ]]; }
 
 drop_scratch() {
   local scratch=$1 marker_dir=$2
@@ -21,6 +21,23 @@ drop_scratch() {
     timeout -s TERM -k 10 125 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
       test "$1" != "$POSTGRES_DB"
       touch "/tmp/partysync-restore-cancel-$1"
+      # Only bounded creators reject their own expired request while holding this lock.
+      cutoff=$(($(date +%s) - 600))
+      watermark=/tmp/partysync-restore-expired-through
+      if [ -f "$watermark" ]; then
+        IFS= read -r prior < "$watermark"
+        case "$prior" in ""|*[!0-9]*) exit 1 ;; esac
+        if [ "$prior" -gt "$cutoff" ]; then cutoff=$prior; fi
+      fi
+      printf "%s\n" "$cutoff" > "$watermark.next"
+      mv -- "$watermark.next" "$watermark"
+      for tombstone in /tmp/partysync-restore-cancel-partysync_restore_*_bounded_test; do
+        [ -f "$tombstone" ] || continue
+        stamp=${tombstone#/tmp/partysync-restore-cancel-partysync_restore_}
+        stamp=${stamp%%_*}
+        case "$stamp" in ""|*[!0-9]*) continue ;; esac
+        if [ "$stamp" -le "$cutoff" ]; then rm -f -- "$tombstone"; fi
+      done
       # The PostgreSQL session lock is held by the backend executing DROP, not
       # only by this docker/psql client. If CREATE outlives a disconnected
       # client, DROP waits until the server-side CREATE really finishes.
@@ -30,7 +47,7 @@ drop_scratch() {
       exec timeout -s TERM -k 10 110 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
         -c "SELECT pg_advisory_lock(23177, 12209)" \
         -c "DROP DATABASE IF EXISTS \"$1\" WITH (FORCE)"
-    ' sh "$scratch"; then
+    ' sh "$scratch" 8>&-; then
     echo "Restore cleanup failed; disposable DB $scratch is tracked by $marker_dir." >&2
     return 1
   fi
@@ -66,17 +83,34 @@ cleanup_pending() {
     drop_scratch "$scratch" "$marker" || return 1
   done
 }
+mkdir -p -- "$state_dir"
+# Scheduled commands also hold the deployment lock. Direct restore checks
+# share this lock so the pending-marker check and its creation cannot race.
+if [[ "$OSTYPE" == linux* ]]; then
+  exec 8>"$state_dir/restore-check.lock"
+  flock -n 8 || { echo 'Another restore check or cleanup is running.' >&2; exit 1; }
+fi
 if [[ ${1:-} == --cleanup-only ]]; then
   cleanup_pending
   exit 0
 fi
 
 archive=${1:?Usage: bash deploy/restore-check.sh path-to-backup.dump}
-[[ -f "$archive" && -f "$archive.sha256" ]] || { echo 'Backup/checksum is missing.' >&2; exit 1; }
+if [[ "$OSTYPE" == msys* ]]; then archive=${archive//\\//}; fi
+[[ -f "$archive" && -f "$archive.sha256" && -f "$archive.erasures" && -f "$archive.erasures.sha256" ]] ||
+  { echo 'Backup or erasure evidence is missing.' >&2; exit 1; }
 (cd -- "$(dirname -- "$archive")" && sha256sum -c "${archive##*/}.sha256")
-scratch="partysync_restore_$(date -u +%s)_$$_test"
+(cd -- "$(dirname -- "$archive")" && sha256sum -c "${archive##*/}.erasures.sha256")
+[[ "${archive##*/}" =~ ^partysync-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-[a-zA-Z0-9]+\.dump$ ]] ||
+  { echo 'Backup start time could not be determined.' >&2; exit 1; }
+backup_start="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}T${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}Z"
+IFS=$'\t' read -r format stream oldest retired retired_committed count < "$archive.erasures"
+[[ "$format" == 1 && "$stream" =~ ^[0-9a-f-]{36}$ && "$oldest" == *Z &&
+   "$retired" =~ ^[0-9]{1,15}$ && "$retired_committed" =~ ^[0-9]{1,15}$ && "$count" =~ ^[0-9]{1,15}$ ]] ||
+  { echo 'Invalid backup erasure checkpoint.' >&2; exit 1; }
+sequence=$((10#$retired + 10#$count))
+scratch="partysync_restore_$(date -u +%s)_$$_bounded_test"
 valid_scratch "$scratch" || exit 1
-mkdir -p -- "$state_dir"
 shopt -s nullglob
 pending=( "$state_dir"/restore-check-active-partysync_restore_*_test )
 [[ ! -e "$legacy_marker" && ${#pending[@]} -eq 0 ]] || {
@@ -102,6 +136,19 @@ trap 'exit 143' TERM
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres \
   timeout -s TERM -k 10 75 flock -x /tmp/partysync-restore-lifecycle.lock sh -ec '
     test "$1" != "$POSTGRES_DB"
+    started=${1#partysync_restore_}
+    started=${started%%_*}
+    cutoff=$(($(date +%s) - 600))
+    watermark=/tmp/partysync-restore-expired-through
+    if [ -f "$watermark" ]; then
+      IFS= read -r prior < "$watermark"
+      case "$prior" in ""|*[!0-9]*) exit 1 ;; esac
+      if [ "$prior" -gt "$cutoff" ]; then cutoff=$prior; fi
+    fi
+    test "$started" -gt "$cutoff" || {
+      echo "Restore creation request expired." >&2
+      exit 125
+    }
     test ! -e "/tmp/partysync-restore-cancel-$1" || {
       echo "Restore creation was cancelled." >&2
       exit 125
@@ -116,18 +163,24 @@ if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres
     exec timeout -s TERM -k 10 70 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
       -c "SELECT pg_advisory_lock(23177, 12209)" \
       -c "CREATE DATABASE \"$1\" OWNER \"$APP_DB_USER\""
-  ' sh "$scratch"; then
+  ' sh "$scratch" 8>&-; then
   echo 'Creating the disposable database failed or was cancelled.' >&2
   exit 1
 fi
 if ! timeout --signal=TERM --kill-after=10s 21m "${compose[@]}" exec -T postgres sh -ec \
-  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 1200 pg_restore -h 127.0.0.1 -U "$POSTGRES_USER" --role="$APP_DB_USER" --dbname="$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$scratch" < "$archive"; then
+  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 1200 pg_restore -h 127.0.0.1 -U "$POSTGRES_USER" --role="$APP_DB_USER" --dbname="$1" --no-owner --no-acl --single-transaction --exit-on-error' sh "$scratch" < "$archive" 8>&-; then
   echo 'Restore failed or exceeded the 20-minute database timeout.' >&2
   exit 1
 fi
 if ! timeout --signal=TERM --kill-after=10s 90s "${compose[@]}" exec -T postgres sh -ec \
-  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -At -v ON_ERROR_STOP=1 -c "select count(*) from flyway_schema_history where success; select count(*) from groups; select count(*) from group_member;"' sh "$scratch"; then
+  'export PGPASSWORD="$(cat /run/secrets/postgres_admin_password)"; exec timeout -s TERM -k 10 60 psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -At -v ON_ERROR_STOP=1 -c "select count(*) from flyway_schema_history where success; select count(*) from groups; select count(*) from group_member;"' sh "$scratch" 8>&-; then
   echo 'Restored database validation query failed.' >&2
+  exit 1
+fi
+if ! timeout --signal=TERM --kill-after=10s 10m "${compose[@]}" run --rm --no-deps --pull never \
+  -e "POSTGRES_DB=$scratch" erasure-recovery --app.erasure.mode=replay "--app.erasure.boundary=$backup_start" \
+  "--app.erasure.backup-stream=$stream" "--app.erasure.backup-sequence=$sequence" 8>&-; then
+  echo 'Account erasure replay or verification failed. Do not resume service from this restore.' >&2
   exit 1
 fi
 echo 'Restore succeeded in an isolated disposable test database; production data was not overwritten.'

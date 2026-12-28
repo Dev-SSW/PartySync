@@ -3,21 +3,45 @@ import { useEffect } from 'react'
 import { supportGroupQuery } from '../features/support/supportContext'
 import { AppHeader } from './AppHeader'
 import { UnsavedNavigationGuard } from '../hooks/useUnsaved'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { useAuth } from '../features/member/Auth'
+import { readSessions } from '../features/member/storage'
+import { readAccount } from '../features/account/accountStorage'
+import type { Me } from '../types/api'
 import { AppUpdateNotice } from '../features/pwa/AppUpdateNotice'
 import { AccountRestrictionGate } from '../pages/AdminModeration'
 export function Layout() {
   const matches = useMatches()
   const location = useLocation(), navigate = useNavigate()
+  const client = useQueryClient()
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return
     const worker = navigator.serviceWorker
     if (typeof worker.addEventListener !== 'function') return
+    function ownsScope(scope: unknown) {
+      if (typeof scope !== 'string') return false
+      const account = readAccount()
+      if (scope.startsWith('account:'))
+        return !!account && Date.parse(account.expiresAt) > Date.now() && scope === `account:${account.user.userId}`
+      return scope.startsWith('guest:') && readSessions().some(session => {
+        if (session.accountUserId) return false
+        const member = client.getQueryData<Me>(['group', session.groupId, session.revision, 'me'])
+        return member && scope === `guest:${member.memberId}`
+      })
+    }
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: unknown; path?: unknown } | null
-      if (!data || data.type !== 'partysync:notification-navigation' || typeof data.path !== 'string') return
+      const data = event.data as { type?: unknown; path?: unknown; scope?: unknown } | null
+      if (!data) return
+      if (data.type === 'partysync:notification-scope') {
+        event.ports?.[0]?.postMessage(ownsScope(data.scope) ? 'matching-scope' : 'different-scope')
+        return
+      }
+      if (data.type !== 'partysync:notification-navigation' || typeof data.path !== 'string') return
+      if (data.scope !== undefined && !ownsScope(data.scope)) {
+        event.ports?.[0]?.postMessage('different-scope')
+        return
+      }
       // Never let an untrusted message send an existing tab to an external origin.
       if (!data.path.startsWith('/') || data.path.startsWith('//') || data.path.includes('\\')) return
       const destination = new URL(data.path, window.location.origin)
@@ -28,7 +52,7 @@ export function Layout() {
     }
     worker.addEventListener('message', onMessage)
     return () => worker.removeEventListener('message', onMessage)
-  }, [navigate])
+  }, [client, navigate])
   const party = matches.some(match => (match.handle as { party?: boolean } | undefined)?.party)
   const groupId = party ? Number(matches.at(-1)?.params.groupId) : undefined
   const { sessions } = useAuth()

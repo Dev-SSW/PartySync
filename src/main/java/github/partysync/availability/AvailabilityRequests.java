@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -19,10 +20,14 @@ public final class AvailabilityRequests {
     private AvailabilityRequests() { }
 
     /** 내 반복 일정 전체 교체 요청이다. 빈 배열은 전체 삭제다. */
-    public record WeeklyUpdate(@NotNull @Size(max = 336) List<@NotNull @Valid WeeklySlot> slots) { }
+    public record WeeklyUpdate(@NotNull @Size(max = 336) List<@NotNull @Valid WeeklySlot> slots, @PositiveOrZero Long revision) {
+        public WeeklyUpdate(List<WeeklySlot> slots) { this(slots, null); }
+    }
 
     /** 날짜별 예외 전체 교체 요청이다. 빈 배열은 하루 전체 불가능이다. */
-    public record OverrideUpdate(@NotNull @Size(max = 48) List<@NotNull @Valid Slot> slots) { }
+    public record OverrideUpdate(@NotNull @Size(max = 48) List<@NotNull @Valid Slot> slots, @PositiveOrZero Long revision) {
+        public OverrideUpdate(List<Slot> slots) { this(slots, null); }
+    }
 
     /** 선택한 정시 구간만 가능으로 추가한다. 빈 요청은 허용하지 않는다. */
     public record AvailableHours(
