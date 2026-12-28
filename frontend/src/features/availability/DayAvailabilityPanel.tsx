@@ -5,10 +5,10 @@ import type { Recruitment } from '../recruitment/api'
 import type { MemberAvailability } from '../../types/api'
 import { time, weekdayIndex, DAY_LABELS, type ScheduleDay } from '../../utils/schedule'
 
-export function DayAvailabilityPanel({ date, day, own, names, memberId, selectedHours, busy, status, onToggle, onSave, onRecruitment, meetings=[], meetingCount=0,onMeetingSelect }: {
+export function DayAvailabilityPanel({ date, day, own, names, memberId, selectedHours, busy, status, onToggle, onSave, onRecruitment, meetings=[], meetingCount,meetingsLoading,onMeetingSelect }: {
   date: string | null; day?: ScheduleDay; own?: MemberAvailability
   names: Map<number, string>; memberId: number; selectedHours: number[]; busy: boolean
-  status?: ReactNode; meetings?:Recruitment[]; meetingCount?:number; onMeetingSelect?:(id:number)=>void
+  status?: ReactNode; meetings?:Recruitment[]; meetingCount?:number; meetingsLoading?:boolean; onMeetingSelect?:(id:number)=>void
   onToggle: (hour: number) => void; onSave: () => void; onRecruitment: () => void
 }) {
   const scroll = useRef<HTMLDivElement>(null)
@@ -24,14 +24,16 @@ export function DayAvailabilityPanel({ date, day, own, names, memberId, selected
       <span className="source-badge">{date ? own?.source === 'OVERRIDE' ? '예외 일정 적용' : '반복 일정 적용' : '날짜 선택 대기'}</span>
     </div>
     {date&&<section className="day-meeting-summary" aria-label="이 날짜 모임">
-      <h4>예정된 모임 ({meetingCount})</h4>
-      {meetings.length===0&&<p className="muted small-text">예정된 모임이 없습니다.</p>}
+      <h4>예정된 모임{meetingCount!==undefined && ` (${meetingCount})`}</h4>
+      {meetingCount===undefined
+        ? <p className="muted small-text">{meetingsLoading ? '모임 집계 조회 중' : '모임 집계를 불러올 수 없습니다.'}</p>
+        : meetings.length===0&&<p className="muted small-text">예정된 모임이 없습니다.</p>}
       {meetings.map(item=><button type="button" key={item.recruitmentId} data-recruitment-status={item.status} disabled={busy} onClick={()=>onMeetingSelect?.(item.recruitmentId)}>
         <span className="recruitment-title-row"><span>{new Date(item.startsAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})} · {item.title}</span><RecruitmentStatus item={item} capacityOnly/></span></button>)}
     </section>}
     <h4>시간대별 가능 인원 및 멤버</h4>
     <div ref={scroll} className="day-hour-scroll" role="region" aria-label="시간대별 멤버 목록" tabIndex={0} data-selected-date={date || ''}>
-      {date && Array.from({ length: 24 }, (_, hour) => {
+      {date && day && Array.from({ length: 24 }, (_, hour) => {
         const info = day?.hours[hour], ids = info?.ids || [], checked = selectedHours.includes(hour)
         const nicknames = ids.map(id => `${names.get(id) || '멤버 ' + id}${id === memberId ? ' (나)' : ''}`).join(', ') || '참여 가능 인원 없음'
         return <button type="button" role="checkbox" aria-checked={checked} key={hour} data-hour={hour}

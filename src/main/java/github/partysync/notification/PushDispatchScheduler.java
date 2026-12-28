@@ -1,5 +1,8 @@
 package github.partysync.notification;
 
+import java.util.function.BooleanSupplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -12,6 +15,7 @@ import org.springframework.context.event.EventListener;
 @EnableScheduling
 @ConditionalOnProperty(name="app.push.dispatch-enabled", havingValue="true", matchIfMissing=true)
 public class PushDispatchScheduler {
+    private static final Logger log = LoggerFactory.getLogger(PushDispatchScheduler.class);
     private final SchedulePushNotifications notifications;
     private final github.partysync.recruitment.RecruitmentPushNotifications recruitments;
     private final EngagementPushNotifications engagement;
@@ -38,9 +42,17 @@ public class PushDispatchScheduler {
     // Each queue drains at most 20 jobs per pass. Immediately schedule another
     // pass if any queue hits that limit; do not strand burst traffic until recovery.
     void dispatch() {
-        boolean more=notifications.dispatch();
-        more |= recruitments.dispatch();
-        more |= engagement.dispatch();
+        boolean more=dispatchQueue("schedule", notifications::dispatch);
+        more |= dispatchQueue("recruitment", recruitments::dispatch);
+        more |= dispatchQueue("engagement", engagement::dispatch);
         if (more) wakeup.signal();
+    }
+
+    private boolean dispatchQueue(String queue, BooleanSupplier dispatch) {
+        try { return dispatch.getAsBoolean(); }
+        catch (RuntimeException error) {
+            log.warn("Web Push {} queue interrupted ({}); the recovery sweep will retry it", queue, error.getClass().getSimpleName());
+            return false;
+        }
     }
 }

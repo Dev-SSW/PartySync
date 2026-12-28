@@ -79,6 +79,41 @@ class AvailabilityApiIntegrationTest {
         jdbc.execute("TRUNCATE TABLE groups RESTART IDENTITY CASCADE");
     }
 
+    @Test void weeklyRevisionRejectsAnEditPreparedBeforeAnotherSave() throws Exception {
+        String auth = bearer(owner.memberAccessToken());
+        assertThat(getWeekly(owner.memberAccessToken()).revision()).isZero();
+        var first = new WeeklyUpdate(List.of(weeklySlot(DayOfWeek.MONDAY, 1110, 1170)), 0L);
+        var stale = new WeeklyUpdate(List.of(), 0L);
+        mvc.perform(put(WEEKLY).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(first))).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(put(WEEKLY).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(stale))).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AVAILABILITY_EDIT_CONFLICT"));
+        assertThat(getWeekly(owner.memberAccessToken()).slots()).containsExactly(new AvailabilityResponses.WeeklySlot(DayOfWeek.MONDAY, 1110, 1170));
+    }
+
+    @Test void eachDateKeepsItsRevisionAcrossDeletionAndEmptyOverrides() throws Exception {
+        String auth = bearer(owner.memberAccessToken());
+        LocalDate tuesday = MONDAY.plusDays(1);
+        String mondayPath = OVERRIDES + "/" + MONDAY;
+        var unavailable = new OverrideUpdate(List.of(), 0L);
+        mvc.perform(put(mondayPath).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(unavailable))).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+            .andExpect(jsonPath("$.present").value(true));
+        mvc.perform(put(mondayPath).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(unavailable))).andExpect(status().isConflict());
+        mvc.perform(put(OVERRIDES + "/" + tuesday).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(unavailable))).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(delete(mondayPath).header(HttpHeaders.AUTHORIZATION, auth).param("revision", "1")).andExpect(status().isNoContent());
+        mvc.perform(get(OVERRIDES).header(HttpHeaders.AUTHORIZATION, auth).param("from", MONDAY.toString()).param("to", tuesday.toString())
+            .param("includeMissing", "true")).andExpect(status().isOk()).andExpect(jsonPath("$[0].present").value(false))
+            .andExpect(jsonPath("$[0].revision").value(2)).andExpect(jsonPath("$[1].revision").value(1));
+        mvc.perform(put(mondayPath).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(unavailable))).andExpect(status().isConflict());
+        mvc.perform(put(mondayPath).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(new OverrideUpdate(List.of(inputSlot(1110, 1140)), 2L))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(3));
+    }
+
     @Test
     void weeklyReplacementSortsDaysAndMergesAdjacentSlotsAndEmptyArrayClearsAll() throws Exception {
         putWeekly(owner.memberAccessToken(), List.of(weeklySlot(DayOfWeek.TUESDAY, 1200, 1380),

@@ -1,4 +1,4 @@
-import { validPassword } from '../utils/accountInput'
+import { passwordLengthMessage, validPassword } from '../utils/accountInput'
 import { AuthIntro } from '../features/account/AuthIntro'
 import { PasswordChange } from '../features/account/PasswordChange'
 import { RecoveryManager } from './Recovery'
@@ -49,7 +49,7 @@ export function AccountForm({ registering = false }: { registering?: boolean }) 
       setValidation('로그인 ID는 영문 소문자·숫자·밑줄 4~32자이며 첫 글자는 영문 또는 숫자여야 합니다.'); return
     }
     if (!validPassword(password)) {
-      setValidation('비밀번호는 6자 이상, UTF-8 72바이트 이하로 입력해 주세요. 제어문자는 사용할 수 없습니다.'); return
+      setValidation(passwordLengthMessage()); return
     }
     if (registering && password !== confirm) { setValidation('비밀번호 확인 값이 일치하지 않습니다.'); return }
     if(registering && (!ageConfirmed||!termsAgreed)){setValidation('만 14세 이상 확인과 이용약관 동의가 필요합니다.');return}

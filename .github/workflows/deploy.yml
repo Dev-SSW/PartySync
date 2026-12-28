@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: production-deployment
@@ -27,20 +28,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify revision belongs to main
+      - name: Verify main ancestry and exact CI success
+        id: release
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          [[ "$IMAGE_TAG" =~ ^[a-f0-9]{40}$ ]]
-          git merge-base --is-ancestor "$IMAGE_TAG" HEAD
+          git cat-file -e "$IMAGE_TAG:deploy/resolve-release.py"
+          python3 deploy/resolve-release.py "$REPOSITORY" "$IMAGE_TAG" >> "$GITHUB_OUTPUT"
       - name: Deploy through a pinned SSH host
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
+          BACKEND_RELEASE_IMAGE: ${{ steps.release.outputs.backend }}
+          FRONTEND_RELEASE_IMAGE: ${{ steps.release.outputs.web }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -52,6 +58,8 @@ jobs:
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
           [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
           [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9/_-]+$ ]]
+          [[ "$BACKEND_RELEASE_IMAGE" =~ ^ghcr\.io/dev-ssw/partysync-backend@sha256:[a-f0-9]{64}$ ]]
+          [[ "$FRONTEND_RELEASE_IMAGE" =~ ^ghcr\.io/dev-ssw/partysync-web@sha256:[a-f0-9]{64}$ ]]
           port=${DEPLOY_PORT:-22}
           [[ "$port" =~ ^[0-9]{1,5}$ ]]
           test -n "$DEPLOY_SSH_KEY" && test -n "$DEPLOY_KNOWN_HOSTS"
@@ -65,4 +73,4 @@ jobs:
           "${remote[@]}" "umask 077; mkdir -p '$DEPLOY_PATH/releases/$IMAGE_TAG' '$DEPLOY_PATH/shared/state' '$DEPLOY_PATH/shared/backups'"
           # Only tracked deployment files from the exact approved SHA are transmitted.
           git archive --format=tar "$IMAGE_TAG" compose.prod.yaml deploy | "${remote[@]}" "tar -xf - -C '$DEPLOY_PATH/releases/$IMAGE_TAG'"
-          "${remote[@]}" "PARTYSYNC_ENV_FILE='$DEPLOY_PATH/shared/.env.prod' STATE_DIR='$DEPLOY_PATH/shared/state' BACKUP_DIR='$DEPLOY_PATH/shared/backups' bash '$DEPLOY_PATH/releases/$IMAGE_TAG/deploy/deploy.sh' '$IMAGE_TAG'"
+          "${remote[@]}" "PARTYSYNC_ENV_FILE='$DEPLOY_PATH/shared/.env.prod' STATE_DIR='$DEPLOY_PATH/shared/state' BACKUP_DIR='$DEPLOY_PATH/shared/backups' bash '$DEPLOY_PATH/releases/$IMAGE_TAG/deploy/deploy.sh' '$IMAGE_TAG' '$BACKEND_RELEASE_IMAGE' '$FRONTEND_RELEASE_IMAGE'"

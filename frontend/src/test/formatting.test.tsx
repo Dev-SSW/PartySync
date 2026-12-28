@@ -3,6 +3,16 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FormatEditor } from '../features/board/FormatEditor'
 import { escapePlain, FormattedContent, safeBoardUrl, validateFormatting } from '../features/board/formatting'
+
+it('코드의 링크 문법을 문자 그대로 표시하고 실제 HTTPS 링크만 연결한다', () => {
+  const value = '`[파일](../guide.md)`\n```md\n[예시](../other.md)\n```\n[안전](https://example.com)'
+  expect(validateFormatting(value, 'MARKDOWN_V1')).toBe(true)
+  expect(validateFormatting(value + '\n[상대 링크](../guide.md)', 'MARKDOWN_V1')).toBe(false)
+  const { container } = render(<FormattedContent content={value} format="MARKDOWN_V1" />)
+  expect(container.querySelector('p code')).toHaveTextContent('[파일](../guide.md)')
+  expect(container.querySelector('pre code')).toHaveTextContent('[예시](../other.md)')
+  expect(container.querySelectorAll('a')).toHaveLength(1)
+})
 import type { ContentFormat } from '../features/board/types'
 
 function Editor({ plain = false, initial = '내용' }: { plain?: boolean; initial?: string }) {

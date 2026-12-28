@@ -12,12 +12,16 @@ const defaultPlaylist: Playlist = {
  playlistId: 11, groupId: 1, name: '전체 추천곡', isDefault: true,
  trackCount: 0, orderVersion: 0, createdAt: '2026-12-06T00:00:00Z',
 }
-function setup({ delayRefresh = false } = {}) {
+function setup({ delayRefresh = false, delayRename = false } = {}) {
  let listGetCount = 0
  let releaseRefresh!: () => void
  const refreshBarrier = new Promise<void>(resolve => { releaseRefresh = resolve })
- let playlists: Playlist[] = [defaultPlaylist]
- let tracks: Record<number, Track[]> = { 11: [] }
+ let releaseRename!: () => void
+ const renameBarrier = new Promise<void>(resolve => { releaseRename = resolve })
+ let playlists: Playlist[] = delayRename
+   ? [defaultPlaylist, {...defaultPlaylist,playlistId:12,name:'다른 목록',isDefault:false}]
+   : [defaultPlaylist]
+ let tracks: Record<number, Track[]> = { 11: [], 12: [] }
  const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
    const p = new URL(url,'https://example.test').pathname
    const response = (value:unknown,status=200) => new Response(JSON.stringify(value),{status})
@@ -53,6 +57,12 @@ function setup({ delayRefresh = false } = {}) {
    const found=p.match(/\/jukebox\/playlists\/(\d+)(?:\/tracks)?$/)
    if (found) {
      const id=Number(found[1])
+     if (options.method==='PATCH') {
+       if (delayRename) await renameBarrier
+       const {name}=JSON.parse(options.body as string) as {name:string}
+       playlists=playlists.map(item=>item.playlistId===id ? {...item,name} : item)
+       return response(playlists.find(item=>item.playlistId===id))
+     }
      if (p.endsWith('/tracks')&&options.method==='POST') {
        const body=JSON.parse(options.body as string) as { videoId:string }
        const track:Track={trackId:20+tracks[id].length,playlistId:id,provider:'YOUTUBE',addedByMemberId:10,addedByNickname:'Guest',
@@ -70,8 +80,28 @@ function setup({ delayRefresh = false } = {}) {
  vi.stubGlobal('fetch',fetch)
  const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}})
  render(<QueryClientProvider client={client}><Jukebox/></QueryClientProvider>)
- return {fetch,releaseRefresh:()=>releaseRefresh()}
+ return {client,fetch,releaseRefresh,releaseRename}
 }
+
+it('이름 변경 중 플레이리스트를 전환하면 요청을 시작한 목록만 무효화한다', async () => {
+ const {client,fetch,releaseRename}=setup({delayRename:true})
+ const prompt=vi.spyOn(window,'prompt').mockReturnValue('수정된 목록')
+ const selector=await screen.findByRole('combobox',{name:'플레이리스트 선택'})
+ try {
+   await userEvent.selectOptions(selector,'12')
+   await userEvent.click(await screen.findByRole('button',{name:'이름 변경'}))
+   await waitFor(()=>expect(fetch.mock.calls.some(([url,options])=>url.endsWith('/12')&&options?.method==='PATCH')).toBe(true))
+   await userEvent.selectOptions(selector,'11')
+   releaseRename()
+   await screen.findByRole('option',{name:/수정된 목록/})
+   const key=['group',1,'jukebox-test','jukebox','playlist']
+   expect(client.getQueryState([...key,12])?.isInvalidated).toBe(true)
+   expect(client.getQueryState([...key,11])?.isInvalidated).toBe(false)
+ } finally {
+   releaseRename()
+   prompt.mockRestore()
+ }
+})
 
 it('허용된 YouTube 링크와 ID만 받으며 위조 도메인은 차단한다',()=>{
  expect(youtubeId('https://www.youtube.com/watch?v=M7lc1UVf-VE')).toBe('M7lc1UVf-VE')

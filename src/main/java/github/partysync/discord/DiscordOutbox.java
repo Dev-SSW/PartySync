@@ -41,8 +41,9 @@ public class DiscordOutbox {
             UPDATE discord_delivery d SET title=s.title,starts_at=s.starts_at,deadline=s.response_deadline,
               capacity=s.capacity,participants=s.participants,meeting_status=s.meeting_status,
               desired_version=d.desired_version+1,updated_at=now(),
-              state=CASE WHEN d.state='IDLE' THEN 'PENDING' ELSE d.state END,
-              due_at=CASE WHEN d.state='IDLE' THEN now() ELSE d.due_at END
+              state=CASE WHEN d.state='IDLE' OR d.retryable_failure THEN 'PENDING' ELSE d.state END,
+              due_at=CASE WHEN d.state='IDLE' OR d.retryable_failure THEN now() ELSE d.due_at END,
+              attempts=CASE WHEN d.retryable_failure THEN 0 ELSE d.attempts END,retryable_failure=false
             FROM (
             """+SNAPSHOT+"""
             ) s WHERE d.group_id=s.group_id AND d.source_id=s.id AND d.generation=s.generation
@@ -54,9 +55,10 @@ public class DiscordOutbox {
     public void deleted(long id){
         db.update("""
             UPDATE discord_delivery SET meeting_status='DELETED',desired_version=desired_version+1,updated_at=now(),
-              state=CASE WHEN state='IDLE' THEN 'PENDING' ELSE state END,
-              due_at=CASE WHEN state='IDLE' THEN now() ELSE due_at END
-            WHERE source_id=?
+              state=CASE WHEN state='IDLE' OR retryable_failure THEN 'PENDING' ELSE state END,
+              due_at=CASE WHEN state='IDLE' OR retryable_failure THEN now() ELSE due_at END,
+              attempts=CASE WHEN retryable_failure THEN 0 ELSE attempts END,retryable_failure=false
+            WHERE source_id=? AND meeting_status<>'DELETED'
             """,id);
     }
     @Transactional(propagation=Propagation.MANDATORY)

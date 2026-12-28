@@ -1,5 +1,9 @@
 # PWA와 로그인 복원 운영 안내
 
+> 초기 로그인 복원과 PWA 도입 당시의 변경 기록입니다. 현재 배포와 환경 설정은 [배포 운영 문서](deployment.md)를 따릅니다. 기능 도입 이력은 [P1–P6 당시 인계 문서](party-features-p1-p6.md)에 남겨 두었습니다.
+
+현재 사용자 화면은 파티 홈에서 시작하며 기존 모임·캘린더 링크도 지원합니다. 닉네임의 유일성은 같은 파티 안의 활성 멤버에 적용됩니다. 서비스 워커는 앱 리소스를 Cache Storage로 관리하고, 푸시는 계정·파티별 구독 범위에서 처리합니다. 현재 동작은 [파티 홈](../frontend/src/pages/PartyHome.tsx), [서비스 워커](../frontend/public/sw.js), [DB 마이그레이션](../src/main/resources/db/migration)을 기준으로 확인할 수 있습니다.
+
 ## 배포
 
 - 기존 GitHub Actions 절차로 검토 후 배포한다. OCI 접속이나 운영 DB 수동 변경은 필요 없다.

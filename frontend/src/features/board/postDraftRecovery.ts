@@ -6,6 +6,7 @@ export interface PostRecoveryDraft {
   title: string
   content: string
   contentFormat: 'PLAIN' | 'MARKDOWN_V1'
+  editRevision?: number
   pollVisibility: 'PUBLIC' | 'ANONYMOUS'
   pollMode: 'SINGLE' | 'MULTIPLE'
   pollDeadline: string

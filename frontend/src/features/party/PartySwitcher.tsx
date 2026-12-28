@@ -16,14 +16,14 @@ export function PartySwitcher({ groupId, anchor, onClose }: {
   const entry = useMutation({ mutationFn: (party: Party) => enter(party),
     onSuccess: id => { onClose(); navigate(`/groups/${id}`) },
     onError: error => { if (accessDenied(error)) list.retry() } })
-  return <AdaptivePanel title="파티 선택" anchor={anchor} onClose={() => { if (!entry.isPending) onClose() }}>
+  return <AdaptivePanel title="파티 선택" anchor={anchor} onClose={onClose}>
     <p className="small-text muted">참여 중인 파티로 이동</p>
     {list.waiting && <Loading />}
     {list.error && <Feedback error={list.error} retry={list.retry} />}
     {entry.error && <Feedback error={entry.error} />}
     <div className="party-switch-list" aria-label="참여 중인 파티">
       {[...list.parties].sort((a, b) => Number(b.groupId === groupId) - Number(a.groupId === groupId)).map(party => <button type="button" key={party.groupId} className={`party-choice ${party.groupId === groupId ? 'current' : ''}`}
-        aria-current={party.groupId === groupId ? 'true' : undefined} disabled={entry.isPending}
+        aria-current={party.groupId === groupId ? 'true' : undefined} disabled={entry.isPending && party.groupId !== groupId}
         onClick={() => { if (party.groupId === groupId) onClose(); else entry.mutate(party) }}>
         <span className="party-icon"><UsersRound size={24} /></span>
         <span className="party-choice-copy"><strong>{party.name}</strong><span>{party.nickname} · {party.role === 'OWNER' ? '파티장' : '멤버'}{party.kind === 'guest' && ' · 비회원 참여'}</span>

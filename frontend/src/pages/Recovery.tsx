@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowRight, Check, ClipboardCopy, Download, KeyRound, Re
 import { accountApi, type RecoveryStatus } from '../api/account'
 import { useAccount } from '../features/account/AccountAuth'
 import { AuthIntro } from '../features/account/AuthIntro'
-import { validPassword } from '../utils/accountInput'
+import { passwordLengthMessage, validPassword } from '../utils/accountInput'
 import { accountReturnTo } from '../utils/accountNavigation'
 import { Feedback, Loading } from '../components/Feedback'
 import { ConfirmationDialog } from '../components/ConfirmationDialog'
@@ -248,7 +248,8 @@ export function RecoveryReset() {
     event.preventDefault()
     if(!/^[a-z0-9][a-z0-9_]{3,31}$/.test(loginId.trim().toLowerCase())) {setValidation('아이디를 확인해 주세요.');return}
     if(!codeFormat.test(code.trim())) {setValidation('복구 코드 형식을 확인해 주세요.');return}
-    if(!validPassword(password)||password!==confirm) {setValidation('새 비밀번호의 길이와 비밀번호 확인 입력을 확인해 주세요.');return}
+    if(!validPassword(password)) {setValidation(passwordLengthMessage());return}
+    if(password!==confirm) {setValidation('새 비밀번호 확인 값이 일치하지 않습니다.');return}
     setValidation('');reset.mutate()
   }
   return <div className="auth-scene recovery-v2-scene"><AuthIntro/><section className="card auth-form-panel recovery-v2-reset">

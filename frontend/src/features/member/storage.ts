@@ -41,6 +41,15 @@ export function writeSessions(sessions: Session[]) {
   sessionStorage.setItem(ACCOUNT_MEMBERS_KEY, JSON.stringify(sessions.filter(s => s.accountUserId)))
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.filter(s => !s.accountUserId)))
 }
+
+export function updatePartySessions(change: (session: Session) => Session | null) {
+  for (const [storage, key] of [[localStorage, STORAGE_KEY], [sessionStorage, ACCOUNT_MEMBERS_KEY]] as const) {
+    const previous = readStore(storage, key)
+    const next = previous.map(change)
+    if (next.some((session, index) => session !== previous[index]))
+      storage.setItem(key, JSON.stringify(next.filter(Boolean)))
+  }
+}
 export async function inviteHash(code: string) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')

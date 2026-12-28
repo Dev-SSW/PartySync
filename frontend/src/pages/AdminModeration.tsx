@@ -5,16 +5,18 @@ import { ShieldAlert, X } from 'lucide-react'
 import { request } from '../api/client'
 import { useAccount } from '../features/account/AccountAuth'
 import { Feedback, Loading } from '../components/Feedback'
-import { AdminNav } from './ServiceDesk'
+import { Modal } from '../components/Modal'
+import { AdminNav, AdminPageNavigation, type AdminPage } from './ServiceDesk'
 import { useMobile } from '../hooks/useMobile'
 import './serviceDesk.css'
 import './adminModeration.css'
 
-type Member = {userId:number;loginId:string;createdAt:string;lastLoginAt:string|null;restricted:boolean;restrictionId:number|null;reason:string|null;endsAt:string|null;groups:number}
+type Member = {userId:number;loginId:string;createdAt:string;lastLoginAt:string|null;restricted:boolean;restrictionId:number|null;reason:string|null;endsAt:string|null;groups:number;administrator:boolean}
 type Restriction = {id:number;userId:number;loginId:string;reason:string;details:string;createdAt:string;endsAt:string|null;liftedAt:string|null;liftedReason:string|null}
 type Appeal = {ticketId:number;restrictionId:number;userId:number;loginId:string;content:string;status:string;response:string|null;createdAt:string}
 type FormAction = 'restrict'|'lift'
 type DecisionAction = 'MAINTAIN'|'SHORTEN'|'LIFT'
+type ConfirmedDecision = { ticketId: number; action: DecisionAction; reason: string; days: number | null }
 const reasons: Record<string,string>={ABUSE:'운영정책 위반',SPAM:'스팸·반복 홍보',PRIVACY:'개인정보 침해',SECURITY:'계정·서비스 보안',OTHER:'기타'}
 const localDate=(s:string|null|undefined)=>s?new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'별도 종료일 없음'
 
@@ -87,20 +89,27 @@ function AdminDetailPanel({title,open,onClose,children}:{title:string;open:boole
  </div>
 }
 export function AdminMembers(){
+  const account=useAccount()
+  return <AdminMemberList key={`${account.account?.user.userId}:${account.credentials?.generation}`}/>
+}
+
+function AdminMemberList(){
   const {account,q:admin}=useAllowedAdmin(),client=useQueryClient()
   const [typed,setTyped]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('ALL')
   const [chosen,setChosen]=useState<Member|null>(null),[action,setAction]=useState<FormAction|null>(null)
   const [reason,setReason]=useState('ABUSE'),[days,setDays]=useState('7'),[detail,setDetail]=useState('')
   const [confirm,setConfirm]=useState(false)
+  const [withdrawal,setWithdrawal]=useState<Member|null>(null),[withdrawn,setWithdrawn]=useState(false)
   const closeMember=()=>{
     const previous=chosen?.userId
     setChosen(null)
     if(previous) document.querySelector<HTMLButtonElement>('[data-admin-member="'+previous+'"]')?.focus()
   }
-  const members=useQuery({queryKey:['moderation','members',search,filter],
+  const adminScope = [account.account?.user.userId, account.credentials?.generation]
+  const members=useQuery({queryKey:['moderation','members',...adminScope,search,filter],
     queryFn:()=>request<Member[]>('/service/admin/members?query='+encodeURIComponent(search)+'&status='+filter,{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true,retry:false})
-  const history=useQuery({queryKey:['moderation','history',chosen?.userId],
+  const history=useQuery({queryKey:['moderation','history',...adminScope,chosen?.userId],
     queryFn:()=>request<Restriction[]>('/service/admin/members/'+chosen?.userId+'/restrictions',{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true&&!!chosen,retry:false})
   const mutation=useMutation({mutationFn:()=>{
@@ -118,6 +127,7 @@ export function AdminMembers(){
     <div className="desk-management-grid">
       <div className="card">
         <h2>회원 관리</h2><p className="muted">로그인 ID 또는 회원 번호로 검색할 수 있습니다.</p>
+        {withdrawn&&<p role="status">회원 탈퇴 처리가 완료되었습니다.</p>}
         <form className="desk-search" onSubmit={(e:FormEvent)=>{e.preventDefault();setSearch(typed.trim())}}>
           <input aria-label="회원 검색" value={typed} maxLength={32} onChange={e=>setTyped(e.target.value)} placeholder="로그인 ID 또는 회원 번호 검색"/>
           <button className="button primary">검색</button>
@@ -143,6 +153,10 @@ export function AdminMembers(){
             {!chosen.restricted?<button className="button danger" type="button"
               disabled={chosen.userId===account.account?.user.userId} onClick={()=>open('restrict')}>이용 제한 설정</button>:
               <button className="button" type="button" onClick={()=>open('lift')}>제재 해제</button>}
+            {!chosen.administrator&&chosen.userId!==account.account?.user.userId&&
+              <button className="button danger" type="button" onClick={()=>{
+                setWithdrawn(false);setWithdrawal(chosen)
+              }}>회원 탈퇴 처리</button>}
           </div>
           <h3>제재 이력</h3>
           {history.isPending?<Loading/>:history.error?<Feedback error={history.error}/>:
@@ -155,6 +169,12 @@ export function AdminMembers(){
         </>}
       </AdminDetailPanel>
     </div>
+    {withdrawal&&<AdminWithdrawalDialog member={withdrawal} onClose={()=>setWithdrawal(null)}
+      onSuccess={()=>{
+        setWithdrawal(null);setChosen(null);setWithdrawn(true)
+        void client.invalidateQueries({queryKey:['moderation']})
+        void client.invalidateQueries({queryKey:['service','admin']})
+      }}/>}
     {action&&chosen&&<div className="desk-modal-backdrop" role="presentation">
       <section className="desk-moderation-modal card" role="dialog" aria-modal="true" aria-labelledby="moderation-modal-title">
         <h2 id="moderation-modal-title">{action==='restrict'?'이용 제한 설정':'제재 해제'}</h2>
@@ -175,30 +195,81 @@ export function AdminMembers(){
     </div>}
   </AdminShell>
 }
+
+function AdminWithdrawalDialog({member,onClose,onSuccess}:{member:Member;onClose:()=>void;onSuccess:()=>void}){
+  const account=useAccount()
+  const [reason,setReason]=useState(''),[loginId,setLoginId]=useState('')
+  const [identityVerified,setIdentityVerified]=useState(false),[confirm,setConfirm]=useState(false)
+  const submitted=useRef(false)
+  const mutation=useMutation({
+    mutationFn:()=>request<void>(`/service/admin/members/${member.userId}/withdrawal`,{
+      auth:account.credentials,method:'POST',body:{reason:reason.trim(),loginId,identityVerified,confirmed:true},
+    }),onSuccess,onSettled:()=>{submitted.current=false},
+  })
+  const valid=identityVerified&&loginId===member.loginId&&reason.trim().length>=10
+  return <Modal title="회원 탈퇴 처리" className="desk-moderation-modal"
+    onClose={()=>{if(!submitted.current)onClose()}}>
+    <p>대상 회원 <strong>{member.loginId}</strong> (#{member.userId})</p>
+    {confirm?<p className="desk-confirm">선택한 회원의 계정과 인증 정보를 삭제합니다. 이 작업은 되돌릴 수 없으며 감사 기록에 남습니다.</p>:
+      <div className="desk-form">
+        <label>탈퇴 사유<textarea value={reason} maxLength={500} rows={4} onChange={e=>setReason(e.target.value)}
+          placeholder="조치 근거를 10자 이상 입력하세요."/></label>
+        <label><input type="checkbox" checked={identityVerified} onChange={e=>setIdentityVerified(e.target.checked)}/> 본인 확인을 완료했습니다.</label>
+        <label>대상 아이디 재입력<input value={loginId} maxLength={32} autoComplete="off" onChange={e=>setLoginId(e.target.value)}/></label>
+      </div>}
+    {mutation.error&&<Feedback error={mutation.error}/>}
+    <div className="desk-actions">
+      <button type="button" className="button" disabled={mutation.isPending} onClick={onClose}>취소</button>
+      {confirm?<>
+        <button type="button" className="button" disabled={mutation.isPending} onClick={()=>{mutation.reset();setConfirm(false)}}>이전</button>
+        <button type="button" className="button danger" disabled={!valid||mutation.isPending} onClick={()=>{
+          if(!valid||submitted.current)return
+          submitted.current=true;mutation.mutate()
+        }}>{mutation.isPending?'처리 중…':'최종 탈퇴 확인'}</button>
+      </>:<button type="button" className="button danger" disabled={!valid} onClick={()=>setConfirm(true)}>다음: 탈퇴 확인</button>}
+    </div>
+  </Modal>
+}
 export function AdminAppeals(){
+  const account=useAccount()
+  return <AdminAppealList key={`${account.account?.user.userId}:${account.credentials?.generation}`}/>
+}
+
+function AdminAppealList(){
   const {account,q:admin}=useAllowedAdmin(),client=useQueryClient()
   const [selected,setSelected]=useState<Appeal|null>(null),[action,setAction]=useState<DecisionAction>('MAINTAIN')
-  const [days,setDays]=useState('7'),[reason,setReason]=useState(''),[confirm,setConfirm]=useState(false)
+  const [days,setDays]=useState('7'),[reason,setReason]=useState(''),[confirm,setConfirm]=useState<ConfirmedDecision|null>(null)
+  const [page,setPage]=useState(0),[pendingOnly,setPendingOnly]=useState(false)
   const closeAppeal=()=>{
+    if(mutation.isPending)return
     const previous=selected?.ticketId
     setSelected(null)
+    setConfirm(null)
     if(previous) document.querySelector<HTMLButtonElement>('[data-admin-appeal="'+previous+'"]')?.focus()
   }
-  const appeals=useQuery({queryKey:['moderation','appeals'],queryFn:()=>request<Appeal[]>('/service/admin/appeals',{auth:account.credentials}),
+  const appeals=useQuery({queryKey:['moderation','appeals',account.account?.user.userId,account.credentials?.generation,page,pendingOnly],queryFn:()=>request<AdminPage<Appeal>>('/service/admin/appeals/page?page='+page+'&pendingOnly='+pendingOnly,{auth:account.credentials}),
     enabled:admin.data?.isAdmin===true,retry:false})
-  const mutation=useMutation({mutationFn:()=>request<Appeal>('/service/admin/appeals/'+selected!.ticketId+'/decision',
-    {auth:account.credentials,method:'POST',body:{action,reason:reason.trim(),days:action==='SHORTEN'?Number(days):null}}),
-    onSuccess:()=>{void client.invalidateQueries({queryKey:['moderation']});void client.invalidateQueries({queryKey:['service','admin']});setSelected(null);setReason('');setConfirm(false)}})
+  const mutation=useMutation({mutationFn:({ticketId,...body}:ConfirmedDecision)=>request<Appeal>('/service/admin/appeals/'+ticketId+'/decision',
+    {auth:account.credentials,method:'POST',body}),
+    onSuccess:()=>{void client.invalidateQueries({queryKey:['moderation']});void client.invalidateQueries({queryKey:['service','admin']});setSelected(null);setReason('');setConfirm(null)}})
+  if(appeals.data?.page===page){
+    const last=Math.max(0,Math.ceil(appeals.data.totalElements/appeals.data.size)-1)
+    if(page>last)setPage(last)
+  }
   if(!account.ready)return <AdminShell><p>관리자 계정 로그인이 필요합니다.</p></AdminShell>
   if(admin.isPending)return <Loading/>
   if(!admin.data?.isAdmin)return <AdminShell><p>관리자 권한이 없습니다.</p></AdminShell>
   return <AdminShell><ModerationNav/><div className="desk-management-grid">
     <div className="card"><h2>이의제기 내역</h2>
+      <label><input type="checkbox" checked={pendingOnly} disabled={mutation.isPending} onChange={event=>{
+        closeAppeal();setPendingOnly(event.target.checked);setPage(0)
+      }}/> 미처리만 보기</label>
       {appeals.isPending?<Loading/>:appeals.error?<Feedback error={appeals.error}/>:
-      !appeals.data?.length?<p className="muted">접수된 이의제기가 없습니다.</p>:<ul className="desk-members-list">{appeals.data.map(a=>
-        <li key={a.ticketId}><button type="button" data-admin-appeal={a.ticketId} onClick={()=>{setSelected(a);setReason('');setConfirm(false);setAction('MAINTAIN')}} aria-current={selected?.ticketId===a.ticketId?'true':undefined}>
+      !appeals.data?.content.length?<p className="muted">접수된 이의제기가 없습니다.</p>:<ul className="desk-members-list">{appeals.data.content.map(a=>
+        <li key={a.ticketId}><button type="button" data-admin-appeal={a.ticketId} disabled={mutation.isPending} onClick={()=>{setSelected(a);setReason('');setDays('7');setConfirm(null);setAction('MAINTAIN');mutation.reset()}} aria-current={selected?.ticketId===a.ticketId?'true':undefined}>
           <span><strong>#{a.ticketId} {a.loginId}</strong><small>{localDate(a.createdAt)} · 제재 #{a.restrictionId}</small></span>
           <span className="desk-member-status">{a.status==='RESOLVED'?'처리 완료':'검토 중'}</span></button></li>)}</ul>}
+      {appeals.data&&<AdminPageNavigation data={appeals.data} pending={appeals.isFetching||mutation.isPending} onMove={next=>{closeAppeal();setPage(next)}}/>}
     </div>
     <AdminDetailPanel title="이의제기 상세" open={!!selected} onClose={closeAppeal}>{!selected?<p className="muted">왼쪽에서 접수 내역을 선택해 주세요.</p>:<>
       <p><strong>#{selected.ticketId}</strong> · {selected.loginId} (회원 #{selected.userId})</p>
@@ -206,37 +277,52 @@ export function AdminAppeals(){
       <div className="desk-appeal-content">{selected.content}</div>
       {selected.status==='RESOLVED'?<><h3>처리 결과</h3><p>{selected.response}</p></>:<>
         <div className="desk-form">
-          <label>결정<select value={action} onChange={e=>setAction(e.target.value as DecisionAction)}>
+          <label>결정<select value={action} disabled={mutation.isPending} onChange={e=>{setAction(e.target.value as DecisionAction);setConfirm(null)}}>
             <option value="MAINTAIN">기존 제재 유지</option><option value="SHORTEN">제재 기간 단축</option><option value="LIFT">제재 즉시 해제</option>
           </select></label>
-          {action==='SHORTEN'&&<label>변경 기간<select value={days} onChange={e=>setDays(e.target.value)}>
+          {action==='SHORTEN'&&<label>변경 기간<select value={days} disabled={mutation.isPending} onChange={e=>{setDays(e.target.value);setConfirm(null)}}>
             <option value="1">현재부터 1일</option><option value="7">현재부터 7일</option><option value="30">현재부터 30일</option>
           </select></label>}
-          <label>검토 결과 및 안내<textarea rows={5} value={reason} maxLength={500}
-            onChange={e=>{setReason(e.target.value);setConfirm(false)}} placeholder="결정 근거를 10자 이상 작성해 주세요."/></label>
+          <label>검토 결과 및 안내<textarea rows={5} value={reason} maxLength={500} disabled={mutation.isPending}
+            onChange={e=>{setReason(e.target.value);setConfirm(null)}} placeholder="결정 근거를 10자 이상 작성해 주세요."/></label>
         </div>
         {confirm&&<p className="desk-confirm">이의제기 처리 결과가 저장되며, 선택한 제재 변경이 즉시 반영됩니다.</p>}
         {mutation.error&&<Feedback error={mutation.error}/>}
-        <div className="desk-actions">{confirm?<button className="button" type="button" onClick={()=>setConfirm(false)}>이전</button>:null}
-          <button className="button primary" disabled={reason.trim().length<10||mutation.isPending} onClick={()=>confirm?mutation.mutate():setConfirm(true)}>
+        <div className="desk-actions">{confirm?<button className="button" type="button" disabled={mutation.isPending} onClick={()=>setConfirm(null)}>이전</button>:null}
+          <button className="button primary" disabled={reason.trim().length<10||mutation.isPending} onClick={()=>confirm?mutation.mutate(confirm):setConfirm({ticketId:selected.ticketId,action,reason:reason.trim(),days:action==='SHORTEN'?Number(days):null})}>
           {confirm?'결과 확정':'처리 확인'}</button></div>
       </>}
     </>}</AdminDetailPanel>
   </div></AdminShell>
 }
 type MyRestriction = {restricted:boolean;restriction?:Restriction}
-export function AccountRestrictionView(){
- const account=useAccount(),client=useQueryClient(),[content,setContent]=useState('')
- const q=useQuery({queryKey:['account','restriction',account.account?.user.userId],
+function useMyRestriction(watch = false) {
+ const account=useAccount()
+ const q=useQuery({queryKey:['account','restriction',account.account?.user.userId,account.credentials?.generation],
    queryFn:()=>request<MyRestriction>('/service/restrictions/me',{auth:account.credentials}),
-   enabled:account.ready,retry:false,staleTime:15000})
+   enabled:account.ready,retry:false,staleTime:15000,refetchOnWindowFocus:true,
+   refetchInterval:query=>watch&&query.state.data?.restricted?15000:false})
+ const expires = q.data?.restricted ? q.data.restriction?.endsAt : null
+ const refetch = q.refetch
+ useEffect(()=>{
+   if(!watch||!account.ready||!expires)return
+   const delay=Date.parse(expires)-Date.now()
+   if(!Number.isFinite(delay)||delay<=0||delay>2147483647)return
+   const timer=window.setTimeout(()=>void refetch(),delay)
+   return ()=>window.clearTimeout(timer)
+ },[watch,account.ready,account.credentials?.generation,expires,refetch])
+ return {account,q}
+}
+export function AccountRestrictionView(){
+ const {account,q}=useMyRestriction(),client=useQueryClient(),[content,setContent]=useState('')
  const send=useMutation({mutationFn:()=>request<{ticketId:number}>('/service/restrictions/appeal',{
    auth:account.credentials,method:'POST',body:{content:content.trim()}}),
    onSuccess:()=>{void client.invalidateQueries({queryKey:['support','mine']});setContent('')}})
  if(!account.ready)return <section className="page service-desk-page"><h1>이용 제한 안내</h1><p>로그인 후 이용 제한 내역을 확인할 수 있습니다.</p><Link to="/login" className="button primary">로그인</Link></section>
  return <section className="page service-desk-page"><div className="eyebrow">PARTYSYNC · ACCOUNT</div>
    <h1>이용 제한 안내</h1>
-   {q.isPending?<Loading/>:q.error?<Feedback error={q.error}/>:
+   {q.error&&<Feedback error={q.error} retry={()=>void q.refetch()}/>}
+   {q.isPending?<Loading/>:!q.data?null:
      !q.data?.restricted?<div className="card"><h2>현재 이용 제한이 없습니다.</h2><Link to="/" className="button primary">홈으로 돌아가기</Link></div>:
      <><div className="card desk-restriction-alert"><ShieldAlert size={24}/><div><h2>서비스 이용이 제한되었습니다.</h2>
        <p>제재 사유: {reasons[q.data.restriction?.reason||'']||q.data.restriction?.reason}</p>
@@ -254,12 +340,9 @@ export function AccountRestrictionView(){
  </section>
 }
 export function AccountRestrictionGate({children}:{children:React.ReactNode}){
- const account=useAccount()
+ const {account,q}=useMyRestriction(true)
  const location=useLocation().pathname
- const q=useQuery({queryKey:['account','restriction',account.account?.user.userId],
-   queryFn:()=>request<MyRestriction>('/service/restrictions/me',{auth:account.credentials}),
-   enabled:account.ready,retry:false,staleTime:15000,refetchOnWindowFocus:true})
  const allowed=location==='/restricted'||location==='/support'||/^\/support\/[0-9]+$/.test(location)
- if(q.data?.restricted&&!allowed)return <AccountRestrictionView/>
+ if(q.data?.restricted&&!allowed)return <AccountRestrictionView key={`${account.account?.user.userId}:${account.credentials?.generation}`}/>
  return <>{children}</>
 }

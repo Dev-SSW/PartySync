@@ -24,6 +24,10 @@ export const chatApi = {
     return request<ChatPage>(base(auth) + '/messages?' + params, { auth, signal })
   },
   unread: (auth: Credentials) => request<{ count: number }>(base(auth) + '/unread-count', { auth }),
+  state: (auth: Credentials, messageIds: number[], signal: AbortSignal) =>
+    request<Pick<ChatMessage, 'messageId' | 'authorNickname'>[]>(base(auth) + '/messages/state', {
+      auth, method: 'POST', body: { messageIds }, signal,
+    }),
   send: (auth: Credentials, content: string, clientMessageId: string) =>
     request<ChatMessage>(base(auth) + '/messages', {
       auth, method: 'POST', body: { content, clientMessageId },

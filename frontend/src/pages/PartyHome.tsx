@@ -36,7 +36,9 @@ function PartyHome() {
   const [creating,setCreating]=useState(false),[dirty,setDirty]=useState(false)
   const query = useQuery({ queryKey: [...key, 'recruitments', 'home'],
     queryFn: () => recruitmentApi.home(session!), staleTime:0,refetchOnWindowFocus:'always' })
-  const { data: home, refetch: refetchHome } = query
+  const { data: home, dataUpdatedAt, refetch: refetchHome } = query
+  const serverSample=Date.parse(home?.serverTime ?? '')
+  const serverOffset=Number.isFinite(serverSample) ? serverSample-dataUpdatedAt : 0
   const deadlineTimers=useRef(new Map<string,number>())
   useEffect(()=>{
     for(const item of [...(home?.instant??[]),...(home?.ongoing??[])]){
@@ -55,8 +57,16 @@ function PartyHome() {
     const timers=deadlineTimers.current
     return()=>{timers.forEach(timer=>window.clearTimeout(timer));timers.clear()}
   },[])
+  useEffect(()=>{
+    const serverNow=Date.now()+serverOffset
+    const nextStart=Math.min(...(home?.upcoming??[]).map(item=>Date.parse(item.startsAt))
+      .filter(start=>Number.isFinite(start)&&start>serverNow))
+    if(!Number.isFinite(nextStart))return
+    const timer=window.setTimeout(()=>void refetchHome(),Math.min(nextStart-serverNow+1,2147483000))
+    return()=>window.clearTimeout(timer)
+  },[home,serverOffset,refetchHome])
   const meetings = (query.data?.ongoing ?? []).slice(0, 2)
-  const upcoming = (home?.upcoming ?? []).slice(0,2)
+  const upcoming = (home?.upcoming ?? []).filter(item=>Date.parse(item.startsAt)>now+serverOffset).slice(0,2)
   function closeCreate(){
     if(dirty&&!window.confirm('작성 중인 모임 모집 내용이 저장되지 않았습니다. 이동할까요?'))return
     setDirty(false);setCreating(false)

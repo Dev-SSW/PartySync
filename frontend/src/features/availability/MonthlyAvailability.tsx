@@ -137,17 +137,21 @@ function MonthlyCalendar({ members, memberId, onBusy, initialDate }: MonthlyProp
     </Modal>}
     {query.isPending && <Loading />}
     {query.error && <Feedback error={query.error} retry={() => void query.refetch()} />}
+    {query.error && query.data && <p className="muted small-text">마지막으로 불러온 가능 인원입니다.</p>}
     {calendarPolls.error&&<Feedback error={calendarPolls.error} retry={()=>void calendarPolls.refetch()}/>}
+    {calendarPolls.error&&calendarPolls.data&&<p className="muted small-text">마지막으로 불러온 모임 집계입니다.</p>}
     {save.error && <Feedback error={save.error} retry={() => {
       if (date && hours.length && !inFlight.current) { inFlight.current = true; save.mutate({ date, hours: [...hours].sort((a, b) => a - b) }) }
     }} />}
     <div className="monthly-layout" aria-busy={query.isFetching || save.isPending}>
       <MonthCalendar today={today} month={month} days={days} availability={query.data?.availability || { groupId: session!.groupId, days: [] }}
-        meetingDates={new Set(calendarMeetings.map(day=>day.date))} memberId={memberId} selected={date} busy={save.isPending || query.isPending || (!query.data && !!query.error)} onSelect={select} onMonth={navigate} />
+        meetingDates={new Set(calendarMeetings.map(day=>day.date))} memberId={memberId} selected={date} busy={save.isPending}
+        loading={query.isPending} onSelect={select} onMonth={navigate} />
       <DayAvailabilityPanel date={date} day={selectedDay} own={own} names={names} memberId={memberId} selectedHours={hours} busy={save.isPending}
         status={saved && <p role="status" className="feedback success">{query.error ? '일정은 저장되었습니다. 최신 인원 정보를 다시 불러와 주세요.' : '선택한 시간을 가능한 시간으로 저장했습니다.'}</p>}
         onToggle={hour => { setSaved(false); save.reset(); setHours(current => current.includes(hour) ? current.filter(value => value !== hour) : [...current, hour]) }}
-        meetings={selectedMeetings?.meetings??[]} meetingCount={selectedMeetings?.count??0}
+        meetings={selectedMeetings?.meetings??[]} meetingCount={calendarPolls.data ? selectedMeetings?.count??0 : undefined}
+        meetingsLoading={calendarPolls.isPending}
         onMeetingSelect={id=>{if(date&&!save.isPending)openMeeting(date,id)}}
         onRecruitment={() => { if (date && hours.length && !save.isPending) setCreateAt({date,hour:Math.min(...hours)}) }}
         onSave={() => {

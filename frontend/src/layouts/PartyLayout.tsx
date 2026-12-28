@@ -13,7 +13,7 @@ import { PartyChat } from '../features/chat/PartyChat'
 
 export function PartyLayout() {
   const { session, key } = useGroupSession()
-  return <PartyFrame key={session!.groupId} groupId={session!.groupId} queryKey={key} />
+  return <PartyFrame key={session!.revision} groupId={session!.groupId} queryKey={key} />
 }
 function PartyFrame({ groupId, queryKey }: { groupId: number; queryKey: readonly unknown[] }) {
   const { session, me } = useGroupSession(), account = useAccount(), location = useLocation()

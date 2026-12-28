@@ -8,6 +8,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,8 +22,11 @@ public class JukeboxService {
  private final JdbcTemplate db;
  private final GroupService groups;
  private final YoutubeMetadataLookup metadata;
+ private final TransactionTemplate transactions;
  private static final Pattern VIDEO_ID=Pattern.compile("^[A-Za-z0-9_-]{11}$");
- public JukeboxService(JdbcTemplate db,GroupService groups,YoutubeMetadataLookup metadata) {this.db=db;this.groups=groups;this.metadata=metadata;}
+ public JukeboxService(JdbcTemplate db,GroupService groups,YoutubeMetadataLookup metadata,TransactionTemplate transactions) {
+    this.db=db;this.groups=groups;this.metadata=metadata;this.transactions=transactions;
+ }
  public record Playlist(long playlistId,long groupId,String name,boolean isDefault,int trackCount,long orderVersion,Instant createdAt) {}
  public record Track(long trackId,long playlistId,String provider,String videoId,
                      String title,String artist,int position,long addedByMemberId,String addedByNickname,Instant createdAt) {}
@@ -129,11 +134,15 @@ public class JukeboxService {
     if(old.isDefault())throw invalid("전체 추천곡은 삭제할 수 없습니다.");
     db.update("DELETE FROM jukebox_playlist WHERE id=? AND group_id=?",id,groupId);
  }
- @Transactional
+ @Transactional(propagation=Propagation.NOT_SUPPORTED)
  public Track add(long groupId,long playlistId,MemberPrincipal actor,Add request) {
     require(groupId,actor);
+    if (!Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from group_member where id=? and group_id=? and active)",
+      Boolean.class,actor.groupMemberId(),groupId)))
+      throw new ApiException(HttpStatus.FORBIDDEN,"FORBIDDEN","접근 권한이 없습니다.");
     if(request==null || request.videoId()==null || !VIDEO_ID.matcher(request.videoId()).matches())
       throw invalid("YouTube 영상 ID를 확인하세요.");
+    find(groupId,playlistId,false);
     // The caller supplies only a validated ID. Metadata is fetched from a fixed
     // provider endpoint before taking the playlist write lock.
     String title=request.title()==null?"":request.title().strip();
@@ -143,8 +152,13 @@ public class JukeboxService {
       title=info==null?"YouTube 영상 · "+request.videoId():info.title();
       if(artist.isEmpty() && info!=null)artist=info.channelName();
     }
-    title=validateText(title,200,false);
-    artist=validateText(artist,120,true);
+    String validTitle=validateText(title,200,false);
+    String validArtist=validateText(artist,120,true);
+    return transactions.execute(status -> insertTrack(groupId,playlistId,actor,request.videoId(),validTitle,validArtist));
+ }
+
+ private Track insertTrack(long groupId,long playlistId,MemberPrincipal actor,String videoId,String title,String artist) {
+    require(groupId,actor);
     find(groupId,playlistId,true);
     int count=db.queryForObject("SELECT count(*) FROM jukebox_track WHERE playlist_id=?",Integer.class,playlistId);
     if(count>=200)throw conflict("한 플레이리스트에는 최대 200곡까지 추가할 수 있습니다.");
@@ -155,7 +169,7 @@ public class JukeboxService {
       VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(playlist_id,provider,video_id) DO NOTHING
       RETURNING id
-      """,(r,i)->r.getLong(1),playlistId,groupId,actor.groupMemberId(),request.videoId(),title,artist,position);
+      """,(r,i)->r.getLong(1),playlistId,groupId,actor.groupMemberId(),videoId,title,artist,position);
     if(ids.isEmpty())throw conflict("이미 플레이리스트에 추가된 곡입니다.");
     db.update("UPDATE jukebox_playlist SET updated_at=now(),order_version=order_version+1 WHERE id=?",playlistId);
     return db.queryForObject("""

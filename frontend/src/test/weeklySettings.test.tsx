@@ -36,6 +36,37 @@ it('주간 일정 재조회 오류가 미저장 입력을 제거하지 않고 �
  await waitFor(()=>expect(screen.getByRole('checkbox',{name:'월요일 19:00~20:00'})).toHaveAttribute('aria-checked','true'))
 })
 
+it('반복 일정 충돌 시 초안을 유지하고 최신 버전을 확인한 뒤 저장한다', async () => {
+ const writes: number[] = []
+ let revision = 0
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, options: RequestInit = {}) => {
+  if (options.method === 'PUT') {
+   const payload = JSON.parse(options.body as string)
+   writes.push(payload.revision)
+   if (payload.revision !== revision) return new Response(JSON.stringify({code:'AVAILABILITY_EDIT_CONFLICT'}), { status: 409 })
+   return Response.json({ slots: payload.slots, revision: ++revision })
+  }
+  return Response.json({ slots: [], revision })
+ }))
+ const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+ const router = createMemoryRouter([{ path: '/groups/1/schedule/weekly', element: <><UnsavedNavigationGuard/><Weekly/></> }], {
+  initialEntries: ['/groups/1/schedule/weekly?mode=repeating'],
+ })
+ render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>)
+ const cell = await screen.findByRole('checkbox', { name: '월요일 19:00~20:00' })
+ await userEvent.click(cell)
+ revision = 1
+ await userEvent.click(screen.getByRole('button', { name: '반복 일정 저장' }))
+ await screen.findByRole('alert')
+ expect(cell).toHaveAttribute('aria-checked', 'true')
+ expect(screen.getByRole('button', { name: '반복 일정 저장' })).toBeDisabled()
+ await userEvent.click(screen.getByRole('button', { name: '최신 반복 일정 확인 후 계속 편집' }))
+ await waitFor(() => expect(screen.getByRole('button', { name: '반복 일정 저장' })).toBeEnabled())
+ await userEvent.click(screen.getByRole('button', { name: '반복 일정 저장' }))
+ await screen.findByText('반복 일정을 저장했어요. 그룹 시간표에도 반영됩니다.')
+ expect(writes).toEqual([0, 1])
+})
+
 
 it('지난주 일정 가져오기는 저장 전에는 DB를 변경하지 않고 현재 주에만 반영한다',async()=>{
  const sundayNow=sunday(seoulToday()),lastSunday=addDays(sundayNow,-7),lastMonday=addDays(lastSunday,1)
@@ -73,13 +104,15 @@ it('지난주 일정 가져오기는 저장 전에는 DB를 변경하지 않고 
 })
 
 it('날짜별 부분 저장 실패 후 재시도와 재조회가 30분 자료와 반복 원본을 보존한다',async()=>{
- const start=addDays(sunday(seoulToday()),1),wed=addDays(start,2)
+ const start=addDays(sunday(seoulToday()),1),wed=addDays(start,2),fri=addDays(start,4)
  const repeating={slots:[{dayOfWeek:'TUESDAY',startMinute:1110,endMinute:1140}]}
  const saved=new Map<string,{startMinute:number;endMinute:number}[]>([
   [start,[{startMinute:1110,endMinute:1140}]],
  ])
  const writes:{date:string;slots:{startMinute:number;endMinute:number}[]}[]=[]
  let failWednesday=true
+ let release!: () => void
+ const response = new Promise<void>(resolve => { release = resolve })
  const fetch=vi.fn(async(url:string,options:RequestInit={})=>{
   if(url.includes('/weekly-availability'))return new Response(JSON.stringify(repeating),{status:200})
   if(url.includes('/availability-overrides')){
@@ -87,7 +120,7 @@ it('날짜별 부분 저장 실패 후 재시도와 재조회가 30분 자료와
    if(options.method==='PUT'){
     const {slots}=JSON.parse(options.body as string) as {slots:{startMinute:number;endMinute:number}[]}
     writes.push({date,slots})
-    if(date===wed&&failWednesday){failWednesday=false;return new Response(JSON.stringify({code:'INTERNAL_ERROR'}),{status:503})}
+    if(date===wed&&failWednesday){await response;failWednesday=false;return new Response(JSON.stringify({code:'INTERNAL_ERROR'}),{status:503})}
     saved.set(date,slots)
     return new Response(JSON.stringify({date,slots}),{status:200})
    }
@@ -102,12 +135,18 @@ it('날짜별 부분 저장 실패 후 재시도와 재조회가 30분 자료와
  expect(await screen.findByRole('checkbox',{name:'월요일 18:00~19:00'})).toHaveAttribute('aria-checked','mixed')
  await userEvent.click(screen.getByRole('checkbox',{name:'월요일 19:00~20:00'}))
  await userEvent.click(screen.getByRole('checkbox',{name:'수요일 19:00~20:00'}))
+ await userEvent.click(screen.getByRole('checkbox',{name:'금요일 19:00~20:00'}))
  await userEvent.click(screen.getByRole('button',{name:'주간 일정 저장'}))
- await screen.findByRole('alert')
+ await waitFor(() => expect(writes.map(write => write.date)).toEqual([start, wed]))
+ expect(screen.getByRole('button',{name:'다음 주'})).toBeDisabled()
+ expect(screen.getByRole('button',{name:'이전 주'})).toBeDisabled()
+ await act(async () => { release() })
+ expect(await screen.findByRole('alert')).toHaveTextContent(`저장 완료 ${start}. 저장 실패 ${wed}. 저장 대기 ${fri}.`)
  expect(screen.getByRole('checkbox',{name:'수요일 19:00~20:00'})).toHaveAttribute('aria-checked','true')
+ await waitFor(() => expect(screen.getByRole('button',{name:'주간 일정 저장'})).toBeEnabled())
  await userEvent.click(screen.getByRole('button',{name:'주간 일정 저장'}))
  await screen.findByText('선택한 주의 변경사항이 저장되었습니다.')
- expect(writes.filter(v=>v.date===start)).toHaveLength(2)
+ expect(writes.map(write => write.date)).toEqual([start, wed, wed, fri])
  expect(saved.get(start)).toEqual([{startMinute:1110,endMinute:1200}])
  expect(saved.get(wed)).toEqual([{startMinute:1140,endMinute:1200}])
  expect(fetch.mock.calls.some(([url,options])=>url.includes('/weekly-availability')&&options?.method==='PUT')).toBe(false)

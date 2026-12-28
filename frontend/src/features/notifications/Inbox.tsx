@@ -4,7 +4,7 @@ import { Bell, CalendarDays, MessageSquare, Pin } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { canPopPwaDetail, isAndroidStandalonePwa, pwaDetailOrigin } from '../pwa/navigation'
 import { usePwaParentLink } from '../pwa/usePwaParentLink'
-import { api, request, type Credentials } from '../../api/client'
+import { api, ApiError, request, type Credentials } from '../../api/client'
 import { accountApi } from '../../api/account'
 import { useAccount } from '../account/AccountAuth'
 import { useAuth } from '../member/Auth'
@@ -21,7 +21,8 @@ export const notificationApi = {
  list: (auth: Credentials, page = 0, size = 20, unreadOnly = false) =>
   request<NotificationPage>(base + '?page=' + page + '&size=' + size + (unreadOnly ? '&unreadOnly=true' : ''), { auth }),
  count: (auth: Credentials) => request<{ count: number }>(base + '/unread-count', { auth }),
- read: (auth: Credentials, id: number) => request<void>(base + '/' + id + '/read', { auth, method: 'PATCH' }),
+ read: (auth: Credentials, id: number, eventCount?: number) => request<void>(base + '/' + id + '/read' +
+  (eventCount === undefined ? '' : '?eventCount=' + eventCount), { auth, method: 'PATCH' }),
  readAll: (auth: Credentials) => request<void>(base + '/read-all', { auth, method: 'PATCH' }),
 }
 function useInboxAccess(party: Party) {
@@ -55,19 +56,31 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
  const query = useQuery({ queryKey: [...key, 'list', compact ? 'recent' : page, unreadOnly ? 'unread' : 'all'],
   queryFn: async () => notificationApi.list(await credentials(), compact ? 0 : page, compact ? 5 : 20, !compact && unreadOnly),
   retry: false, refetchInterval: 30000 })
+ const result = query.data
+ if (!compact && result?.page === page) {
+  const lastPage = Math.max(0, Math.ceil(result.totalElements / result.size) - 1)
+  if (page > lastPage) setPage(lastPage)
+ }
  const refresh = () => client.invalidateQueries({ predicate: query => query.queryKey.includes('inbox') && (
   (query.queryKey[0] === 'group' && query.queryKey[1] === party.groupId) ||
   (query.queryKey[0] === 'account' && query.queryKey[3] === party.groupId)
  ) })
- const read = useMutation({ mutationFn: async (id: number) => notificationApi.read(await credentials(), id),
-  onSuccess:()=>{ if (unreadOnly) setPage(0); void refresh() } })
+ const read = useMutation({ mutationFn: async (item: NotificationItem) => notificationApi.read(await credentials(), item.notificationId, item.eventCount),
+  onSuccess:()=>{ if (unreadOnly) setPage(0); void refresh() },
+  onError: error => { if (error instanceof ApiError && error.code === 'NOTIFICATION_CHANGED') void refresh() } })
  const all = useMutation({ mutationFn: async () => notificationApi.readAll(await credentials()),
   onSuccess:()=>{ if (unreadOnly) setPage(0); void refresh() } })
  const open = useMutation({ mutationFn: async (item: NotificationItem) => {
   await enter(party)
   // Valid party entry is required, but a temporary read-receipt failure must not block opening the target.
-  try { await notificationApi.read(await credentials(), item.notificationId) }
-  catch { /* Keep the notification unread if the read request failed. */ }
+  try { await notificationApi.read(await credentials(), item.notificationId, item.eventCount) }
+  catch (error) {
+   if (error instanceof ApiError && error.code === 'NOTIFICATION_NOT_FOUND') {
+    void refresh()
+    throw error
+   }
+   /* Keep the notification unread if the read request failed. */
+  }
   void refresh()
   const groupPath = '/groups/' + item.groupId
   const path = item.type === 'SCHEDULE' ? groupPath + '/calendar' + (item.targetDate ? '?date=' + encodeURIComponent(item.targetDate) : '')
@@ -101,7 +114,7 @@ export function NotificationList({ party, compact = false, onNavigate }: { party
       <time dateTime={item.latestEventAt ?? item.createdAt}>{new Date(item.latestEventAt ?? item.createdAt).toLocaleString('ko-KR')}</time></span>
       <strong>{item.title}</strong><span className="inbox-body-preview">{item.body}</span>
     </button>
-    {!compact && !item.readAt && <button className="button small" disabled={read.isPending} onClick={() => read.mutate(item.notificationId)}>읽음 처리</button>}
+    {!compact && !item.readAt && <button className="button small" disabled={read.isPending} onClick={() => read.mutate(item)}>읽음 처리</button>}
    </div></li> })}</ul>
   {!compact && query.data && <div className="actions inbox-pagination"><button className="button small" disabled={page === 0} onClick={() => setPage(p => p - 1)}>이전</button><span>{page + 1} 페이지 · {query.data.totalElements}개</span><button className="button small" disabled={!query.data.hasNext} onClick={() => setPage(p => p + 1)}>다음</button></div>}
  </div>

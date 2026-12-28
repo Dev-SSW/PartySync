@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -8,7 +8,7 @@ import { writeSessions } from '../features/member/storage'
 import type { NotificationItem } from '../features/notifications/Inbox'
 const token = 'G'.repeat(43)
 const initial: NotificationItem[] = ['SCHEDULE', 'COMMENT', 'NOTICE'].map((type, i) => ({ notificationId: i + 1, groupId: 1, type: type as NotificationItem['type'], title: ['일정 변경', '새 댓글', '새 공지'][i], body: '안전한 표시 <script>alert(1)</script>', targetId: type === 'SCHEDULE' ? null : 20, commentId: type === 'COMMENT' ? 30 : null, targetDate: type === 'SCHEDULE' ? '2026-12-10' : null, createdAt: '2026-12-04T01:00:00Z', readAt: null }))
-function setup({ mobile = false, empty = false, fail = false, failRead = false, many = false, deny = false, deleted = false, secondParty = false, path = '/groups/1/help' } = {}) {
+function setup({ mobile = false, empty = false, fail = false, failRead = false, missingTarget = false, many = false, deny = false, deleted = false, secondParty = false, path = '/groups/1/help' } = {}) {
  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: mobile, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
  writeSessions([{ groupId: 1, token, name: '테스트 파티', revision: 'one' }, ...(secondParty ? [{ groupId: 2, token: 'H'.repeat(43), name: '다른 파티', revision: 'two' }] : [])])
  let rows = empty ? [] : many
@@ -31,6 +31,7 @@ function setup({ mobile = false, empty = false, fail = false, failRead = false, 
   }
   if (p.endsWith('/read-all')) rows = rows.map(r => ({ ...r, readAt: '2026-12-04T02:00:00Z' }))
   if (failRead && /notifications\/\d+\/read$/.test(p)) return json({code:'SERVICE_UNAVAILABLE'},503)
+  if (missingTarget && /notifications\/\d+\/read$/.test(p)) return json({code:'NOTIFICATION_NOT_FOUND'},404)
   if (/notifications\/\d+\/read$/.test(p)) rows = rows.map(r => r.notificationId === Number(p.split('/').at(-2)) ? { ...r, readAt: '2026-12-04T02:00:00Z' } : r)
   if (init.method === 'PATCH') return new Response(null, { status: 204 })
   if (p === '/api/groups/1/posts/20') return deleted ? json({}, 404) : json({ postId: 20, groupId: 1, categoryId: 1, categoryName: '일반', authorId: 10, authorNickname: '테스트', title: '대상 게시글', content: '본문', contentFormat: 'PLAIN', pinned: false, createdAt: '2026-12-04T01:00:00', updatedAt: '2026-12-04T01:00:00' })
@@ -46,7 +47,9 @@ function setup({ mobile = false, empty = false, fail = false, failRead = false, 
  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
  const router = createMemoryRouter(routes, { initialEntries: [path] })
  render(<QueryClientProvider client={client}><AuthProvider><RouterProvider router={router} /></AuthProvider></QueryClientProvider>)
- return { router, fetch, retry: () => { failing = false }, revoke: () => { if (deny) fetch.mockImplementation(async () => new Response('{}', { status: 403 })) } }
+ return { router, fetch, retry: () => { failing = false }, revoke: () => { if (deny) fetch.mockImplementation(async () => new Response('{}', { status: 403 })) },
+  expire: async (remaining: number) => { rows = rows.slice(0, remaining); await client.invalidateQueries({ predicate: query => query.queryKey.includes('inbox') }) },
+ }
 }
 describe('인앱 알림함', () => {
  it('PC 최근 알림·유형·개수·전체 링크', async () => {
@@ -107,6 +110,22 @@ describe('인앱 알림함', () => {
   await userEvent.click(screen.getByRole('button',{name:'모두 읽음'}))
   expect(await screen.findByText('읽지 않은 알림이 없어요')).toBeInTheDocument()
   expect(screen.getByText('1 페이지 · 0개')).toBeInTheDocument()
+ })
+ it.each([20, 0])('마지막 페이지 알림이 만료되면 첫 페이지를 다시 조회한다 (%i개 남음)', async remaining => {
+  const { expire } = setup({ path: '/groups/1/notifications', many: true })
+  await screen.findByText('1 페이지 · 21개')
+  await userEvent.click(screen.getByRole('button', { name: '다음' }))
+  await screen.findByText('2 페이지 · 21개')
+  await act(async () => { await expire(remaining) })
+  await screen.findByText(`1 페이지 · ${remaining}개`)
+  if (remaining) expect(screen.getByText('일정 알림 1')).toBeInTheDocument()
+  else expect(screen.getByText('아직 알림이 없어요')).toBeInTheDocument()
+ })
+ it('열기 직전에 댓글 알림이 사라지면 알림함에서 안전하게 안내한다', async () => {
+  const { router } = setup({ path: '/groups/1/notifications', missingTarget: true })
+  await userEvent.click(await screen.findByRole('button', { name: /새 댓글/ }))
+  expect(await screen.findByText('요청한 정보를 찾을 수 없습니다.')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/groups/1/notifications')
  })
  it('일정 알림은 날짜가 포함된 캘린더로 이동', async () => {
   const { router } = setup({ path: '/groups/1/notifications' })

@@ -105,8 +105,8 @@ class ServiceDeskTest {
     @Test void privacyRequestsCannotBeClosedWithoutResult() {
         ServiceDesk desk=new ServiceDesk(jdbc,"77");
         var admin=new AccountPrincipal(77L,2L,"operator");
-        when(jdbc.queryForObject("select kind from service_ticket where id=?",String.class,41L))
-            .thenReturn("PRIVACY");
+        when(jdbc.queryForList("select kind,category from service_ticket where id=? for update",41L))
+            .thenReturn(java.util.List.of(java.util.Map.of("kind","PRIVACY","category","PRIVACY")));
         for(String status:new String[]{"RESOLVED","REJECTED"}) {
             var error=assertThrows(ApiException.class,()->desk.reply(admin,41L,new ServiceDesk.Reply(status,null)));
             assertTrue(error.getMessage().contains("개인정보 요청"));

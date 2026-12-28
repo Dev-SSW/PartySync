@@ -22,6 +22,12 @@ public class PartyChatController {
         return chats.list(groupId,actor,before,after,size);
     }
 
+    @PostMapping("/messages/state")
+    public java.util.List<PartyChatService.MessageState> messageState(@PathVariable long groupId,
+            @AuthenticationPrincipal MemberPrincipal actor, @Valid @RequestBody PartyChatService.StateRequest request) {
+        return chats.messageState(groupId,actor,request);
+    }
+
     @PostMapping("/messages")
     public ResponseEntity<PartyChatService.Message> send(
             @PathVariable long groupId,@AuthenticationPrincipal MemberPrincipal actor,

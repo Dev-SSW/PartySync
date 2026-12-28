@@ -286,21 +286,24 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
     enabled:selectedId!==null,
     refetchInterval: query => recruitmentRefreshDelay(query.state.data),
   })
+  function refreshSelection(id:number) {
+    return client.invalidateQueries({queryKey:queryPrefix(key),
+      predicate:query=>query.queryKey.at(-2)!=='detail'||query.queryKey.at(-1)===id})
+  }
   const response=useMutation({
-    mutationFn:(value:RecruitmentResponse)=>recruitmentApi.vote(session!,selectedId!,value),
+    mutationFn:({id,value}:{id:number;value:RecruitmentResponse})=>recruitmentApi.vote(session!,id,value),
     onSuccess:data=>{
-      client.setQueryData([...key,'recruitments','detail',selectedId],data)
-      void client.invalidateQueries({queryKey:queryPrefix(key)})
+      client.setQueryData([...key,'recruitments','detail',data.recruitmentId],data)
+      void refreshSelection(data.recruitmentId)
     },
   })
   const finish=useMutation({
-    mutationFn:async (confirm: boolean)=> {
-      if(confirm) await recruitmentApi.confirm(session!,selectedId!)
-      else await recruitmentApi.close(session!,selectedId!)
+    mutationFn:async ({id,confirm}:{id:number;confirm:boolean})=> {
+      if(confirm) await recruitmentApi.confirm(session!,id)
+      else await recruitmentApi.close(session!,id)
     },
-    onSuccess:()=>{
-      void detail.refetch()
-      void client.invalidateQueries({queryKey:queryPrefix(key)})
+    onSuccess:(_,value)=>{
+      void refreshSelection(value.id)
     },
   })
   const parts=selectedDate.split('-')
@@ -351,25 +354,25 @@ export function RecruitmentCreateModal({ selectedDate, onClose, historyManaged =
               className={'recruitment-vote-button '+responseClass[value]+' '+(item.myResponse===value?'selected':'')}
               disabled={finish.isPending||response.isPending||
                 (value==='PARTICIPATING'&&item.status==='FULL'&&item.myResponse!=='PARTICIPATING')}
-              onClick={()=>response.mutate(value)}>
+              onClick={()=>response.mutate({id:item.recruitmentId,value})}>
               {value==='PARTICIPATING'?<CheckCircle2 size={17}/>:value==='DECLINED'?<XCircle size={17}/>:<HelpCircle size={17}/>}
               {responseLabel[value]}
             </button>)}
         </div>}
         {item.status==='FULL'&&<FullRecruitmentNotice/>}
         {item.status==='CLOSED'&&<p className="muted small-text">응답이 종료되어 최종 결과를 확인할 수 있습니다.</p>}
-        {response.error&&<Feedback error={response.error}/>}
-        {response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
+        {response.variables?.id===item.recruitmentId&&response.error&&<Feedback error={response.error}/>}
+        {response.variables?.id===item.recruitmentId&&response.isSuccess&&<p className="feedback success" role="status">응답이 저장되었습니다.</p>}
         <RecruitmentResults item={item}/>
         {canManage&&item.status!=='CLOSED'&&<div className="actions">
           <button type="button" className="button primary" disabled={finish.isPending || response.isPending} onClick={()=>{
-            if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))finish.mutate(true)
+            if(window.confirm('현재 참여 인원으로 모임을 확정하고 투표를 마감할까요?'))finish.mutate({id:item.recruitmentId,confirm:true})
           }}>모임 확정</button>
           <button type="button" className="button danger"
           disabled={finish.isPending || response.isPending} onClick={()=>{
-            if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate(false)
+            if(window.confirm('이 모임 투표를 종료할까요? 종료 후에는 응답을 변경할 수 없습니다.'))finish.mutate({id:item.recruitmentId,confirm:false})
           }}>투표 마감</button></div>}
-        {finish.error&&<Feedback error={finish.error}/>}
+        {finish.variables?.id===item.recruitmentId&&finish.error&&<Feedback error={finish.error}/>}
       </>}
     </div>:<>
       {!listOnly&&<div className="recruitment-date-tabs" role="group" aria-label="선택 날짜 모임 투표">

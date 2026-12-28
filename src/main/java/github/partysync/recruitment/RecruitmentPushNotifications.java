@@ -29,7 +29,10 @@ public class RecruitmentPushNotifications {
     private final PushDeliveryRules rules;
     private final PushDispatchWakeup wakeup;
 
-    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules,PushDispatchWakeup wakeup) {
+    private final github.partysync.notification.PushSubscriptions subscriptions;
+
+    public RecruitmentPushNotifications(JdbcTemplate db,PushGateway gateway,ObjectMapper json,PushDeliveryRules rules,PushDispatchWakeup wakeup, github.partysync.notification.PushSubscriptions subscriptions) {
+        this.subscriptions=subscriptions;
         this.db=db; this.gateway=gateway; this.json=json; this.rules=rules; this.wakeup=wakeup;
     }
 
@@ -79,7 +82,7 @@ public class RecruitmentPushNotifications {
 
     private void deliver(Delivery job) {
         var rows=db.queryForList("""
-            SELECT s.endpoint,s.p256dh,s.auth,r.id AS recruitment_id,r.title,r.recruitment_type,r.response_deadline,r.group_id,g.name,m.id AS recipient_id,m.user_id
+            SELECT s.endpoint,s.p256dh,s.auth,s.revision,r.id AS recruitment_id,r.title,r.recruitment_type,r.response_deadline,r.group_id,g.name,m.id AS recipient_id,m.user_id
             FROM recruitment_push_delivery d
             JOIN recruitment r ON r.id=d.recruitment_id AND r.group_id=d.group_id
             JOIN groups g ON g.id=r.group_id
@@ -147,7 +150,9 @@ public class RecruitmentPushNotifications {
                 status=gateway.send((String)row.get("endpoint"),(String)row.get("p256dh"),
                     (String)row.get("auth"),json.writeValueAsString(data));
             }
-            if(status==404 || status==410) db.update("DELETE FROM push_subscription WHERE id=?",job.subscriptionId());
+            if(status==404 || status==410) {
+                if (!subscriptions.removeIfCurrent(job.subscriptionId(), ((Number)row.get("revision")).longValue())) retry(job);
+            }
             else if(status>=200 && status<300) complete(job);
             else if(status==429 || status>=500) retry(job);
             else {complete(job);log.warn("Recruitment Web Push rejected {} (HTTP {})",job.id(),status);}

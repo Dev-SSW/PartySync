@@ -43,7 +43,7 @@ const base = (auth: Credentials) => '/groups/' + auth.groupId + '/recruitments'
 export const recruitmentApi = {
   list: (auth: Credentials, filter: 'OPEN' | 'CLOSED' | 'UPCOMING' | 'PAST', page = 0) =>
     request<RecruitmentPage>(base(auth) + '?' + new URLSearchParams({ status: filter, page: String(page), size: '12' }), { auth }),
-  home: (auth: Credentials) => request<{ongoing:Recruitment[];upcoming:Recruitment[];instant?:Recruitment[];monthlySuccess?:number}>(base(auth)+'/home',{auth}),
+  home: (auth: Credentials) => request<{ongoing:Recruitment[];upcoming:Recruitment[];instant?:Recruitment[];monthlySuccess?:number;serverTime?:string}>(base(auth)+'/home',{auth}),
   calendar: (auth: Credentials,from:string,to:string) =>
     request<{date:string;count:number;meetings:Recruitment[]}[]>(base(auth)+'/calendar?'+new URLSearchParams({from,to}),{auth}),
   byDate: (auth: Credentials, date: string, page = 0) =>

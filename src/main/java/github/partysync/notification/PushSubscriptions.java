@@ -154,6 +154,9 @@ public class PushSubscriptions {
             parent = parents.getFirst();
         }
         String hash = tokens.hash(endpoint);
+        // The per-member lock protects the device limit. Endpoint ownership also spans accounts.
+        jdbc.query("select pg_advisory_xact_lock(hashtextextended('push-subscription:' || ?, 0))",
+            result -> null, hash);
         boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from push_subscription where group_member_id=? and endpoint_hash=?)", Boolean.class, member.getId(), hash));
         if (!exists && jdbc.queryForObject("select count(*) from push_subscription where group_member_id=?", Integer.class, member.getId()) >= 10)
             throw new ApiException(HttpStatus.CONFLICT, "PUSH_DEVICE_LIMIT", "알림은 파티당 최대 10개 기기에서 받을 수 있습니다.");
@@ -165,8 +168,13 @@ public class PushSubscriptions {
         jdbc.update("""
             insert into push_subscription(group_member_id,user_session_id,endpoint_hash,endpoint,p256dh,auth)
             values(?,?,?,?,?,?) on conflict(group_member_id,endpoint_hash) do update
-            set user_session_id=excluded.user_session_id, endpoint=excluded.endpoint, p256dh=excluded.p256dh, auth=excluded.auth
+            set user_session_id=excluded.user_session_id, endpoint=excluded.endpoint, p256dh=excluded.p256dh, auth=excluded.auth,
+                revision=push_subscription.revision+1
             """, member.getId(), parent, hash, endpoint, p256dh, auth);
+    }
+
+    public boolean removeIfCurrent(long id, long revision) {
+        return jdbc.update("delete from push_subscription where id=? and revision=?", id, revision) > 0;
     }
 
     @Transactional
@@ -189,6 +197,6 @@ public class PushSubscriptions {
 
     @Transactional
     public void linkMember(Long memberId, Long parentSessionId) {
-        jdbc.update("update push_subscription set user_session_id=? where group_member_id=?", parentSessionId, memberId);
+        jdbc.update("update push_subscription set user_session_id=?,revision=revision+1 where group_member_id=?", parentSessionId, memberId);
     }
 }

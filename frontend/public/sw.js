@@ -39,6 +39,7 @@ const eventLabels = {
 const summaryLimit = 100
 const snapshotCache = 'partysync-push-active-v2'
 const snapshotLifetime = 2 * 60 * 60 * 1000
+const validScope = value => typeof value === 'string' && /^(account|guest):[1-9][0-9]*$/.test(value)
 const recentSnapshots = new Map()
 let lastSnapshotPrune = 0
 async function displayMode() {
@@ -52,7 +53,7 @@ async function displayMode() {
 function summaryEntry(message) {
   // Legacy servers and malformed payloads retain individual delivery.
   if (typeof message.event !== 'string' || !Object.hasOwn(eventLabels, message.event) ||
-      typeof message.scope !== 'string' || !/^(account|guest):[1-9][0-9]*$/.test(message.scope) ||
+      !validScope(message.scope) ||
       typeof message.tag !== 'string' || !/^(schedule|recruitment|engagement):[A-Za-z0-9:_-]{1,120}$/.test(message.tag) ||
       typeof message.group !== 'string' || !/^(multiple|[1-9][0-9]*)$/.test(message.group) ||
       typeof message.party !== 'string' || !message.party.trim()) return null
@@ -221,11 +222,11 @@ async function displayPush(message) {
   const title = messageText(message.title, 'PartySync 알림')
   const options = { body: messageText(message.body, '파티에 새로운 소식이 있어요.'),
     icon: notificationIcon, badge: notificationBadge, data: { url } }
+  if (validScope(message.scope)) options.data.scope = message.scope
   if (typeof message.tag === 'string' && message.tag.trim() && !message.tag.startsWith('partysync:summary:')) options.tag = message.tag
   const entry = summaryEntry(message)
   if (!entry) return self.registration.showNotification(title, options)
   const scope = message.scope
-  options.data.scope = scope
   options.data.eventId = entry.id
   const { cards: active, observed, others } = await readActive(scope, entry.id)
   if (expiredInstantPush(message)) return
@@ -331,41 +332,50 @@ function queueClosed(notification) {
 }
 self.addEventListener('notificationclose', event => event.waitUntil(queueClosed(event.notification)))
 
+async function askWindow(client, message, expected) {
+  if (typeof MessageChannel === 'undefined') return false
+  const channel = new MessageChannel()
+  try {
+    return await new Promise(resolve => {
+      const finish = matched => { clearTimeout(timer); channel.port1.close(); resolve(matched) }
+      const timer = setTimeout(() => finish(false), 650)
+      channel.port1.onmessage = event => finish(event.data === expected)
+      try { client.postMessage(message, [channel.port2]) }
+      catch { finish(false) }
+    })
+  } finally { channel.port2.close() }
+}
+
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   const cleanup = queueClosed(event.notification)
-  const path = event.notification.data?.url
-  const url = new URL(safePath(path), self.location.origin).href
+  const path = safePath(event.notification.data?.url)
+  const scope = event.notification.data?.scope
+  const url = new URL(path, self.location.origin).href
   event.waitUntil(Promise.all([cleanup, (async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    // Reuse any same-origin PartySync window, not only an identical page URL.
-    // Exact matches take priority; an open tab should not be duplicated for a new path.
-    const target = windows.find(client => client.url === url) ||
-      windows.find(client => {
-        try { return new URL(client.url).origin === self.location.origin }
-        catch { return false }
-      })
-    if (!target) return self.clients.openWindow(url)
+    const sameOrigin = windows.filter(client => {
+      try { return new URL(client.url).origin === self.location.origin }
+      catch { return false }
+    })
+    if (!sameOrigin.length) return self.clients.openWindow(url)
+    if (validScope(scope)) {
+      const matches = await Promise.all(sameOrigin.map(client =>
+        askWindow(client, { type: 'partysync:notification-scope', scope, path }, 'matching-scope')))
+      const eligible = sameOrigin.filter((_, index) => matches[index])
+      const target = eligible.find(client => client.url === url) || eligible[0]
+      if (target?.url === url) return target.focus()
+      if (target && await askWindow(target, { type: 'partysync:notification-navigation', path, scope }, 'handled'))
+        return target.focus()
+      return self.clients.openWindow(new URL('/notifications', self.location.origin).href)
+    }
+
+    const target = sameOrigin.find(client => client.url === url) || sameOrigin[0]
     await target.focus()
     if (target.url === url) return
     // React Router can navigate without remounting the app or losing unsaved state.
     // A legacy tab without the handler falls back to WindowClient.navigate.
-    let acknowledged = false
-    if (typeof MessageChannel !== 'undefined') {
-      const channel = new MessageChannel()
-      try {
-        acknowledged = await new Promise(resolve => {
-          const timer = setTimeout(() => { channel.port1.close(); resolve(false) }, 650)
-          channel.port1.onmessage = event => {
-            clearTimeout(timer)
-            channel.port1.close()
-            resolve(event.data === 'handled')
-          }
-          try { target.postMessage({ type: 'partysync:notification-navigation', path: safePath(path) }, [channel.port2]) }
-          catch { clearTimeout(timer); channel.port1.close(); resolve(false) }
-        })
-      } finally { channel.port2.close() }
-    }
+    const acknowledged = await askWindow(target, { type: 'partysync:notification-navigation', path }, 'handled')
     if (!acknowledged && target.navigate) {
       const navigated = await target.navigate(url)
       if (navigated) await navigated.focus()

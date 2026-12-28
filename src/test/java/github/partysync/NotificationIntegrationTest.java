@@ -125,6 +125,11 @@ class NotificationIntegrationTest {
           .andExpect(jsonPath("$.content[0].readAt").isEmpty())
           .andExpect(jsonPath("$.content[0].latestEventAt").isNotEmpty());
         assertThat(count(owner)).isEqualTo(1);
+        long id = jdbc.queryForObject("select id from in_app_notification where recipient_id=?", Long.class, owner.memberId);
+        mvc.perform(auth(patch(inboxPath+"/"+id+"/read").param("eventCount","2"),owner))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOTIFICATION_CHANGED"));
+        mvc.perform(auth(get(inboxPath+"/unread-count"),owner)).andExpect(jsonPath("$.count").value(1));
+        mvc.perform(auth(patch(inboxPath+"/"+id+"/read").param("eventCount","3"),owner)).andExpect(status().isNoContent());
     }
 
     @Test void commentOnlyNotifiesActivePostAuthor()throws Exception {
@@ -132,6 +137,29 @@ class NotificationIntegrationTest {
         long id=comment(other,"Other");assertThat(count(author)).isEqualTo(1);assertThat(count(other)).isZero();assertThat(count(owner)).isZero();
         mvc.perform(auth(delete(commentPath()+"/"+id),other)).andExpect(status().isNoContent());
         mvc.perform(auth(get(commentPath()),other)).andExpect(status().isOk());assertThat(count(author)).isEqualTo(1);
+    }
+
+    @Test void deletedCommentAndReplyTargetsDisappearFromTheInboxAndReadEndpoints() throws Exception {
+        long parent = comment(other, "Original comment");
+        long unaffected = comment(owner, "Keep this comment");
+        long reply = node(mvc.perform(body(auth(post(commentPath()), owner),
+            Map.of("content", "A reply", "parentCommentId", parent))).andExpect(status().isCreated()).andReturn()).get("commentId").asLong();
+        pin(true);
+
+        long commentNotice = jdbc.queryForObject("select id from in_app_notification where recipient_id=? and comment_id=?",
+            Long.class, author.memberId, parent);
+        long replyNotice = jdbc.queryForObject("select id from in_app_notification where recipient_id=? and comment_id=?",
+            Long.class, other.memberId, reply);
+        mvc.perform(auth(delete(commentPath() + "/" + parent), other)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(inboxPath), author)).andExpect(jsonPath("$.totalElements").value(2))
+            .andExpect(jsonPath("$.content[?(@.commentId == " + unaffected + ")]").isNotEmpty());
+        mvc.perform(auth(get(inboxPath + "/unread-count"), author)).andExpect(jsonPath("$.count").value(2));
+        mvc.perform(auth(patch(inboxPath + "/" + commentNotice + "/read"), author)).andExpect(status().isNotFound());
+        mvc.perform(auth(patch(inboxPath + "/" + replyNotice + "/read"), other)).andExpect(status().isNoContent());
+
+        mvc.perform(auth(delete(commentPath() + "/" + reply), owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get(inboxPath), other)).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(auth(patch(inboxPath + "/" + replyNotice + "/read"), other)).andExpect(status().isNotFound());
     }
     @Test void deletedPostNotificationsAreRemovedAndHistoricalOrphansAreHidden() throws Exception {
         comment(other,"New comment");

@@ -78,6 +78,9 @@ public class InAppNotifications {
     private static final String VISIBLE_TARGET = """
         AND (n.target_id IS NULL OR n.type NOT IN ('COMMENT','NOTICE','BOARD_POLL')
           OR EXISTS(SELECT 1 FROM post p WHERE p.group_id=n.group_id AND p.id=n.target_id))
+        AND (n.type <> 'COMMENT' OR n.comment_id IS NULL OR EXISTS (
+          SELECT 1 FROM post_comment c WHERE c.id=n.comment_id AND c.post_id=n.target_id
+            AND c.group_id=n.group_id AND NOT c.deleted))
         """;
 
     private void active(MemberPrincipal p) {
@@ -129,21 +132,27 @@ public class InAppNotifications {
     }
 
     @Transactional
-    public void read(MemberPrincipal p, long id) {
+    public void read(MemberPrincipal p, long id, Integer eventCount) {
         active(p);
         if (jdbc.update("""
-            update in_app_notification set read_at=coalesce(read_at,now())
+            update in_app_notification n set read_at=coalesce(read_at,now())
             where id=? and recipient_id=? and group_id=?
-            """, id, p.groupMemberId(), p.groupId()) == 0)
+              and (cast(? as integer) is null or n.event_count=?)
+            """ + VISIBLE_TARGET, id, p.groupMemberId(), p.groupId(), eventCount, eventCount) == 0) {
+            if (eventCount != null && Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select 1 from in_app_notification n where id=? and recipient_id=? and group_id=?
+                """ + VISIBLE_TARGET + ")", Boolean.class, id, p.groupMemberId(), p.groupId())))
+                throw new ApiException(HttpStatus.CONFLICT, "NOTIFICATION_CHANGED", "새 알림이 추가되었습니다.");
             throw new ApiException(HttpStatus.NOT_FOUND, "NOTIFICATION_NOT_FOUND", "알림을 찾을 수 없습니다.");
+        }
     }
 
     @Transactional
     public void readAll(MemberPrincipal p) {
         active(p);
         jdbc.update("""
-            update in_app_notification set read_at=now()
+            update in_app_notification n set read_at=now()
             where recipient_id=? and group_id=? and read_at is null
-            """, p.groupMemberId(), p.groupId());
+            """ + VISIBLE_TARGET, p.groupMemberId(), p.groupId());
     }
 }

@@ -7,7 +7,19 @@ import { AuthProvider } from '../features/member/Auth'
 import { readSessions, writeSessions, STORAGE_KEY, ACCOUNT_MEMBERS_KEY } from '../features/member/storage'
 import { readAccount, storeAccount, ACCOUNT_KEY } from '../features/account/accountStorage'
 import { accountReturnTo, invitationReturnTo } from '../utils/accountNavigation'
-import { ACCOUNT_INVALID } from '../api/client'
+import { ACCOUNT_INVALID, ApiError, errorMessage } from '../api/client'
+import { passwordLengthMessage, validPassword } from '../utils/accountInput'
+
+it('일반 및 관리자 비밀번호 오류 구분과 Unicode 바이트 경계를 유지한다', () => {
+  expect(errorMessage(new ApiError(400, 'INVALID_PASSWORD', passwordLengthMessage(6)))).toBe(passwordLengthMessage(6))
+  expect(errorMessage(new ApiError(400, 'INVALID_PASSWORD', passwordLengthMessage(12)))).toBe(passwordLengthMessage(12))
+  expect(validPassword('a'.repeat(5))).toBe(false)
+  expect(validPassword('a'.repeat(6))).toBe(true)
+  expect(validPassword('한'.repeat(24))).toBe(true)
+  expect(validPassword('한'.repeat(25))).toBe(false)
+  expect(validPassword('😀'.repeat(3))).toBe(true)
+  expect(validPassword('e\u0301'.repeat(3))).toBe(true)
+})
 
 const accountToken = 'u_' + 'A'.repeat(43), memberToken = 'm_' + 'C'.repeat(43), guestToken = 'G'.repeat(43)
 const user = { userId: 1, loginId: 'raidmaster', createdAt: '2026-11-15T10:00:00' }
@@ -149,6 +161,18 @@ describe('계정 등록과 로그인', () => {
     expect(screen.getByRole('note')).toHaveTextContent('다시 파티에 들어오지 못할 수')
     await userEvent.click(screen.getByRole('button', { name: '회원' }))
     expect(screen.getByLabelText('로그인 ID')).toBeInTheDocument()
+  })
+  it('로그인한 브라우저에서 비회원 참여를 선택해도 서버에 현재 계정 자격을 전달한다', async () => {
+    seedAccount()
+    const { fetch } = setup('/join/invitation')
+    await userEvent.click(await screen.findByRole('button', { name: '비회원' }))
+    await userEvent.type(screen.getByLabelText(/내 닉네임/), '게스트 참여자')
+    await acceptNecessaryPolicy()
+    await userEvent.click(screen.getByRole('button', { name: '비회원으로 파티 참여하기' }))
+    await screen.findByRole('heading', { name: '원래 파티' })
+    const joined = fetch.mock.calls.find(([url]) => url === '/api/groups/join')
+    expect(joined?.[1].headers.Authorization).toBe(`Bearer ${accountToken}`)
+    expect(readSessions()[0]).toMatchObject({ token: guestToken })
   })
   it('기존 계정 로그인 링크는 초대 주소를 유지한다', async () => {
     const { router } = setup('/join/invitation', { resume: true })

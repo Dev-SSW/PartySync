@@ -54,6 +54,11 @@ public class ServiceDeskController {
     public List<ServiceDesk.Notice> allNotices(@AuthenticationPrincipal Object principal) {
         return desk.notices(true,principal);
     }
+    @GetMapping("/admin/notices/page")
+    public ServiceDesk.AdminPage<ServiceDesk.Notice> noticePage(@AuthenticationPrincipal Object principal,
+        @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="50") int size) {
+        return desk.noticePage(principal,page,size);
+    }
     @PostMapping("/admin/notices")
     public ResponseEntity<ServiceDesk.Notice> notice(@AuthenticationPrincipal Object principal,
         @Valid @RequestBody ServiceDesk.NoticeInput request) {

@@ -10,6 +10,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class PartysyncApplication {
 	public static void main(String[] args) {
-		SpringApplication.run(PartysyncApplication.class, args);
+		var context = SpringApplication.run(PartysyncApplication.class, args);
+		if (!"serve".equals(context.getEnvironment().getProperty("app.erasure.mode", "serve")))
+			context.close();
 	}
 }

@@ -151,6 +151,12 @@ class BoardEnhancementIntegrationTest {
         jdbc.update("update post set content=? where id=?",legacy,postId);
         mvc.perform(body(auth(put(postPath()),author),Map.of("categoryId",category,"title","Rename","content",legacy,"contentFormat","PLAIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.content").value(legacy));
     }
+    @Test void markdownCodeShowsLinkSyntaxWithoutRequiringAnAbsoluteUrl() throws Exception {
+        String value="`[파일](../guide.md)`\n```md\n[예시](../other.md)\n```\n[안전](https://example.com)";
+        long id=createPost(author,category,"Code examples",value,"MARKDOWN_V1");
+        mvc.perform(auth(get(base(owner)+"/posts/"+id),owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.content").value(value));
+    }
     @ParameterizedTest @ValueSource(strings={"javascript:alert(1)","data:text/html,x","//example.com","ftp://example.com","https://user:pass@example.com","https://example.com/ bad"})
     void unsafeMarkdownLinksRejected(String url) throws Exception {
         mvc.perform(body(auth(post(base(owner)+"/posts"),author),Map.of("categoryId",category,"title","Bad","content","[Link]("+url+")","contentFormat","MARKDOWN_V1"))).andExpect(status().isBadRequest());

@@ -149,9 +149,35 @@ class DiscordIntegrationTest {
         dispatcher.dispatch();assertThat(state(next)).isEqualTo("IDLE");
         assertThat(state(id)).isEqualTo("FAILED");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void aNewVersionReactivatesOnlyAnExhaustedTransientPatch(boolean delete) throws Exception {
+        connect(URL,true,true);
+        long id = create();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(503,null,0,false));
+        dispatcher.dispatch();
+        vote(id,member,"PARTICIPATING");
+        for (int attempt = 0; attempt < 5; attempt++) { due(); dispatcher.dispatch(); }
+        assertThat(state(id)).isEqualTo("FAILED");
+        due();dispatcher.dispatch();
+        verify(transport,times(5)).send(eq(URL),eq(MESSAGE),anyMap());
+
+        if (delete) mvc.perform(auth(delete(root+"/recruitments/"+id),owner)).andExpect(status().isNoContent());
+        else vote(id,member,"DECLINED");
+        assertThat(state(id)).isEqualTo("PENDING");
+        assertThat(db.queryForObject("select attempts from discord_delivery where source_id=?", Integer.class, id)).isZero();
+        when(transport.send(eq(URL),eq(MESSAGE),anyMap())).thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        dispatcher.dispatch();
+        assertThat(state(id)).isEqualTo("IDLE");
+        assertThat(db.queryForObject("select desired_version=sent_version from discord_delivery where source_id=?", Boolean.class, id)).isTrue();
+        verify(transport,times(1)).send(eq(URL),isNull(),anyMap());
+        verify(transport,times(6)).send(eq(URL),eq(MESSAGE),anyMap());
+    }
     @Test void deletionOrRestartDoesNotDuplicateAndTestIsOwnerOnly()throws Exception{
         connect(URL,true,true);long id=create();
-        db.update("UPDATE discord_delivery SET state='LEASED',lease_until=now()-interval '1 second' WHERE source_id=?",id);
+        db.update("UPDATE discord_delivery SET state='LEASED',lease_token=gen_random_uuid(),lease_until=now()-interval '1 second' WHERE source_id=?",id);
         dispatcher.dispatch();assertThat(state(id)).isEqualTo("AMBIGUOUS");verifyNoInteractions(transport);
         mvc.perform(auth(post(root+"/discord/test"),member)).andExpect(status().isForbidden());
         mvc.perform(auth(post(root+"/discord/test"),owner)).andExpect(status().isOk()).andExpect(jsonPath("$.testStatus").value("PENDING"));
@@ -206,6 +232,29 @@ class DiscordIntegrationTest {
         dispatcher.dispatch();assertThat(rows()).isZero();
         vote(id,member,"PARTICIPATING");dispatcher.dispatch();assertThat(rows()).isZero();
         verify(transport,times(1)).send(eq(URL),isNull(),anyMap());verifyNoMoreInteractions(transport);
+    }
+    @Test void replacedConnectionIgnoresLateGlobalCooldownAndCannotRetryOldWebhook() throws Exception {
+        connect(URL,true,true); create();
+        when(transport.send(eq(URL),isNull(),anyMap())).thenAnswer(invocation->{
+            connect(URL2,true,true);
+            create();
+            return new DiscordTransport.Result(429,null,600,true);
+        });
+        when(transport.send(eq(URL2),isNull(),anyMap()))
+            .thenReturn(new DiscordTransport.Result(200,MESSAGE,0,false));
+        dispatcher.dispatch();
+        assertThat(db.queryForObject("SELECT blocked_until<=now() FROM discord_connection",
+            Boolean.class)).isTrue();
+        verify(transport,times(1)).send(eq(URL),isNull(),anyMap());
+        verify(transport,times(1)).send(eq(URL2),isNull(),anyMap());
+    }
+    @Test void malformedDeliveryCannotBecomeAnUnrecoverableLease() throws Exception {
+        connect(URL,true,true); long id=create();
+        for(String action : java.util.List.of("state='LEASED'", "sent_version=desired_version+1", "attempts=-1")) {
+            assertThatThrownBy(()->db.update("UPDATE discord_delivery SET "+action+" WHERE source_id=?",id))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        }
+        assertThat(state(id)).isEqualTo("PENDING");
     }
     @Test void deletedDiscordMessageIsTerminalAndToggleDoesNotBackfill()throws Exception{
         connect(URL,true,false);long id=create();

@@ -37,6 +37,15 @@ public class ServiceDesk {
         Long groupId, String targetType, Long targetId, String response, String createdAt, String updatedAt
     ) { }
     public record TicketPage(List<Ticket> content, int page, int size, long totalElements, boolean hasNext) { }
+    public record AdminPage<T>(List<T> content, int page, int size, long totalElements, boolean hasNext) {
+        static <T> AdminPage<T> of(List<T> rows,int page,int size,long total) {
+            return new AdminPage<>(rows,page,size,total,((long)page+1)*size<total);
+        }
+    }
+
+    static void validatePage(int page,int size) {
+        if(page<0 || size<1 || size>100 || (long)page*size>Integer.MAX_VALUE) throw invalid();
+    }
     public record Reply(@NotBlank @Pattern(regexp="RECEIVED|REVIEWING|RESOLVED|REJECTED") String status,
         @Size(max=4000) String response) { }
     public record NoticeInput(@NotBlank @Size(max=120) String title, @NotBlank @Size(max=4000) String content, boolean published) { }
@@ -112,8 +121,10 @@ public class ServiceDesk {
             Long linkedUser=db.queryForObject("select user_id from group_member where id=?",Long.class,m);
             if (linkedUser!=null) u=linkedUser;
         }
+        String rateKey = u != null ? "support-ticket:account:" + u : "support-ticket:member:" + m;
+        db.query("select pg_advisory_xact_lock(hashtextextended(?,0))", result -> null, rateKey);
         Integer count=db.queryForObject(
-          "select count(*) from service_ticket where created_at > now() - interval '1 hour' and " +
+          "select count(*) from service_ticket where created_at > statement_timestamp() - interval '1 hour' and " +
           (u!=null?"requester_user_id=?":"requester_member_id=?"),
           Integer.class,u!=null?u:m);
         if(count!=null && count>=5) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,"SUPPORT_RATE_LIMITED","시간당 접수 가능 건수를 초과했습니다.");
@@ -164,8 +175,7 @@ public class ServiceDesk {
     @Transactional(readOnly=true)
     public TicketPage adminTicketsPage(Object principal,int page,int size) {
         requireAdmin(principal);
-        if(page<0 || size<1 || size>100 || (long)page*size>Integer.MAX_VALUE)
-            throw invalid();
+        validatePage(page,size);
         Long count=db.queryForObject(
             "select count(*) from service_ticket where category <> 'APPEAL'",Long.class);
         long total=count==null?0:count;
@@ -179,12 +189,13 @@ public class ServiceDesk {
     @Transactional
     public Ticket reply(Object principal,long id,@Valid Reply request) {
         AccountPrincipal admin=requireAdmin(principal);
-        Integer isAppeal=db.queryForObject("select count(*) from service_ticket where id=? and category='APPEAL'",Integer.class,id);
-        if(isAppeal!=null&&isAppeal>0)throw invalid(); // dedicated appeal decision must audit action
+        var rows=db.queryForList("select kind,category from service_ticket where id=? for update",id);
+        if(rows.isEmpty())throw missing();
+        var ticket=rows.getFirst();
+        if("APPEAL".equals(ticket.get("category")))throw invalid(); // dedicated appeal decision must audit action
         if (request.response()!=null && request.response().isBlank()) throw invalid();
         if ("RESOLVED".equals(request.status()) || "REJECTED".equals(request.status())) {
-            String kind=db.queryForObject("select kind from service_ticket where id=?",String.class,id);
-            if ("PRIVACY".equals(kind) && (request.response()==null || request.response().isBlank()))
+            if ("PRIVACY".equals(ticket.get("kind")) && (request.response()==null || request.response().isBlank()))
                 throw new ApiException(HttpStatus.BAD_REQUEST,"PRIVACY_RESULT_REQUIRED",
                     "개인정보 요청의 처리 결과 또는 반려 사유와 이의제기 방법을 입력해 주세요.");
         }
@@ -206,6 +217,14 @@ public class ServiceDesk {
     public List<Notice> notices(boolean includeDraft,Object principal) {
         if (includeDraft) requireAdmin(principal);
         return db.query("select * from service_notice "+(includeDraft?"":"where published=true ")+"order by id desc limit 50",this::notice);
+    }
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AdminPage<Notice> noticePage(Object principal,int page,int size) {
+        requireAdmin(principal);
+        validatePage(page,size);
+        long total=db.queryForObject("select count(*) from service_notice",Long.class);
+        var rows=db.query("select * from service_notice order by id desc limit ? offset ?",this::notice,size,(long)page*size);
+        return AdminPage.of(rows,page,size,total);
     }
     @Transactional
     public Notice saveNotice(Object principal, @Valid NoticeInput request) {
