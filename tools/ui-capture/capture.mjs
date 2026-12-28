@@ -131,6 +131,8 @@ const adminScreens = [
  {id:'AD-08-member-detail',url:'/admin/members',mode:'admin',ready:'.desk-history',expectedText:'제재 이력',action:'admin-member-detail'},
  {id:'AD-09-member-restrict',url:'/admin/members',mode:'admin',ready:'[role="dialog"][aria-labelledby="moderation-modal-title"]',expectedText:'제재 기간',action:'admin-member-restrict'},
  {id:'AD-10-appeal-detail',url:'/admin/appeals',mode:'admin',ready:'.desk-appeal-content',expectedText:'제재 사유를 다시 검토',action:'admin-appeal-detail'},
+ {id:'AD-12-member-withdrawal',url:'/admin/members',mode:'admin',ready:'[role="dialog"]',expectedText:'대상 아이디 재입력',action:'admin-member-withdrawal'},
+ {id:'AD-13-withdrawal-confirm',url:'/admin/members',mode:'admin',ready:'.desk-confirm',expectedText:'최종 탈퇴 확인',action:'admin-withdrawal-confirm'},
  {id:'AD-11-restrict-confirm',url:'/admin/members',mode:'admin',ready:'.desk-confirm',expectedText:'최종 확인',action:'admin-restrict-confirm'},
 ];
 
@@ -172,6 +174,17 @@ async function interact(page,scenario){
    break;
   case 'admin-ticket-review':
    await page.locator('.desk-list button').first().click();break;
+  case 'admin-member-withdrawal':
+  case 'admin-withdrawal-confirm':
+   await page.locator('.desk-members-list button').first().click();
+   await page.getByRole('button',{name:'회원 탈퇴 처리',exact:true}).click();
+   if(scenario.action==='admin-withdrawal-confirm') {
+    await page.getByLabel('탈퇴 사유').fill('디자인 검수용 회원 탈퇴 사유입니다.');
+    await page.getByLabel('본인 확인을 완료했습니다.').check();
+    await page.getByLabel('대상 아이디 재입력').fill('capture_member');
+    await page.getByRole('button',{name:'다음: 탈퇴 확인'}).click();
+   }
+   break;
   case 'admin-member-detail':
   case 'admin-member-restrict':
   case 'admin-restrict-confirm':
@@ -284,7 +297,7 @@ async function capture(browser,viewport,scenario){
   await tab.route(url => new URL(url).pathname.startsWith('/api/'),async route=>{
    const request=route.request();
    const url=new URL(request.url());
-   const response=mockApi(url,request.method(),scenario.mode,scenario.empty);
+   const response=mockApi(url,request.method(),scenario.mode,scenario.empty,url.pathname.endsWith('/chat/messages/state')&&request.method()==='POST'?request.postDataJSON():null);
    if(response.status>=400&&!response.body.includes('UNAUTHENTICATED')&&!response.body.includes('POLL_NOT_FOUND')){
     warnings.add(request.method()+' '+url.pathname+' -> '+response.status);
    }
